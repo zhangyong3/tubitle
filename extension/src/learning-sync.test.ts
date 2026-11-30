@@ -375,3 +375,23 @@ it('does not repeatedly request account status when the service is unavailable',
   for(let i=0;i<10;i++) await sync.syncStatus(true);
   expect(request).toHaveBeenCalledTimes(1);
 });
+
+
+it('bounds unsynced offline playback statistics to seven UTC days', async () => {
+  vi.useFakeTimers();
+  const start = new Date('2026-10-01T01:00:00Z').getTime();
+  vi.setSystemTime(start);
+  const sync = await import('./learning-sync');
+  account = {userId:'retention-check',name:'Retention check'};
+  await sync.syncStatus(true);
+  offlineUpload = true;
+  for (let day = 0; day < 40; day++) {
+    vi.setSystemTime(start + day * 86400000);
+    await sync.recordLearningActivity({day:new Date().toISOString().slice(0,10),sentences:1,durationMs:1000});
+  }
+  const state = stored[SYNC_STATE_KEY] as {activity:Record<string,unknown>};
+  expect(Object.keys(state.activity)).toHaveLength(7);
+  expect(Object.keys(state.activity).sort()[0]).toBe('2026-11-03');
+  await sync.syncLearningActivity();
+  expect(Object.keys((stored[SYNC_STATE_KEY] as typeof state).activity)).toHaveLength(7);
+});

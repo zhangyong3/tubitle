@@ -443,6 +443,8 @@ async function analyzeCurrentSentence(): Promise<void> {
     await chrome.storage.local.set({
       [ANALYSIS_QUERY_KEY]: {
         sentence: sentence.text,
+        sourceLanguage: sourceLanguage(sentence.text, captionLanguage) || undefined,
+        targetLanguage: settings.targetLanguage,
         videoId: new URL(location.href).searchParams.get("v") ?? undefined,
         videoTitle: document.title.replace(/ - YouTube$/, ""),
         startMs: sentence.startMs,

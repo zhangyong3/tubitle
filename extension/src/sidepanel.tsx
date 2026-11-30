@@ -230,6 +230,8 @@ function App() {
   const [lookup, setLookup] = useState<{ word: string; recordId?: string }>();
   const [onlineProviders, setOnlineProviders] = useState<OnlineDictionary[]>(["wordnet"]);
   const [lookupLanguage, setLookupLanguage] = useState(DEFAULT_SETTINGS.targetLanguage);
+  const lookupLanguageRef = useRef(lookupLanguage);
+  lookupLanguageRef.current = lookupLanguage;
   const [offlineConfigured, setOfflineConfigured] = useState(false);
   const [offlineRevision, setOfflineRevision] = useState(0);
   const wordNetController = useRef<AbortController | undefined>(undefined);
@@ -322,6 +324,8 @@ function App() {
     setAnalysisStatus("streaming");
     setCopyStatus("复制到笔记");
     upstreamText.current = "";
+    const analysisSourceLanguage = query.sourceLanguage || (query.videoId === transcriptRef.current?.videoId ? transcriptRef.current?.sourceLanguage : undefined);
+    const analysisTargetLanguage = query.targetLanguage || lookupLanguageRef.current;
     const controller = new AbortController();
     analysisController.current = controller;
     void streamSentenceAnalysis(
@@ -338,6 +342,7 @@ function App() {
       setAnalysisStatus("done");
       void sendMessage({ type: "LEARNING_SYNC_ENQUEUE", record: {
         clientRecordId: `analysis-${query.requestId}`, kind: "sentence", text: query.sentence,
+        sourceLanguage: analysisSourceLanguage || undefined, targetLanguage: analysisTargetLanguage,
         analysis: upstreamText.current, videoId: query.videoId || "", videoTitle: query.videoTitle,
         startSeconds: Math.max(0, Math.floor((query.startMs || 0) / 1000))
       } }).catch(() => undefined);
@@ -362,6 +367,7 @@ function App() {
     setResult(undefined);
 
     const lookupSnapshot = transcriptRef.current;
+    const lookupTargetLanguage = lookupLanguageRef.current;
     const lookupSentence = lookupSnapshot?.sentences[lookupSnapshot.activeIndex];
     try {
       const entries = await (saveToHistory
@@ -375,6 +381,7 @@ function App() {
         const entry = entries.find((item) => item.type === "dictionary" && normalizeDictionaryWord(item.word) === normalizeDictionaryWord(word));
         void sendMessage({ type: "LEARNING_SYNC_ENQUEUE", record: {
           clientRecordId: entry?.id || crypto.randomUUID(), kind: "word", text: word,
+          sourceLanguage: ((language) => language === "auto" ? undefined : language)(dictionaryLanguage(word, lookupSnapshot?.sourceLanguage)), targetLanguage: lookupTargetLanguage,
           context: lookupSentence?.text || "", note: lookupSentence?.translation ? `语境译文：${lookupSentence.translation}` : "",
           videoId: lookupSnapshot?.videoId || "", videoTitle: lookupSnapshot?.videoTitle || "",
           startSeconds: Math.max(0, Math.floor((lookupSentence?.startMs ?? lookupSnapshot?.currentTimeMs ?? 0) / 1000))

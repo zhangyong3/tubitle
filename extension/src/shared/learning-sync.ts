@@ -7,6 +7,8 @@ export interface SyncRecord {
   clientRecordId: string;
   kind: 'word' | 'sentence';
   text: string;
+  sourceLanguage?: string;
+  targetLanguage?: string;
   context?: string;
   translation?: string;
   note?: string;

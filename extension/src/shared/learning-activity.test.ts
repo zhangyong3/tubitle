@@ -22,11 +22,13 @@ it('counts playback sentences once, accumulates wall time, and excludes pauses, 
   expect(report).toHaveBeenLastCalledWith({ day: '2026-11-18', sentences: 0, durationMs: 1000 });
 });
 
-it('keeps only per-account current-day totals and resets at Beijing midnight', async () => {
+it('keeps only per-account current-day totals and resets at UTC midnight', async () => {
   await Promise.all(Array.from({ length: 5 }, () => addDailyLearning('alice', { day: learningDay(), sentences: 2, durationMs: 1000 })));
   expect(await readDailyLearning('alice')).toEqual({ sentences: 10, durationMs: 5000 });
   expect(await readDailyLearning('bob')).toEqual({ sentences: 0, durationMs: 0 });
   vi.setSystemTime(new Date('2026-11-18T16:00:00Z'));
+  expect(learningDay()).toBe('2026-11-18');
+  vi.setSystemTime(new Date('2026-11-19T00:00:00Z'));
   expect(learningDay()).toBe('2026-11-19');
   expect(await readDailyLearning('alice')).toEqual({ sentences: 0, durationMs: 0 });
   await addDailyLearning('alice', { day: '2026-11-18', sentences: 2, durationMs: 1000 });

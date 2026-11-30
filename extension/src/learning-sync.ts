@@ -197,8 +197,16 @@ export async function requestAccountAnalysis(sentence: string, requestId: string
   return Response.json(payload.data);
 }
 
+function recentActivityDay(day: string): boolean {
+  const now = Date.now();
+  return /^\d{4}-\d{2}-\d{2}$/.test(day) && day <= new Date(now).toISOString().slice(0, 10) && day >= new Date(now - 6 * 86400000).toISOString().slice(0, 10);
+}
+function pruneActivity(state: State): void {
+  for (const day of Object.keys(state.activity || {})) if (!recentActivityDay(day)) delete state.activity![day];
+}
+
 export async function recordLearningActivity(activity: LearningActivity): Promise<void> {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(activity.day) || !Number.isInteger(activity.sentences) || activity.sentences < 0 || activity.sentences > 20000 || !Number.isFinite(activity.durationMs) || activity.durationMs < 0 || activity.durationMs > 30000 || (!activity.sentences && !activity.durationMs)) return;
+  if (!recentActivityDay(activity.day) || !Number.isInteger(activity.sentences) || activity.sentences < 0 || activity.sentences > 20000 || !Number.isFinite(activity.durationMs) || activity.durationMs < 0 || activity.durationMs > 30000 || (!activity.sentences && !activity.durationMs)) return;
   await writes;
   const owner = (await read()).account;
   if (!owner) return; // Never backfill anonymous playback into a later account.
@@ -209,10 +217,7 @@ export async function recordLearningActivity(activity: LearningActivity): Promis
     state.activity ||= {};
     const previous = state.activity[activity.day] || { sentences: 0, durationMs: 0 };
     state.activity[activity.day] = { ...previous, sentences: previous.sentences + activity.sentences, durationMs: previous.durationMs + Math.round(activity.durationMs) };
-    for (const day of Object.keys(state.activity).sort().slice(0, -35)) {
-      const value = state.activity[day]!;
-      if (value.sentences === value.syncedSentences && value.durationMs === value.syncedDurationMs) delete state.activity[day];
-    }
+    pruneActivity(state);
   });
 }
 
@@ -229,6 +234,7 @@ export function syncLearningActivity(final = false): Promise<void> {
 }
 async function uploadLearningActivity(): Promise<void> {
   await writes;
+  await mutate(pruneActivity);
   const state = await read();
   const owner = state.account;
   if (!owner || !state.activityClientId) return;

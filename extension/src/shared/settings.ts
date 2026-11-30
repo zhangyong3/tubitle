@@ -1,3 +1,4 @@
+import { LANGUAGES } from "./languages";
 import { normalizeOnlineDictionaries } from "./online-dictionaries";
 import { resolveUiLanguage } from "./ui-language";
 declare const __TUBITLE_TRANSLATION_URL__: string | undefined;
@@ -66,6 +67,12 @@ export function normalizeAutoReturnSeconds(value: unknown): number {
 
 export async function getSettings(): Promise<ExtensionSettings> {
   const result = await chrome.storage.local.get(STORAGE_KEY);
+  if (!result[STORAGE_KEY]) {
+    const browserLanguage = chrome.i18n?.getUILanguage?.() || (typeof navigator === 'undefined' ? 'en' : navigator.language);
+    const targetLanguage = /^zh-(?:tw|hk|hant)/i.test(browserLanguage) ? 'zh-TW' : LANGUAGES.find(([code]) => code === browserLanguage.split('-')[0])?.[0] || DEFAULT_SETTINGS.targetLanguage;
+    result[STORAGE_KEY] = { ...DEFAULT_SETTINGS, targetLanguage, excludedLanguages: [targetLanguage] };
+    await chrome.storage.local.set({ [STORAGE_KEY]: result[STORAGE_KEY] });
+  }
   const raw = result[STORAGE_KEY] as (Partial<ExtensionSettings> & Record<string, unknown>) | undefined;
   const saved = raw ? { ...raw } : undefined;
   if (saved) {

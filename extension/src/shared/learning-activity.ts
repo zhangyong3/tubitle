@@ -1,7 +1,7 @@
 export interface DailyLearningStats { sentences: number; durationMs: number }
 export interface LearningActivity extends DailyLearningStats { day: string }
 export function learningDay(now = Date.now()): string {
-  return new Date(now + 8 * 3600000).toISOString().slice(0, 10);
+  return new Date(now).toISOString().slice(0, 10);
 }
 
 // Count actual playback only. Prefetch, seeks, pauses and buffering add nothing.

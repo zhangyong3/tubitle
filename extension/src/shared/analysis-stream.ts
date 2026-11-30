@@ -2,6 +2,8 @@ export const ANALYSIS_QUERY_KEY = "sentenceAnalysisQuery";
 
 export interface AnalysisQuery {
   sentence: string;
+  sourceLanguage?: string;
+  targetLanguage?: string;
   requestId: string;
   createdAt: number;
   videoId?: string;
