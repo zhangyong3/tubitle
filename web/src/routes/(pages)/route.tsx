@@ -4,6 +4,7 @@ import { ArrowLeft } from 'lucide-react';
 
 import { Link } from '@/core/i18n/navigation';
 import { m } from '@/paraglide/messages.js';
+import { Footer } from '@/blocks/footer';
 import { mdxComponents } from '@/components/mdx-components';
 
 export const Route = createFileRoute('/(pages)')({
@@ -27,6 +28,7 @@ function PagesLayout() {
           <Outlet />
         </MDXProvider>
       </div>
+      <Footer />
     </div>
   );
 }

@@ -30,6 +30,15 @@ export function Footer() {
             { label: m['landing.footer.terms'](), href: '/terms-of-service' },
           ],
         },
+        {
+          title: m['tubitle.footer.contact'](),
+          links: [
+            {
+              label: 'support@tubitle.com',
+              href: 'mailto:support@tubitle.com',
+            },
+          ],
+        },
       ]}
       builtWith="text"
     />

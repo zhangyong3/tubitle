@@ -20,8 +20,9 @@ export interface FooterColumn {
   }[];
 }
 
-/** Off-site URLs render as plain <a>; internal paths use the locale-aware Link. */
-const isExternalHref = (href: string) => /^https?:\/\//.test(href);
+/** Web URLs open in a new tab. Email links open in the user's mail app. */
+const isWebHref = (href: string) => /^https?:\/\//.test(href);
+const isEmailHref = (href: string) => href.startsWith('mailto:');
 
 export interface FooterSocial {
   icon: ComponentType<SVGProps<SVGSVGElement>>;
@@ -81,12 +82,16 @@ export function SiteFooter({
                         >
                           {link.label}
                         </button>
-                      ) : isExternalHref(link.href) ? (
+                      ) : isWebHref(link.href) || isEmailHref(link.href) ? (
                         <a
                           href={link.href}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="text-sm text-neutral-400 transition-colors hover:text-neutral-100"
+                          target={isWebHref(link.href) ? '_blank' : undefined}
+                          rel={
+                            isWebHref(link.href)
+                              ? 'noopener noreferrer'
+                              : undefined
+                          }
+                          className="text-sm break-words text-neutral-400 transition-colors hover:text-neutral-100"
                         >
                           {link.label}
                         </a>

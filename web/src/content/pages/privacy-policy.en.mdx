@@ -1,34 +1,57 @@
 export const meta = {
   title: 'Privacy policy',
-  description: 'How Tubitle web accounts and saved learning records are handled.',
-  updated_at: '2026-11-27',
+  description:
+    'How Tubitle handles account, learning, payment and usage data, and how to exercise your privacy rights.',
+  updated_at: '2026-11-30',
 };
 
-## Accounts and sessions
+## Operator and contact
 
-Registration stores the name and email you provide and a secure hash of your password. Necessary session cookies support sign-in. Session IP, browser information, language and registration attribution may also be recorded for account operation and security.
+YONG ZHANG operates Tubitle as an individual and is responsible for personal data handled by the Tubitle website and Chrome extension. For privacy questions or to review, export, correct or delete personal data, email [support@tubitle.com](mailto:support@tubitle.com).
+
+## Accounts and sign-in
+
+When you register by email, we store the name and email you provide and a secure hash of your password. When you sign in with Google, we receive basic profile details from Google, such as your account identifier, name, email and profile picture. The site uses session cookies to keep you signed in. We may also record session IP addresses, browser information, language and registration source to operate and secure accounts. When you contact us, we handle your messages, attachments and our replies.
 
 ## Learning records
 
-When you sign in to Tubitle in the same Chrome browser, the extension automatically uploads video word lookups, subtitle context, completed AI sentence analyses, video titles and playback positions. Anonymous queries stay local and are never backfilled after sign-in. Full viewing history, offline MDX files, dictionary content and personal provider keys are not uploaded.
+When you sign in to Tubitle in the same Chrome browser, the extension automatically syncs video word lookups, subtitle context, completed AI sentence analyses, video titles and playback positions. Queries made while signed out stay on the device and are never uploaded later. The extension does not sync your full watch history, offline dictionary files, original dictionary entries or personal provider keys.
 
-Sync uses the website session directly. No connection code is required. Signing out or session expiry stops uploads. Pending signed-in records retry under their original account; signing out or changing accounts clears the old queue while preserving local history.
+Uploads stop when you sign out or your session expires. Pending records retry under their original account. Signing out or switching accounts clears the old queue and preserves local history.
 
-Records are isolated by account. Export your active records or delete individual records in My library. Deletion removes the saved content while retaining minimal identifiers and timestamps to prevent retries from recreating it. Existing backups are not immediately erased by that action.
+You can export your records or delete individual entries in [My Library](/settings). Deleting an entry removes its content from your online library. We retain minimal identifiers and timestamps to prevent sync retries from recreating it.
 
-## Third-party services
+## Translation, AI and third-party services
 
-Source-video links open YouTube under its own data policies. The default Tubitle mode requires sign-in. Current and prefetched subtitle text passes through the website to the translation provider selected by the administrator: SiliconFlow, Alibaba Cloud Machine Translation, Microsoft Translator, or a self-hosted service. The administrator can change providers. Requesting AI analysis sends the sentence through the website to its configured AI provider. In personal API mode, subtitles and sentences go directly from the extension to the providers you configure; personal API keys are not uploaded to Tubitle and platform AI allowances are not consumed. Learning records still sync while signed in. For AI analysis, request identifiers, sentence hashes and daily usage are stored for accounting. Results are cached for same-day retries; expired caches are cleared on subsequent account requests. Analyses may separately be saved as learning records, which you can delete. Free accounts receive 3 analyses daily and Pro accounts 100, resetting at midnight Beijing time. Failures do not count. Syncing existing records does not invoke AI. OAuth, email, payment and analytics services operate only if configured and enabled by the site operator.
+When you use Tubitle’s translation service, current and prefetched subtitles pass through the website to the translation provider in use, such as SiliconFlow, Alibaba Cloud Machine Translation, Microsoft Translator or a self-hosted service. When you request AI analysis, the website sends the selected sentence to the AI provider and stores a request ID, sentence hash and daily usage record. Results are cached for same-day retries. Expired cached results are cleared on subsequent account requests. Syncing saved records does not make another AI request. In personal API mode, the extension sends requests directly to the providers you configure and keeps your personal API keys on the device. Your learning records still sync while signed in.
 
-## Local development release
+Source video links open YouTube under [Google’s privacy policy](https://policies.google.com/privacy). If you use Google sign-in, email notifications, payments or website analytics, the relevant providers process the data they need to provide those features.
 
-This delivery uses a local SQLite database and a local preview URL. It is not a public hosted service. Before public launch, the operator must supply contact details, actual hosting locations, retention periods and an account-deletion process.
-
+For Waffo purchases, Waffo.com Limited is the merchant of record and collects checkout email, billing and payment details. Tubitle provides Waffo with an account identifier and checkout email to match the order to your account. We receive order, payment and subscription status to activate membership and help with billing. Tubitle does not receive full card numbers or security codes. See [Waffo’s Privacy Policy](https://www.waffo.ai/privacy) for its handling of this data.
 
 ## Learning podcasts and usage statistics
 
-When you request a podcast or enable automatic generation, selected learning text and necessary context are sent to the configured text AI provider. Validated spoken scripts are sent to Google Cloud Text-to-Speech. You can pause automatic generation. Your podcast explanation language initially follows the webpage language at registration and can be changed in the membership center independently of extension translation preferences.
+When you generate a podcast or enable automatic generation, we send selected learning text and necessary context to a text AI provider to prepare the script. We send the spoken script to Google Cloud Text-to-Speech to generate audio. You can change the explanation language or turn off automatic generation in your podcast settings.
 
-Successful platform translation counts and client-reported active playback time are aggregated by user and day without an additional per-sentence request log. Administrators with dedicated permissions can read these statistics and retained podcast transcripts, audio and listening progress. Statistics retain the latest 30 UTC day buckets. Device idempotency checkpoints retain at most seven days with a daily device limit.
+We aggregate daily counts of successful Tubitle translations and active playback time reported by the extension without keeping an extra log of each translated sentence. Administrators with the relevant permissions can review those statistics, retained episodes and listening progress to resolve service issues.
 
-Podcasts, scripts and associated playback records expire 30 days after creation. Access stops at expiry; maintenance removes audio and database content and retries storage failures. You may delete an episode sooner. Removing a source learning record also revokes associated podcasts and schedules cleanup. Language preferences, the used-trial marker and next-generation time survive content expiry. These rules do not automatically remove your original learning library. User-exported files and external backups cannot be immediately recalled.
+## Data location and retention
+
+The website runs on Cloudflare Workers. Website data, including accounts, learning records and orders, is stored in Cloudflare D1. The primary database is currently in western North America. When you use the podcast feature, audio is stored in private Cloudflare R2 storage. Cloudflare and the providers described above may process data needed to deliver their services outside your country or region.
+
+- We keep account information and synced learning records while your account is open. You can delete individual records or request account closure at any time.
+- Episodes, scripts and related playback records expire 30 days after creation and are queued for deletion. You can delete an episode sooner. Deleting a source learning record removes access to associated episodes and triggers cleanup. Original learning records follow the library’s retention rules.
+- Daily usage statistics keep the 30 most recent UTC days. Device records used to prevent duplicate counts are kept for up to seven days.
+- Deleted information may remain temporarily in Cloudflare D1 recovery history until it expires under Cloudflare’s backup schedule, up to 30 days. Records required for accounting, tax, security or dispute resolution are kept for as long as needed for those purposes or required by law.
+
+## Your rights and account closure
+
+You can download learning records from [My Library](/settings) and email us to request access to, correction of or deletion of other personal data. Where applicable law provides these rights, you can also ask us to restrict processing, object to it or withdraw consent.
+
+To close your account, email [support@tubitle.com](mailto:support@tubitle.com) from your registered Tubitle email address with the subject “Tubitle account closure.” We will reply to verify that you control the account. Keep passwords and payment card details out of your request.
+
+Before closing your account, you can export your learning records and turn off renewal in the [Membership Center](/settings/membership). Once we verify your identity, we confirm the renewal status of any associated subscription, close the account, delete account and learning data eligible for deletion and email you the outcome. Data we must keep by law follows the retention rules above. You can clear extension data stored on your device in Chrome. Waffo handles payment data it holds under its own privacy policy.
+
+## Policy updates
+
+We publish the revised policy and update date here. We provide notice of material changes to how we handle personal data as required by applicable law.
