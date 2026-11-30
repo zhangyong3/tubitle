@@ -128,9 +128,9 @@ function request(
     },
   });
 }
-test('price is USD 350 cents monthly; disabled or incomplete Waffo cannot sell', () => {
+test('price is USD 500 cents monthly; disabled or incomplete Waffo cannot sell', () => {
   const product = getPricingProduct(PRO_MONTHLY_PRODUCT_ID)!;
-  assert.equal(product.priceInCents, 350);
+  assert.equal(product.priceInCents, 500);
   assert.equal(product.currency, 'usd');
   assert.equal(product.plan?.interval, 'month');
   assert.equal(waffoConfigured(configs), true);
@@ -184,11 +184,17 @@ test('verified activation settles once under duplicate delivery and grants Pro',
     PRO_MONTHLY_PRODUCT_ID
   );
 });
-test('reads latest remote cancellation even for delayed activation', async () => {
+test('reads cancellation at the original price after switching the checkout product', async () => {
   remote.status = 'canceled';
-  const event = await provider.getPaymentEvent({ req: request() });
+  const newProvider = new WaffoProvider({
+    ...configs,
+    waffo_pro_product_id: 'product-5-usd',
+  });
+  (newProvider as any).client.graphql.query = client.graphql.query;
+  const event = await newProvider.getPaymentEvent({ req: request() });
   assert.equal(event.eventType, 'subscribe.canceled');
   assert.equal(event.paymentSession?.subscriptionInfo?.status, 'canceled');
+  assert.equal(event.paymentSession?.subscriptionInfo?.amount, 350);
 });
 test('browser return cannot activate membership', async () => {
   assert.equal(
@@ -197,7 +203,7 @@ test('browser return cannot activate membership', async () => {
   );
 });
 
-test('checkout binds member identity and forces USD 3.50 without trial', async () => {
+test('checkout binds member identity and forces USD 5.00 without trial', async () => {
   const originalQuery = client.graphql.query;
   const originalCreate = client.checkout.authenticated.create;
   let params: any;
@@ -210,7 +216,7 @@ test('checkout binds member identity and forces USD 3.50 without trial', async (
           prices: [
             {
               currency: 'USD',
-              priceInfo: { amount: '3.50', taxCategory: 'saas' },
+              priceInfo: { amount: '5.00', taxCategory: 'saas' },
             },
           ],
         },
@@ -230,7 +236,7 @@ test('checkout binds member identity and forces USD 3.50 without trial', async (
         type: 'subscription' as any,
         productId: PRO_MONTHLY_PRODUCT_ID,
         orderNo: 'new-order',
-        price: { amount: 350, currency: 'usd' },
+        price: { amount: 500, currency: 'usd' },
         customer: {
           email: 'member@example.test',
           metadata: { userId: 'member' },
@@ -240,7 +246,7 @@ test('checkout binds member identity and forces USD 3.50 without trial', async (
     assert.equal(params.buyerIdentity, 'member');
     assert.equal(params.orderMerchantExternalId, 'new-order');
     assert.deepEqual(params.priceSnapshot, {
-      amount: '3.50',
+      amount: '5.00',
       taxCategory: 'saas',
     });
     assert.equal(params.withTrial, false);

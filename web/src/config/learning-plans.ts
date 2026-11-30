@@ -1,4 +1,4 @@
-export const ANALYSIS_DAILY_LIMITS = { free: 2, pro: 100 } as const;
+export const ANALYSIS_DAILY_LIMITS = { free: 2, pro: 30 } as const;
 export const PRO_PRODUCT_IDS = ['tubitle-pro-monthly', 'tubitle-pro-yearly'];
 export function analysisDay(now = new Date()) {
   return new Date(now.getTime() + 8 * 3600000).toISOString().slice(0, 10);

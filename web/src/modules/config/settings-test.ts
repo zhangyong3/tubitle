@@ -51,7 +51,7 @@ export async function runTest(
         return {
           success: true,
           message:
-            'Waffo credentials and USD 3.50 monthly product verified. No checkout or charge was created.',
+            'Waffo credentials and the configured monthly Pro price verified. No checkout or charge was created.',
           details: { environment: configs.waffo_environment },
         };
       }

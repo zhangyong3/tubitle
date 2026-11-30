@@ -796,7 +796,7 @@ export function getSettings(): Setting[] {
       type: 'text',
       group: 'waffo',
       tab: 'payment',
-      tip: 'Create a USD 3.50 monthly subscription product in Waffo. Use the ID for the selected environment.',
+      tip: 'Create a USD 5.00 monthly subscription product in Waffo. Use the ID for the selected environment.',
     },
 
     {
@@ -1196,7 +1196,7 @@ export function getSettings(): Setting[] {
       type: 'text',
       group: 'openai',
       tab: 'ai',
-      tip: 'Required model ID for Tubitle sentence analysis. Daily quota: Free 3, Pro 100.',
+      tip: 'Required model ID for Tubitle sentence analysis. Daily quota: Free 2, Pro 30.',
     },
 
     // ─── AI / Anthropic ──────────────────────────────────────────────

@@ -272,7 +272,7 @@ export function App() {
             <option value="tubitle">{t("Tubitle 服务（有配额限制）")}</option>
             <option value="custom">{t("自己的大模型 API（不受 Tubitle 配额限制）")}</option>
           </select></div>
-          {form.analysisServiceMode === "tubitle" ? <p className="hint">{t("AI 解析需登录，免费版每天 2 次，Pro 每天 100 次。")}</p> : <>
+          {form.analysisServiceMode === "tubitle" ? <p className="hint">{t("AI 解析需登录，免费版每天 2 次，Pro 每天 30 次。")}</p> : <>
           <p className="hint">{t("不消耗 Tubitle 额度，费用与使用限额由你的 API 提供方决定。")}</p>
           <p className="hint">{t("填写 OpenAI 兼容接口的地址、API Key 和模型名称。无需登录 Tubitle 即可使用自备 API 解析句子。")}</p>
           <div className="grid">

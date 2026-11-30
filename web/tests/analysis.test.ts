@@ -55,13 +55,13 @@ test('completed retries are cached and failures release their slot once', async 
   await analysis.refund('refund', first.id);
   assert.equal((await analysis.quota('refund')).used, 1);
 });
-test('only an active recognized Pro subscription grants 100 uses', async () => {
+test('only an active recognized Pro subscription grants 30 uses', async () => {
   const now = new Date();
   await db().insert(subscription).values(['pro', 'expired'].map(id => ({ id, userId: id, subscriptionNo: id, subscriptionId: id, paymentProvider: 'test', status: 'active', productId: 'tubitle-pro-monthly', currentPeriodEnd: new Date(now.getTime() + (id === 'pro' ? 86400000 : -86400000)) })));
-  assert.equal((await analysis.quota('pro')).limit, 100);
+  assert.equal((await analysis.quota('pro')).limit, 30);
   assert.equal((await analysis.quota('expired')).limit, 2);
-  const results = await Promise.allSettled(Array.from({length: 101}, (_, i) => analysis.reserve('pro', `pro-${i}`, 'Hello.')));
-  assert.equal(results.filter(r => r.status === 'fulfilled').length, 100);
+  const results = await Promise.allSettled(Array.from({length: 31}, (_, i) => analysis.reserve('pro', `pro-${i}`, 'Hello.')));
+  assert.equal(results.filter(r => r.status === 'fulfilled').length, 30);
 });
 test('previous day usage does not reduce the next day quota', async () => {
   await analysis.reserve('reset', 'old', 'Hello.', new Date('2026-11-16T15:59:59Z'));

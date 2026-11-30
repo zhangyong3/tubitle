@@ -4,6 +4,7 @@ import { createFileRoute } from '@tanstack/react-router';
 import { toast } from 'sonner';
 
 import { Link } from '@/core/i18n/navigation';
+import { ANALYSIS_DAILY_LIMITS } from '@/config/learning-plans';
 import { getPricingProduct, PRO_MONTHLY_PRODUCT_ID } from '@/config/pricing';
 import { apiGet, apiPost } from '@/lib/api-client';
 import { m } from '@/paraglide/messages.js';
@@ -122,6 +123,11 @@ function MembershipPage() {
                       ? m['tubitle.pricing.pro3']()
                       : m['tubitle.pricing.free4']()}
                   </li>
+                  <li>
+                    {member.plan === 'pro'
+                      ? m['tubitle.pricing.proPodcast']()
+                      : m['tubitle.pricing.freePodcast']()}
+                  </li>
                 </ul>
                 {member.subscription?.status === 'active' && (
                   <div>
@@ -151,9 +157,14 @@ function MembershipPage() {
                 <CardContent className="space-y-4">
                   <p>{m['tubitle.membership.recurring']()}</p>
                   <ul className="list-disc space-y-2 pl-5">
-                    <li>{m['tubitle.pricing.pro1']()}</li>
+                    <li>
+                      {m['tubitle.pricing.pro1']({
+                        count: ANALYSIS_DAILY_LIMITS.pro,
+                      })}
+                    </li>
                     <li>{m['tubitle.pricing.pro2']()}</li>
                     <li>{m['tubitle.pricing.pro3']()}</li>
+                    <li>{m['tubitle.pricing.proPodcast']()}</li>
                   </ul>
                   <Button
                     disabled={!member.checkoutAvailable || checkout.isPending}

@@ -55,7 +55,7 @@ export const pricingCatalog: Record<string, PricingProduct> = {
     planName: 'Pro',
     description: 'Tubitle Pro monthly membership',
     type: PaymentType.SUBSCRIPTION,
-    priceInCents: 350,
+    priceInCents: 500,
     currency: 'usd',
     credits: 0,
     plan: { name: 'Pro', interval: PaymentInterval.MONTH, intervalCount: 1 },

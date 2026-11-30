@@ -1,6 +1,7 @@
 import { ArrowRight, Check } from 'lucide-react';
 
 import { Link } from '@/core/i18n/navigation';
+import { ANALYSIS_DAILY_LIMITS } from '@/config/learning-plans';
 import { getPricingProduct, PRO_MONTHLY_PRODUCT_ID } from '@/config/pricing';
 import { m } from '@/paraglide/messages.js';
 import { getLocale } from '@/paraglide/runtime.js';
@@ -14,8 +15,9 @@ export function Pricing() {
       features: [
         m['tubitle.pricing.free1'](),
         m['tubitle.pricing.free2'](),
-        m['tubitle.pricing.free3'](),
+        m['tubitle.pricing.free3']({ count: ANALYSIS_DAILY_LIMITS.free }),
         m['tubitle.pricing.free4'](),
+        m['tubitle.pricing.freePodcast'](),
       ],
       cta: m['tubitle.pricing.freeCta'](),
     },
@@ -30,9 +32,10 @@ export function Pricing() {
         ) + m['tubitle.membership.perMonth'](),
       description: m['tubitle.pricing.proDescription'](),
       features: [
-        m['tubitle.pricing.pro1'](),
+        m['tubitle.pricing.pro1']({ count: ANALYSIS_DAILY_LIMITS.pro }),
         m['tubitle.pricing.pro2'](),
         m['tubitle.pricing.pro3'](),
+        m['tubitle.pricing.proPodcast'](),
       ],
       cta: m['tubitle.pricing.proCta'](),
     },

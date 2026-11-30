@@ -1,3 +1,4 @@
+import { ANALYSIS_DAILY_LIMITS } from '@/config/learning-plans';
 import { m } from '@/paraglide/messages.js';
 import {
   Accordion,
@@ -13,7 +14,13 @@ export function FAQ() {
     { q: m['tubitle.faq.1.q'](), a: m['tubitle.faq.1.a']() },
     { q: m['tubitle.faq.2.q'](), a: m['tubitle.faq.2.a']() },
     { q: m['tubitle.faq.6.q'](), a: m['tubitle.faq.6.a']() },
-    { q: m['tubitle.faq.7.q'](), a: m['tubitle.faq.7.a']() },
+    {
+      q: m['tubitle.faq.7.q'](),
+      a: m['tubitle.faq.7.a']({
+        free: ANALYSIS_DAILY_LIMITS.free,
+        pro: ANALYSIS_DAILY_LIMITS.pro,
+      }),
+    },
     { q: m['tubitle.faq.8.q'](), a: m['tubitle.faq.8.a']() },
     { q: m['tubitle.faq.3.q'](), a: m['tubitle.faq.3.a']() },
   ];
