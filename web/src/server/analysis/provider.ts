@@ -1,6 +1,6 @@
-import { ANALYSIS_PROMPT } from './prompt';
+import { analysisPrompt } from '@/lib/analysis-prompt';
 
-export async function generateAnalysis(sentence: string, config: Record<string, string>, signal?: AbortSignal, onDelta?: (text: string) => void): Promise<string> {
+export async function generateAnalysis(sentence: string, targetLanguage: string, config: Record<string, string>, signal?: AbortSignal, onDelta?: (text: string) => void): Promise<string> {
   const base = new URL(config.openai_base_url || 'https://api.openai.com/v1');
   if (base.protocol !== 'https:' && !(base.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(base.hostname))) throw new Error('Invalid AI endpoint');
   if (!config.openai_api_key || !config.openai_model) throw new Error('AI_NOT_CONFIGURED');
@@ -8,7 +8,7 @@ export async function generateAnalysis(sentence: string, config: Record<string, 
   const response = await fetch(`${base.href.replace(/\/$/, '')}/chat/completions`, {
     method: 'POST', redirect: 'error', signal: upstreamSignal,
     headers: { Authorization: `Bearer ${config.openai_api_key}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ model: config.openai_model, stream: true, temperature: 0.2, max_tokens: 4096, messages: [{ role: 'system', content: ANALYSIS_PROMPT }, { role: 'user', content: sentence }] }),
+    body: JSON.stringify({ model: config.openai_model, stream: true, temperature: 0.2, max_tokens: 4096, messages: [{ role: 'system', content: analysisPrompt(targetLanguage) }, { role: 'user', content: sentence }] }),
   });
   if (!response.ok || !response.body) { await response.body?.cancel(); throw new Error('AI provider unavailable'); }
   const reader = response.body.getReader();

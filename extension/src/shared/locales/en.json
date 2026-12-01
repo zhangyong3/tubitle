@@ -317,6 +317,8 @@
   "词典暂不可用或页面结构已改变": "The dictionary is unavailable or its page format has changed",
   "此词典不支持所选词条语言": "This dictionary does not support the selected word language",
   "词条过长，请选择单词或短语": "The entry is too long. Select a word or short phrase",
+  "释义翻译失败，显示原文。": "Could not translate the definitions. Showing the originals.",
+  "翻译目标语言已更改，请重试": "The translation target has changed. Please try again.",
   "词典暂不可用，请稍后重试": "The dictionary is unavailable. Please try again later",
   "词典响应过大": "The dictionary response is too large",
   "不显示字幕": "Hide subtitles",

@@ -31,6 +31,7 @@ export interface AnalysisHistoryEntry extends HistoryBase {
   requestId: string;
   sentence: string;
   result: string;
+  targetLanguage?: string;
   videoId?: string;
   startMs?: number;
 }
@@ -136,6 +137,7 @@ export function recordAnalysisHistory(
     requestId: query.requestId,
     sentence: query.sentence.trim(),
     result: result.trim(),
+    targetLanguage: query.targetLanguage,
     videoId: query.videoId,
     videoTitle: query.videoTitle,
     startMs: query.startMs,

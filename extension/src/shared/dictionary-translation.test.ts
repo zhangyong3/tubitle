@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { localizeDictionaryResult, translateDictionaryText } from './dictionary-translation';
+import { localizeDictionaryResult, presentDictionaryResult, translateDictionaryText } from './dictionary-translation';
 import { parseYoudao, type OnlineDictionaryResult } from './online-dictionaries';
+import { LANGUAGES } from './languages';
 import { DEFAULT_SETTINGS } from './settings';
 
 const signal = () => new AbortController().signal;
@@ -45,8 +46,44 @@ it('fails explicitly instead of showing the wrong language when translation fail
 
 it('uses the selected Chrome Translator with the exact target from settings', async () => {
   const translate = vi.fn(async () => '学ぶ');
+  const availability = vi.fn(async () => 'available');
   vi.stubGlobal('chrome', { storage: { local: { get: async () => ({ settings: { ...DEFAULT_SETTINGS, targetLanguage: 'ja' } }) } } });
-  vi.stubGlobal('Translator', { availability: async () => 'available', create: async () => ({ translate }) });
+  vi.stubGlobal('Translator', { availability, create: async () => ({ translate }) });
   expect(await translateDictionaryText('学习', 'zh', 'ja', signal())).toBe('学ぶ');
+  expect(availability).toHaveBeenCalledWith({ sourceLanguage: 'zh', targetLanguage: 'ja' });
   expect(translate).toHaveBeenCalledWith('学习', { signal: expect.any(AbortSignal) });
+});
+
+it.each(LANGUAGES.map(([code]) => code))('uses the selected %s target for Chinese dictionary glosses', async (target) => {
+  const translate = vi.fn(async (text: string) => text);
+  await localizeDictionaryResult(bing, target, signal(), translate);
+  if (target === 'zh') expect(translate).not.toHaveBeenCalled();
+  else {
+    expect(translate.mock.calls).toEqual([
+      ['学习', 'zh', target, expect.any(AbortSignal)],
+      ['我学习日语。', 'zh', target, expect.any(AbortSignal)],
+    ]);
+  }
+});
+
+it('passes each side of a bilingual gloss with its actual source language', async () => {
+  const raw = parseYoudao({ ce: { word: { trs: [{ '#text': 'study', '#tran': '学习' }] } } }, '学习', 'zh');
+  const translate = vi.fn(async () => '学ぶ');
+  const result = await localizeDictionaryResult(raw, 'ja', signal(), translate);
+  expect(result.senses[0]?.definitions).toEqual(['学ぶ']);
+  expect(translate.mock.calls).toEqual([
+    ['study', 'en', 'ja', expect.any(AbortSignal)],
+    ['学习', 'zh', 'ja', expect.any(AbortSignal)],
+  ]);
+});
+
+it('retains dictionary entries when Chrome cannot translate them, and propagates cancellation', async () => {
+  const error = new Error('Chrome 不支持此翻译语言对，请切换引擎');
+  const translate = vi.fn(async () => { throw error; });
+  expect(await presentDictionaryResult(bing, 'ja', signal(), translate)).toEqual({ result: bing, translationError: error.message });
+  const controller = new AbortController();
+  await expect(presentDictionaryResult(bing, 'ja', controller.signal, async () => {
+    controller.abort();
+    throw error;
+  })).rejects.toMatchObject({ name: 'AbortError' });
 });

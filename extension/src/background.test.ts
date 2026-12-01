@@ -134,6 +134,18 @@ describe("subtitle translation from the extension background", () => {
     expect(new URL(String(request.mock.calls[0]![0])).searchParams.get("to")).toBe("ja");
   });
 
+  it("preserves the dictionary source and rejects a stale target before calling a provider", async () => {
+    targetLanguage = "fr";
+    const message = { type: "TRANSLATE", provider: "microsoft", text: "勉強", sourceLanguage: "ja", purpose: "dictionary" } as const;
+    const signal = new AbortController().signal;
+    await expect(requestSubtitleTranslation({ ...message, targetLanguage: "ja" }, signal)).rejects.toThrow("翻译目标语言已更改");
+    expect(request).not.toHaveBeenCalled();
+    await expect(requestSubtitleTranslation({ ...message, targetLanguage: "fr" }, signal)).resolves.toBe("译文");
+    const query = new URL(String(request.mock.lastCall![0])).searchParams;
+    expect(query.get("from")).toBe("ja");
+    expect(query.get("to")).toBe("fr");
+  });
+
   it("restricts sync messages to internal pages", async () => {
     const contentSender = { id: "qa-extension", url: "https://www.youtube.com/watch?v=abcdefghijk" };
     expect(await send({ type: "LEARNING_SYNC_STATUS" }, contentSender)).toMatchObject({ ok: false });

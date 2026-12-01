@@ -11,11 +11,12 @@ export interface AnalysisQuery {
   startMs?: number;
 }
 
+export type AnalysisStreamRequest = Pick<AnalysisQuery, "sentence" | "requestId" | "targetLanguage">;
+
 export async function streamSentenceAnalysis(
-  sentence: string,
+  request: AnalysisStreamRequest,
   onDelta: (delta: string) => void,
-  signal: AbortSignal,
-  requestId: string = crypto.randomUUID()
+  signal: AbortSignal
 ): Promise<void> {
   signal.throwIfAborted();
   await new Promise<void>((resolve, reject) => {
@@ -33,6 +34,6 @@ export async function streamSentenceAnalysis(
       signal.removeEventListener("abort", abort);
       if (!settled && !signal.aborted) { settled = true; reject(new Error("大模型连接意外中断")); }
     });
-    port.postMessage({ sentence, requestId });
+    port.postMessage(request);
   });
 }

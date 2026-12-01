@@ -144,7 +144,7 @@ export type ExtensionMessage =
   | { type: "LEARNING_SYNC_ENQUEUE"; record: import("./learning-sync").SyncRecord }
   | { type: "GET_SETTINGS" }
   | { type: "UPDATE_SETTINGS"; settings: Partial<ExtensionSettings> }
-  | { type: "TRANSLATE"; text: string; sourceLanguage?: string; provider: TranslationProvider; priority?: "current" | "prefetch"; purpose?: "dictionary" }
+  | { type: "TRANSLATE"; text: string; sourceLanguage?: string; targetLanguage?: string; provider: TranslationProvider; priority?: "current" | "prefetch"; purpose?: "dictionary" }
   | { type: "TEST_PROVIDER"; provider: TranslationProvider | "llm" }
   | { type: "OPEN_ANALYSIS"; sentence: string };
 

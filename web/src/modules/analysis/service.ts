@@ -25,10 +25,12 @@ export async function quota(userId: string, now = new Date()) {
   const limit = ANALYSIS_DAILY_LIMITS[plan];
   return { plan, limit, used: Number(row.used), remaining: Math.max(0, limit - Number(row.used)), resetsAt: window.end.toISOString(), day: window.day, timeZone: window.timeZone };
 }
-export async function reserve(userId: string, requestId: string, sentence: string, now = new Date()) {
+export async function reserve(userId: string, requestId: string, sentence: string, now = new Date(), targetLanguage = 'zh') {
   const currentQuota = await quota(userId, now);
   const day = currentQuota.day;
-  const sentenceHash = createHash('sha256').update(sentence).digest('hex');
+  // Keep legacy Simplified Chinese retries compatible with existing reservations.
+  const input = targetLanguage === 'zh' ? sentence : JSON.stringify([targetLanguage, sentence]);
+  const sentenceHash = createHash('sha256').update(input).digest('hex');
   const existing = async () => {
     const [row] = await db().select().from(analysisUsage).where(and(eq(analysisUsage.userId, userId), eq(analysisUsage.requestId, requestId))).limit(1);
     if (!row) return null;

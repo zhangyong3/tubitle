@@ -7,6 +7,7 @@ import { toast } from 'sonner';
 import { useSession } from '@/core/auth/client';
 import { apiDelete, apiGet, apiPatch } from '@/lib/api-client';
 import { formatVideoTime, type LearningList, type LearningItem } from '@/lib/learning';
+import { localizeAnalysisHeadings } from '@/lib/analysis-headings';
 import { m } from '@/paraglide/messages.js';
 import { getLocale } from '@/paraglide/runtime.js';
 import { useConfirm } from '@/hooks/use-confirm';
@@ -129,7 +130,15 @@ export function LearningLibrary() {
         <h2 lang="en">{active.text}</h2>
         {active.videoTitle && <p className="tt-study-source">{active.videoTitle}</p>}
         {active.translation && <section className="tt-study-explanation"><h3>{m['tubitle.library.meaning']()}</h3><p>{active.translation}</p></section>}
-        {active.analysis && !readDictionarySnapshots(active.analysis).length && <section className="tt-study-explanation"><h3>{m['tubitle.library.analysis']()}</h3><div>{active.analysis}</div></section>}
+        {active.analysis && !readDictionarySnapshots(active.analysis).length && <section className="tt-study-explanation">
+          <h3>{m['tubitle.library.analysis']()}</h3>
+          <div>{active.kind === 'sentence' ? localizeAnalysisHeadings(active.analysis, {
+            翻译: m['tubitle.library.analysis.translation'](),
+            结构: m['tubitle.library.analysis.structure'](),
+            词汇: m['tubitle.library.analysis.vocabulary'](),
+            短语: m['tubitle.library.analysis.phrases'](),
+          }) : active.analysis}</div>
+        </section>}
         {active.context && <section className="tt-study-explanation"><h3>{m['tubitle.library.contextLabel']()}</h3><p>{active.context}</p></section>}
         {active.note && <section className="tt-study-explanation"><h3>{m['tubitle.library.noteLabel']()}</h3><p>{active.note}</p></section>}
         {active.kind === 'word' && (readDictionarySnapshots(active.analysis).length ? <SavedDictionaries value={active.analysis!} /> : <WordNetDefinition key={active.text} word={active.text} />)}

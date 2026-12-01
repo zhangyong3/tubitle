@@ -7,8 +7,13 @@ import { generateAnalysis } from '@/server/analysis/provider';
 import { readLearningBody } from '@/server/learning/api';
 import { enforceMinIntervalRateLimit } from '@/lib/rate-limit';
 import { respData, respJson } from '@/lib/resp';
+import { isAnalysisLanguage } from '@/lib/analysis-prompt';
 
-const input = z.object({ sentence: z.string().trim().min(1).max(2000), requestId: z.string().uuid() }).strict();
+const input = z.object({
+  sentence: z.string().trim().min(1).max(2000),
+  requestId: z.string().uuid(),
+  targetLanguage: z.string().refine(isAnalysisLanguage).default('zh'),
+}).strict();
 // Non-literal import also permits the Node deployment and isolated API tests.
 const CF_WORKERS_MODULE = 'cloudflare:workers';
 export async function handleExtensionAnalysis(request: Request) {
@@ -26,7 +31,7 @@ export async function handleExtensionAnalysis(request: Request) {
     if (request.method === 'GET') return respData(await analysis.quota(access.userId), { headers });
     const parsed = input.safeParse(await readLearningBody(request, 16384));
     if (!parsed.success) return respJson(-1, '解析请求格式无效', undefined, { status: 400, headers });
-    reservation = await analysis.reserve(access.userId, parsed.data.requestId, parsed.data.sentence);
+    reservation = await analysis.reserve(access.userId, parsed.data.requestId, parsed.data.sentence, undefined, parsed.data.targetLanguage);
     const owner = userId;
     const claimed = reservation;
     const config = claimed.result ? {} : await getAllConfigs();
@@ -45,7 +50,7 @@ export async function handleExtensionAnalysis(request: Request) {
         try {
           signal.throwIfAborted();
           const delta = (content: string) => send({ choices: [{ delta: { content } }] });
-          const result = claimed.result ?? await generateAnalysis(parsed.data.sentence, config, signal, delta);
+          const result = claimed.result ?? await generateAnalysis(parsed.data.sentence, parsed.data.targetLanguage, config, signal, delta);
           signal.throwIfAborted();
           if (claimed.result) delta(result);
           else await analysis.complete(owner, claimed.id, result);

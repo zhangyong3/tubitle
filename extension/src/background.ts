@@ -6,7 +6,7 @@ import { SYNC_ALARM } from "./shared/learning-sync";
 import { sourceLanguage, shouldSkipTranslation } from "./shared/languages";
 import { getSettings, updateSettings } from "./shared/settings";
 import type { ExtensionMessage, MessageResponse, TranslationProvider } from "./shared/types";
-import { ANALYSIS_QUERY_KEY } from "./shared/analysis-stream";
+import { ANALYSIS_QUERY_KEY, type AnalysisStreamRequest } from "./shared/analysis-stream";
 import { cacheTranslation, getCachedTranslation } from "./background-cache";
 import { getTubitleModel, MicrosoftRateLimitError, requestAnalysis, translateLocally } from "./local-providers";
 import { SmoothRateLimit } from "./shared/smooth-rate-limit";
@@ -185,11 +185,14 @@ async function runTranslation(job: TranslationJob): Promise<string> {
   throw new Error("翻译请求失败");
 }
 
-async function enqueueTranslation(text: string, provider: TranslationProvider, priority: "current" | "prefetch" = "prefetch", trackLanguage = "", signal?: AbortSignal, purpose?: "dictionary"): Promise<string> {
+async function enqueueTranslation(text: string, provider: TranslationProvider, priority: "current" | "prefetch" = "prefetch", trackLanguage = "", signal?: AbortSignal, purpose?: "dictionary", expectedTarget?: string): Promise<string> {
   const settings = await getSettings();
   provider = settings.provider;
   signal?.throwIfAborted();
-  const source = sourceLanguage(text, trackLanguage);
+  if (purpose === "dictionary" && expectedTarget && expectedTarget !== settings.targetLanguage) {
+    throw new Error("翻译目标语言已更改，请重试");
+  }
+  const source = purpose === "dictionary" && trackLanguage ? trackLanguage : sourceLanguage(text, trackLanguage);
   if (purpose !== "dictionary" && shouldSkipTranslation(source, settings)) return "";
   const accountSelection = settings.serviceMode === "tubitle" ? await getAccountTranslationSelection() : undefined;
   const expectedModel = !accountSelection && provider === "hy-mt-local" ? await getTubitleModel(settings) : undefined;
@@ -300,7 +303,7 @@ chrome.runtime.onMessage.addListener((message: ExtensionMessage, _sender, sendRe
         case "LEARNING_SYNC_ENQUEUE": await enqueueLearning(message.record); sendResponse({ ok: true, data: null }); break;
         case "GET_SETTINGS": sendResponse({ ok: true, data: await getSettings() }); break;
         case "UPDATE_SETTINGS": sendResponse({ ok: true, data: await updateSettings(message.settings) }); break;
-        case "TRANSLATE": sendResponse({ ok: true, data: await enqueueTranslation(message.text, message.provider, message.priority, message.sourceLanguage, undefined, message.purpose) }); break;
+        case "TRANSLATE": sendResponse({ ok: true, data: await enqueueTranslation(message.text, message.provider, message.priority, message.sourceLanguage, undefined, message.purpose, message.targetLanguage) }); break;
         case "TEST_PROVIDER": {
           const settings = await getSettings();
           if (message.provider === "llm") {
@@ -318,7 +321,8 @@ chrome.runtime.onMessage.addListener((message: ExtensionMessage, _sender, sendRe
         case "OPEN_ANALYSIS": {
           const sentence = message.sentence.trim();
           if (!sentence) throw new Error("当前没有可解析的句子");
-          await chrome.storage.local.set({ [ANALYSIS_QUERY_KEY]: { sentence, requestId: crypto.randomUUID(), createdAt: Date.now() } });
+          const { targetLanguage } = await getSettings();
+          await chrome.storage.local.set({ [ANALYSIS_QUERY_KEY]: { sentence, targetLanguage, requestId: crypto.randomUUID(), createdAt: Date.now() } });
           sendResponse({ ok: true, data: null });
           break;
         }
@@ -340,7 +344,7 @@ chrome.runtime.onConnect.addListener((port) => {
     port.onMessage.addListener((message: SubtitleTranslationRequest) => {
       if (started || message.type !== "TRANSLATE") return;
       started = true;
-      void enqueueTranslation(message.text, message.provider, message.priority, message.sourceLanguage, controller.signal, message.purpose)
+      void enqueueTranslation(message.text, message.provider, message.priority, message.sourceLanguage, controller.signal, message.purpose, message.targetLanguage)
         .then((data) => reply({ ok: true, data }), (error: unknown) => reply({ ok: false, error: errorMessage(error), ...translationErrorDetails(error) }));
     });
     return;
@@ -349,10 +353,10 @@ chrome.runtime.onConnect.addListener((port) => {
   if (port.sender?.id !== chrome.runtime.id || !port.sender.url?.startsWith(chrome.runtime.getURL(""))) { port.disconnect(); return; }
   let controller: AbortController | undefined;
   port.onDisconnect.addListener(() => controller?.abort());
-  port.onMessage.addListener((message: { sentence?: string; requestId?: string }) => {
+  port.onMessage.addListener((message: AnalysisStreamRequest) => {
     if (!message.sentence || controller) return;
     controller = new AbortController();
-    void streamAnalysis(message.sentence, message.requestId || crypto.randomUUID(), controller.signal, (payload) => port.postMessage(payload))
+    void streamAnalysis(message, controller.signal, (payload) => port.postMessage(payload))
       .catch((error) => {
         if (controller?.signal.aborted) return;
         try { port.postMessage({ error: errorMessage(error), ...(error instanceof AnalysisAccessError ? { reason: error.reason, actionUrl: error.actionUrl } : {}) }); }
@@ -362,8 +366,11 @@ chrome.runtime.onConnect.addListener((port) => {
   });
 });
 
-async function streamAnalysis(sentence: string, requestId: string, signal: AbortSignal, emit: (payload: { delta?: string; done?: boolean }) => void): Promise<void> {
-  const response = await requestSentenceAnalysis(sentence, requestId, await getSettings(), signal);
+async function streamAnalysis(request: AnalysisStreamRequest, signal: AbortSignal, emit: (payload: { delta?: string; done?: boolean }) => void): Promise<void> {
+  const settings = await getSettings();
+  const response = await requestSentenceAnalysis(request.sentence, request.requestId || crypto.randomUUID(), {
+    ...settings, targetLanguage: request.targetLanguage || settings.targetLanguage
+  }, signal);
   await readAnalysisResponse(response, (delta) => emit({ delta }), signal);
   emit({ done: true });
 }

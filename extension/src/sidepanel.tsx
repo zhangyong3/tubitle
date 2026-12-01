@@ -1,6 +1,8 @@
 import { startPanelAutoReturn } from "./shared/panel-auto-return";
 import { SubtitleToolbar } from "./subtitle-toolbar";
 import { OnlineDictionaries } from "./online-dictionaries";
+import { AnalysisText } from "./analysis-text";
+import { copyAnalysisToClipboard } from "./shared/analysis-copy";
 import { dictionaryLanguage, normalizeOnlineDictionaries, type OnlineDictionary } from "./shared/online-dictionaries";
 import { HistoryDeleteButton } from "./history-delete-button";
 import { t, initializeI18n, getUiLanguage } from "./shared/i18n";
@@ -239,6 +241,7 @@ function App() {
   const [savedTranslation, setSavedTranslation] = useState(false);
   const [analysisSentence, setAnalysisSentence] = useState("");
   const [analysisText, setAnalysisText] = useState("");
+  const [analysisLanguage, setAnalysisLanguage] = useState<string>();
   const [analysisStatus, setAnalysisStatus] = useState<"streaming" | "done" | "error">("streaming");
   const [analysisError, setAnalysisError] = useState("");
   const [analysisAction, setAnalysisAction] = useState<{reason?: string; actionUrl?: string}>({});
@@ -326,17 +329,17 @@ function App() {
     upstreamText.current = "";
     const analysisSourceLanguage = query.sourceLanguage || (query.videoId === transcriptRef.current?.videoId ? transcriptRef.current?.sourceLanguage : undefined);
     const analysisTargetLanguage = query.targetLanguage || lookupLanguageRef.current;
+    setAnalysisLanguage(analysisTargetLanguage);
     const controller = new AbortController();
     analysisController.current = controller;
     void streamSentenceAnalysis(
-      query.sentence,
+      { sentence: query.sentence, requestId: query.requestId, targetLanguage: analysisTargetLanguage },
       (delta) => {
         if (controller.signal.aborted || analysisController.current !== controller) return;
         setAnalysisText((current) => current + delta);
         upstreamText.current += delta;
       },
-      controller.signal,
-      query.requestId
+      controller.signal
     ).then(() => {
       if (analysisController.current !== controller) return;
       setAnalysisStatus("done");
@@ -346,7 +349,7 @@ function App() {
         analysis: upstreamText.current, videoId: query.videoId || "", videoTitle: query.videoTitle,
         startSeconds: Math.max(0, Math.floor((query.startMs || 0) / 1000))
       } }).catch(() => undefined);
-      void recordAnalysisHistory(query, upstreamText.current, historyRetentionDaysRef.current).then(setHistory);
+      void recordAnalysisHistory({ ...query, targetLanguage: analysisTargetLanguage }, upstreamText.current, historyRetentionDaysRef.current).then(setHistory);
     }).catch((error: unknown) => {
       if (controller.signal.aborted || analysisController.current !== controller) return;
       setAnalysisAction(error instanceof Error ? error as Error & {reason?: string; actionUrl?: string} : {});
@@ -436,7 +439,7 @@ function App() {
           entry.type === "analysis" && entry.requestId === analysisQuery.requestId
         );
         if (saved) openSavedAnalysis(saved);
-        else analyze(analysisQuery);
+        else analyze({ ...analysisQuery, targetLanguage: analysisQuery.targetLanguage || settings.targetLanguage });
       }
     });
     const listener = (changes: Record<string, chrome.storage.StorageChange>, area: string) => {
@@ -479,10 +482,9 @@ function App() {
   }, []);
 
   async function copyAnalysis() {
-    const content = t("原句：{0}\n{1}", analysisSentence, analysisText).trim();
-    if (!content) return;
+    if (!analysisSentence.trim()) return;
     try {
-      await navigator.clipboard.writeText(content);
+      await copyAnalysisToClipboard(analysisSentence, analysisText, { language: analysisLanguage, plain: savedTranslation });
       setCopyStatus("已复制 ✓");
     } catch {
       setCopyStatus("复制失败");
@@ -497,6 +499,7 @@ function App() {
     setSavedTranslation(entry.type === "translation");
     setAnalysisSentence(entry.sentence);
     setAnalysisText(entry.result);
+    setAnalysisLanguage(entry.type === "analysis" ? entry.targetLanguage : undefined);
     setAnalysisError("");
     setAnalysisAction({});
     setAnalysisStatus("done");
@@ -541,9 +544,9 @@ function App() {
           {analysisSentence.trim() && <button type="button" onClick={() => void copyAnalysis()}>{t(copyStatus)}</button>}
         </header>
         {analysisSentence.trim() ? <>
-        <section className="analysis-original"><div className="analysis-label">{t("原句")}</div><p>{analysisSentence}</p></section>
+        <section className="analysis-original"><div className="analysis-label">{t("原句")}</div><p dir="auto">{analysisSentence}</p></section>
         <section className="analysis-output">
-          {analysisText ? <AnalysisText value={analysisText} /> : <div className="analysis-waiting">{analysisStatus === "streaming" ? t("正在获取解析…") : t("未生成解析")}</div>}
+          {analysisText ? <AnalysisText value={analysisText} language={analysisLanguage} plain={savedTranslation} /> : <div className="analysis-waiting">{analysisStatus === "streaming" ? t("正在获取解析…") : t("未生成解析")}</div>}
           {analysisStatus === "streaming" && <span className="typewriter-cursor" aria-hidden="true" />}
         </section>
         {analysisError && analysisAction.reason !== "LOGIN_REQUIRED" && <div className="analysis-stream-error">{t(analysisError)}
@@ -880,15 +883,6 @@ function analysisPreview(value: string): string {
 function formatHistoryTime(createdAt: number): string {
   const date = new Date(createdAt);
   return date.toLocaleTimeString(getUiLanguage(), { hour: "2-digit", minute: "2-digit" });
-}
-
-function AnalysisText({ value }: { value: string }) {
-  return <div className="analysis-text">{value.split("\n").map((line, index) => {
-    const heading = /^(翻译|结构|词汇|短语)\s*[：:](.*)$/.exec(line);
-    return <div className={heading ? "analysis-line heading" : "analysis-line"} key={index}>
-      {heading ? <><strong>{t(heading[1]!)}</strong><span>{heading[2]}</span></> : line || "\u00a0"}
-    </div>;
-  })}</div>;
 }
 
 initializeI18n(true);

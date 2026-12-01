@@ -44,7 +44,7 @@ export function Hero() {
           <Captions size={16} />
         </div>
         <img
-          src="/images/product/workspace-bbc-earth.jpg"
+          src="/images/product/workspace-bbc-earth.webp"
           alt={m['tubitle.showcase.workspaceAlt']()}
           width="1765"
           height="702"

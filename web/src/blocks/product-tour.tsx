@@ -20,9 +20,9 @@ export function ProductTour() {
       title: m['tubitle.showcase.subTitle'](),
       text: m['tubitle.showcase.subText'](),
       detail: m['tubitle.showcase.subDetail'](),
-      image: 'subtitles.jpg',
-      width: 500,
-      height: 700,
+      image: 'subtitles.webp',
+      width: 650,
+      height: 910,
     },
     {
       icon: Search,
@@ -30,9 +30,9 @@ export function ProductTour() {
       title: m['tubitle.showcase.wordTitle'](),
       text: m['tubitle.showcase.wordText'](),
       detail: m['tubitle.showcase.wordDetail'](),
-      image: 'dictionary.jpg',
-      width: 500,
-      height: 700,
+      image: 'dictionary.webp',
+      width: 650,
+      height: 910,
     },
     {
       icon: ScanText,
@@ -40,9 +40,9 @@ export function ProductTour() {
       title: m['tubitle.showcase.sentenceTitle'](),
       text: m['tubitle.showcase.sentenceText'](),
       detail: m['tubitle.showcase.sentenceDetail'](),
-      image: 'sentence-analysis-panel-v2.jpg',
-      width: 533,
-      height: 766,
+      image: 'sentence-analysis-panel-v2.webp',
+      width: 650,
+      height: 934,
     },
     {
       icon: History,
@@ -50,9 +50,9 @@ export function ProductTour() {
       title: m['tubitle.showcase.historyTitle'](),
       text: m['tubitle.showcase.historyText'](),
       detail: m['tubitle.showcase.historyDetail'](),
-      image: 'history-panel.jpg',
-      width: 532,
-      height: 757,
+      image: 'history-panel.webp',
+      width: 650,
+      height: 925,
     },
   ];
   return (
@@ -156,12 +156,12 @@ export function ProductTour() {
         <div className="tt-library-evidence">
           <figure>
             <a
-              href="/images/product/library-review.jpg"
+              href="/images/product/library-review.webp"
               target="_blank"
               rel="noopener noreferrer"
             >
               <img
-                src="/images/product/library-review.jpg"
+                src="/images/product/library-review.webp"
                 width="1676"
                 height="1008"
                 loading="lazy"

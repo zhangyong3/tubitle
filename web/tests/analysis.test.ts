@@ -79,8 +79,10 @@ test('API requires login, blocks exhausted accounts, refunds provider failures a
   const realFetch = globalThis.fetch;
   let calls = 0;
   let fail = false;
-  globalThis.fetch = async () => {
+  let prompt = '';
+  globalThis.fetch = async (_url, init) => {
     calls++;
+    prompt = JSON.parse(String(init?.body)).messages[0].content;
     return fail ? new Response('Unavailable', { status: 503 }) : Response.json({ choices: [{ finish_reason: 'stop', message: { content: '翻译：你好\n结构：问候语' } }] });
   };
   const send = (login?: {cookie: string; userId: string}, requestId = crypto.randomUUID(), extra = {}) => {
@@ -98,6 +100,7 @@ test('API requires login, blocks exhausted accounts, refunds provider failures a
     assert.equal((await denied.json()).data.reason, 'QUOTA_EXHAUSTED');
     assert.equal(calls, 0);
     assert.equal((await send(credential, crypto.randomUUID(), { plan: 'pro' })).status, 400);
+    assert.equal((await send(credential, crypto.randomUUID(), { targetLanguage: 'invalid language' })).status, 400);
     await saveConfigs({ openai_base_url: 'https://ai.example.test/v1', openai_api_key: 'test-only-key', openai_model: 'test-model' });
     fail = true;
     const failed = await send(credential);
@@ -108,16 +111,25 @@ test('API requires login, blocks exhausted accounts, refunds provider failures a
     const response = await send(credential, requestId);
     assert.equal(response.status, 200);
     assert.match(await response.text(), /你好/);
+    assert.match(prompt, /Simplified Chinese \(zh\)/);
     const before = calls;
     const cached = await send(credential, requestId);
     assert.equal(cached.status, 200);
     assert.match(await cached.text(), /你好/);
     assert.equal(calls, before);
     assert.equal((await analysis.quota(credential.userId)).used, 1);
+    const mismatch = await send(credential, requestId, { targetLanguage: 'ja' });
+    assert.equal(mismatch.status, 409);
+    assert.equal((await mismatch.json()).data.reason, 'REQUEST_MISMATCH');
+    assert.equal(calls, before);
+    const japanese = await send(credential, crypto.randomUUID(), { targetLanguage: 'ja' });
+    assert.equal(japanese.status, 200);
+    await japanese.text();
+    assert.match(prompt, /Japanese \(ja\)/);
     const { getAuth } = await import('../src/core/auth');
     await getAuth().api.signOut({ headers: new Headers({cookie: credential.cookie}) });
     assert.equal((await send(credential)).status, 401);
-    assert.equal(calls, before);
+    assert.equal(calls, before + 1);
   } finally { globalThis.fetch = realFetch; }
 });
 

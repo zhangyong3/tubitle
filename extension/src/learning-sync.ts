@@ -164,10 +164,10 @@ export async function requestAccountTranslation(text: string, source: string, ta
   signal?.throwIfAborted();
   return payload.data.translation;
 }
-export async function requestAccountAnalysis(sentence: string, requestId: string, signal: AbortSignal): Promise<Response> {
+export async function requestAccountAnalysis(sentence: string, requestId: string, signal: AbortSignal, targetLanguage?: string): Promise<Response> {
   const account = await refreshAccount();
   if (!account) throw new AnalysisAccessError('请先登录 Tubitle 后使用 AI 解析', 'LOGIN_REQUIRED', `${TUBITLE_SITE_URL}/zh/sign-in`);
-  const response = await request('analysis', { sentence, requestId }, account.userId, signal);
+  const response = await request('analysis', { sentence, requestId, targetLanguage }, account.userId, signal);
   if (response.ok && response.headers.get('content-type')?.includes('text/event-stream') && response.body) {
     try {
       if ((await refreshAccount())?.userId !== account.userId) throw new Error('账户已切换，请重新发起解析');

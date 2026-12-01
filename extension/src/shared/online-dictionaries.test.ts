@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { dictionaryLanguage, dictionarySupports, normalizeOnlineDictionaries, parseYoudao, lookupOnlineDictionary, lookupDictionaryWithFallback } from './online-dictionaries';
+import { dictionaryLanguage, dictionaryQueryLanguage, dictionarySupports, dictionaryUrl, normalizeOnlineDictionaries, parseYoudao, lookupOnlineDictionary, lookupDictionaryWithFallback } from './online-dictionaries';
 import { dictionaryTokens, normalizeDictionaryText } from './dictionary-lookup';
+import { LANGUAGES } from './languages';
 afterEach(()=>vi.unstubAllGlobals());
 it('preserves empty multi-selection and migrates absent settings to WordNet',()=>{
  expect(normalizeOnlineDictionaries(undefined)).toEqual(['wordnet']);
@@ -75,4 +76,45 @@ it('uses English WordNet when the selected language is unsupported', async () =>
  vi.stubGlobal('fetch',fetch);
  const result=await lookupDictionaryWithFallback('wordnet','fallback-regression','zh',new AbortController().signal);
  expect(result.language).toBe('en');expect(fetch).toHaveBeenCalledOnce();
+});
+
+it.each(LANGUAGES.map(([code]) => code))('routes the %s subtitle language to supported dictionaries only', (code) => {
+  const expected = code === 'zh-TW' ? 'zh' : code;
+  expect(dictionaryQueryLanguage('bing', code)).toBe(['zh', 'en'].includes(expected) ? expected : undefined);
+  expect(dictionaryQueryLanguage('youdao', code)).toBe(['zh', 'en', 'ja', 'ko', 'fr'].includes(expected) ? expected : undefined);
+});
+
+it.each([
+  ['en-US', 'reinstated', 'en'],
+  ['zh-TW', '學習', 'en'],
+  ['ja-JP', '勉強', 'ja'],
+  ['ko-KR', '공부', 'ko'],
+  ['fr-FR', 'école', 'fr'],
+])('passes the same Youdao language code to the request and website for %s', async (source, word, expected) => {
+  const fetch = vi.fn(async (_url: string) => Response.json({}));
+  vi.stubGlobal('fetch', fetch);
+  const language = dictionaryLanguage(word, source);
+  await lookupDictionaryWithFallback('youdao', word, language, new AbortController().signal);
+  for (const [url] of fetch.mock.calls) {
+    expect(new URL(url).searchParams.get('q')).toBe(word);
+    expect(new URL(url).searchParams.get('le')).toBe(expected);
+  }
+  const link = new URL(dictionaryUrl('youdao', word, language));
+  expect(link.searchParams.get('word')).toBe(word);
+  expect(link.searchParams.get('lang')).toBe(expected);
+  expect(fetch).toHaveBeenCalledTimes(expected === 'en' && language === 'zh' ? 2 : 1);
+});
+
+it('uses the Bing English–Chinese endpoint without substituting the display language', async () => {
+  const fetch = vi.fn(async (_url: string) => new Response(null, { status: 503 }));
+  vi.stubGlobal('fetch', fetch);
+  for (const [word, source] of [['reinstated', 'en-US'], ['學習', 'zh-TW']] as const) {
+    await expect(lookupDictionaryWithFallback('bing', word, source, new AbortController().signal)).rejects.toThrow('词典暂不可用');
+    const query = new URL(fetch.mock.lastCall![0]).searchParams;
+    expect(Object.fromEntries(query)).toEqual({ q: word, FORM: 'BDVSP6', cc: 'cn' });
+  }
+  fetch.mockClear();
+  await expect(lookupDictionaryWithFallback('bing', '勉強', 'ja', new AbortController().signal)).rejects.toThrow('不支持');
+  await expect(lookupDictionaryWithFallback('youdao', 'Haus', 'de', new AbortController().signal)).rejects.toThrow('不支持');
+  expect(fetch).not.toHaveBeenCalled();
 });

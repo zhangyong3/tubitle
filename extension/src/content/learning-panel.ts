@@ -61,6 +61,7 @@ export class PageLearningPanel {
     root.append(style);
 
     this.frame.className = "frame";
+    this.frame.allow = "translator; clipboard-write";
     this.frame.src = chrome.runtime.getURL("sidepanel.html?embedded=1");
     this.frame.title = t("Tubitle 学习面板");
 

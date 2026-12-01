@@ -2,7 +2,7 @@ import { languageFamily } from './languages';
 import { translateInChrome } from './chrome-translator';
 import { requestSubtitleTranslation } from './subtitle-translation';
 import { getSettings } from './settings';
-import type { OnlineDictionaryResult } from './online-dictionaries';
+import { dictionaryLanguage, type OnlineDictionaryResult } from './online-dictionaries';
 
 export type DictionaryTranslator = (text: string, source: string, target: string, signal: AbortSignal) => Promise<string>;
 
@@ -19,7 +19,7 @@ export const translateDictionaryText: DictionaryTranslator = async (text, source
       throw error;
     }
   }
-  return requestSubtitleTranslation({ type: 'TRANSLATE', text, sourceLanguage: source, provider: settings.provider, priority: 'current', purpose: 'dictionary' }, signal);
+  return requestSubtitleTranslation({ type: 'TRANSLATE', text, sourceLanguage: source, targetLanguage: target, provider: settings.provider, priority: 'current', purpose: 'dictionary' }, signal);
 };
 
 export async function localizeDictionaryResult(result: OnlineDictionaryResult, target: string, signal: AbortSignal, translate: DictionaryTranslator = translateDictionaryText): Promise<OnlineDictionaryResult> {
@@ -27,7 +27,7 @@ export async function localizeDictionaryResult(result: OnlineDictionaryResult, t
   async function text(value: string): Promise<string> {
     signal.throwIfAborted();
     if (!value.trim()) return value;
-    const source = /\p{Script=Han}/u.test(value) ? 'zh' : 'en';
+    const source = dictionaryLanguage(value, 'en');
     if (source === target || (source !== 'zh' && source === languageFamily(target))) return value;
     let request = pending.get(value);
     if (!request) {
@@ -43,7 +43,11 @@ export async function localizeDictionaryResult(result: OnlineDictionaryResult, t
   const senses = [];
   for (const sense of result.senses) {
     const definitions = [];
-    for (const definition of sense.definitions) definitions.push(await text(definition));
+    for (const definition of sense.definitions) {
+      const parts = [];
+      for (const part of definition.split(' — ')) parts.push(await text(part));
+      definitions.push([...new Set(parts)].join(' — '));
+    }
     const examples = [];
     for (const example of sense.examples) {
       const [original, ...translations] = example.split(' — ');
@@ -54,4 +58,14 @@ export async function localizeDictionaryResult(result: OnlineDictionaryResult, t
   }
   signal.throwIfAborted();
   return { ...result, senses };
+}
+
+export async function presentDictionaryResult(result: OnlineDictionaryResult, target: string, signal: AbortSignal, translate: DictionaryTranslator = translateDictionaryText) {
+  try {
+    return { result: await localizeDictionaryResult(result, target, signal, translate) };
+  } catch (error) {
+    signal.throwIfAborted();
+    if (error instanceof DOMException && error.name === 'AbortError') throw error;
+    return { result, translationError: error instanceof Error ? error.message : '翻译暂时不可用' };
+  }
 }

@@ -1,3 +1,4 @@
+import { languageFamily } from './languages';
 import { lookupWordNet } from './wordnet';
 export const ONLINE_DICTIONARIES = [
   ['bing', '必应词典', 'https://www.bing.com/*'],
@@ -10,17 +11,25 @@ export function normalizeOnlineDictionaries(value: unknown): OnlineDictionary[] 
   return ONLINE_DICTIONARIES.flatMap(([id]) => value.includes(id) ? [id] : []);
 }
 export function dictionaryLanguage(word: string, track = ''): string {
+  const family = languageFamily(track);
   if (/[\u3040-\u30ff]/u.test(word)) return 'ja';
   if (/[\uac00-\ud7af]/u.test(word)) return 'ko';
-  if (/\p{Script=Cyrillic}/u.test(word)) return track.split('-')[0] === 'uk' ? 'uk' : 'ru';
+  if (/\p{Script=Cyrillic}/u.test(word)) return family === 'uk' ? 'uk' : 'ru';
   if (/\p{Script=Arabic}/u.test(word)) return 'ar';
   if (/\p{Script=Thai}/u.test(word)) return 'th';
-  if (/\p{Script=Han}/u.test(word)) return /^(ja|zh)/i.test(track) ? track.split('-')[0]!.toLowerCase() : 'zh';
+  if (/\p{Script=Han}/u.test(word)) return family === 'ja' ? 'ja' : 'zh';
   // Latin spelling alone cannot distinguish English, French, German, etc.
-  return track.toLowerCase().split('-')[0] || 'auto';
+  return family || 'auto';
 }
 export function dictionarySupports(provider: OnlineDictionary, language: string): boolean {
+  language = languageFamily(language);
   return provider === 'wordnet' ? language === 'en' : provider === 'bing' ? ['en', 'zh'].includes(language) : ['en', 'zh', 'ja', 'ko', 'fr'].includes(language);
+}
+export function dictionaryQueryLanguage(provider: OnlineDictionary, language: string): string | undefined {
+  const family = languageFamily(language);
+  if (dictionarySupports(provider, family)) return family;
+  if (provider === 'wordnet' || !family || family === 'auto') return 'en';
+  return undefined;
 }
 export interface OnlineSense { partOfSpeech: string; definitions: string[]; examples: string[] }
 export interface OnlineDictionaryResult { lemma: string; senses: OnlineSense[]; phonetics?: string[] }
@@ -73,14 +82,19 @@ export function parseBing(doc: ParentNode, word: string): OnlineDictionaryResult
   const phonetics=[...doc.querySelectorAll('.hd_pr, .hd_prUS')].map(node=>node.textContent?.trim() || '').filter(Boolean);
   return limit({lemma:lemma || word,senses,phonetics});
 }
+function youdaoLanguage(language: string): string {
+  const family = languageFamily(language);
+  return family === 'zh' ? 'en' : family;
+}
 export function dictionaryUrl(provider: OnlineDictionary, word: string, language: string): string {
   if(provider==='bing') return `https://www.bing.com/dict/search?${new URLSearchParams({q:word,FORM:'BDVSP6',cc:'cn'})}`;
-  if(provider==='youdao') return `https://dict.youdao.com/result?${new URLSearchParams({word,lang:language==='zh'?'en':language})}`;
+  if(provider==='youdao') return `https://dict.youdao.com/result?${new URLSearchParams({word,lang:youdaoLanguage(language)})}`;
   return `https://en-word.net/lemma/${encodeURIComponent(word)}`;
 }
 const cache = new Map<string,{at:number;result:OnlineDictionaryResult}>();
 export async function lookupOnlineDictionary(provider: OnlineDictionary, word: string, language: string, signal: AbortSignal): Promise<OnlineDictionaryResult> {
   signal.throwIfAborted();
+  language = languageFamily(language);
   if(!dictionarySupports(provider,language)) throw new Error('此词典不支持所选词条语言');
   if(!word.trim() || word.length>150) throw new Error('词条过长，请选择单词或短语');
   const key=JSON.stringify([provider,language,word]);
@@ -96,7 +110,7 @@ export async function lookupOnlineDictionary(provider: OnlineDictionary, word: s
     const url = provider === 'bing' ? dictionaryUrl(provider, word, language)
       : `https://dict.youdao.com/jsonapi_s?${new URLSearchParams({
         doctype: 'json', jsonversion: '4', q: word,
-        le: language === 'zh' ? 'en' : language, t: '3', client: 'web', keyfrom: 'webdict',
+        le: youdaoLanguage(language), t: '3', client: 'web', keyfrom: 'webdict',
       })}`;
     const response = await fetch(url, {
       method: 'GET', credentials: 'omit', redirect: 'error', signal: deadline,
@@ -117,9 +131,12 @@ export async function lookupOnlineDictionary(provider: OnlineDictionary, word: s
 }
 
 export async function lookupDictionaryWithFallback(provider: OnlineDictionary, word: string, language: string, signal: AbortSignal): Promise<OnlineDictionaryResult & { language: string }> {
-  const selected = dictionarySupports(provider, language) ? language : 'en';
+  signal.throwIfAborted();
+  const selected = dictionaryQueryLanguage(provider, language);
+  if (!selected) throw new Error('此词典不支持所选词条语言');
   const result = await lookupOnlineDictionary(provider, word, selected, signal);
-  if (result.senses.length || selected === 'en') return { ...result, language: selected };
+  // Youdao returns both Chinese-to-English and English entries on its bilingual channel.
+  if (result.senses.length || provider !== 'youdao' || selected !== 'zh') return { ...result, language: selected };
   const fallback = await lookupOnlineDictionary(provider, word, 'en', signal);
   return { ...fallback, language: 'en' };
 }

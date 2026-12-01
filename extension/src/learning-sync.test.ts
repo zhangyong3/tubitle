@@ -148,7 +148,10 @@ describe('account analysis streaming', () => {
       controller.enqueue(bytes.encode('data: first\n\n'));
     } }), {headers:{'content-type':'text/event-stream'}}));
     const sync = await import('./learning-sync');
-    const response = await sync.requestAccountAnalysis('Hello.', crypto.randomUUID(), new AbortController().signal);
+    const requestId = crypto.randomUUID();
+    const response = await sync.requestAccountAnalysis('Hello.', requestId, new AbortController().signal, 'ja');
+    const upstreamRequest = request.mock.calls.find(([url]) => String(url).endsWith('/analysis'));
+    expect(JSON.parse(String(upstreamRequest?.[1]?.body))).toEqual({ sentence: 'Hello.', requestId, targetLanguage: 'ja' });
     const reader = response.body!.getReader();
     expect(new TextDecoder().decode((await reader.read()).value)).toContain('first');
     upstream.close();

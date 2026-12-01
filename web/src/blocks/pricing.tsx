@@ -7,10 +7,14 @@ import { m } from '@/paraglide/messages.js';
 import { getLocale } from '@/paraglide/runtime.js';
 
 export function Pricing() {
+  const usd = new Intl.NumberFormat(getLocale(), {
+    style: 'currency',
+    currency: 'USD',
+  });
   const plans = [
     {
       title: m['tubitle.pricing.free'](),
-      price: m['tubitle.pricing.freePrice'](),
+      price: usd.format(0),
       description: m['tubitle.pricing.freeDescription'](),
       features: [
         m['tubitle.pricing.free1'](),
@@ -23,13 +27,8 @@ export function Pricing() {
     },
     {
       title: m['tubitle.pricing.pro'](),
-      price:
-        new Intl.NumberFormat(getLocale(), {
-          style: 'currency',
-          currency: 'USD',
-        }).format(
-          getPricingProduct(PRO_MONTHLY_PRODUCT_ID)!.priceInCents / 100
-        ) + m['tubitle.membership.perMonth'](),
+      price: usd.format(getPricingProduct(PRO_MONTHLY_PRODUCT_ID)!.priceInCents / 100)
+        + m['tubitle.membership.perMonth'](),
       description: m['tubitle.pricing.proDescription'](),
       features: [
         m['tubitle.pricing.pro1']({ count: ANALYSIS_DAILY_LIMITS.pro }),
