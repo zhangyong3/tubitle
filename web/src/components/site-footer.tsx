@@ -3,6 +3,7 @@ import type { ComponentType, SVGProps } from 'react';
 import { Link } from '@/core/i18n/navigation';
 import { envConfigs } from '@/config';
 import { cn } from '@/lib/utils';
+import { m } from '@/paraglide/messages.js';
 import { BuiltWithShipAny } from '@/components/built-with-shipany';
 import { LocaleSelector } from '@/components/locale-selector';
 
@@ -143,7 +144,7 @@ export function SiteFooter({
           <BuiltWithShipAny variant={builtWith} className="text-neutral-200" />
           <span className="text-sm text-neutral-400">
             {copyright ||
-              `© ${year} ${envConfigs.app_name}. All rights reserved.`}
+              m['landing.footer.copyright']({ year, appName: envConfigs.app_name })}
           </span>
         </div>
       </div>

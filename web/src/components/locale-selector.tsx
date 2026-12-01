@@ -1,8 +1,15 @@
 import { Check, ChevronDown, Globe, Languages } from 'lucide-react';
 
-import { localeNames } from '@/config/locale';
+import { usePathname } from '@/core/i18n/navigation';
+import { applicationLocales, localeNames } from '@/config/locale';
 import { cn } from '@/lib/utils';
-import { getLocale, locales, setLocale } from '@/paraglide/runtime.js';
+import { m } from '@/paraglide/messages.js';
+import {
+  getLocale,
+  locales,
+  localizeHref,
+  setLocale,
+} from '@/paraglide/runtime.js';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -18,11 +25,7 @@ export function LocaleSelector({
   className?: string;
 }) {
   const locale = getLocale();
-
-  function handleSwitch(newLocale: string) {
-    // Writes the locale cookie and reloads on the localized URL.
-    setLocale(newLocale as typeof locale);
-  }
+  const availableLocales = usePathname() === '/' ? locales : applicationLocales;
 
   return (
     <DropdownMenu>
@@ -38,7 +41,7 @@ export function LocaleSelector({
         {variant === 'icon' ? (
           <>
             <Languages className="size-4" />
-            <span className="sr-only">Switch language</span>
+            <span className="sr-only">{m['common.nav.switch_language']()}</span>
           </>
         ) : (
           <>
@@ -49,10 +52,15 @@ export function LocaleSelector({
         )}
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
-        {locales.map((loc) => (
+        {availableLocales.map((loc) => (
           <DropdownMenuItem
             key={loc}
-            onClick={() => handleSwitch(loc)}
+            render={
+              loc === 'ja' ? (
+                <a href={localizeHref('/', { locale: loc })} hrefLang={loc} />
+              ) : undefined
+            }
+            onClick={loc === 'ja' ? undefined : () => setLocale(loc)}
             className="flex items-center justify-between gap-2"
           >
             {localeNames[loc] || loc}

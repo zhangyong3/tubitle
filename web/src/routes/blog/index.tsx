@@ -3,8 +3,9 @@ import { ArrowRight } from 'lucide-react';
 
 import { Link } from '@/core/i18n/navigation';
 import { envConfigs } from '@/config';
+import { applicationLocales } from '@/config/locale';
 import { m } from '@/paraglide/messages.js';
-import { getLocale, locales, localizeUrl } from '@/paraglide/runtime.js';
+import { getLocale, localizeUrl } from '@/paraglide/runtime.js';
 import { Footer } from '@/blocks/footer';
 import { Header } from '@/blocks/header';
 import { BlogCard } from '@/components/blog-card';
@@ -36,7 +37,7 @@ export const Route = createFileRoute('/blog/')({
       ],
       links: [
         { rel: 'canonical', href: urlFor(locale ?? 'en') },
-        ...locales.map((loc) => ({
+        ...applicationLocales.map((loc) => ({
           rel: 'alternate',
           hrefLang: loc,
           href: urlFor(loc),

@@ -93,10 +93,20 @@ export default defineConfig({
             ['zh', '/api/:path(.*)?'],
           ],
         },
-        // Bare locale homes match without a trailing-slash redirect.
+        // Japanese is available on the homepage.
         {
           pattern: '/',
           localized: [
+            ['ja', '/ja'],
+            ['zh', '/zh'],
+            ['en', '/'],
+          ],
+        },
+        // Recognize the slash form so the router can redirect it to /ja.
+        {
+          pattern: '/',
+          localized: [
+            ['ja', '/ja/'],
             ['zh', '/zh'],
             ['en', '/'],
           ],

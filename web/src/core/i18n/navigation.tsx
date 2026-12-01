@@ -27,7 +27,9 @@ export function Link({ href, locale, prefetch, ...rest }: LinkProps) {
     return <a href={href} {...rest} />;
   }
   const Comp = RouterLink as any;
-  return <Comp to={href} {...rest} />;
+  // Japanese lives on the homepage. Load other routes in their own locale.
+  const reloadDocument = getLocale() === 'ja' && !/^\/(?:[?#]|$)/.test(href);
+  return <Comp to={href} reloadDocument={reloadDocument} {...rest} />;
 }
 
 export function usePathname(): string {

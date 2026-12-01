@@ -16,11 +16,10 @@ import { signOut } from '@/core/auth/client';
 import { tDynamic } from '@/core/i18n/dynamic';
 import { useRouter } from '@/core/i18n/navigation';
 import { THEMES } from '@/config/appearance';
-import { localeNames } from '@/config/locale';
+import { applicationLocales, localeNames } from '@/config/locale';
 import { m } from '@/paraglide/messages.js';
 import {
   getLocale,
-  locales,
   localizeHref,
   setLocale,
 } from '@/paraglide/runtime.js';
@@ -147,7 +146,7 @@ export function UserMenu({
                 <span className="flex-1">{localeNames[locale] || locale}</span>
               </DropdownMenuSubTrigger>
               <DropdownMenuSubContent>
-                {locales.map((loc) => (
+                {applicationLocales.map((loc) => (
                   <DropdownMenuItem
                     key={loc}
                     onClick={() => handleLocaleSwitch(loc)}

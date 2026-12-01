@@ -86,7 +86,9 @@ export function SiteHeader({ navLinks }: { navLinks?: NavLink[] }) {
         <button
           className="p-2 md:hidden"
           onClick={() => setMobileOpen(!mobileOpen)}
-          aria-label={mobileOpen ? 'Close menu' : 'Open menu'}
+          aria-label={
+            mobileOpen ? m['common.nav.close_menu']() : m['common.nav.open_menu']()
+          }
           aria-expanded={mobileOpen}
         >
           {mobileOpen ? <X className="size-5" /> : <Menu className="size-5" />}

@@ -15,6 +15,20 @@ for (const key of [
       throw new Error(`Empty ${locale} message: ${key}`);
   }
 }
+
+for (const key of [
+  'tubitle.home.metadata.title',
+  'tubitle.home.metadata.description',
+  'tubitle.hero.title',
+  'tubitle.showcase.subTitle',
+  'tubitle.faq.5.a',
+]) {
+  const japanese = m[key]({}, { locale: 'ja' });
+  if (!japanese.trim() || japanese === m[key]({}, { locale: 'en' })) {
+    throw new Error(`Missing Japanese homepage translation: ${key}`);
+  }
+}
+
 console.log(
-  'Verified compiled product and authentication messages in en and zh.'
+  'Verified compiled product and authentication messages in en and zh, and Japanese homepage SEO messages.'
 );

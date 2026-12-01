@@ -1188,6 +1188,9 @@ html[lang='en'] .tt-home-hero h1 {
   font-size: 14px;
   line-height: 1.85;
 }
+.tt-tour .tt-section-heading {
+  display: block;
+}
 .tt-tour-tabs {
   display: grid;
   grid-template-columns: repeat(4, 1fr);

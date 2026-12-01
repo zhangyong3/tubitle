@@ -11,6 +11,7 @@ export function FAQ() {
   const items = [
     { q: m['tubitle.faq.4.q'](), a: m['tubitle.faq.4.a']() },
     { q: m['tubitle.faq.5.q'](), a: m['tubitle.faq.5.a']() },
+    { q: m['tubitle.faq.9.q'](), a: m['tubitle.faq.9.a']() },
     { q: m['tubitle.faq.1.q'](), a: m['tubitle.faq.1.a']() },
     { q: m['tubitle.faq.2.q'](), a: m['tubitle.faq.2.a']() },
     { q: m['tubitle.faq.6.q'](), a: m['tubitle.faq.6.a']() },
@@ -36,7 +37,10 @@ export function FAQ() {
             <AccordionTrigger className="py-5 text-left text-base">
               {item.q}
             </AccordionTrigger>
-            <AccordionContent className="text-muted-foreground pb-5 leading-relaxed">
+            <AccordionContent
+              keepMounted
+              className="text-muted-foreground pb-5 leading-relaxed"
+            >
               {item.a}
             </AccordionContent>
           </AccordionItem>

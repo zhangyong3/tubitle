@@ -13,6 +13,7 @@ export function Hero() {
             {m['tubitle.hero.eyebrow']()}
           </p>
           <h1>{m['tubitle.hero.title']()}</h1>
+          <p className="tt-lead">{m['tubitle.hero.subtitle']()}</p>
         </div>
         <div className="tt-home-intro">
           <p className="tt-lead">{m['tubitle.hero.description']()}</p>

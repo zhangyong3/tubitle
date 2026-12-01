@@ -1,6 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router';
 
 import { envConfigs } from '@/config';
+import { applicationLocales } from '@/config/locale';
 import { baseLocale, locales, localizeUrl } from '@/paraglide/runtime.js';
 import { getLocalPosts, mergePosts } from '@/content/posts';
 
@@ -19,14 +20,13 @@ type Entry = {
   priority: number;
 };
 
-function urlFor(path: string, locale: string): string {
-  return localizeUrl(`${envConfigs.app_url}${path || '/'}`, {
-    locale: locale as (typeof locales)[number],
-  }).href;
+function urlFor(path: string, locale: (typeof locales)[number]): string {
+  return localizeUrl(new URL(path || '/', envConfigs.app_url), { locale }).href;
 }
 
-function entryXml(e: Entry): string {
-  const alternates = locales
+function entryXml(e: Entry, locale: (typeof locales)[number]): string {
+  const availableLocales = e.path === '' ? locales : applicationLocales;
+  const alternates = availableLocales
     .map(
       (loc) =>
         `    <xhtml:link rel="alternate" hreflang="${loc}" href="${urlFor(e.path, loc)}"/>`
@@ -34,8 +34,11 @@ function entryXml(e: Entry): string {
     .join('\n');
   return [
     '  <url>',
-    `    <loc>${urlFor(e.path, baseLocale)}</loc>`,
+    `    <loc>${urlFor(e.path, locale)}</loc>`,
     alternates,
+    e.path === ''
+      ? `    <xhtml:link rel="alternate" hreflang="x-default" href="${urlFor(e.path, baseLocale)}"/>`
+      : null,
     e.lastModified ? `    <lastmod>${e.lastModified}</lastmod>` : null,
     `    <changefreq>${e.changeFrequency}</changefreq>`,
     `    <priority>${e.priority}</priority>`,
@@ -91,7 +94,11 @@ export const Route = createFileRoute('/sitemap.xml')({
         const xml = [
           '<?xml version="1.0" encoding="UTF-8"?>',
           '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">',
-          ...entries.map(entryXml),
+          ...entries.flatMap((entry) =>
+            (entry.path === '' ? locales : ([baseLocale] as const)).map(
+              (locale) => entryXml(entry, locale)
+            )
+          ),
           '</urlset>',
           '',
         ].join('\n');

@@ -11,6 +11,8 @@ import {
 import { Link } from '@/core/i18n/navigation';
 import { m } from '@/paraglide/messages.js';
 
+const libraryReviewImage = '/images/product/library-review-dark.webp';
+
 export function ProductTour() {
   const [active, setActive] = useState(0);
   const items = [
@@ -156,14 +158,14 @@ export function ProductTour() {
         <div className="tt-library-evidence">
           <figure>
             <a
-              href="/images/product/library-review.webp"
+              href={libraryReviewImage}
               target="_blank"
               rel="noopener noreferrer"
             >
               <img
-                src="/images/product/library-review.webp"
-                width="1676"
-                height="1008"
+                src={libraryReviewImage}
+                width="1295"
+                height="994"
                 loading="lazy"
                 alt={m['tubitle.showcase.sentenceTitle']()}
               />
@@ -196,7 +198,11 @@ export function ProductTour() {
           ].map(({ text, name, handle }, i) => (
             <div key={text}>
               <span>
-                {['01 / PODCASTS', '02 / KNOWLEDGE', '03 / EVERYDAY LIFE'][i]}
+                {[
+                  m['tubitle.showcase.interest_category1'](),
+                  m['tubitle.showcase.interest_category2'](),
+                  m['tubitle.showcase.interest_category3'](),
+                ][i]}
               </span>
               <h3>{text.split('|')[0]}</h3>
               <p>{text.split('|')[1]}</p>

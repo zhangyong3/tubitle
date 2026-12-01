@@ -16,9 +16,9 @@ export function CTA() {
       <span className="tt-final-mark" aria-hidden="true">
         ▶
         <i>
-          subtitles on.
+          {m['tubitle.cta.mark1']()}
           <br />
-          possibilities open.
+          {m['tubitle.cta.mark2']()}
         </i>
       </span>
     </section>

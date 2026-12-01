@@ -13,6 +13,7 @@ import { createServerFn } from '@tanstack/react-start';
 import { ThemeProvider } from 'next-themes';
 
 import { envConfigs } from '@/config';
+import { applicationLocales } from '@/config/locale';
 import {
   APPEARANCE_CONFIG_KEYS,
   APPEARANCE_ENABLED_KEY,
@@ -28,7 +29,7 @@ import {
 } from '@/config/appearance';
 import { parseCookieConsent } from '@/lib/cookie-consent';
 import { getQueryClient } from '@/lib/query-client';
-import { getLocale, locales, localizeUrl } from '@/paraglide/runtime.js';
+import { getLocale, localizeUrl } from '@/paraglide/runtime.js';
 import { useAppearance } from '@/hooks/use-appearance';
 import { useCookieConsent } from '@/hooks/use-cookie-consent';
 import { CookieConsent } from '@/blocks/cookie-consent';
@@ -140,7 +141,7 @@ export const Route = createRootRoute({
       links: [
         { rel: 'icon', href: '/favicon.svg', type: 'image/svg+xml' },
         { rel: 'apple-touch-icon', href: '/favicon.svg' },
-        ...locales.map((loc) => ({
+        ...applicationLocales.map((loc) => ({
           rel: 'alternate',
           hrefLang: loc,
           href: localizeUrl(`${appUrl}/`, { locale: loc }).href,
