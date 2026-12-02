@@ -179,6 +179,100 @@ test('API streams the first delta before generation finishes', async () => {
   } finally { release(); await pending; globalThis.fetch = realFetch; }
 });
 
+test('admin OpenAI test exercises sentence analysis and reports the upstream HTTP status', async () => {
+  const { runTest } = await import('../src/modules/config/settings-test');
+  const savedFetch = globalThis.fetch;
+  const config = { openai_base_url: 'https://ai.example.test/v1', openai_api_key: 'test-only-key' };
+  const inputs = { model: 'test-model', prompt: 'A leopard stays hidden.' };
+  const requests: Array<{ url: string; body: Record<string, unknown>; redirect?: RequestRedirect }> = [];
+  let status = 307;
+  globalThis.fetch = async (url, init) => {
+    requests.push({ url: String(url), body: JSON.parse(String(init?.body)), redirect: init?.redirect });
+    return status === 200
+      ? new Response('data: {"choices":[{"delta":{"content":"翻译：豹子躲了起来。"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n', { headers: { 'content-type': 'text/event-stream' } })
+      : status === 307
+      ? new Response(null, { status, headers: { location: 'https://other.example.test/' } })
+      : Response.json({ error: { message: 'private upstream response' } }, { status });
+  };
+  try {
+    const redirect = await runTest('openai', inputs, config);
+    assert.equal(redirect.success, false);
+    assert.match(redirect.message, /HTTP 307/);
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0]?.redirect, 'manual');
+    status = 400;
+    const rejected = await runTest('openai', inputs, config);
+    assert.equal(requests[0]?.url, 'https://ai.example.test/v1/chat/completions');
+    assert.equal(requests[0]?.body.stream, true);
+    assert.equal(requests[0]?.body.max_tokens, 4096);
+    assert.match(JSON.stringify(requests[0]?.body.messages), /Simplified Chinese/);
+    assert.equal(rejected.success, false);
+    assert.match(rejected.message, /HTTP 400/);
+    assert.doesNotMatch(rejected.message, /private upstream response/);
+    status = 200;
+    const accepted = await runTest('openai', inputs, config);
+    assert.equal(accepted.success, true);
+    assert.match(accepted.details?.Reply ?? '', /豹子/);
+  } finally { globalThis.fetch = savedFetch; }
+});
+
+test('sentence analysis retries a broken stream before output and keeps partial output from being replayed', async () => {
+  const { generateAnalysis } = await import('../src/core/ai/openai-analysis');
+  const { handleExtensionAnalysis } = await import('../src/routes/api/extension/analysis');
+  const { testLogin } = await import('./helpers/login');
+  const { saveConfigs } = await import('../src/modules/config/service');
+  const credential = await testLogin('stream-recovery');
+  const savedFetch = globalThis.fetch;
+  const config = { openai_base_url: 'https://ai.example.test/v1', openai_api_key: 'test-only-key', openai_model: 'test-model' };
+  await saveConfigs(config);
+  const encoder = new TextEncoder();
+  const requests: boolean[] = [];
+  const output: string[] = [];
+  let fault: 'connect' | 'read' | 'partial' = 'connect';
+  globalThis.fetch = async (_url, init) => {
+    const { stream } = JSON.parse(String(init?.body));
+    requests.push(stream);
+    if (!stream) return Response.json({ choices: [{ finish_reason: 'stop', message: { content: '翻译：豹子躲了起来。' } }] });
+    if (fault === 'connect') throw new TypeError('simulated upstream connection failure');
+    let first = true;
+    return new Response(new ReadableStream({
+      pull(controller) {
+        if (first && fault === 'partial') {
+          first = false;
+          controller.enqueue(encoder.encode('data: {"choices":[{"delta":{"content":"partial"}}]}\n\n'));
+          return;
+        }
+        controller.error(new TypeError('simulated upstream read failure'));
+      },
+    }), { headers: { 'content-type': 'text/event-stream' } });
+  };
+  const run = () => generateAnalysis('A leopard stays hidden.', 'zh', config, undefined, delta => output.push(delta));
+  try {
+    for (const mode of ['connect', 'read'] as const) {
+      fault = mode;
+      const result = await run();
+      assert.equal(result.text, '翻译：豹子躲了起来。');
+      assert.equal(result.streamFailure, mode === 'connect' ? 'REQUEST_FAILED' : 'STREAM_READ_FAILED');
+      assert.deepEqual(requests.splice(0), [true, false]);
+      assert.deepEqual(output.splice(0), ['翻译：豹子躲了起来。']);
+    }
+    fault = 'partial';
+    await assert.rejects(run, { code: 'STREAM_READ_FAILED' });
+    assert.deepEqual(requests.splice(0), [true]);
+    assert.deepEqual(output, ['partial']);
+    fault = 'connect';
+    globalThis.__minIntervalRateLimitStore?.clear();
+    const response = await handleExtensionAnalysis(new Request('http://localhost:3000/api/extension/analysis', {
+      method: 'POST', headers: { 'content-type': 'application/json', origin: 'chrome-extension://' + 'a'.repeat(32), 'x-tubitle-extension': '1', cookie: credential.cookie, 'x-tubitle-account': credential.userId },
+      body: JSON.stringify({ sentence: 'A leopard stays hidden.', requestId: crypto.randomUUID() }),
+    }));
+    const body = await response.text();
+    assert.match(body, /豹子.*\[DONE\]/s);
+    assert.deepEqual(requests, [true, false]);
+    assert.equal((await analysis.quota(credential.userId)).used, 1);
+  } finally { globalThis.fetch = savedFetch; }
+});
+
 test('stream failures, truncation and client cancellation refund once and never cache partial analysis', async () => {
   const { handleExtensionAnalysis } = await import('../src/routes/api/extension/analysis');
   const { testLogin } = await import('./helpers/login');

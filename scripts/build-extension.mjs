@@ -24,28 +24,42 @@ await writeFile(manifestPath, JSON.stringify(manifest, null, 2) + '\n');
 await copyPdfFontAssets(app, resolve(outdir, "pdf-fonts"));
 
 const options = {
-  entryPoints: {
-    background: resolve(app, "src/background.ts"),
-    content: resolve(app, "src/content/index.ts"),
-    "page-bridge": resolve(app, "src/page-bridge.ts"),
-    popup: resolve(app, "src/popup.tsx"),
-    options: resolve(app, "src/options.tsx"),
-    sidepanel: resolve(app, "src/sidepanel.tsx")
-  },
   bundle: true,
   outdir,
   entryNames: "[name]",
-  format: "iife",
+  jsx: "automatic",
   target: "chrome120",
   sourcemap: watch,
   minify: !watch,
   define: { __TUBITLE_TRANSLATION_URL__: JSON.stringify(translation.origin), __TUBITLE_SITE_URL__: JSON.stringify(site.origin), "process.env.NODE_ENV": JSON.stringify(watch ? "development" : "production") }
 };
 
+// Manifest entry points stay classic scripts. Extension pages share modules.
+const classicScripts = {
+  ...options,
+  format: "iife",
+  entryPoints: {
+    background: resolve(app, "src/background.ts"),
+    content: resolve(app, "src/content/index.ts"),
+    "page-bridge": resolve(app, "src/page-bridge.ts")
+  }
+};
+const extensionPages = {
+  ...options,
+  format: "esm",
+  splitting: true,
+  chunkNames: "chunks/[name]-[hash]",
+  entryPoints: {
+    popup: resolve(app, "src/popup.tsx"),
+    options: resolve(app, "src/options.tsx"),
+    sidepanel: resolve(app, "src/sidepanel.tsx")
+  }
+};
+
 if (watch) {
-  const ctx = await context(options);
-  await ctx.watch();
+  const contexts = await Promise.all([context(classicScripts), context(extensionPages)]);
+  await Promise.all(contexts.map((ctx) => ctx.watch()));
   console.log(`Watching ${app}`);
 } else {
-  await build(options);
+  await Promise.all([build(classicScripts), build(extensionPages)]);
 }

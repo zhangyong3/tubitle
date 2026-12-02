@@ -27,6 +27,7 @@ import {
 import { R2Provider } from '@/core/storage/r2';
 import { envConfigs } from '@/config';
 import { getUniSeq } from '@/lib/hash';
+import { generateAnalysis } from '@/core/ai/openai-analysis';
 
 import type { TestResult } from './settings-test-specs';
 
@@ -388,40 +389,15 @@ async function testOpenAI(
   inputs: Record<string, string>,
   configs: Record<string, string>
 ): Promise<TestResult> {
-  const missing = need(configs, ['openai_api_key']);
-  if (missing) return { success: false, message: missing };
-
-  const baseUrl = (
-    configs.openai_base_url || 'https://api.openai.com/v1'
-  ).replace(/\/+$/, '');
-  const resp = await fetch(`${baseUrl}/chat/completions`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${configs.openai_api_key}`,
-    },
-    body: JSON.stringify({
-      model: inputs.model,
-      messages: [{ role: 'user', content: inputs.prompt }],
-      max_tokens: 64,
-    }),
-  });
-
-  const data: any = await resp.json().catch(() => ({}));
-  if (!resp.ok) {
-    return {
-      success: false,
-      message: data?.error?.message || `Request failed (${resp.status})`,
-    };
-  }
-
-  const reply = String(data?.choices?.[0]?.message?.content ?? '').trim();
+  const model = inputs.model?.trim() || configs.openai_model;
+  const { text, streamFailure } = await generateAnalysis(inputs.prompt, 'zh', { ...configs, openai_model: model });
   return {
     success: true,
-    message: 'OpenAI accepted the request',
+    message: 'Sentence analysis completed',
     details: {
-      Model: data?.model || inputs.model,
-      Reply: reply.slice(0, 200) || '(empty)',
+      Model: model,
+      Reply: text.trim().slice(0, 200),
+      ...(streamFailure && { Recovery: `Non-streaming retry (${streamFailure})` }),
     },
   };
 }

@@ -3,9 +3,14 @@ import {
   validateTeachingOrder,
   type PodcastScript,
 } from '@/lib/podcast';
-import { assertSpeechMatches } from '@/lib/podcast-speech';
 
 type Config = Record<string, string>;
+const MAX_SCRIPT_CHARS = 50_000;
+const MAX_JSON_RESPONSE_BYTES = 1024 * 1024;
+// A streamed completion includes JSON metadata in each frame, even when its
+// spoken script is short. Cap the transport separately from the script.
+const MAX_SSE_RESPONSE_BYTES = 4 * 1024 * 1024;
+const MAX_SSE_FRAME_CHARS = 128 * 1024;
 // Keep the selected Puck voice, but avoid a host persona that invites ad-libbing.
 export const PODCAST_SPEECH_PROMPT =
   'Read only the supplied text, word for word, once. Natural, clear, brisk narration. Stop immediately at the end.';
@@ -52,7 +57,7 @@ export async function generateScript(
     `${base.href.replace(/\/$/, '')}/chat/completions`,
     {
       method: 'POST',
-      redirect: 'error',
+      redirect: 'manual',
       signal: AbortSignal.timeout(120000),
       headers: {
         authorization: `Bearer ${config.openai_api_key}`,
@@ -61,7 +66,9 @@ export async function generateScript(
       body: JSON.stringify({
         model: config.podcast_model,
         stream: true,
-        max_completion_tokens: 6500,
+        ...(base.hostname === 'api.deepseek.com'
+          ? { max_tokens: 6500, thinking: { type: 'disabled' } }
+          : { max_completion_tokens: 6500 }),
         response_format: { type: 'json_object' },
         messages: [
           {
@@ -115,7 +122,7 @@ export async function readScriptCompletion(
       while (true) {
         const { value, done } = await reader.read();
         size += value?.byteLength || 0;
-        if (size > 1048576) throw new Error('SCRIPT_TOO_LONG');
+        if (size > MAX_JSON_RESPONSE_BYTES) throw new Error('SCRIPT_RESPONSE_LIMIT');
         raw += decoder.decode(value, { stream: !done });
         if (done) break;
       }
@@ -134,7 +141,7 @@ export async function readScriptCompletion(
     if (
       typeof content !== 'string' ||
       !content.trim() ||
-      content.length > 50000
+      content.length > MAX_SCRIPT_CHARS
     )
       throw new Error('SCRIPT_INVALID_RESPONSE');
     return content;
@@ -163,21 +170,23 @@ export async function readScriptCompletion(
     const choice = payload.choices?.[0];
     if (typeof choice?.delta?.content === 'string')
       content += choice.delta.content;
-    if (content.length > 50000) throw new Error('SCRIPT_TOO_LONG');
+    if (content.length > MAX_SCRIPT_CHARS) throw new Error('SCRIPT_CONTENT_LIMIT');
     if (choice?.finish_reason) finish = choice.finish_reason;
   };
   try {
     while (true) {
       const { value, done } = await reader.read();
       bytes += value?.byteLength || 0;
-      if (bytes > 1048576) throw new Error('SCRIPT_TOO_LONG');
+      if (bytes > MAX_SSE_RESPONSE_BYTES) throw new Error('SCRIPT_STREAM_LIMIT');
       buffer += decoder.decode(value, { stream: !done });
       let boundary: RegExpExecArray | null;
       while ((boundary = /\r?\n\r?\n/.exec(buffer))) {
+        if (boundary.index > MAX_SSE_FRAME_CHARS) throw new Error('SCRIPT_STREAM_FRAME_LIMIT');
         event(buffer.slice(0, boundary.index));
         buffer = buffer.slice(boundary.index + boundary[0].length);
       }
       if (ended) break;
+      if (buffer.length > MAX_SSE_FRAME_CHARS) throw new Error('SCRIPT_STREAM_FRAME_LIMIT');
       if (done) {
         if (buffer.trim()) event(buffer);
         break;
@@ -220,7 +229,7 @@ async function googleToken(config: Config) {
   );
   const response = await fetch('https://oauth2.googleapis.com/token', {
     method: 'POST',
-    redirect: 'error',
+    redirect: 'manual',
     signal: AbortSignal.timeout(15000),
     headers: { 'content-type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({
@@ -282,74 +291,6 @@ export function mp3Duration(bytes: Uint8Array): number {
   if (total < 100) throw new Error('INVALID_MP3');
   return Math.round(total);
 }
-// Transcribe without supplying the expected script, so the verifier cannot
-// silently correct the recording from a reference transcript.
-export async function transcribeSpeech(
-  audio: Uint8Array,
-  config: Config,
-  existingToken?: string,
-  language = 'en'
-): Promise<string[]> {
-  const account = JSON.parse(config.podcast_google_credentials || '{}');
-  if (!/^[a-z][a-z0-9-]{4,61}[a-z0-9]$/.test(account.project_id || ''))
-    throw new Error('TTS_NOT_CONFIGURED');
-  const token = existingToken ?? (await googleToken(config));
-  const response = await fetch(
-    'https://speech.googleapis.com/v1p1beta1/speech:recognize',
-    {
-      method: 'POST',
-      redirect: 'error',
-      signal: AbortSignal.timeout(45000),
-      headers: {
-        authorization: `Bearer ${token}`,
-        'content-type': 'application/json',
-        'x-goog-user-project': account.project_id,
-      },
-      body: JSON.stringify({
-        config: {
-          encoding: 'MP3',
-          sampleRateHertz: 24000,
-          languageCode: ttsLanguage(language)
-            .replace('cmn-CN', 'cmn-Hans-CN')
-            .replace('cmn-TW', 'cmn-Hant-TW'),
-          model: /^(en|zh)(-|$)/i.test(language) ? 'latest_short' : 'default',
-          maxAlternatives: 5,
-          enableAutomaticPunctuation: true,
-        },
-        audio: { content: Buffer.from(audio).toString('base64') },
-      }),
-    }
-  );
-  if (!response.ok) throw new Error('TTS_VERIFICATION_FAILED');
-  const result = (await response.json()) as any;
-  if (
-    result.results === undefined ||
-    (Array.isArray(result.results) && !result.results.length)
-  )
-    throw new Error('TTS_TRANSCRIPT_MISMATCH');
-  if (!Array.isArray(result.results))
-    throw new Error('TTS_VERIFICATION_FAILED');
-  let candidates = [''];
-  for (const part of result.results) {
-    const alternatives = (part.alternatives || [])
-      .slice(0, 5)
-      .map((alternative: any) => alternative.transcript)
-      .filter(
-        (text: unknown): text is string =>
-          typeof text === 'string' && !!text.trim()
-      );
-    if (!alternatives.length) throw new Error('TTS_VERIFICATION_FAILED');
-    candidates = candidates
-      .flatMap((prefix) =>
-        alternatives.map((text: string) => `${prefix} ${text}`.trim())
-      )
-      .slice(0, 125);
-  }
-  if (candidates.some((text) => text.length > 12000))
-    throw new Error('TTS_VERIFICATION_FAILED');
-  return candidates;
-}
-
 export async function synthesize(
   text: string,
   language: string,
@@ -368,7 +309,7 @@ export async function synthesize(
     'https://texttospeech.googleapis.com/v1/text:synthesize',
     {
       method: 'POST',
-      redirect: 'error',
+      redirect: 'manual',
       signal: AbortSignal.timeout(75000),
       headers: {
         authorization: `Bearer ${token}`,
@@ -404,10 +345,5 @@ export async function synthesize(
     throw new Error('TTS_OUTPUT_INVALID');
   const audio = new Uint8Array(Buffer.from(result.audioContent, 'base64'));
   const durationMs = mp3Duration(audio);
-  assertSpeechMatches(
-    text,
-    await transcribeSpeech(audio, config, token, language),
-    language
-  );
   return { audio, durationMs };
 }

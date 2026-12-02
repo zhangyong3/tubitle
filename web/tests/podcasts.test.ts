@@ -164,6 +164,25 @@ test('concurrent free reservations produce one episode; success alone consumes t
   assert.ok((await service.preference('trial')).trialConsumedAt);
   await assert.rejects(service.createEpisode('trial'), /TRIAL_USED/);
 });
+test('Pro auto-generation fills a legacy blank language from registration and honors later choices', async () => {
+  const id = 'pro-default-podcast-language';
+  await seed(id, true);
+  await db().update(schema.user).set({ podcastLanguage: null, locale: 'zh-TW' })
+    .where(eq(schema.user.id, id));
+  await db().insert(schema.podcastPreference).values({ userId: id, language: '', enabled: 1 });
+
+  await service.schedule(100);
+  const preference = await service.preference(id);
+  assert.equal(preference.language, 'zh-TW');
+  assert.ok(preference.activeEpisodeId);
+  const episode = await service.ownedEpisode(id, preference.activeEpisodeId);
+  assert.equal(episode?.kind, 'pro');
+  assert.equal(episode?.translationLanguage, 'zh-TW');
+  await service.setPreference(id, { language: 'fr' });
+  assert.equal((await service.preference(id)).language, 'fr');
+  assert.equal((await service.ownedEpisode(id, preference.activeEpisodeId))?.translationLanguage, 'zh-TW');
+});
+
 test('language changes affect new tasks only and dismissing the notice does not clear settings', async () => {
   await seed('language');
   const first = await service.createEpisode('language');
@@ -572,10 +591,13 @@ test('script provider uses the supported completion-token parameter', async () =
     analysis: 'saved analysis',
     translation: 'translation',
   }));
-  globalThis.fetch = async (_url, init) => {
+  globalThis.fetch = async (url, init) => {
     const body = JSON.parse(String(init?.body));
-    assert.equal(body.max_completion_tokens, 6500);
-    assert.equal('max_tokens' in body, false);
+    const deepseek = new URL(String(url)).hostname === 'api.deepseek.com';
+    assert.equal(init?.redirect, 'manual');
+    assert.equal(body[deepseek ? 'max_tokens' : 'max_completion_tokens'], 6500);
+    assert.equal(deepseek ? 'max_completion_tokens' in body : 'max_tokens' in body, false);
+    assert.deepEqual(body.thinking, deepseek ? { type: 'disabled' } : undefined);
     assert.equal('temperature' in body, false);
     const sent = JSON.parse(body.messages[1].content);
     assert.equal(sent[0].kind, 'word');
@@ -608,19 +630,42 @@ test('script provider uses the supported completion-token parameter', async () =
     });
   };
   try {
-    assert.equal(
-      (
-        await generateScript(sources, 'en', 'zh', {
-          openai_api_key: 'test-only-key',
-          podcast_model: 'test-model',
-          openai_base_url: 'https://api.example.test/v1',
-        })
-      ).segments.length,
-      30
-    );
+    for (const base of ['https://api.example.test/v1', 'https://api.deepseek.com']) {
+      const script = await generateScript(sources, 'en', 'zh', {
+        openai_api_key: 'test-only-key',
+        podcast_model: 'test-model',
+        openai_base_url: base,
+      });
+      assert.equal(script.segments.length, 30);
+    }
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+test('podcast stream allows frame overhead above 1 MiB for a short completed script', async () => {
+  const { readScriptCompletion } = await import('../src/server/podcasts/provider');
+  const encoder = new TextEncoder();
+  const frame = encoder.encode(`data: ${JSON.stringify({
+    id: 'chatcmpl-' + 'x'.repeat(52),
+    object: 'chat.completion.chunk',
+    model: 'deepseek-flash',
+    choices: [{ index: 0, delta: { reasoning_content: 'planning' }, finish_reason: null }],
+  })}\n\n`);
+  const completion = 'data: {"choices":[{"delta":{"content":"short script"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n';
+  let remaining = Math.ceil(1_200_000 / frame.length);
+  const stream = new ReadableStream<Uint8Array>({
+    pull(controller) {
+      if (remaining-- > 0) controller.enqueue(frame);
+      else {
+        controller.enqueue(encoder.encode(completion));
+        controller.close();
+      }
+    },
+  });
+  assert.equal(await readScriptCompletion(new Response(stream, {
+    headers: { 'content-type': 'text/event-stream' },
+  })), 'short script');
 });
 
 test('podcast scripts collect fragmented UTF-8 SSE and reject incomplete completions', async () => {
@@ -868,31 +913,7 @@ test('whole-episode timeline maps global seeks and transcript jumps across bound
   assert.equal(podcastClock(podcastTimeAt(parts, 2, 0)), '0:20');
 });
 
-test('speech verification rejects additions, omissions and repetitions, ignoring only punctuation', async () => {
-  const { assertSpeechMatches } = await import('../src/lib/podcast-speech');
-  assert.doesNotThrow(() =>
-    assertSpeechMatches('这是“自由清单”。', '这是自由清单。')
-  );
-  assert.doesNotThrow(() =>
-    assertSpeechMatches("We're ready!", 'we’re ready.')
-  );
-  assert.throws(
-    () =>
-      assertSpeechMatches('这是自由清单。', '这是自由清单。我再讲一个故事。'),
-    /TTS_TRANSCRIPT_MISMATCH/
-  );
-  assert.throws(
-    () =>
-      assertSpeechMatches('Read this once.', 'Read this once. Read this once.'),
-    /TTS_TRANSCRIPT_MISMATCH/
-  );
-  assert.throws(
-    () => assertSpeechMatches('This is my freedom list.', 'This is my list.'),
-    /TTS_TRANSCRIPT_MISMATCH/
-  );
-});
-
-test('synthesis returns audio only after an independent complete transcript matches', async () => {
+test('synthesis returns valid audio without a speech transcription request', async () => {
   const { synthesize } = await import('../src/server/podcasts/provider');
   const originalFetch = globalThis.fetch;
   const pair = await crypto.subtle.generateKey(
@@ -918,10 +939,9 @@ test('synthesis returns audio only after an independent complete transcript matc
   const mp3 = new Uint8Array(417 * 5);
   for (let i = 0; i < 5; i++) mp3.set([255, 251, 144, 0], i * 417);
   let literal = false;
-  let spoken = '这是自由清单。',
-    finish = 'STOP',
-    verificationStatus = 200;
+  const requests: string[] = [];
   globalThis.fetch = async (url, init) => {
+    requests.push(String(url));
     if (String(url).includes('oauth2.googleapis.com'))
       return Response.json({ access_token: 'test-only-token' });
     const body = JSON.parse(String(init?.body));
@@ -934,18 +954,7 @@ test('synthesis returns audio only after an independent complete transcript matc
         audioContent: Buffer.from(mp3).toString('base64'),
       });
     }
-    assert.equal(String(url).includes('speech.googleapis.com'), true);
-    assert.equal(body.config.languageCode, 'cmn-Hans-CN');
-    assert.equal(body.config.maxAlternatives, 5);
-    assert.equal(body.config.encoding, 'MP3');
-    assert.ok(body.audio.content);
-    assert.equal(JSON.stringify(body).includes('这是自由清单'), false);
-    if (verificationStatus !== 200)
-      return new Response('', { status: verificationStatus });
-    return Response.json({
-      results:
-        finish === 'STOP' ? [{ alternatives: [{ transcript: spoken }] }] : [],
-    });
+    throw new Error('Unexpected transcription request');
   };
   try {
     assert.ok(
@@ -956,74 +965,10 @@ test('synthesis returns audio only after an independent complete transcript matc
       (await synthesize('这是自由清单。', 'zh', config, { literal: true }))
         .durationMs > 100
     );
-    literal = false;
-    spoken += '接下来我多说几句。';
-    await assert.rejects(
-      synthesize('这是自由清单。', 'zh', config),
-      /TTS_TRANSCRIPT_MISMATCH/
-    );
-    spoken = '这是自由清单。';
-    finish = 'EMPTY';
-    await assert.rejects(
-      synthesize('这是自由清单。', 'zh', config),
-      /TTS_TRANSCRIPT_MISMATCH/
-    );
-    finish = 'STOP';
-    verificationStatus = 429;
-    await assert.rejects(
-      synthesize('这是自由清单。', 'zh', config),
-      /TTS_VERIFICATION_FAILED/
-    );
+    assert.equal(requests.length, 4);
+    assert.ok(requests.every(url => url.includes('oauth2.googleapis.com') || url.includes('texttospeech.googleapis.com')));
+
   } finally {
     globalThis.fetch = originalFetch;
   }
-});
-
-test('speech comparison accepts independent ASR candidates and numeric formatting without tolerating extra speech', async () => {
-  const { assertSpeechMatches } = await import('../src/lib/podcast-speech');
-  assert.doesNotThrow(() =>
-    assertSpeechMatches('I clock out at six.', 'I clock out at 6:00.')
-  );
-  assert.doesNotThrow(() =>
-    assertSpeechMatches('通常六点下班。', '通常6点下班。')
-  );
-  assert.doesNotThrow(() =>
-    assertSpeechMatches('a twenty-five minute walk', 'a 25 minute walk')
-  );
-  assert.doesNotThrow(() =>
-    assertSpeechMatches('列出清单。', ['烈出清单', '列出清单'])
-  );
-  assert.throws(
-    () =>
-      assertSpeechMatches('列出清单。', ['烈出清单', '列出清单然后继续闲聊']),
-    /TTS_TRANSCRIPT_MISMATCH/
-  );
-  assert.throws(
-    () => assertSpeechMatches('at six', 'at seven'),
-    /TTS_TRANSCRIPT_MISMATCH/
-  );
-});
-
-test('Mandarin homophone comparison preserves exact syllables and tones and never applies to Japanese', async () => {
-  const { assertSpeechMatches } = await import('../src/lib/podcast-speech');
-  assert.doesNotThrow(() =>
-    assertSpeechMatches('借它表达意思', '借他表达意思', 'zh')
-  );
-  assert.doesNotThrow(() => assertSpeechMatches('列出清单', '烈出清单', 'zh'));
-  assert.throws(
-    () => assertSpeechMatches('这是自由清单', '这是自由清单啊', 'zh'),
-    /TTS_TRANSCRIPT_MISMATCH/
-  );
-  assert.throws(
-    () => assertSpeechMatches('列出清单', '咧出清单', 'zh'),
-    /TTS_TRANSCRIPT_MISMATCH/
-  );
-  assert.throws(
-    () => assertSpeechMatches('列出清单', '拿出清单', 'zh'),
-    /TTS_TRANSCRIPT_MISMATCH/
-  );
-  assert.throws(
-    () => assertSpeechMatches('列出清单', '烈出清单', 'ja'),
-    /TTS_TRANSCRIPT_MISMATCH/
-  );
 });

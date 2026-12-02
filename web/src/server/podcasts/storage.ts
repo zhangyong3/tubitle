@@ -52,7 +52,7 @@ async function remote(
     method,
     body: body as any,
     headers: { 'content-type': 'audio/mpeg' },
-    redirect: 'error',
+    redirect: 'manual',
   });
   if (!response.ok && !(method === 'DELETE' && response.status === 404))
     throw new Error('AUDIO_STORAGE_FAILED');
@@ -145,7 +145,7 @@ export async function deleteEpisodeAudio(
     url.searchParams.set('list-type', '2');
     url.searchParams.set('prefix', `podcasts/${id}/`);
     if (token) url.searchParams.set('continuation-token', token);
-    const res = await client.fetch(url.toString(), { redirect: 'error' });
+    const res = await client.fetch(url.toString(), { redirect: 'manual' });
     if (!res.ok) throw new Error('AUDIO_CLEANUP_FAILED');
     const xml = await res.text();
     for (const match of xml.matchAll(/<Key>([^<]+)<\/Key>/g))

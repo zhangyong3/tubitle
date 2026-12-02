@@ -699,7 +699,7 @@
   "admin.payments.refund_confirm": "确认退款",
   "admin.payments.refunding": "退款中...",
   "admin.payments.refund_success": "退款成功，已扣除 {credits} 积分",
-  "admin.payments.refund_pending": "退款已提交（支付平台处理中），已扣除 {credits} 积分",
+  "admin.payments.refund_pending": "退款已提交，等待支付平台处理",
   "admin.payments.refund_credits_short": "余额不足，仅扣除了 {deducted} / {requested} 积分",
   "admin.payments.refund_cancel_failed": "退款成功，但取消订阅失败：{error}",
   "admin.payments.refunded_amount": "已退 {amount}",

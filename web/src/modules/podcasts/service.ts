@@ -33,22 +33,37 @@ import {
 } from '@/lib/podcast';
 import { sqlTime } from '@/lib/podcast-db';
 
+function defaultPodcastLanguage(...candidates: (string | null | undefined)[]) {
+  for (const candidate of candidates) {
+    const code = candidate?.trim().toLowerCase();
+    if (!code) continue;
+    if (code === 'zh-tw' || code.startsWith('zh-hant')) return 'zh-TW';
+    const language = podcastLanguages.find((item) => item === code.split('-')[0]);
+    if (language) return language;
+  }
+  return 'en';
+}
+
 export async function preference(userId: string) {
   const [existing] = await db()
     .select()
     .from(pref)
     .where(eq(pref.userId, userId));
-  if (existing) return existing;
+  if (existing?.language) return existing;
   const [account] = await db()
-    .select({ language: user.podcastLanguage })
+    .select({ language: user.podcastLanguage, locale: user.locale })
     .from(user)
     .where(eq(user.id, userId));
-  const values = { userId, language: account?.language || '', enabled: 0 };
+  const language = defaultPodcastLanguage(account?.language, account?.locale);
+  const values = { userId, language, enabled: 0 };
   const insert = db().insert(pref).values(values);
   if (typeof insert.onConflictDoNothing === 'function')
     await insert.onConflictDoNothing();
   else
     await insert.onDuplicateKeyUpdate({ set: { userId: sql`${pref.userId}` } });
+  // Repair older empty preferences without overwriting a concurrent language choice.
+  await db().update(pref).set({ language })
+    .where(and(eq(pref.userId, userId), eq(pref.language, '')));
   return (await db().select().from(pref).where(eq(pref.userId, userId)))[0];
 }
 export async function setPreference(
@@ -128,7 +143,6 @@ export async function selectSources(userId: string) {
 }
 export async function createEpisode(userId: string, now = new Date()) {
   const p = await preference(userId);
-  if (!p.language) throw new PodcastError('CONFIRM_PODCAST_LANGUAGE');
   if (p.activeEpisodeId) {
     const prior = await ownedEpisode(userId, p.activeEpisodeId, now);
     if (prior) return prior;

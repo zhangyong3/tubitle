@@ -10,13 +10,11 @@ type Env = {
   PODCAST_BUCKET: unknown;
   PODCAST_QUEUE: QueueBinding;
   DATABASE_PROVIDER: string;
-  AUTH_SECRET: string;
   CONFIG_ENCRYPTION_KEY?: string;
 };
 async function initialize(env: Env) {
   (globalThis as any).__CF_ENV__ = env;
   process.env.DATABASE_PROVIDER = 'd1';
-  process.env.AUTH_SECRET = env.AUTH_SECRET;
   if (env.CONFIG_ENCRYPTION_KEY)
     process.env.CONFIG_ENCRYPTION_KEY = env.CONFIG_ENCRYPTION_KEY;
   const { runWithDbScope } = await import('../core/db/request-scope');

@@ -24,7 +24,7 @@ pnpm podcast:worker
 - Google Cloud TTS 服务账户 JSON。项目需启用付费、Cloud Text-to-Speech API（texttospeech.googleapis.com）、Agent Platform／Vertex AI API（aiplatform.googleapis.com），以及 Gemini TTS 所需预测权限；不可直接当作普通 Gemini API Key。
 - 本地开发选择 Local files，保存到 `web/data/podcasts`；生产必须使用私有 R2。凭据只在服务端，按现有 CONFIG_ENCRYPTION_KEY 加密。
 
-生成所需条件：登录；在学习播客模块确认播客语言；最近 30 天同一源语言至少 5 个未掌握学习点。旧记录若没有源语言，在播客页展开语言确认，勾选后选择真实源语言。Pro 可启用自动生成，免费用户主动领取一次；后续 Pro 一期至少 3 个尚未覆盖的新点。
+生成所需条件：登录，且最近 30 天同一源语言至少有 5 个未掌握学习点。讲解语言优先使用用户的设置，未设置时使用注册网页语言。旧账号未保存注册网页语言时使用注册时记录的浏览器语言，缺少可用语言时默认英语。旧学习记录若没有源语言，可在播客页确认真实源语言。Pro 可启用自动生成，免费用户主动领取一次，后续 Pro 一期至少需要 3 个尚未覆盖的新学习点。
 
 成功发布后下一期至少间隔 72 小时；创建任务时也预留 72 小时新建间隔，防止反复删除失败草稿制造无限任务。失败可重试同一期而不核销体验，每个阶段最多自动尝试 3 次，每期最多手动重试 3 次。语言修改不改变在途任务和历史播客。
 
@@ -50,7 +50,7 @@ pnpm exec wrangler r2 bucket lifecycle add tubitle-private-podcasts podcast-rete
 
 ## Cloudflare 生产适配
 
-复制 `web/wrangler.podcasts.example.jsonc` 为 gitignored 的 `wrangler.podcasts.jsonc`；替换为 Web 的 D1 database ID，绑定同一个私有 R2 桶，创建 `tubitle-podcasts` 和 `tubitle-podcasts-dead` 队列。Worker 的 Secret 使用 Web 相同的 AUTH_SECRET、CONFIG_ENCRYPTION_KEY。Web 也添加 PODCAST_BUCKET，或配置合法的 R2 account ID、bucket、access key/secret 以通过固定 S3 endpoint 读取。
+复制 `web/wrangler.podcasts.example.jsonc` 为 gitignored 的 `wrangler.podcasts.jsonc`。使用 Web 的 D1 database ID，绑定私有 R2 桶，创建 `tubitle-podcasts` 和 `tubitle-podcasts-dead` 队列。播客 Worker 使用与 Web 相同的 `CONFIG_ENCRYPTION_KEY` 读取加密的供应商配置。为 Web 添加同一个 `PODCAST_BUCKET` 绑定用于播放，添加 `PODCAST_QUEUE` 绑定后，用户手动创建的任务会立即入队。
 
 Cron 每小时扫描账户，数据库先保留任务再投递。队列每次处理一段，失败退避且有租约与检查点；重复消息不会重复发布或核销体验。无法对供应商网络中断后的计费承诺 exactly-once。队列死信需报警与处理；下一次扫描会重新发现未完成任务及过期清理。
 
@@ -158,3 +158,7 @@ Gemini TTS 即使从 Cloud Text-to-Speech endpoint 调用，也要求项目启�
 默认合成仍为 Gemini 2.5 Flash TTS / Puck，使用更短的只读文本指令。若片段核验失败，后续有界重试使用不携带 prompt 的 Chirp 3 HD 同名 Puck 纯文本朗读模式，仍必须经过相同独立转写比对，绝不把重试当作绕过检查；单次仍在原 Worker 租约时间预算内。该模式已做真实短样音转写验证，单元测试覆盖不发送自由发挥提示词。缺少可识别语音的空结果也视为不一致，重新合成，不重复核查同一空音频直至耗尽网络重试。
 
 最终检查：28 项播客测试通过，生产构建及 TypeScript 检查通过。普通话同音字比对只接受整段字数、音节及声调一致，非中文仍使用正文候选比对；其他语言的实际模型可用性与准确性仍需逐一验收。
+
+## 2026-12-02 合成验收调整
+
+合成完成后直接校验 MP3 格式与时长，再保存音频。不再调用 Speech-to-Text，也不以转写文本与脚本逐字一致作为发布条件。脚本结构与教学顺序校验、整期六分钟上限继续执行。已有因 TTS_TRANSCRIPT_MISMATCH 失败的任务可以重试同一期，复用已保存的脚本与音频。

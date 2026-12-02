@@ -1,3 +1,4 @@
+import { createHash, createSign } from 'node:crypto';
 import {
   verifyWebhook,
   WaffoPancake,
@@ -14,11 +15,15 @@ import {
   PaymentInterval,
   PaymentStatus,
   PaymentType,
+  RefundStatus,
   SubscriptionCycleType,
   SubscriptionStatus,
   WebhookIgnoredError,
+  type PaymentEvent,
   type PaymentOrder,
   type PaymentProvider,
+  type PaymentRefund,
+  type PaymentRefundRequest,
   type PaymentSession,
 } from './types';
 
@@ -62,13 +67,38 @@ type RemoteOrder = {
   }[];
 };
 
+type WaffoRefundTicket = {
+  id: string;
+  status: string;
+  subjectId: string;
+  versionData: {
+    requestedAmount: { amount: string; currency: string } | null;
+  } | null;
+};
+
+// Use the same PEM representation for SDK requests and the merchant refund endpoint.
+function normalizeWaffoPrivateKey(raw: string): string {
+  const pem = raw.replace(/\\n/g, '\n');
+  const label = pem.includes('-----BEGIN RSA PRIVATE KEY-----')
+    ? 'RSA PRIVATE KEY'
+    : 'PRIVATE KEY';
+  const body = pem
+    .replace(`-----BEGIN ${label}-----`, '')
+    .replace(`-----END ${label}-----`, '')
+    .replace(/\s+/g, '');
+  const lines = body.match(/.{1,64}/g)?.join('\n') ?? '';
+  return `-----BEGIN ${label}-----\n${lines}\n-----END ${label}-----`;
+}
+
 export class WaffoProvider implements PaymentProvider {
   readonly name = 'waffo';
   private client: WaffoPancake;
+  private readonly signingKey: string;
   constructor(public configs: Record<string, string>) {
+    this.signingKey = normalizeWaffoPrivateKey(configs.waffo_private_key);
     this.client = new WaffoPancake({
       merchantId: configs.waffo_merchant_id,
-      privateKey: configs.waffo_private_key,
+      privateKey: this.signingKey,
       environment: configs.waffo_environment as 'test' | 'prod',
     });
   }
@@ -238,7 +268,7 @@ export class WaffoProvider implements PaymentProvider {
       subscriptionResult: { id: remote.id, status: remote.status },
     };
   }
-  async getPaymentEvent({ req }: { req: Request }) {
+  async getPaymentEvent({ req }: { req: Request }): Promise<PaymentEvent> {
     const event = verifyWebhook(
       await req.text(),
       req.headers.get('X-Waffo-Signature'),
@@ -263,21 +293,45 @@ export class WaffoProvider implements PaymentProvider {
       'subscription.canceled',
       'subscription.past_due',
     ];
-    if (!supported.includes(event.eventType)) {
-      if (event.eventType === 'refund.succeeded')
-        throw new Error(
-          'Waffo refund requires reconciliation in the merchant dashboard'
-        );
+    const isRefund = event.eventType === 'refund.succeeded';
+    if (!supported.includes(event.eventType) && !isRefund)
       throw new WebhookIgnoredError(
         `Unhandled Waffo event: ${event.eventType}`
       );
-    }
     const data = event.data;
     if (
       typeof data.orderMerchantExternalId !== 'string' ||
       typeof data.orderId !== 'string'
     )
       throw new Error('Missing Waffo order identity');
+    if (isRefund) {
+      if (typeof data.paymentId !== 'string')
+        throw new Error('Missing refunded payment identity');
+      const [paid] = await db()
+        .select()
+        .from(orders)
+        .where(
+          and(
+            eq(orders.transactionId, data.paymentId),
+            eq(orders.paymentProvider, this.name)
+          )
+        )
+        .limit(1);
+      if (
+        !paid ||
+        (paid.orderNo !== data.orderMerchantExternalId &&
+          paid.paymentType !== 'renew')
+      )
+        throw new Error('Refunded Waffo payment not found');
+      return {
+        eventType: PaymentEventType.PAYMENT_REFUNDED,
+        eventResult: { eventId: event.eventId },
+        paymentSession: {
+          provider: this.name,
+          paymentResult: { orderNo: paid.orderNo },
+        },
+      };
+    }
     const [local] = await db()
       .select()
       .from(orders)
@@ -320,6 +374,106 @@ export class WaffoProvider implements PaymentProvider {
       eventType,
       eventResult: { eventId: event.eventId, eventType: event.eventType },
       paymentSession: session,
+    };
+  }
+  async refundPayment(request: PaymentRefundRequest): Promise<PaymentRefund> {
+    if (
+      !request.transactionId ||
+      !Number.isSafeInteger(request.amount) ||
+      request.amount <= 0
+    )
+      throw new Error(
+        'Waffo refund requires a paid transaction and a positive amount'
+      );
+    const ref = `refund_${request.orderNo}`;
+    // Business references are not unique at Waffo. Read before writing, and also
+    // use the gateway idempotency key to cover timeouts and concurrent delivery.
+    const response = await this.client.graphql.query<{
+      refundTickets: WaffoRefundTicket[];
+    }>({
+      query: `query ($ref: String!) {
+        refundTickets(filter: { refundTicketMerchantExternalId: { eq: $ref } }) {
+          id status subjectId versionData { requestedAmount { amount currency } }
+        }
+      }`,
+      variables: { ref },
+    });
+    if (response.errors?.length || !response.data?.refundTickets)
+      throw new Error('Could not verify existing Waffo refund tickets');
+    const tickets = response.data.refundTickets;
+    if (tickets.length > 1)
+      throw new Error('Multiple Waffo refund tickets require reconciliation');
+    let ticket = tickets[0];
+    if (
+      ticket &&
+      (ticket.subjectId !== request.transactionId ||
+        !ticket.versionData?.requestedAmount ||
+        Math.round(Number(ticket.versionData.requestedAmount.amount) * 100) !==
+          request.amount ||
+        ticket.versionData.requestedAmount.currency.toLowerCase() !==
+          request.currency.toLowerCase())
+    )
+      throw new Error('Waffo refund ticket does not match this payment');
+    if (!ticket) {
+      // SDK 0.28 exposes this endpoint only on customer sessions. Use the
+      // documented merchant API with the same canonical RSA signature as SDK.
+      const path = '/v1/actions/refund-ticket/create-ticket';
+      const body = JSON.stringify({
+        paymentId: request.transactionId,
+        reason: request.reason?.trim() || 'Refund requested by administrator',
+        requestedAmount: {
+          amount: (request.amount / 100).toFixed(2),
+          currency: request.currency.toUpperCase(),
+        },
+        refundTicketMerchantExternalId: ref,
+      });
+      const timestamp = Math.floor(Date.now() / 1000).toString();
+      const hash = createHash('sha256').update(body).digest('base64');
+      const signature = createSign('sha256')
+        .update(`POST\n${path}\n${timestamp}\n${hash}`)
+        .sign(this.signingKey, 'base64');
+      const result = await fetch(`https://api.waffo.ai${path}`, {
+        method: 'POST',
+        redirect: 'manual',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Merchant-Id': this.configs.waffo_merchant_id,
+          'X-Timestamp': timestamp,
+          'X-Signature': signature,
+          'X-Idempotency-Key': ref,
+        },
+        body,
+      });
+      const envelope = (await result.json()) as {
+        data?: { ticket: WaffoRefundTicket };
+        errors?: { message: string }[];
+      };
+      if (!result.ok || envelope.errors?.length || !envelope.data?.ticket?.id)
+        throw new Error(
+          envelope.errors?.[0]?.message || 'Waffo refund request failed'
+        );
+      ticket = envelope.data.ticket;
+    }
+    if (
+      ![
+        'pending',
+        'approved',
+        'processing',
+        'under_review',
+        'succeeded',
+      ].includes(ticket.status)
+    )
+      throw new Error(
+        `Waffo refund ticket is ${ticket.status}; check the Waffo dashboard`
+      );
+    return {
+      refundId: ticket.id,
+      amount: request.amount,
+      status:
+        ticket.status === 'succeeded'
+          ? RefundStatus.SUCCEEDED
+          : RefundStatus.PENDING,
+      refundResult: { id: ticket.id, status: ticket.status },
     };
   }
   async cancelSubscription({ subscriptionId }: { subscriptionId: string }) {

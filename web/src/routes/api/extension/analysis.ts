@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { authorizeExtension } from '@/server/learning/extension-auth';
 import * as analysis from '@/modules/analysis/service';
 import { getAllConfigs } from '@/modules/config/service';
-import { generateAnalysis } from '@/server/analysis/provider';
+import { AnalysisProviderError, generateAnalysis } from '@/core/ai/openai-analysis';
 import { readLearningBody } from '@/server/learning/api';
 import { enforceMinIntervalRateLimit } from '@/lib/rate-limit';
 import { respData, respJson } from '@/lib/resp';
@@ -50,13 +50,21 @@ export async function handleExtensionAnalysis(request: Request) {
         try {
           signal.throwIfAborted();
           const delta = (content: string) => send({ choices: [{ delta: { content } }] });
-          const result = claimed.result ?? await generateAnalysis(parsed.data.sentence, parsed.data.targetLanguage, config, signal, delta);
-          signal.throwIfAborted();
-          if (claimed.result) delta(result);
-          else await analysis.complete(owner, claimed.id, result);
+          if (claimed.result) delta(claimed.result);
+          else {
+            const generated = await generateAnalysis(parsed.data.sentence, parsed.data.targetLanguage, config, signal, delta);
+            signal.throwIfAborted();
+            await analysis.complete(owner, claimed.id, generated.text);
+            if (generated.streamFailure) console.info('[sentence-analysis] recovered', { code: generated.streamFailure });
+          }
           send({ choices: [{ delta: {}, finish_reason: 'stop' }] });
           if (!cancelled) stream.enqueue(encoder.encode('data: [DONE]\n\n'));
-        } catch {
+        } catch (error) {
+          if (!signal.aborted) {
+            const code = error instanceof AnalysisProviderError ? error.code : 'ANALYSIS_FAILED';
+            const status = error instanceof AnalysisProviderError ? error.status : undefined;
+            console.warn('[sentence-analysis]', { code, status });
+          }
           if (!claimed.result) await analysis.refund(owner, claimed.id);
           send({ error: { message: 'AI 解析未完整完成，本次未扣除额度，请稍后重试' } });
         } finally {

@@ -171,7 +171,10 @@ function PaymentsPage() {
               credits: result.creditsDeducted,
             })
       );
-      if (result.creditsDeducted < result.creditsRequested) {
+      if (
+        result.refundStatus !== 'pending' &&
+        result.creditsDeducted < result.creditsRequested
+      ) {
         toast.warning(
           m['admin.payments.refund_credits_short']({
             deducted: result.creditsDeducted,

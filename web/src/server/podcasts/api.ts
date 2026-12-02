@@ -175,9 +175,19 @@ export async function handlePodcasts(
     ttsLanguage(p.language);
     const selected = await service.selectSources(userId);
     ttsLanguage(selected.language);
-    return respData(publicEpisode(await service.createEpisode(userId)), {
-      headers,
-    });
+    const episode = await service.createEpisode(userId);
+    const queue = (globalThis as typeof globalThis & {
+      __CF_ENV__?: { PODCAST_QUEUE?: { send(message: { id: string }): Promise<void> } };
+    }).__CF_ENV__?.PODCAST_QUEUE;
+    if (queue && episode?.status === 'queued') {
+      try {
+        await queue.send({ id: episode.id });
+      } catch {
+        // The hourly worker also scans D1 and will enqueue the saved task.
+        console.warn('[podcast] immediate queue send failed');
+      }
+    }
+    return respData(publicEpisode(episode), { headers });
   } catch (error) {
     if (error instanceof PodcastError)
       return respErr(error.code, { status: error.status, headers });

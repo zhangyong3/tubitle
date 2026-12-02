@@ -11,7 +11,7 @@ const archive = resolve(extension, `tubitle-v${manifest.version}.zip`);
 await rm(archive, { force: true });
 
 await new Promise((resolvePromise, reject) => {
-  const process = spawn("zip", ["-q", "-r", archive, ".", "-x", "*.DS_Store"], {
+  const process = spawn("zip", ["-9", "-X", "-q", "-r", archive, ".", "-x", "*.DS_Store", "icons/tubetitle.svg"], {
     cwd: dist,
     stdio: "inherit"
   });

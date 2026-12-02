@@ -12,6 +12,7 @@ import {
 import {
   PaymentStatus,
   PaymentType,
+  RefundStatus,
   SubscriptionCycleType,
   type CheckoutSession,
   type PaymentEvent,
@@ -302,6 +303,35 @@ export async function handleWebhook(params: {
   if (!session) return event;
 
   const eventType = event.eventType;
+
+  if (event.eventType === 'payment.refunded' && params.provider === 'waffo') {
+    const [pending] = await db()
+      .select()
+      .from(order)
+      .where(
+        and(
+          eq(order.orderNo, session.paymentResult.orderNo),
+          eq(order.paymentProvider, 'waffo')
+        )
+      )
+      .limit(1);
+    if (pending?.status === OrderStatus.REFUNDED) return event;
+    if (!pending || pending.status !== OrderStatus.REFUNDING)
+      throw new Error(
+        'Waffo refund needs an admin refund request for reconciliation'
+      );
+    const saved = JSON.parse(pending.refundResult || '{}');
+    if (!saved.pending)
+      throw new Error(
+        'Waffo refund request is still being saved; retry webhook'
+      );
+    await refundOrder({
+      ...saved.pending,
+      orderNo: pending.orderNo,
+      resumePending: true,
+    });
+    return event;
+  }
 
   // Route event to appropriate handler
   if (eventType === 'checkout.success') {
@@ -781,6 +811,7 @@ export async function refundOrder(params: {
   reason?: string;
   deductCredits?: number; // defaults to the credits this order granted
   cancelSubscription?: boolean;
+  resumePending?: boolean; // internal: verified webhook resumes an async refund
 }) {
   const { orderNo, operatorId, reason } = params;
 
@@ -796,7 +827,7 @@ export async function refundOrder(params: {
     existingOrder.status !== OrderStatus.PAID &&
     !(
       existingOrder.status === OrderStatus.REFUNDING &&
-      existingOrder.updatedAt < staleBefore
+      (params.resumePending || existingOrder.updatedAt < staleBefore)
     )
   ) {
     throw new Error(
@@ -836,7 +867,7 @@ export async function refundOrder(params: {
           eq(order.status, OrderStatus.PAID),
           and(
             eq(order.status, OrderStatus.REFUNDING),
-            lt(order.updatedAt, staleBefore)
+            params.resumePending ? sql`1 = 1` : lt(order.updatedAt, staleBefore)
           )
         )
       )
@@ -860,19 +891,76 @@ export async function refundOrder(params: {
         transactionId: existingOrder.transactionId || undefined,
         invoiceId: existingOrder.invoiceId || undefined,
         paymentType: existingOrder.paymentType || undefined,
-        amount: existingOrder.amount,
-        currency: existingOrder.currency,
+        amount: paidAmount,
+        currency: existingOrder.paymentCurrency || existingOrder.currency,
         reason,
       });
     } catch (error) {
       await db()
         .update(order)
-        .set({ status: OrderStatus.PAID, refundResult: null })
+        .set({
+          status:
+            existingOrder.status === OrderStatus.REFUNDING
+              ? OrderStatus.REFUNDING
+              : OrderStatus.PAID,
+          refundResult:
+            existingOrder.status === OrderStatus.REFUNDING
+              ? existingOrder.refundResult
+              : null,
+        })
         .where(
           and(eq(order.id, existingOrder.id), eq(order.refundResult, claim))
         );
       throw error;
     }
+  }
+
+  if (
+    existingOrder.paymentProvider === 'waffo' &&
+    refund?.status === RefundStatus.PENDING
+  ) {
+    if (params.resumePending) {
+      await db()
+        .update(order)
+        .set({ refundResult: existingOrder.refundResult })
+        .where(
+          and(eq(order.id, existingOrder.id), eq(order.refundResult, claim))
+        );
+      throw new Error(
+        'Waffo refund success is not yet confirmed; retry webhook'
+      );
+    }
+
+    await db()
+      .update(order)
+      .set({
+        refundResult: JSON.stringify({
+          refundId: refund.refundId,
+          status: 'pending',
+          pending: {
+            operatorId,
+            reason,
+            deductCredits: params.deductCredits,
+            cancelSubscription: params.cancelSubscription,
+          },
+        }),
+      })
+      .where(
+        and(eq(order.id, existingOrder.id), eq(order.refundResult, claim))
+      );
+    return {
+      orderNo,
+      refundId: refund.refundId || null,
+      refundStatus: 'pending',
+      refundAmount: refund.amount ?? paidAmount,
+      creditsDeducted: 0,
+      creditsRequested: Math.max(
+        0,
+        Math.floor(params.deductCredits ?? existingOrder.creditsAmount ?? 0)
+      ),
+      subscriptionCanceled: false,
+      subscriptionError: undefined,
+    };
   }
 
   // 3. Atomically deduct credits + mark the order refunded.

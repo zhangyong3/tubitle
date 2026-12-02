@@ -77,22 +77,20 @@ client.graphql.query = async () => ({ data: { subscriptionOrder: remote } });
 await db()
   .insert(user)
   .values({ id: 'member', name: 'Member', email: 'member@example.test' });
-await db()
-  .insert(order)
-  .values({
-    id: 'local-order',
-    orderNo: 'local-order',
-    userId: 'member',
-    status: 'created',
-    amount: 350,
-    currency: 'usd',
-    productId: PRO_MONTHLY_PRODUCT_ID,
-    paymentProvider: 'waffo',
-    paymentSessionId: 'checkout',
-    checkoutInfo: '{}',
-    paymentType: 'subscription',
-    planName: 'Pro',
-  });
+await db().insert(order).values({
+  id: 'local-order',
+  orderNo: 'local-order',
+  userId: 'member',
+  status: 'created',
+  amount: 350,
+  currency: 'usd',
+  productId: PRO_MONTHLY_PRODUCT_ID,
+  paymentProvider: 'waffo',
+  paymentSessionId: 'checkout',
+  checkoutInfo: '{}',
+  paymentType: 'subscription',
+  planName: 'Pro',
+});
 after(async () => {
   await rm(dir, { recursive: true, force: true });
 });
@@ -290,4 +288,212 @@ test('pending cancellation retains paid access; expired and canceled members bec
     })
     .where(eq(subscription.id, sub.id));
   assert.equal(await planFor('member'), 'free');
+});
+
+test('Waffo provides a merchant refund adapter', () => {
+  assert.equal(typeof (provider as any).refundPayment, 'function');
+});
+
+test('merchant refund signs the exact body, uses paid currency/amount and reuses existing tickets', async () => {
+  const { verify } = await import('node:crypto');
+  const originalFetch = globalThis.fetch;
+  const refundProvider = new WaffoProvider({
+    ...configs,
+    waffo_private_key: configs.waffo_private_key.replace(/\n/g, '\\n'),
+  });
+  const refundClient = (refundProvider as any).client;
+  const originalQuery = refundClient.graphql.query;
+  let calls = 0;
+  let ticket: any;
+  const input = {
+    orderNo: 'refund-order',
+    transactionId: 'PAY_original',
+    amount: 500,
+    currency: 'usd',
+  };
+  refundClient.graphql.query = async ({ query }: { query: string }) => {
+    // Contract captured from Waffo live introspection on 2026-12-02.
+    // The SDK docs show fields that the deployed GraphQL API rejects.
+    assert.doesNotMatch(query, /\bpayment\s*\{|\brequestedAmountDetails\s*\{/);
+    assert.match(query, /subjectId/);
+    assert.match(query, /versionData\s*\{\s*requestedAmount\s*\{/);
+    return { data: { refundTickets: ticket ? [ticket] : [] } };
+  };
+  globalThis.fetch = async (url, init) => {
+    calls++;
+    assert.equal(
+      url,
+      'https://api.waffo.ai/v1/actions/refund-ticket/create-ticket'
+    );
+    assert.equal(init?.redirect, 'manual');
+    const body = String(init?.body);
+    const headers = new Headers(init?.headers);
+    const { createHash } = await import('node:crypto');
+    const canonical = `POST\n/v1/actions/refund-ticket/create-ticket\n${headers.get('X-Timestamp')}\n${createHash('sha256').update(body).digest('base64')}`;
+    assert.ok(
+      verify(
+        'sha256',
+        Buffer.from(canonical),
+        keys.publicKey,
+        Buffer.from(headers.get('X-Signature')!, 'base64')
+      )
+    );
+    assert.equal(headers.get('X-Idempotency-Key'), 'refund_refund-order');
+    assert.equal(
+      headers.has('Authorization'),
+      false,
+      'merchant signing, no customer impersonation'
+    );
+    const params = JSON.parse(body);
+    assert.equal(params.paymentId, input.transactionId);
+    assert.deepEqual(params.requestedAmount, {
+      amount: '5.00',
+      currency: 'USD',
+    });
+    ticket = {
+      id: 'ticket',
+      status: 'processing',
+      subjectId: input.transactionId,
+      versionData: { requestedAmount: params.requestedAmount },
+    };
+    return Response.json({ data: { ticket } });
+  };
+  try {
+    assert.equal((await refundProvider.refundPayment(input)).status, 'pending');
+    assert.equal((await refundProvider.refundPayment(input)).status, 'pending');
+    assert.equal(calls, 1, 'retry does not create another ticket');
+    ticket.status = 'succeeded';
+    assert.equal(
+      (await refundProvider.refundPayment(input)).status,
+      'succeeded'
+    );
+    ticket.subjectId = 'other-payment';
+    await assert.rejects(refundProvider.refundPayment(input), /does not match/);
+    assert.equal(calls, 1);
+    ticket = undefined;
+    globalThis.fetch = async () =>
+      Response.json(
+        { errors: [{ message: 'Insufficient balance' }] },
+        { status: 409 }
+      );
+    await assert.rejects(
+      refundProvider.refundPayment(input),
+      /Insufficient balance/
+    );
+    await assert.rejects(
+      refundProvider.refundPayment({ ...input, transactionId: undefined }),
+      /paid transaction/
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+    refundClient.graphql.query = originalQuery;
+  }
+});
+
+test('async Waffo refund waits for verified success, keeps options and settles duplicate notifications once', async () => {
+  const { eq } = await import('drizzle-orm');
+  const { credit } = await import('../src/config/db/schema');
+  const { refundOrder, handleWebhook } =
+    await import('../src/modules/payment/service');
+  const { getBalance } = await import('../src/modules/credits/service');
+  await saveConfigs(configs);
+  await db().insert(order).values({
+    id: 'refund-local',
+    orderNo: 'refund-local',
+    userId: 'member',
+    status: 'paid',
+    amount: 500,
+    paymentAmount: 350,
+    currency: 'usd',
+    paymentCurrency: 'usd',
+    transactionId: 'PAY_refund',
+    paymentProvider: 'waffo',
+    checkoutInfo: '{}',
+    paymentType: 'subscription',
+    productId: PRO_MONTHLY_PRODUCT_ID,
+    creditsAmount: 10,
+  });
+  await db().insert(credit).values({
+    id: 'refund-credit',
+    userId: 'member',
+    orderNo: 'refund-local',
+    transactionNo: 'refund-grant',
+    transactionType: 'grant',
+    transactionScene: 'payment',
+    credits: 10,
+    remainingCredits: 10,
+    status: 'active',
+  });
+  const original = WaffoProvider.prototype.refundPayment;
+  const originalQuery = client.graphql.query;
+  let status = 'processing';
+  let requests = 0;
+  client.graphql.query = async () => ({
+    data: {
+      refundTickets: [
+        {
+          id: 'refund-ticket',
+          status,
+          subjectId: 'PAY_refund',
+          versionData: { requestedAmount: { amount: '3.50', currency: 'USD' } },
+        },
+      ],
+    },
+  });
+  WaffoProvider.prototype.refundPayment = async function (input) {
+    requests++;
+    assert.equal(input.amount, 350, 'refund actual charge, not list price');
+    return original.call(provider, input);
+  };
+  const row = async () =>
+    (
+      await db().select().from(order).where(eq(order.orderNo, 'refund-local'))
+    )[0];
+  const notify = () =>
+    handleWebhook({
+      provider: 'waffo',
+      req: request({
+        eventType: 'refund.succeeded',
+        data: {
+          orderId: remote.id,
+          orderMerchantExternalId: 'refund-local',
+          paymentId: 'PAY_refund',
+        },
+      }),
+    });
+  try {
+    const pending = await refundOrder({
+      orderNo: 'refund-local',
+      operatorId: 'admin',
+      deductCredits: 4,
+    });
+    assert.equal(pending.refundStatus, 'pending');
+    assert.equal(pending.creditsDeducted, 0);
+    assert.equal((await row()).status, 'refunding');
+    assert.equal((await row()).refundedAt, null);
+    assert.equal(await getBalance('member'), 10);
+    await assert.rejects(
+      refundOrder({ orderNo: 'refund-local', operatorId: 'admin' }),
+      /already in progress/
+    );
+    await assert.rejects(notify(), /not yet confirmed/);
+    assert.equal((await row()).status, 'refunding');
+    assert.equal(await getBalance('member'), 10);
+    status = 'succeeded';
+    await notify();
+    assert.equal((await row()).status, 'refunded');
+    assert.equal((await row()).refundAmount, 350);
+    assert.equal(await getBalance('member'), 6);
+    assert.equal(JSON.parse((await row()).refundResult!).operatorId, 'admin');
+    await notify();
+    assert.equal(await getBalance('member'), 6);
+    assert.equal(
+      requests,
+      3,
+      'initial request, lagging query and completion query'
+    );
+  } finally {
+    WaffoProvider.prototype.refundPayment = original;
+    client.graphql.query = originalQuery;
+  }
 });

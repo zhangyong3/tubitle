@@ -699,7 +699,7 @@
   "admin.payments.refund_confirm": "Confirm Refund",
   "admin.payments.refunding": "Refunding...",
   "admin.payments.refund_success": "Refunded, {credits} credits deducted",
-  "admin.payments.refund_pending": "Refund submitted (provider is processing), {credits} credits deducted",
+  "admin.payments.refund_pending": "Refund submitted; awaiting payment provider processing",
   "admin.payments.refund_credits_short": "Only {deducted} of {requested} credits could be deducted (insufficient balance)",
   "admin.payments.refund_cancel_failed": "Refunded, but cancelling the subscription failed: {error}",
   "admin.payments.refunded_amount": "Refunded {amount}",

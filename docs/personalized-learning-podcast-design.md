@@ -40,7 +40,7 @@ Tubitle 不限定英语与中文。查询内容的源语言是被学习的语言
 - `web/src/lib/learning-plan.ts` 的 planFor 是统一 Pro 判断入口；取消续费但有效期未结束仍享权益。以此为准，不单独实现一套支付判断。
 - `web/src/server/analysis/provider.ts` 已有后台配置的 OpenAI-compatible 文本调用。复用供应商配置思路，增加独立播客模型配置，不直接复用单句解析提示词和每日额度。
 - `web/src/modules/storage/service.ts` 已有 R2 上传；私人音频需要新增鉴权读取能力，不能直接使用现有公开 URL。
-- `docs/membership-waffo.md`：当前 Pro 月费 USD 3.50。`docs/learning-platform-decisions.md` 要求查询记录仅作为线索，云端同步说明上传内容并支持删除和导出。
+- Pro 月费见[会员权益与定价](membership-waffo.md#已实现)。[学习平台决策](learning-platform-decisions.md)将查询记录作为学习线索，要求云端同步说明上传内容并支持删除和导出。
 - 仓库有 Cloudflare 构建模板，但未发现实际 wrangler 配置；本方案未验证生产部署、云账号、模型凭据或远端额度。
 
 ## 权益与时间规则（推荐默认）
