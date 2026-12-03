@@ -491,6 +491,12 @@ export function App({ initialCategory = "general", languageSetup = false, extens
                 ))}
               </div>
               <p className="hint" id="shortcut-hint">{t("点击输入框后按下快捷键。按 Backspace 或 Delete 清除。")}</p>
+              <p className="hint">{t("这里只检测 Tubitle 内部的快捷键冲突。")}</p>
+              <div className="actions">
+                <button type="button" onClick={() => void chrome.tabs.create({ url: "chrome://extensions/shortcuts" })}>
+                  {t("查看 Chrome 扩展快捷键")}
+                </button>
+              </div>
             </section>
           </div>
           <section className="card">

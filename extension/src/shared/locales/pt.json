@@ -352,5 +352,7 @@
   "词典名称": "Nome do dicionário",
   "词典网址": "URL do dicionário",
   "请输入词典名称。": "Digite um nome para o dicionário.",
-  "请输入包含大写 WORD 的 HTTP 或 HTTPS 网址。": "Digite uma URL HTTP ou HTTPS que contenha WORD em maiúsculas."
+  "请输入包含大写 WORD 的 HTTP 或 HTTPS 网址。": "Digite uma URL HTTP ou HTTPS que contenha WORD em maiúsculas.",
+  "这里只检测 Tubitle 内部的快捷键冲突。": "Aqui são verificados somente conflitos entre atalhos do Tubitle.",
+  "查看 Chrome 扩展快捷键": "Ver atalhos das extensões do Chrome"
 }

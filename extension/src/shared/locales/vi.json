@@ -352,5 +352,7 @@
   "词典名称": "Tên từ điển",
   "词典网址": "URL từ điển",
   "请输入词典名称。": "Hãy nhập tên từ điển.",
-  "请输入包含大写 WORD 的 HTTP 或 HTTPS 网址。": "Nhập URL HTTP hoặc HTTPS chứa WORD viết hoa."
+  "请输入包含大写 WORD 的 HTTP 或 HTTPS 网址。": "Nhập URL HTTP hoặc HTTPS chứa WORD viết hoa.",
+  "这里只检测 Tubitle 内部的快捷键冲突。": "Chỉ kiểm tra xung đột phím tắt trong Tubitle.",
+  "查看 Chrome 扩展快捷键": "Xem phím tắt của tiện ích Chrome"
 }

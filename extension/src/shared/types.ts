@@ -130,6 +130,7 @@ export type TranscriptPanelFrameMessage =
   | { source: "tubitle-panel"; type: "SET_SUBTITLE_MODE"; mode: import("./subtitle-display").SubtitleDisplayMode }
   | { source: "tubitle-panel"; type: "SEEK_HISTORY"; videoId: string; startMs: number }
   | { source: "tubitle-panel"; type: "SEEK_TO_CAPTION"; index: number }
+  | { source: "tubitle-panel"; type: "PLAYBACK_SHORTCUT"; shortcut: string }
   | { source: "tubitle-panel"; type: "STUDY_CAPTION"; videoId: string; sentenceId: string }
   | { source: "tubitle-panel"; type: "PREFETCH_CAPTIONS"; indexes: number[] }
   | { source: "tubitle-panel"; type: "COLLAPSE_PANEL" };

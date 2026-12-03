@@ -8,6 +8,7 @@ import { HistoryDeleteButton } from "./history-delete-button";
 import { t, initializeI18n, getUiLanguage } from "./shared/i18n";
 import { useI18n } from "./shared/use-i18n";
 import { TUBITLE_SITE_URL } from "./shared/learning-sync";
+import { playbackShortcutFromEvent, shortcutsMatch } from "./content/shortcuts";
 import { historyVideoTarget } from "./shared/history-navigation";
 import { LearningSyncIndicator } from "./learning-sync-indicator";
 import { sendMessage } from "./shared/messaging";
@@ -232,6 +233,7 @@ function App() {
   const [activeTab, setActiveTab] = useState<SidebarTab>(EMBEDDED ? "subtitles" : "dictionary");
   const [autoReturnSeconds, setAutoReturnSeconds] = useState(0);
   const [playing, setPlaying] = useState(false);
+  const shortcutsRef = useRef(DEFAULT_SETTINGS.shortcuts);
   const [transcript, setTranscript] = useState<TranscriptPanelSnapshot>();
   const transcriptRef = useRef<TranscriptPanelSnapshot | undefined>(undefined);
   transcriptRef.current = transcript;
@@ -310,6 +312,19 @@ function App() {
     window.addEventListener("message", listener);
     postToHost({ source: "tubitle-panel", type: "PANEL_READY" });
     return () => window.removeEventListener("message", listener);
+  }, []);
+
+  useEffect(() => {
+    if (!EMBEDDED) return;
+    function forwardShortcut(event: KeyboardEvent) {
+      const shortcut = playbackShortcutFromEvent(event);
+      if (!shortcut || !Object.values(shortcutsRef.current).some((binding) => shortcutsMatch(shortcut, binding))) return;
+      event.preventDefault();
+      event.stopPropagation();
+      postToHost({ source: "tubitle-panel", type: "PLAYBACK_SHORTCUT", shortcut });
+    }
+    window.addEventListener("keydown", forwardShortcut, true);
+    return () => window.removeEventListener("keydown", forwardShortcut, true);
   }, []);
 
   useEffect(() => {
@@ -433,6 +448,7 @@ function App() {
       chrome.storage.local.get([ANALYSIS_QUERY_KEY, SIDEBAR_HISTORY_KEY]),
       getSettings()
     ]).then(([stored, settings]) => {
+      shortcutsRef.current = settings.shortcuts;
       setOfflineConfigured(settings.offlineDictionary.configured);
       setOnlineProviders(settings.onlineDictionaries);
       setCustomDictionaries(settings.customDictionaries);
@@ -460,6 +476,7 @@ function App() {
       if (changes.settings) {
         const previous = changes.settings.oldValue as ExtensionSettings | undefined;
         const next = changes.settings.newValue as ExtensionSettings | undefined;
+        shortcutsRef.current = { ...DEFAULT_SETTINGS.shortcuts, ...next?.shortcuts };
         setAutoReturnSeconds(normalizeAutoReturnSeconds(next?.autoReturnToSubtitlesSeconds));
         setOfflineConfigured(Boolean(next?.offlineDictionary?.configured));
         setOnlineProviders(normalizeOnlineDictionaries(next?.onlineDictionaries));
@@ -790,11 +807,20 @@ function TranscriptPage({ snapshot, autoFollow, onAutoFollowChange, studyFeedbac
   useEffect(() => {
     if (!snapshot || !visible || snapshot.positionPending) return;
     if (autoFollow && activeIndex >= 0) {
-      const previous = lastFollow.current;
-      const adjacent = previous?.videoId === snapshot.videoId && Math.abs(previous.index - activeIndex) === 1;
-      listRef.current?.querySelector<HTMLElement>(`[data-index="${activeIndex}"]`)
-        ?.scrollIntoView({ block: "center", behavior: adjacent ? "smooth" : "instant" });
-      lastFollow.current = { videoId: snapshot.videoId, index: activeIndex };
+      const list = listRef.current;
+      const item = list?.querySelector<HTMLElement>(`[data-index="${activeIndex}"]`);
+      if (list && item) {
+        const previous = lastFollow.current;
+        const adjacent = previous?.videoId === snapshot.videoId && Math.abs(previous.index - activeIndex) === 1;
+        const listTop = list.getBoundingClientRect().top + list.clientTop;
+        const itemBounds = item.getBoundingClientRect();
+        // Scroll only the list so playback cannot pull the YouTube page out of the comments.
+        list.scrollTo({
+          top: list.scrollTop + itemBounds.top - listTop + (itemBounds.height - list.clientHeight) / 2,
+          behavior: adjacent ? "smooth" : "instant"
+        });
+        lastFollow.current = { videoId: snapshot.videoId, index: activeIndex };
+      }
     }
     const frame = window.requestAnimationFrame(requestVisibleTranslations);
     return () => {

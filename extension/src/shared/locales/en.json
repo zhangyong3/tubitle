@@ -352,5 +352,7 @@
   "词典名称": "Dictionary name",
   "词典网址": "Dictionary URL",
   "请输入词典名称。": "Enter a dictionary name.",
-  "请输入包含大写 WORD 的 HTTP 或 HTTPS 网址。": "Enter an HTTP or HTTPS URL containing uppercase WORD."
+  "请输入包含大写 WORD 的 HTTP 或 HTTPS 网址。": "Enter an HTTP or HTTPS URL containing uppercase WORD.",
+  "这里只检测 Tubitle 内部的快捷键冲突。": "Only shortcut conflicts within Tubitle are checked here.",
+  "查看 Chrome 扩展快捷键": "View Chrome extension shortcuts"
 }

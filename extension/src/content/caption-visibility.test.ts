@@ -10,6 +10,8 @@ const fixture = vi.hoisted(() => ({
   storageListeners: [] as Array<(changes: Record<string, { oldValue?: unknown; newValue?: unknown }>, area: string) => void>,
   showTranslationError: vi.fn(),
   setPanelVisible: vi.fn(),
+  panelSeek: undefined as ((index: number) => void) | undefined,
+  panelShortcut: undefined as ((shortcut: string) => void) | undefined,
   setOverlayEnabled: vi.fn(),
   destroyOverlay: vi.fn(),
   destroyPanel: vi.fn(),
@@ -57,8 +59,10 @@ vi.mock("./auto-pause", async (importOriginal) => ({
 }));
 vi.mock("./learning-panel", () => ({
   PageLearningPanel: class {
-    constructor(handlers: { onPrefetch: (indexes: number[]) => void }) {
+    constructor(handlers: { onPrefetch: (indexes: number[]) => void; onSeek: (index: number) => void; onShortcut?: (shortcut: string) => void }) {
       fixture.prefetchVisible = handlers.onPrefetch;
+      fixture.panelSeek = handlers.onSeek;
+      fixture.panelShortcut = handlers.onShortcut;
     }
     setVisible = fixture.setPanelVisible;
     setPlaybackActive = fixture.setPlaybackActive;
@@ -233,6 +237,19 @@ it("pauses at successive caption boundaries and replays the held caption with S"
   video.currentTime = 2;
   tick(2000);
   expect(video.pause).toHaveBeenCalledTimes(3);
+});
+
+it("runs the player's shortcuts when focus remains on a clicked subtitle row", async () => {
+  const { tick, video, setPressed } = await openFixture();
+  setPressed("true");
+  tick();
+  fixture.panelSeek?.(0);
+  fixture.panelShortcut?.("D");
+  expect(video.currentTime).toBeCloseTo(1.01);
+  fixture.panelShortcut?.("A");
+  expect(video.currentTime).toBeCloseTo(0.01);
+  fixture.panelShortcut?.("Space");
+  expect(video.paused).toBe(true);
 });
 
 it("changes speed with Q, W, E and toggles playback with Space while studying", async () => {

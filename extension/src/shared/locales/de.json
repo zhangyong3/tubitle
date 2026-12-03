@@ -352,5 +352,7 @@
   "词典名称": "Wörterbuchname",
   "词典网址": "Wörterbuch-URL",
   "请输入词典名称。": "Geben Sie einen Wörterbuchnamen ein.",
-  "请输入包含大写 WORD 的 HTTP 或 HTTPS 网址。": "Geben Sie eine HTTP- oder HTTPS-URL mit WORD in Großbuchstaben ein."
+  "请输入包含大写 WORD 的 HTTP 或 HTTPS 网址。": "Geben Sie eine HTTP- oder HTTPS-URL mit WORD in Großbuchstaben ein.",
+  "这里只检测 Tubitle 内部的快捷键冲突。": "Hier werden nur Konflikte innerhalb von Tubitle geprüft.",
+  "查看 Chrome 扩展快捷键": "Chrome-Erweiterungskürzel anzeigen"
 }

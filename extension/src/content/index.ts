@@ -14,7 +14,7 @@ import { SubtitleOverlay } from "./overlay";
 import { prefetchBatchPlan, type PrefetchBatchState } from "./prefetch";
 import { CaptionPlaybackPosition } from "./playback-position";
 import { AutoPauseControl, CaptionAutoPause } from "./auto-pause";
-import { shortcutFromEvent, shortcutsMatch } from "./shortcuts";
+import { playbackShortcutFromEvent, shortcutsMatch } from "./shortcuts";
 import { findSentenceIndex, navigationTargetIndex, type NavigationDirection } from "./navigation";
 import { requestSubtitleTranslation } from "../shared/subtitle-translation";
 import { getSettings, updateSettings } from "../shared/settings";
@@ -180,6 +180,7 @@ const learningPanel = new PageLearningPanel({
     }
   },
   onSeek: (index) => seekTo(index),
+  onShortcut: runPlaybackShortcut,
   onStudy: (videoId, id) => void studySentenceTranslation(videoId, id),
   onSubtitleMode: (mode) => savePageSettings(subtitleDisplayPatch(mode)),
   onPrefetch: (indexes) => prefetchCaptionIndexes(indexes)
@@ -518,14 +519,16 @@ function seekRelative(direction: NavigationDirection): void {
 }
 
 function handleShortcut(event: KeyboardEvent): void {
-  if (stopIfExtensionDisconnected() || !captionSession || event.repeat || event.isComposing || event.defaultPrevented) return;
-  const target = event.composedPath()[0] as HTMLElement | undefined;
-  if (target?.isContentEditable || target?.closest?.("input, textarea, select, [role='textbox'], #tubetitle-auto-pause")) return;
+  const shortcut = playbackShortcutFromEvent(event);
+  if (!shortcut || !runPlaybackShortcut(shortcut)) return;
+  event.preventDefault();
+  event.stopPropagation();
+}
+
+function runPlaybackShortcut(shortcut: string): boolean {
+  if (stopIfExtensionDisconnected() || !captionSession) return false;
   const video = videoElement();
-  if (!video || video.closest(".ad-showing, .ad-interrupting")) return;
-  const shortcut = shortcutFromEvent(event);
-  if (shortcut === "Space" && target?.closest?.("button, a[href], [role='button'], [role='switch'], [role='slider']")) return;
-  let handled = true;
+  if (!video || video.closest(".ad-showing, .ad-interrupting")) return false;
   if (shortcutsMatch(shortcut, settings.shortcuts.previous)) seekRelative(-1);
   else if (shortcutsMatch(shortcut, settings.shortcuts.next)) seekRelative(1);
   else if (shortcutsMatch(shortcut, settings.shortcuts.repeat)) seekRelative(0);
@@ -539,11 +542,8 @@ function handleShortcut(event: KeyboardEvent): void {
   else if (shortcutsMatch(shortcut, settings.shortcuts.toggleTranslation)) {
     savePageSettings({ showChinese: !settings.showChinese, hideSubtitles: false });
   } else if (shortcutsMatch(shortcut, settings.shortcuts.analyze)) void analyzeCurrentSentence();
-  else handled = false;
-  if (handled) {
-    event.preventDefault();
-    event.stopPropagation();
-  }
+  else return false;
+  return true;
 }
 
 function syncNativeCaptionStyle(): void {

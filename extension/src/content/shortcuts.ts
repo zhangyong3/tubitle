@@ -21,6 +21,16 @@ export function shortcutFromEvent(event: KeyboardLikeEvent): string {
   return [...modifiers, physicalKey(event)].join("+");
 }
 
+export function playbackShortcutFromEvent(event: KeyboardEvent): string | undefined {
+  if (event.repeat || event.isComposing || event.defaultPrevented) return;
+  const target = event.composedPath()[0] as HTMLElement | undefined;
+  if (target?.isContentEditable || target?.closest?.("input, textarea, select, [role='textbox'], #tubitle-auto-pause")) return;
+  const shortcut = shortcutFromEvent(event);
+  if (shortcut === "Space" && target?.closest?.("button, a[href], [role='button'], [role='switch'], [role='slider']") &&
+      !target.closest(".transcript-seek")) return;
+  return shortcut;
+}
+
 export function shortcutsMatch(actual: string, configured: string): boolean {
   return normalizedShortcut(actual) === normalizedShortcut(configured);
 }

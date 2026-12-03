@@ -9,6 +9,7 @@ import type {
 interface LearningPanelHandlers {
   onHistorySeek: (videoId: string, startMs: number) => void;
   onSeek: (index: number) => void;
+  onShortcut: (shortcut: string) => void;
   onStudy: (videoId: string, sentenceId: string) => void;
   onPrefetch: (indexes: number[]) => void;
   onSubtitleMode?: (mode: import("../shared/subtitle-display").SubtitleDisplayMode) => void;
@@ -180,6 +181,8 @@ export class PageLearningPanel {
       this.handlers.onHistorySeek(message.videoId, message.startMs);
     } else if (message.type === "SEEK_TO_CAPTION" && Number.isInteger(message.index)) {
       this.handlers.onSeek(message.index);
+    } else if (message.type === "PLAYBACK_SHORTCUT" && typeof message.shortcut === "string" && message.shortcut.length > 0) {
+      this.handlers.onShortcut(message.shortcut);
     } else if (message.type === "STUDY_CAPTION") {
       this.handlers.onStudy(message.videoId, message.sentenceId);
     } else if (message.type === "PREFETCH_CAPTIONS" && Array.isArray(message.indexes)) {
