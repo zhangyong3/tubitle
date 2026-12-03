@@ -28,7 +28,12 @@ import type {
 } from "../shared/types";
 import type { TranscriptCue } from "../shared/youtube-transcript";
 import { cuesToSentences } from "./captions";
+import { isExtensionContextInvalidated } from "../shared/extension-context";
 
+const pageSession = new AbortController();
+const pageEvents = { signal: pageSession.signal };
+const mediaEvents = { ...pageEvents, capture: true };
+let unsubscribeUiLanguage: (() => void) | undefined;
 let settings: ExtensionSettings;
 let sentences: CaptionSentence[] = [];
 let activeIndex = -1;
@@ -62,6 +67,7 @@ const prefetchQueue = new PrefetchQueue<PrefetchItem>({
     await getSentenceTranslation(item.sentence, item.provider);
   },
   onError(item, error) {
+    if (stopIfExtensionDisconnected(error)) return;
     if (item.signal.aborted || !isCurrentCaptionLoad(item.version)) return;
     translationErrors.set(item.sentence.id, errorMessage(error));
     learningPanel.setTranslation(item.sentence.id, undefined, errorMessage(error));
@@ -137,7 +143,7 @@ function publishTranscriptSnapshot(): void {
 
 const overlay = new SubtitleOverlay({
   onEnter: () => {
-    if (!settings.hoverPause) return;
+    if (stopIfExtensionDisconnected() || !settings?.hoverPause) return;
     const video = videoElement();
     if (video && !video.paused) {
       pausedByHover = true;
@@ -157,7 +163,7 @@ const overlay = new SubtitleOverlay({
   },
   onPositionChange: (position) => {
     settings = { ...settings, subtitlePosition: position };
-    void updateSettings({ subtitlePosition: position });
+    savePageSettings({ subtitlePosition: position });
   },
   onAnalyze: () => void analyzeCurrentSentence()
 });
@@ -175,7 +181,7 @@ const learningPanel = new PageLearningPanel({
   },
   onSeek: (index) => seekTo(index),
   onStudy: (videoId, id) => void studySentenceTranslation(videoId, id),
-  onSubtitleMode: (mode) => { void updateSettings(subtitleDisplayPatch(mode)); },
+  onSubtitleMode: (mode) => savePageSettings(subtitleDisplayPatch(mode)),
   onPrefetch: (indexes) => prefetchCaptionIndexes(indexes)
 });
 
@@ -192,10 +198,20 @@ function applySettings(): void {
 function requestTranscript(videoId: string, languageCode?: string): Promise<TranscriptCue[]> {
   const requestId = crypto.randomUUID();
   return new Promise((resolve, reject) => {
+    pageSession.signal.throwIfAborted();
     const timeout = window.setTimeout(() => {
-      document.removeEventListener("tubitle:transcript", onResponse);
+      cleanup();
       reject(new Error("读取 YouTube 文字稿超时"));
     }, 25_000);
+    function cleanup() {
+      window.clearTimeout(timeout);
+      document.removeEventListener("tubitle:transcript", onResponse);
+      pageSession.signal.removeEventListener("abort", onAbort);
+    }
+    function onAbort() {
+      cleanup();
+      reject(pageSession.signal.reason);
+    }
     const onResponse = (event: Event): void => {
       const detail = (event as CustomEvent<{
         requestId?: string;
@@ -204,12 +220,12 @@ function requestTranscript(videoId: string, languageCode?: string): Promise<Tran
         error?: string;
       }>).detail;
       if (detail?.requestId !== requestId || detail.videoId !== videoId) return;
-      window.clearTimeout(timeout);
-      document.removeEventListener("tubitle:transcript", onResponse);
+      cleanup();
       if (detail.error) reject(new Error(detail.error));
       else resolve(detail.cues ?? []);
     };
     document.addEventListener("tubitle:transcript", onResponse);
+    pageSession.signal.addEventListener("abort", onAbort, { once: true });
     document.dispatchEvent(new CustomEvent("tubitle:request-transcript", {
       detail: { requestId, videoId, languageCode }
     }));
@@ -236,6 +252,7 @@ function resetCaptionData(): void {
 }
 
 function syncCaptionVideo(): string | null {
+  if (stopIfExtensionDisconnected()) return null;
   const videoId = watchVideoId();
   if (videoId === captionVideoId) return videoId;
   captionVideoId = videoId;
@@ -255,7 +272,7 @@ function syncCaptionVideo(): string | null {
 }
 
 function isCurrentCaptionLoad(version: number): boolean {
-  return version === loadVersion && captionVideoId === watchVideoId();
+  return !stopIfExtensionDisconnected() && version === loadVersion && captionVideoId === watchVideoId();
 }
 
 async function loadTracks(tracks: CaptionTrack[], pageUrl = location.href): Promise<void> {
@@ -384,7 +401,7 @@ async function translateSentence(sentence: CaptionSentence): Promise<void> {
       overlay.showTranslation(sentence.id, translation);
     }
   } catch (error) {
-    if (signal.aborted || !isCurrentCaptionLoad(version) || target !== settings.targetLanguage) return;
+    if (stopIfExtensionDisconnected(error) || signal.aborted || !isCurrentCaptionLoad(version) || target !== settings.targetLanguage) return;
     const message = errorMessage(error);
     if (message === '今日匿名双语翻译额度已用完，请登录Tubitle开启更高额度') prefetchQueue.clear(false);
     translationErrors.set(sentence.id, message);
@@ -434,12 +451,12 @@ async function studySentenceTranslation(videoId: string, id: string): Promise<vo
       videoId, sentence, translation: translation || undefined, error: translation ? undefined : "这句没有可保存的译文"
     });
   } catch (error) {
-    if (!signal.aborted && isCurrentCaptionLoad(version)) learningPanel.studyTranslation({ videoId, sentence, error: errorMessage(error) });
+    if (!stopIfExtensionDisconnected(error) && !signal.aborted && isCurrentCaptionLoad(version)) learningPanel.studyTranslation({ videoId, sentence, error: errorMessage(error) });
   }
 }
 
 async function analyzeCurrentSentence(): Promise<void> {
-  if (!captionSession) return;
+  if (stopIfExtensionDisconnected() || !captionSession) return;
   const sentence = sentences[activeIndex];
   if (!sentence) return;
   try {
@@ -455,14 +472,14 @@ async function analyzeCurrentSentence(): Promise<void> {
         createdAt: Date.now()
       }
     });
-    learningPanel.openTab("analysis");
+    if (!stopIfExtensionDisconnected()) learningPanel.openTab("analysis");
   } catch (error) {
-    overlay.showStatus(errorMessage(error), true);
+    if (!stopIfExtensionDisconnected(error)) overlay.showStatus(errorMessage(error), true);
   }
 }
 
 function openDictionary(value: string): void {
-  if (!captionSession) return;
+  if (stopIfExtensionDisconnected() || !captionSession) return;
   const word = normalizeDictionaryWord(value);
   if (word) learningPanel.lookupWord(word);
 }
@@ -501,7 +518,7 @@ function seekRelative(direction: NavigationDirection): void {
 }
 
 function handleShortcut(event: KeyboardEvent): void {
-  if (!captionSession || event.repeat || event.isComposing || event.defaultPrevented) return;
+  if (stopIfExtensionDisconnected() || !captionSession || event.repeat || event.isComposing || event.defaultPrevented) return;
   const target = event.composedPath()[0] as HTMLElement | undefined;
   if (target?.isContentEditable || target?.closest?.("input, textarea, select, [role='textbox'], #tubetitle-auto-pause")) return;
   const video = videoElement();
@@ -520,7 +537,7 @@ function handleShortcut(event: KeyboardEvent): void {
     else video.pause();
   }
   else if (shortcutsMatch(shortcut, settings.shortcuts.toggleTranslation)) {
-    void updateSettings({ showChinese: !settings.showChinese, hideSubtitles: false });
+    savePageSettings({ showChinese: !settings.showChinese, hideSubtitles: false });
   } else if (shortcutsMatch(shortcut, settings.shortcuts.analyze)) void analyzeCurrentSentence();
   else handled = false;
   if (handled) {
@@ -546,6 +563,29 @@ function stopCaptionSession(): void {
   prefetchQueue.clear();
   prefetchStateByProvider.clear();
   activeIndex = -1;
+}
+
+function stopIfExtensionDisconnected(error?: unknown): boolean {
+  if (pageSession.signal.aborted) return true;
+  if (chrome.runtime?.id && !isExtensionContextInvalidated(error)) return false;
+  pageSession.abort();
+  captionButtonObserver?.disconnect();
+  if (pausedByHover && settings?.resumeAfterHover) void videoElement()?.play().catch(() => undefined);
+  pausedByHover = false;
+  stopCaptionSession();
+  resetCaptionData();
+  nativeCaptionStyle.remove();
+  overlay.destroy();
+  learningPanel.destroy();
+  unsubscribeUiLanguage?.();
+  return true;
+}
+
+function savePageSettings(patch: Partial<ExtensionSettings>): void {
+  if (stopIfExtensionDisconnected()) return;
+  void updateSettings(patch).catch((error) => {
+    if (!stopIfExtensionDisconnected(error)) console.warn("[Tubitle] 设置保存失败", error);
+  });
 }
 
 function syncYouTubeCaptionVisibility(): void {
@@ -583,11 +623,11 @@ function syncYouTubeCaptionVisibility(): void {
   if (visible && transcriptError && !sentences.length) void loadTracks(latestTracks);
 }
 
-function finishCaptionPlayback(event: Event): void {
+function finishCaptionPlayback(event: Event): boolean {
   const video = videoElement();
   if (!settings?.enabled || !captionSession || !sentences.length || !video?.ended || event.target !== video ||
       !captionVideoId || captionVideoId !== watchVideoId() ||
-      document.querySelector("#movie_player.ad-showing, #movie_player.ad-interrupting")) return;
+      document.querySelector("#movie_player.ad-showing, #movie_player.ad-interrupting")) return false;
 
   // Keep this video on screen before YouTube handles the end event and advances.
   event.stopImmediatePropagation();
@@ -601,14 +641,21 @@ function finishCaptionPlayback(event: Event): void {
   learningPanel.setVisible(!document.fullscreenElement);
   learningPanel.openTab("subtitles");
   if (document.fullscreenElement?.contains(video)) void document.exitFullscreen().catch(() => undefined);
+  return true;
 }
 
-const playbackActivity = new PlaybackActivity((activity, synchronize) => {
-  void chrome.runtime.sendMessage({ type: "LEARNING_ACTIVITY", activity, synchronize })?.catch(() => undefined);
+const playbackActivity = new PlaybackActivity(async (activity, synchronize) => {
+  if (stopIfExtensionDisconnected()) return;
+  try {
+    await chrome.runtime.sendMessage({ type: "LEARNING_ACTIVITY", activity, synchronize });
+  } catch (error) {
+    stopIfExtensionDisconnected(error);
+  }
 });
-window.addEventListener("pagehide", () => playbackActivity.flush(true));
+window.addEventListener("pagehide", () => playbackActivity.flush(true), pageEvents);
 
 function tick(timestamp: number): void {
+  if (stopIfExtensionDisconnected()) return;
   syncYouTubeCaptionVisibility();
   const video = videoElement();
   const reviewing = isReviewingFinishedVideo(video);
@@ -656,7 +703,7 @@ function tick(timestamp: number): void {
       !document.querySelector("#movie_player.ad-showing, #movie_player.ad-interrupting")),
     rate: video?.playbackRate ?? 1,
   });
-  requestAnimationFrame(tick);
+  if (!pageSession.signal.aborted) requestAnimationFrame(tick);
 }
 
 function errorMessage(error: unknown): string {
@@ -666,27 +713,27 @@ function errorMessage(error: unknown): string {
 document.addEventListener("tubetitle:tracks", (event) => {
   const detail = (event as CustomEvent<{ tracks: CaptionTrack[]; url?: string }>).detail;
   if (detail?.tracks) void loadTracks(detail.tracks, detail.url);
-});
-document.addEventListener("yt-navigate-finish", syncCaptionVideo);
-document.addEventListener("ended", finishCaptionPlayback, true);
+}, pageEvents);
+document.addEventListener("yt-navigate-finish", syncCaptionVideo, pageEvents);
 for (const eventName of ["pause", "waiting", "seeking", "ended"]) {
   document.addEventListener(eventName, (event) => {
-    if (event.target !== videoElement()) return;
+    if (event.target !== videoElement() || stopIfExtensionDisconnected()) return;
+    if (eventName === "ended" && finishCaptionPlayback(event)) return;
     if (eventName === "seeking") autoPause.reset();
     learningPanel.setPlaybackActive(false);
-  }, true);
+  }, mediaEvents);
 }
 document.addEventListener("timeupdate", (event) => {
-  if (!document.hidden || !autoPause.enabled || !captionSession || positionPending) return;
+  if (!document.hidden || !autoPause.enabled || !captionSession || positionPending || stopIfExtensionDisconnected()) return;
   const video = videoElement();
   if (video && event.target === video && !video.seeking && !video.ended && !video.closest(".ad-showing, .ad-interrupting")) {
     activateSentence(autoPause.update(video, sentences));
   }
-}, true);
-window.addEventListener("popstate", syncCaptionVideo);
-document.addEventListener("keydown", handleShortcut, true);
+}, mediaEvents);
+window.addEventListener("popstate", syncCaptionVideo, pageEvents);
+document.addEventListener("keydown", handleShortcut, mediaEvents);
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area !== "local") return;
+  if (area !== "local" || !settings || stopIfExtensionDisconnected()) return;
   const accountChange = changes[SYNC_STATE_KEY];
   if (settings?.serviceMode === "tubitle" && accountChange?.oldValue?.account?.userId !== accountChange?.newValue?.account?.userId) {
     const failedIndexes = sentences.flatMap((sentence, index) => translationErrors.has(sentence.id) ? [index] : []);
@@ -708,6 +755,7 @@ chrome.storage.onChanged.addListener((changes, area) => {
   }
   if (!changes.settings) return;
   void getSettings().then((next) => {
+    if (stopIfExtensionDisconnected()) return;
     const languagesChanged = settings.targetLanguage !== next.targetLanguage || settings.learningLanguage !== next.learningLanguage;
     const localModeChanged = (settings.provider === "hy-mt-local") !== (next.provider === "hy-mt-local");
     const connectionChanged =
@@ -741,18 +789,23 @@ chrome.storage.onChanged.addListener((changes, area) => {
     applySettings();
     publishTranscriptSnapshot();
     if ((connectionChanged || displayChanged) && activeIndex >= 0) scheduleTranslationPrefetch(activeIndex);
+  }).catch((error) => {
+    if (!stopIfExtensionDisconnected(error)) console.warn("[Tubitle] 设置读取失败", error);
   });
 });
 
 initializeI18n();
-subscribeUiLanguage(() => {
+unsubscribeUiLanguage = subscribeUiLanguage(() => {
   overlay.localize();
   autoPauseControl?.localize();
   learningPanel.localize();
 });
 void getSettings().then((loaded) => {
+  if (stopIfExtensionDisconnected()) return;
   settings = loaded;
   applySettings();
   document.dispatchEvent(new CustomEvent("tubetitle:request-tracks"));
   requestAnimationFrame(tick);
+}).catch((error) => {
+  if (!stopIfExtensionDisconnected(error)) console.warn("[Tubitle] 设置读取失败", error);
 });

@@ -176,6 +176,7 @@ function DictionaryDefinition({ html, css, onSearch, onPlaybackError }: {
     const iframe = frame.current;
     if (!iframe) return;
     let observer: ResizeObserver | undefined;
+    let resizeFrame: number | undefined;
     const render = () => {
       const documentValue = iframe.contentDocument;
       if (!documentValue) return;
@@ -183,8 +184,14 @@ function DictionaryDefinition({ html, css, onSearch, onPlaybackError }: {
       style.textContent = `${ENTRY_BASE_CSS}\n${css ?? ""}\n${ENTRY_LAYOUT_CSS}`;
       documentValue.head.replaceChildren(style);
       documentValue.body.innerHTML = html;
-      const resize = () => {
-        iframe.style.height = `${Math.max(120, documentValue.documentElement.scrollHeight)}px`;
+      const scheduleResize = () => {
+        if (resizeFrame !== undefined) return;
+        resizeFrame = window.requestAnimationFrame(() => {
+          resizeFrame = undefined;
+          const body = documentValue.body;
+          const height = `${Math.max(120, body.offsetHeight, body.scrollHeight)}px`;
+          if (iframe.style.height !== height) iframe.style.height = height;
+        });
       };
       const click = (event: Event) => {
         const sound = (event.target as Element | null)?.closest<HTMLElement>("[data-sound]");
@@ -205,15 +212,16 @@ function DictionaryDefinition({ html, css, onSearch, onPlaybackError }: {
         if (entry) { event.preventDefault(); onSearchRef.current(entry); }
       };
       documentValue.addEventListener("click", click);
-      observer = new ResizeObserver(resize);
-      observer.observe(documentValue.body);
-      resize();
+      observer = new ResizeObserver(scheduleResize);
+      observer.observe(documentValue.body, { box: "border-box" });
+      scheduleResize();
     };
     iframe.addEventListener("load", render, { once: true });
     iframe.srcdoc = "<!doctype html><html><head></head><body></body></html>";
     return () => {
       iframe.removeEventListener("load", render);
       observer?.disconnect();
+      if (resizeFrame !== undefined) window.cancelAnimationFrame(resizeFrame);
     };
   }, [html, css]);
   return <iframe className="definition" ref={frame} title={t("离线词典释义")} sandbox="allow-same-origin" />;
@@ -231,7 +239,7 @@ function App() {
   const [result, setResult] = useState<LookupResult>();
   const [lookup, setLookup] = useState<{ word: string; recordId?: string }>();
   const [onlineProviders, setOnlineProviders] = useState<OnlineDictionary[]>(["wordnet"]);
-  const [customDictionaryUrls, setCustomDictionaryUrls] = useState("");
+  const [customDictionaries, setCustomDictionaries] = useState<ExtensionSettings["customDictionaries"]>([]);
   const [lookupLanguage, setLookupLanguage] = useState(DEFAULT_SETTINGS.targetLanguage);
   const lookupLanguageRef = useRef(lookupLanguage);
   lookupLanguageRef.current = lookupLanguage;
@@ -427,7 +435,7 @@ function App() {
     ]).then(([stored, settings]) => {
       setOfflineConfigured(settings.offlineDictionary.configured);
       setOnlineProviders(settings.onlineDictionaries);
-      setCustomDictionaryUrls(settings.customDictionaryUrls);
+      setCustomDictionaries(settings.customDictionaries);
       setLookupLanguage(settings.targetLanguage);
       setAutoReturnSeconds(settings.autoReturnToSubtitlesSeconds);
       historyRetentionDaysRef.current = settings.historyRetentionDays;
@@ -455,7 +463,7 @@ function App() {
         setAutoReturnSeconds(normalizeAutoReturnSeconds(next?.autoReturnToSubtitlesSeconds));
         setOfflineConfigured(Boolean(next?.offlineDictionary?.configured));
         setOnlineProviders(normalizeOnlineDictionaries(next?.onlineDictionaries));
-        setCustomDictionaryUrls(next?.customDictionaryUrls ?? "");
+        setCustomDictionaries(next?.customDictionaries ?? []);
         setLookupLanguage(next?.targetLanguage ?? DEFAULT_SETTINGS.targetLanguage);
         const nextHistoryRetentionDays = next?.historyRetentionDays ?? DEFAULT_HISTORY_RETENTION_DAYS;
         historyRetentionDaysRef.current = nextHistoryRetentionDays;
@@ -675,7 +683,7 @@ function App() {
                   ) : <div className="status empty">{t("离线词典中没有找到完全匹配的词条。")}</div>}
               </section>
             )}
-            <OnlineDictionaries word={lookup.word} language={dictionaryLanguage(lookup.word, transcript?.sourceLanguage)} targetLanguage={lookupLanguage} providers={onlineProviders} customUrls={customDictionaryUrls} offlineConfigured={offlineConfigured} historyDays={historyRetentionDays} recordId={lookup.recordId} />
+            <OnlineDictionaries word={lookup.word} language={dictionaryLanguage(lookup.word, transcript?.sourceLanguage)} targetLanguage={lookupLanguage} providers={onlineProviders} customDictionaries={customDictionaries} offlineConfigured={offlineConfigured} historyDays={historyRetentionDays} recordId={lookup.recordId} />
             {offlineConfigured && !!result?.suggestions.length && (
               <div className="suggestions"><div className="brand">{t("相关词条")}</div>{result.suggestions.map((word) => (
                 <button type="button" key={word} onClick={() => void search(word)}>{word}</button>

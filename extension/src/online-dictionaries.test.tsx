@@ -10,8 +10,14 @@ it("links to dictionary settings only when WordNet is the sole available diction
   const settingsLink = 'href="options.html#dictionary"';
 
   expect(render()).toContain(settingsLink);
+  expect(render()).not.toContain('aria-labelledby="custom-dictionary-heading"');
   expect(render({ providers: ["wordnet", "bing"] })).not.toContain(settingsLink);
   expect(render({ offlineConfigured: true })).not.toContain(settingsLink);
-  expect(render({ customUrls: "https://example.com/?q=WORD" })).not.toContain(settingsLink);
+  const custom = render({ customDictionaries: [{ id: "one", name: "My English Dictionary", url: "https://example.com/?q=WORD" }] });
+  expect(custom).not.toContain(settingsLink);
+  expect(custom).toContain('href="https://example.com/?q=learn"');
+  expect(custom).toContain("<bdi>My English Dictionary</bdi>");
+  expect(custom).toMatch(/<section class="dictionary-source" aria-label="Open English WordNet"[\s\S]*?<\/section><section class="dictionary-source" aria-labelledby="custom-dictionary-heading"/);
+  expect(custom).not.toContain("U1");
   expect(render({ providers: [] })).not.toContain(settingsLink);
 });

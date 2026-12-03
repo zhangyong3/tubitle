@@ -19,7 +19,7 @@
       .dictionary-link{flex:none;white-space:nowrap;font-size:13px;padding:4px 0}
       .dictionary-link:active{transform:translateY(1px)}
       .dictionary-source h2{margin:0 0 10px;color:#e9eaf0;font-size:14px;line-height:1.4}
-      .dictionary-source+.dictionary-source{margin-top:18px;border-top:1px solid #292c38;padding-top:15px}
+      .dictionary-source+.dictionary-source,.dictionary-source[aria-labelledby="custom-dictionary-heading"]{margin-top:18px;border-top:1px solid #292c38;padding-top:15px}
       .wordnet-senses{margin:0;padding:0 0 0 23px;color:#e9eaf0;font-size:14px;line-height:1.55}
       .wordnet-senses li{padding-left:4px}
       .wordnet-senses li+li{margin-top:9px}
@@ -50,6 +50,7 @@
       .history-icon:focus-visible{outline:2px solid #a999ff;outline-offset:-2px}
       .side-tabs{grid-template-columns:repeat(4,minmax(0,1fr))}.side-tab{min-width:0;overflow-wrap:anywhere;line-height:1.4}.transcript-header{flex-wrap:nowrap}.transcript-heading-copy{flex:1 1 0}.transcript-actions{flex:0 0 auto;justify-content:flex-end;flex-wrap:nowrap}.analysis-header button{max-width:50%;white-space:normal}.learning-sync-indicator{overflow-wrap:anywhere}[dir=rtl] .transcript-seek,[dir=rtl] .history-item{text-align:right}[dir=rtl] .transcript-copy strong{direction:ltr;text-align:left}[dir=rtl] .transcript-item:not(:last-child)::after{left:auto;right:51px}[dir=rtl] .history-tree{direction:rtl}
       .subtitle-tool{position:relative;display:inline-flex}.subtitle-icon{display:grid;place-items:center;width:22px;height:22px;padding:3px;border:0;border-radius:5px;background:transparent;color:#aeb2c0;cursor:pointer}.subtitle-icon svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}.subtitle-icon:hover{background:#302650;color:#fff}.subtitle-icon:active{transform:translateY(1px)}.subtitle-icon:focus-visible{outline:2px solid #a999ff;outline-offset:2px}.subtitle-icon[aria-pressed=true],.subtitle-icon.mode-bilingual{background:#2a2442;color:#bdaeff}.subtitle-icon:disabled{opacity:.4;cursor:default}.subtitle-tool::after{content:attr(data-tooltip);position:absolute;z-index:30;top:calc(100% + 7px);right:0;width:max-content;max-width:230px;padding:7px 9px;border:1px solid #464a5b;border-radius:6px;background:#242735;color:#eceef5;font-size:12px;line-height:1.5;white-space:normal;pointer-events:none;visibility:hidden}.subtitle-tool:hover::after,.subtitle-tool:focus-within::after{visibility:visible}
+      .subtitle-tool[data-tooltip-state="timed"]::after{visibility:visible}.subtitle-tool[data-tooltip-state="dismissed"]::after{visibility:hidden}
       .dictionary-source-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}.dictionary-source-heading h2{margin:0}.dictionary-external{display:grid;place-items:center;flex:none;width:28px;height:28px;border-radius:6px;color:#a999ff}.dictionary-external:hover{background:#2a2442;color:#fff}.dictionary-external:focus-visible{outline:2px solid #a999ff;outline-offset:2px}.dictionary-external svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
       .analysis-header h1{min-width:0;overflow-wrap:anywhere}
       .analysis-header button:focus-visible{outline:2px solid #a999ff;outline-offset:2px}
@@ -63,9 +64,9 @@
       .analysis-entries li+li{margin-block-start:6px}
       .analysis-entries li::marker{color:#b7a3fd}
       .analysis-waiting{min-height:2em}
-      .custom-dictionary-links{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}
+      .custom-dictionary-links{display:flex;flex-wrap:wrap;gap:6px}
       .custom-dictionary-links a{min-width:0;max-width:100%;padding:4px 7px;border:1px solid #393c4b;border-radius:6px;background:#20222d;color:#c9bdff;font-size:12px;text-decoration:none;overflow-wrap:anywhere}
-      .custom-dictionary-links span{font-weight:700}.custom-dictionary-links a:hover{background:#302650;color:#fff}.custom-dictionary-links a:focus-visible{outline:2px solid #a999ff;outline-offset:2px}
+      .custom-dictionary-links bdi{font-weight:700}.custom-dictionary-links a:hover{background:#302650;color:#fff}.custom-dictionary-links a:focus-visible{outline:2px solid #a999ff;outline-offset:2px}
     </style>
   </head>
   <body data-title="Tubitle 学习面板"><div id="root"></div><script type="module" src="sidepanel.js"></script></body>

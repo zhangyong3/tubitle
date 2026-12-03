@@ -2,14 +2,15 @@ import { presentDictionaryResult } from "./shared/dictionary-translation";
 import { persistDictionarySnapshot } from "./shared/dictionary-snapshots";
 import { useEffect, useState } from 'react';
 import { t } from './shared/i18n';
-import { customDictionaryUrl, parseCustomDictionaries } from './shared/custom-dictionaries';
+import { customDictionaryUrl, parseCustomDictionaryUrl, type CustomDictionary } from './shared/custom-dictionaries';
 import { ONLINE_DICTIONARIES, dictionaryQueryLanguage, dictionaryUrl, lookupDictionaryWithFallback, type OnlineDictionary, type OnlineDictionaryResult } from './shared/online-dictionaries';
 import { saveWordNetLookup } from './shared/sidebar-history';
 import { WORDNET_NAME, WORDNET_TERMS, WORDNET_LICENSE, PRINCETON_LICENSE } from './shared/wordnet';
 interface State { result?: OnlineDictionaryResult; error?: string; language?: string; translationError?: string }
-export function OnlineDictionaries({word,language,targetLanguage,providers,customUrls,offlineConfigured,historyDays,recordId}:{word:string;language:string;targetLanguage:string;providers:OnlineDictionary[];customUrls?:string;offlineConfigured?:boolean;historyDays:number;recordId?:string}) {
+export function OnlineDictionaries({word,language,targetLanguage,providers,customDictionaries = [],offlineConfigured,historyDays,recordId}:{word:string;language:string;targetLanguage:string;providers:OnlineDictionary[];customDictionaries?:CustomDictionary[];offlineConfigured?:boolean;historyDays:number;recordId?:string}) {
   const [states,setStates]=useState<Partial<Record<OnlineDictionary,State>>>({});
   const [retry,setRetry]=useState(0);
+  const [failedPopupHref, setFailedPopupHref] = useState("");
   useEffect(()=>{
     const controller=new AbortController();setStates({});
     for(const provider of providers){
@@ -33,18 +34,14 @@ export function OnlineDictionaries({word,language,targetLanguage,providers,custo
     }
     return ()=>controller.abort();
   },[word,language,targetLanguage,providers,historyDays,retry,recordId]);
-  const { urls } = parseCustomDictionaries(customUrls);
-  if(!providers.length && !urls.length) return <p className="status empty">{t('未启用在线词典，可在设置中多选词典。')}</p>;
+  const customLinks = customDictionaries.flatMap(({ id, name, url }) => {
+    const template = parseCustomDictionaryUrl(url);
+    return template && name.trim() ? [{ id, name: name.trim(), href: customDictionaryUrl(template, word), host: template.host }] : [];
+  });
+  if(!providers.length && !customLinks.length) return <p className="status empty">{t('未启用在线词典，可在设置中多选词典。')}</p>;
   return <>
-    {providers.length === 1 && providers[0] === 'wordnet' && !offlineConfigured && urls.length === 0 &&
+    {providers.length === 1 && providers[0] === 'wordnet' && !offlineConfigured && customLinks.length === 0 &&
       <p className="dictionary-setup"><a className="dictionary-link" href="options.html#dictionary" target="_blank" rel="noopener noreferrer">{t('定义您的个性化词典')}</a></p>}
-    {urls.length > 0 && <div className="custom-dictionary-links" role="group" aria-label={t("用户自定义词典网址")}>
-      {urls.map((template, index) => (
-        <a key={index} href={customDictionaryUrl(template, word)} target="_blank" rel="noopener noreferrer" title={template.host}>
-          <span>U{index + 1}</span> <bdi>{template.host}</bdi>
-        </a>
-      ))}
-    </div>}
     {providers.map(provider=>{
     const state=states[provider];const result=state?.result;
     const name=ONLINE_DICTIONARIES.find(([id])=>id===provider)![1];
@@ -72,5 +69,25 @@ export function OnlineDictionaries({word,language,targetLanguage,providers,custo
         {' · '}<a href={WORDNET_LICENSE} target="_blank" rel="noopener noreferrer">CC BY 4.0</a>
       </p>}
     </section>;
-  })}</>;
+  })}
+    {customLinks.length > 0 && <section className="dictionary-source" aria-labelledby="custom-dictionary-heading">
+      <h2 id="custom-dictionary-heading">{t("用户自定义词典")}</h2>
+      <div className="custom-dictionary-links">
+        {customLinks.map(({ id, name, href, host }) => (
+          <a key={id} href={href} target="_blank" rel="noopener noreferrer" title={host}
+            onClick={(event) => {
+              if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+              event.preventDefault();
+              setFailedPopupHref("");
+              void chrome.windows.create({ url: href, type: "popup", width: 680, height: 620, focused: true })
+                .catch(() => setFailedPopupHref(href));
+            }}>
+            <bdi>{name}</bdi>
+          </a>
+        ))}
+      </div>
+      {customLinks.some(({ href }) => href === failedPopupHref) &&
+        <p className="status error" role="alert">{t("词典暂不可用，请稍后重试")}</p>}
+    </section>}
+  </>;
 }

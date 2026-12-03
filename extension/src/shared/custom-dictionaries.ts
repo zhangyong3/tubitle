@@ -1,20 +1,29 @@
-export function parseCustomDictionaries(value: unknown): { urls: URL[]; invalidLines: number[] } {
-  const urls: URL[] = [];
-  const invalidLines: number[] = [];
-  if (typeof value !== "string") return { urls, invalidLines };
-  for (const [index, line] of value.split(/\r?\n/).entries()) {
-    const template = line.trim();
-    if (!template) continue;
-    const authority = /^https?:\/\/([^/?#]+)(.*)$/i.exec(template);
-    const url = URL.canParse(template) ? new URL(template) : undefined;
-    if (!authority || !url || /[\s\\]/.test(template) || url.username || url.password ||
-        authority[1]!.includes("WORD") || !authority[2]!.includes("WORD")) {
-      invalidLines.push(index + 1);
-    } else {
-      urls.push(url);
-    }
+export interface CustomDictionary {
+  id: string;
+  name: string;
+  url: string;
+}
+
+export function normalizeCustomDictionaries(value: unknown, legacyUrls?: unknown): CustomDictionary[] {
+  if (Array.isArray(value)) {
+    return value.filter((entry): entry is CustomDictionary =>
+      entry && typeof entry.id === "string" && typeof entry.name === "string" && typeof entry.url === "string");
   }
-  return { urls, invalidLines };
+  if (typeof legacyUrls !== "string") return [];
+  return legacyUrls.split(/\r?\n/).map((line) => line.trim()).filter(Boolean).map((url, index) => ({
+    id: `legacy-${index}`,
+    name: parseCustomDictionaryUrl(url)?.hostname ?? "",
+    url
+  }));
+}
+
+export function parseCustomDictionaryUrl(value: string): URL | undefined {
+  const template = value.trim();
+  const authority = /^https?:\/\/([^/?#]+)(.*)$/i.exec(template);
+  const url = URL.canParse(template) ? new URL(template) : undefined;
+  if (!authority || !url || /[\s\\]/.test(template) || url.username || url.password ||
+      authority[1]!.includes("WORD") || !authority[2]!.includes("WORD")) return undefined;
+  return url;
 }
 
 export function customDictionaryUrl(template: URL, word: string): string {

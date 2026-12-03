@@ -31,13 +31,22 @@
       .setting-rows input[type=checkbox]{margin:0;flex:none}
       .compact-settings p.hint{margin-top:6px}
       .compact-settings .actions{margin-top:8px}
-      .compact-settings .custom-dictionary-field{grid-template-columns:minmax(0,1fr) minmax(0,62%);align-items:start}
-      .custom-dictionary-label{position:relative;display:flex;align-items:center;gap:6px;padding-top:4px}
-      .custom-dictionary-label .field-info{border:0;background:transparent;padding:1px 4px;color:var(--accent);font-size:16px;line-height:1.2}
-      .field-tooltip{display:none;position:absolute;inset-block-start:100%;inset-inline-start:0;z-index:2;width:300px;max-width:62vw;padding:8px 10px;border:1px solid #51466b;border-radius:7px;background:#302650;color:#eee;font-size:12px}
-      .field-info:hover+.field-tooltip,.field-info:focus+.field-tooltip{display:block}
-      .custom-dictionary-field textarea{width:100%;min-width:0;resize:vertical;padding:6px 8px;border:1px solid #474747;border-radius:7px;background:#333;color:#eee;font-family:ui-monospace,monospace}
+      .online-dictionary-row{padding:5px 0}
+      .online-dictionary-row label{display:flex;flex-direction:row-reverse;align-items:center;justify-content:space-between;gap:8px;min-height:24px}
+      .online-dictionary-row p.hint{margin:0}
+      .dictionary-card-heading{display:flex;align-items:center;justify-content:space-between;gap:8px}
+      .compact-settings .dictionary-card-heading h2{margin:0}
+      .dictionary-help,.dictionary-row-button{display:grid;place-items:center;flex:none;width:26px;height:26px;padding:0;font-weight:650;color:var(--accent)}
+      .dictionary-help{width:20px;height:20px;border:1px solid currentColor;border-radius:50%;text-decoration:none;font-size:12px}
+      .dictionary-help:hover{color:#ddd0ff}
+      .custom-dictionary-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr) auto;gap:8px;align-items:start;margin-top:8px}
+      .custom-dictionary-field{display:grid;gap:3px;min-width:0}
+      .custom-dictionary-row .dictionary-row-button{margin-top:24px}
+      @media(max-width:640px){.custom-dictionary-row{grid-template-columns:minmax(0,1fr) auto}.custom-dictionary-field{grid-column:1}.custom-dictionary-row .dictionary-row-button{grid-area:1/2/3/3;align-self:center;margin-top:0}}
       .compact-settings .field-error{color:#f5aaa4}
+      .about-card{max-width:48rem}.about-card h2{font-size:clamp(20px,3vw,28px);margin-bottom:8px;color:#eee}
+      .about-tagline{margin:0 0 18px;font-size:15px;color:#d8d8d8}
+      .about-details{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 20px;margin-top:18px;padding-top:12px;border-top:1px solid #3b3b3b;font-size:12px;color:#aaa}
       @media(max-width:900px){.general-settings{grid-template-columns:minmax(0,1fr);gap:0}}
       @media(max-width:520px){.compact-settings .field{grid-template-columns:minmax(0,1fr)}.compact-settings input[type=color]{justify-self:start}}
     </style>

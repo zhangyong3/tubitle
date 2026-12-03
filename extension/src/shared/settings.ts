@@ -1,5 +1,6 @@
 import { LANGUAGES } from "./languages";
 import { normalizeOnlineDictionaries } from "./online-dictionaries";
+import { normalizeCustomDictionaries } from "./custom-dictionaries";
 import { resolveUiLanguage } from "./ui-language";
 declare const __TUBITLE_TRANSLATION_URL__: string | undefined;
 import { serviceMode, translationProvider, TUBITLE_SUBTITLE_SERVICE_ENABLED } from "./service-mode";
@@ -11,12 +12,12 @@ const LEGACY_NAVIGATION_SHORTCUTS = { previous: "Alt+ArrowLeft", next: "Alt+Arro
 const SHORTCUT_SETTINGS_VERSION = 13;
 
 export const DEFAULT_SETTINGS: ExtensionSettings = {
-  settingsVersion: 14,
+  settingsVersion: 15,
   uiLanguage: resolveUiLanguage(typeof navigator === "undefined" ? "en" : navigator.language),
   serviceMode: "custom",
   analysisServiceMode: "tubitle",
   onlineDictionaries: ["wordnet"],
-  customDictionaryUrls: "",
+  customDictionaries: [],
   enabled: true,
   showChinese: true,
   hideSubtitles: false,
@@ -102,7 +103,9 @@ export async function getSettings(): Promise<ExtensionSettings> {
   }
   const raw = result[STORAGE_KEY] as (Partial<ExtensionSettings> & Record<string, unknown>) | undefined;
   const saved = raw ? { ...raw } : undefined;
+  const customDictionaries = normalizeCustomDictionaries(saved?.customDictionaries, saved?.customDictionaryUrls);
   if (saved) {
+    delete saved.customDictionaryUrls;
     delete saved.excludedLanguages;
     delete saved.historyLimit;
     delete saved.accessToken;
@@ -128,7 +131,7 @@ export async function getSettings(): Promise<ExtensionSettings> {
     serviceMode: subtitleMode,
     analysisServiceMode: serviceMode(saved?.analysisServiceMode ?? saved?.serviceMode),
     onlineDictionaries: normalizeOnlineDictionaries(saved?.onlineDictionaries),
-    customDictionaryUrls: typeof saved?.customDictionaryUrls === "string" ? saved.customDictionaryUrls : "",
+    customDictionaries,
     provider: translationProvider(subtitleMode, !TUBITLE_SUBTITLE_SERVICE_ENABLED && requestedMode === "tubitle" ? "chrome-local" : saved?.provider || DEFAULT_SETTINGS.provider),
     historyRetentionDays: normalizeHistoryDays(saved?.historyRetentionDays),
     learningLanguage: normalizeLearningLanguage(saved?.learningLanguage),
@@ -164,6 +167,7 @@ export async function updateSettings(
     serviceMode: subtitleMode,
     analysisServiceMode: serviceMode(patch.analysisServiceMode ?? current.analysisServiceMode),
     onlineDictionaries: normalizeOnlineDictionaries(patch.onlineDictionaries ?? current.onlineDictionaries),
+    customDictionaries: normalizeCustomDictionaries(patch.customDictionaries ?? current.customDictionaries),
     provider: translationProvider(subtitleMode, !TUBITLE_SUBTITLE_SERVICE_ENABLED && requestedMode === "tubitle" ? "chrome-local" : patch.provider ?? current.provider),
     historyRetentionDays: normalizeHistoryDays(patch.historyRetentionDays ?? current.historyRetentionDays),
     learningLanguage: normalizeLearningLanguage(patch.learningLanguage ?? current.learningLanguage),

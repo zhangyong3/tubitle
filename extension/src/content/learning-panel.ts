@@ -41,6 +41,7 @@ export class PageLearningPanel {
   private readonly frame = document.createElement("iframe");
   private readonly launcher = document.createElement("button");
   private readonly launcherLabel = document.createTextNode("");
+  private readonly extensionOrigin: string;
   private snapshot?: TranscriptPanelSnapshot;
   private pendingTab?: TranscriptPanelTab;
   private pendingWord?: string;
@@ -58,6 +59,7 @@ export class PageLearningPanel {
     this.frame.className = "frame";
     this.frame.id = "tubitle-learning-panel";
     this.frame.allow = "translator; clipboard-write";
+    this.extensionOrigin = chrome.runtime.getURL("").slice(0, -1);
     this.frame.src = chrome.runtime.getURL("sidepanel.html?embedded=1");
 
     this.launcher.className = "launcher";
@@ -154,12 +156,13 @@ export class PageLearningPanel {
   }
 
   destroy(): void {
+    this.frameReady = false;
     window.removeEventListener("message", this.onMessage);
     this.host.remove();
   }
 
   private readonly onMessage = (event: MessageEvent<TranscriptPanelFrameMessage>): void => {
-    if (event.source !== this.frame.contentWindow || event.origin !== chrome.runtime.getURL("").slice(0, -1)) return;
+    if (event.source !== this.frame.contentWindow || event.origin !== this.extensionOrigin) return;
     const message = event.data;
     if (message?.source !== "tubitle-panel") return;
     if (message.type === "PANEL_READY") {
@@ -189,7 +192,7 @@ export class PageLearningPanel {
 
   private post(message: TranscriptPanelHostMessage): void {
     if (!this.frameReady) return;
-    this.frame.contentWindow?.postMessage(message, chrome.runtime.getURL("").slice(0, -1));
+    this.frame.contentWindow?.postMessage(message, this.extensionOrigin);
   }
 
   private setCollapsed(collapsed: boolean): void {

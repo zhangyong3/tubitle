@@ -14,10 +14,10 @@ vi.mock("react", async (importOriginal) => {
 });
 import { App } from "./options";
 
-function render(language: string, category: "general" | "services" | "dictionary" = "general", languageSetup = false) {
+function render(language: string, category: "general" | "services" | "dictionary" | "about" = "general", languageSetup = false) {
   preview.stateIndex = 0;
   setUiLanguage(language);
-  return renderToStaticMarkup(<App initialCategory={category} languageSetup={languageSetup} />);
+  return renderToStaticMarkup(<App initialCategory={category} languageSetup={languageSetup} extensionVersion="9.8.7" />);
 }
 
 describe("localized settings surface", () => {
@@ -45,6 +45,24 @@ describe("localized settings surface", () => {
     expect(html).not.toMatch(/\p{Script=Han}/u);
     expect(html).toContain("Subtitle behavior");
   });
+
+  it("moves About out of General and localizes its content in every interface language", () => {
+    const general = render("en");
+    expect(general).toContain("About Tubitle");
+    expect(general).not.toContain("Manage learning history and preferences.");
+    expect(general).not.toContain('id="about-title"');
+    expect(general).not.toContain("9.8.7");
+
+    for (const [language] of UI_LANGUAGES) {
+      const html = render(language, "about");
+      const catalog = catalogs[language]!;
+      expect(html).toContain(`<h1>${catalog["关于 Tubitle"]}</h1>`);
+      expect(html).toContain(`<h2 id="about-title">${catalog["用 YouTube 学英语"]}</h2>`);
+      expect(html).toContain(catalog["看你喜欢的视频，弄懂每个词，把听到的英语变成自己的表达。"]);
+      expect(html).toContain(catalog["扩展版本 {0}"]!.replace("{0}", "9.8.7"));
+      expect(html).toContain(catalog["© {0} Tubitle。保留所有权利。"]!.replace("{0}", String(new Date().getFullYear())));
+    }
+  });
 });
 
 it("combines subtitle services with Chrome selected and removes redundant controls", () => {
@@ -64,7 +82,10 @@ it("shows online, offline, and custom dictionaries on the same settings page", (
   expect(html).not.toContain('class="compact-settings" hidden=""');
   expect(html).toContain("Online dictionaries");
   expect(html).toContain("Offline dictionary");
-  expect(html).toContain('id="custom-dictionary-urls"');
+  expect(html).toContain('aria-label="Add custom dictionary"');
+  expect(html).toContain('href="https://tubitle.com/offline-dictionary"');
+  expect(render("zh-CN", "dictionary")).toContain('href="https://tubitle.com/zh/offline-dictionary"');
+  expect(html).toContain('id="dictionary-languages-bing">Mainly supports English and Chinese');
 });
 
 it("groups the three language fields and shows onboarding only from the first-install entry", () => {

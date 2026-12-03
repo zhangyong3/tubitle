@@ -29,7 +29,7 @@ export interface ExtensionSettings {
   uiLanguage: import("./ui-language").UiLanguage;
   serviceMode: import("./service-mode").ServiceMode;
   onlineDictionaries: import("./online-dictionaries").OnlineDictionary[];
-  customDictionaryUrls: string;
+  customDictionaries: import("./custom-dictionaries").CustomDictionary[];
   analysisServiceMode: import("./service-mode").ServiceMode;
   enabled: boolean;
   showChinese: boolean;

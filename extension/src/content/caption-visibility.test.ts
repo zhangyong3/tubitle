@@ -11,6 +11,8 @@ const fixture = vi.hoisted(() => ({
   showTranslationError: vi.fn(),
   setPanelVisible: vi.fn(),
   setOverlayEnabled: vi.fn(),
+  destroyOverlay: vi.fn(),
+  destroyPanel: vi.fn(),
   setPlaybackActive: vi.fn(),
   setSnapshot: vi.fn(),
   setActive: vi.fn(),
@@ -42,6 +44,7 @@ vi.mock("./overlay", () => ({
     showSentence() {}
     showTranslation() {}
     showTranslationError = fixture.showTranslationError;
+    destroy = fixture.destroyOverlay;
   }
 }));
 vi.mock("./auto-pause", async (importOriginal) => ({
@@ -64,6 +67,7 @@ vi.mock("./learning-panel", () => ({
     setActive = fixture.setActive;
     setTranslation = fixture.setTranslation;
     updateLayout() {}
+    destroy = fixture.destroyPanel;
   }
 }));
 vi.mock("./captions", async (importOriginal) => ({
@@ -102,14 +106,16 @@ async function openFixture(url = "https://www.youtube.com/watch?v=test") {
   });
   let nextFrame: FrameRequestCallback;
   const tick = (timestamp = 250) => nextFrame(timestamp);
+  const scheduleFrame = vi.fn((callback: FrameRequestCallback) => { nextFrame = callback; });
+  const runtime = { id: "test-extension" as string | undefined, sendMessage: vi.fn(async () => ({ ok: true })) };
   fixture.sendTranslation.mockImplementation(() => new Promise(() => {}));
   vi.stubGlobal("document", document);
   vi.stubGlobal("window", Object.assign(new EventTarget(), { setTimeout, clearTimeout }));
   const location = new URL(url);
   vi.stubGlobal("location", location);
-  vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => { nextFrame = callback; });
+  vi.stubGlobal("requestAnimationFrame", scheduleFrame);
   vi.stubGlobal("MutationObserver", class { observe() {} disconnect() {} });
-  vi.stubGlobal("chrome", { runtime: { sendMessage: vi.fn(async () => ({ ok: true })) }, storage: {
+  vi.stubGlobal("chrome", { runtime, storage: {
     local: { get: async () => ({ settings: storedSettings }) },
     onChanged: { addListener: (listener: (changes: Record<string, { oldValue?: unknown; newValue?: unknown }>, area: string) => void) => { fixture.storageListeners.push(listener); } }
   } });
@@ -137,8 +143,35 @@ async function openFixture(url = "https://www.youtube.com/watch?v=test") {
       displayMode: storedSettings.hideSubtitles ? "hidden" : storedSettings.showChinese ? "bilingual" : "source"
     })));
   };
-  return { tick, location, document, video, button, publishTracks, endPlayback, setDisplay, setPressed: (value: string) => { pressed = value; } };
+  return { tick, location, document, video, button, publishTracks, endPlayback, setDisplay, runtime, scheduleFrame, setPressed: (value: string) => { pressed = value; } };
 }
+
+it("drops the old UI, listeners, and frame loop after the extension is reloaded", async () => {
+  const { tick, publishTracks, runtime, scheduleFrame, setPressed } = await openFixture();
+  setPressed("true");
+  tick();
+  runtime.id = undefined;
+  scheduleFrame.mockClear();
+  fixture.fetchCaptions.mockClear();
+  tick();
+  publishTracks();
+  window.dispatchEvent(new Event("pagehide"));
+  expect(fixture.destroyPanel).toHaveBeenCalledOnce();
+  expect(fixture.destroyOverlay).toHaveBeenCalledOnce();
+  expect(scheduleFrame).not.toHaveBeenCalled();
+  expect(fixture.fetchCaptions).not.toHaveBeenCalled();
+  expect(runtime.sendMessage).not.toHaveBeenCalled();
+});
+
+it("contains a synchronous Chrome error when the context expires during an API call", async () => {
+  const { tick, runtime, scheduleFrame } = await openFixture();
+  runtime.sendMessage.mockImplementationOnce(() => { throw new Error("Extension context invalidated."); });
+  expect(() => window.dispatchEvent(new Event("pagehide"))).not.toThrow();
+  expect(fixture.destroyPanel).toHaveBeenCalledOnce();
+  scheduleFrame.mockClear();
+  tick();
+  expect(scheduleFrame).not.toHaveBeenCalled();
+});
 
 it("waits for a timestamp link to settle before following or translating captions", async () => {
   const { tick, video, setPressed } = await openFixture("https://www.youtube.com/watch?v=test&t=1223s");

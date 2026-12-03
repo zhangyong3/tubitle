@@ -1,5 +1,5 @@
 import { ONLINE_DICTIONARIES } from "./shared/online-dictionaries";
-import { parseCustomDictionaries } from "./shared/custom-dictionaries";
+import { parseCustomDictionaryUrl, type CustomDictionary } from "./shared/custom-dictionaries";
 import { keylessRequest } from "./keyless-providers";
 import { translateInChrome } from "./shared/chrome-translator";
 import { t, initializeI18n, UI_LANGUAGES, setUiLanguage, getUiLanguage } from "./shared/i18n";
@@ -25,9 +25,10 @@ import { KEYLESS_PROVIDERS, isKeylessProvider } from "./shared/service-mode";
 import { findShortcutConflict, shortcutFromEvent } from "./content/shortcuts";
 
 const categories = [
-  { id: "general", label: "常规", icon: "settings", description: "管理学习记录与使用偏好。" },
+  { id: "general", label: "常规", icon: "settings", description: "" },
   { id: "services", label: "服务与 API", icon: "services", description: "选择字幕翻译和 AI 语句分析的服务方式。" },
-  { id: "dictionary", label: "词典", icon: "dictionary", description: "" }
+  { id: "dictionary", label: "词典", icon: "dictionary", description: "" },
+  { id: "about", label: "关于 Tubitle", icon: "info", description: "" }
 ] as const;
 type CategoryId = typeof categories[number]["id"];
 
@@ -39,7 +40,8 @@ function CategoryIcon({ name }: { name: string }) {
   const paths: Record<string, string> = {
     settings: "M4 7h16M4 17h16M8 4v6M16 14v6",
     services: "m9 4-5 8 5 8m6-16 5 8-5 8M13 5l-2 14",
-    dictionary: "M12 6C9 4 5 4 3 5v14c3-1 6-1 9 1m0-14c3-2 7-2 9-1v14c-3-1-6-1-9 1V6Z"
+    dictionary: "M12 6C9 4 5 4 3 5v14c3-1 6-1 9 1m0-14c3-2 7-2 9-1v14c-3-1-6-1-9 1V6Z",
+    info: "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM12 11v5m0-8h.01"
   };
   return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={paths[name]} /></svg>;
 }
@@ -56,8 +58,17 @@ const shortcutLabels: Record<keyof ShortcutSettings, string> = {
   analyze: "解析当前句"
 };
 const shortcutNames = Object.keys(shortcutLabels) as Array<keyof ShortcutSettings>;
+const dictionaryLanguages = {
+  bing: "主要支持英语和中文",
+  youdao: "支持英语、中文、日语、韩语和法语",
+  wordnet: "仅支持英语"
+};
 
-export function App({ initialCategory = "general", languageSetup = false }: { initialCategory?: CategoryId; languageSetup?: boolean }) {
+export function App({ initialCategory = "general", languageSetup = false, extensionVersion }: {
+  initialCategory?: CategoryId;
+  languageSetup?: boolean;
+  extensionVersion?: string;
+}) {
   const uiLanguage = useI18n();
   const [form, setFormState] = useState<ExtensionSettings>(DEFAULT_SETTINGS);
   const [loaded, setLoaded] = useState(false);
@@ -225,8 +236,15 @@ export function App({ initialCategory = "general", languageSetup = false }: { in
     }
   }
 
+  function editCustomDictionary(id: string, fields: Partial<Pick<CustomDictionary, "name" | "url">>) {
+    setForm((current) => ({
+      ...current,
+      customDictionaries: current.customDictionaries.map((entry) => entry.id === id ? { ...entry, ...fields } : entry)
+    }));
+  }
+
   const category = categories.find((item) => item.id === activeCategory)!;
-  const { invalidLines } = parseCustomDictionaries(form.customDictionaryUrls);
+  const offlineGuideUrl = `https://tubitle.com${uiLanguage.startsWith("zh") ? "/zh" : ""}/offline-dictionary`;
   if (!loaded) return <main className="loading" role="status">{t("正在加载设置…")}</main>;
   return (
     <div className="settings-shell">
@@ -242,8 +260,24 @@ export function App({ initialCategory = "general", languageSetup = false }: { in
         <div className="sidebar-footer">Tubitle<span>{t("浏览器扩展")}</span></div>
       </aside>
       <main className="page">
-        <header className="page-header"><div><h1>{t("{0}设置", t(category.label))}</h1>{category.description && <p className="lead">{t(category.description)}</p>}</div><span className={`save-status ${saveStatus.includes("失败") ? "is-error" : ""}`} role="status">{t(saveStatus)}{saveStatus.includes("失败") && <button type="button" className="retry-save" onClick={() => void persist({})}>{t("重试")}</button>}</span></header>
-        <form onSubmit={(event) => event.preventDefault()} onBlur={normalizeField}>
+        <header className="page-header">
+          <div>
+            <h1>{activeCategory === "about" ? t(category.label) : t("{0}设置", t(category.label))}</h1>
+            {category.description && <p className="lead">{t(category.description)}</p>}
+          </div>
+          {activeCategory !== "about" && <span className={`save-status ${saveStatus.includes("失败") ? "is-error" : ""}`} role="status">
+            {t(saveStatus)}{saveStatus.includes("失败") && <button type="button" className="retry-save" onClick={() => void persist({})}>{t("重试")}</button>}
+          </span>}
+        </header>
+        {activeCategory === "about" && <section className="card about-card" aria-labelledby="about-title">
+          <h2 id="about-title">{t("用 YouTube 学英语")}</h2>
+          <p className="about-tagline">{t("看你喜欢的视频，弄懂每个词，把听到的英语变成自己的表达。")}</p>
+          <footer className="about-details">
+            {extensionVersion && <span>{t("扩展版本 {0}", extensionVersion)}</span>}
+            <span>{t("© {0} Tubitle。保留所有权利。", new Date().getFullYear())}</span>
+          </footer>
+        </section>}
+        <form hidden={activeCategory === "about"} onSubmit={(event) => event.preventDefault()} onBlur={normalizeField}>
         <div hidden={activeCategory !== "services"}>
         <section className="card">
           <h2>{t("字幕翻译 API")}</h2>
@@ -258,6 +292,7 @@ export function App({ initialCategory = "general", languageSetup = false }: { in
               <option value="google">Google Cloud Translation</option></optgroup>
             </select>
           </div>
+          <p className="hint">{t("默认使用 Chrome Translator，无需填写 API Key。自备 API 的密钥仅保存在本机浏览器，不会上传到 Tubitle。")}</p>
           {form.provider === "hy-mt-local" ? <p className="hint">{t("由 Tubitle 提供字幕翻译，受账号套餐额度限制。")}</p> : isKeylessProvider(form.provider) ? <>
           <p className="hint">{form.provider === "chrome-local" ? t("翻译在本机运行。需桌面 Chrome 138 或更新版本；首次使用需要点击测试并下载语言包，视频页面也可能需要点击播放以完成初始化。") : t("无需填写 Key，字幕会发送到所选服务。服务可能限流或变更；不可用时请切换引擎。点击测试可授予该服务域名的访问权限。")}</p>
           <div className="actions"><button className="secondary" type="button" onClick={() => void testProvider(form.provider)}>{t("测试翻译引擎")}</button></div>
@@ -301,20 +336,26 @@ export function App({ initialCategory = "general", languageSetup = false }: { in
         <div className="compact-settings" hidden={activeCategory !== "dictionary"}>
           <section className="card"><h2>{t("在线词典（可多选）")}</h2>
             <p className="hint">{t("查词时分别显示所选词典结果，单个词典失败不会影响其他词典或离线词典。")}</p>
-            <div className="setting-rows">{ONLINE_DICTIONARIES.map(([id,name,origin])=><label key={id}>
+            <div className="setting-rows">{ONLINE_DICTIONARIES.map(([id,name,origin])=><div className="online-dictionary-row" key={id}>
+              <label>
               <input type="checkbox" checked={form.onlineDictionaries.includes(id)} onChange={event=>{
                 const checked=event.target.checked;
                 void (async()=>{
                   if(checked && id!=="wordnet" && !await chrome.permissions.request({origins:[origin]})){setProviderMessage("未获得词典域名访问权限");return;}
                   setForm(current=>({...current,onlineDictionaries:checked?[...current.onlineDictionaries.filter(value=>value!==id),id]:current.onlineDictionaries.filter(value=>value!==id)}));
                 })().catch(()=>setProviderMessage("未获得词典域名访问权限"));
-              }}/>{t(name)}
-            </label>)}</div>
-            <p className="hint">{t("WordNet 仅支持英语；必应主要支持英汉；有道支持英、中、日、韩、法语。其他语种可使用离线词典，或在词典网站继续查询。")}</p>
+              }} aria-describedby={`dictionary-languages-${id}`} />{t(name)}
+              </label>
+              <p className="hint" id={`dictionary-languages-${id}`}>{t(dictionaryLanguages[id])}</p>
+            </div>)}</div>
             {providerMessage && <p className="hint" role="status">{t(providerMessage)}</p>}
           </section>
           <section className="card">
-            <h2>{t("离线词典")}</h2>
+            <div className="dictionary-card-heading">
+              <h2>{t("离线词典")}</h2>
+              <a className="dictionary-help" href={offlineGuideUrl} target="_blank" rel="noopener noreferrer"
+                aria-label={t("离线词典使用指南")} title={t("离线词典使用指南")}>?</a>
+            </div>
             <input ref={dictionaryDirectoryInput} hidden multiple type="file" {...({ webkitdirectory: "" } as { webkitdirectory: string })} onChange={(event) => void chooseDictionaryDirectory(event)} />
             {form.offlineDictionary.configured ? (
               <div>
@@ -334,19 +375,39 @@ export function App({ initialCategory = "general", languageSetup = false }: { in
             {dictionaryMessage && <p className="hint">{t(dictionaryMessage)}</p>}
           </section>
           <section className="card">
-            <div className="field custom-dictionary-field">
-              <div className="custom-dictionary-label">
-                <label htmlFor="custom-dictionary-urls">{t("用户自定义词典网址")}</label>
-                <button type="button" className="field-info" aria-label={t("用户自定义词典网址")} aria-describedby="custom-dictionary-hint">ⓘ</button>
-                <span className="field-tooltip" id="custom-dictionary-hint" role="tooltip">{t("每行输入一个包含大写 WORD 的网址。查词时会用当前词替换 WORD，并显示 U1、U2 等链接。")}</span>
-              </div>
-              <textarea id="custom-dictionary-urls" dir="ltr" rows={3} spellCheck={false}
-                placeholder="https://www.example.com/dictionary?q=WORD"
-                aria-describedby={invalidLines.length ? "custom-dictionary-hint custom-dictionary-error" : "custom-dictionary-hint"}
-                aria-invalid={invalidLines.length > 0} value={form.customDictionaryUrls}
-                onChange={(event) => setForm({ ...form, customDictionaryUrls: event.target.value })} />
-              {invalidLines.length > 0 && <span id="custom-dictionary-error" className="hint field-error">{t("以下行需要填写包含大写 WORD 的 HTTP 或 HTTPS 网址：{0}", invalidLines.join(", "))}</span>}
+            <div className="dictionary-card-heading">
+              <h2>{t("用户自定义词典")}</h2>
+              <button type="button" className="dictionary-row-button" aria-label={t("添加自定义词典")} title={t("添加自定义词典")}
+                onClick={() => setForm((current) => ({ ...current, customDictionaries: [
+                  ...current.customDictionaries, { id: crypto.randomUUID(), name: "", url: "" }
+                ] }))}>+</button>
             </div>
+            <p className="hint" id="custom-dictionary-hint">{t("查词时会用当前词替换网址中的大写 WORD，并显示你填写的词典名称。")}</p>
+            {form.customDictionaries.map(({ id, name, url }) => {
+              const invalidName = Boolean(url.trim() && !name.trim());
+              const invalidUrl = Boolean(url.trim() && !parseCustomDictionaryUrl(url));
+              const nameId = `custom-dictionary-name-${id}`;
+              const urlId = `custom-dictionary-url-${id}`;
+              const nameErrorId = `${nameId}-error`;
+              const urlErrorId = `${urlId}-error`;
+              return <div className="custom-dictionary-row" key={id}>
+                <div className="custom-dictionary-field">
+                  <label htmlFor={nameId}>{t("词典名称")}</label>
+                  <input id={nameId} value={name} aria-invalid={invalidName} aria-describedby={invalidName ? nameErrorId : undefined}
+                    onChange={(event) => editCustomDictionary(id, { name: event.target.value })} />
+                  {invalidName && <span className="hint field-error" id={nameErrorId}>{t("请输入词典名称。")}</span>}
+                </div>
+                <div className="custom-dictionary-field">
+                  <label htmlFor={urlId}>{t("词典网址")}</label>
+                  <input id={urlId} type="url" value={url} spellCheck={false} placeholder="https://www.example.com/dictionary?q=WORD"
+                    aria-invalid={invalidUrl} aria-describedby={invalidUrl ? `custom-dictionary-hint ${urlErrorId}` : "custom-dictionary-hint"}
+                    onChange={(event) => editCustomDictionary(id, { url: event.target.value })} />
+                  {invalidUrl && <span className="hint field-error" id={urlErrorId}>{t("请输入包含大写 WORD 的 HTTP 或 HTTPS 网址。")}</span>}
+                </div>
+                <button type="button" className="dictionary-row-button" aria-label={t("移除自定义词典")} title={t("移除自定义词典")}
+                  onClick={() => setForm((current) => ({ ...current, customDictionaries: current.customDictionaries.filter((entry) => entry.id !== id) }))}>−</button>
+              </div>;
+            })}
           </section>
         </div>
         <div className="compact-settings general-settings" hidden={activeCategory !== "general"}>
@@ -431,7 +492,6 @@ export function App({ initialCategory = "general", languageSetup = false }: { in
               </div>
               <p className="hint" id="shortcut-hint">{t("点击输入框后按下快捷键。按 Backspace 或 Delete 清除。")}</p>
             </section>
-            <section className="card"><h2>{t("关于 Tubitle")}</h2><p className="hint">{t("默认使用 Chrome Translator，无需填写 API Key。自备 API 的密钥仅保存在本机浏览器，不会上传到 Tubitle。")}</p><p className="hint">{t("所有设置自动保存，并立即应用到已打开的学习面板与字幕。")}</p></section>
           </div>
           <section className="card">
             <h2>{t("学习面板历史")}</h2>
@@ -451,7 +511,8 @@ export function App({ initialCategory = "general", languageSetup = false }: { in
 if (typeof document !== "undefined") {
   initializeI18n(true);
   createRoot(document.getElementById("root")!).render(
-    <App initialCategory={location.hash === "#dictionary" ? "dictionary" : "general"} languageSetup={location.hash === "#language"} />
+    <App initialCategory={location.hash === "#dictionary" ? "dictionary" : "general"}
+      languageSetup={location.hash === "#language"} extensionVersion={chrome.runtime.getManifest().version} />
   );
 }
 
