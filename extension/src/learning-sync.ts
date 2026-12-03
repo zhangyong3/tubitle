@@ -23,7 +23,12 @@ async function request(path: string, data?: unknown, userId?: string, signal?: A
   const init: RequestInit = {
     method: data ? 'POST' : 'GET', credentials: 'include', redirect: 'error', cache: 'no-store',
     signal: AbortSignal.any([AbortSignal.timeout(path === 'analysis' ? 65000 : 15000), ...(signal ? [signal] : [])]),
-    headers: { 'X-Tubitle-Extension': '1', ...(userId ? { 'X-Tubitle-Account': userId } : {}), ...(data ? { 'Content-Type': 'application/json' } : {}) },
+    headers: {
+      'X-Tubitle-Extension': '1',
+      ...(userId ? { 'X-Tubitle-Account': userId } : {}),
+      ...(data ? { 'Content-Type': 'application/json' } : {}),
+      ...(path === 'analysis' && data ? { Accept: 'text/event-stream, application/json' } : {}),
+    },
     ...(data ? { body: JSON.stringify(data) } : {}),
   };
   let response = await fetch(`${TUBITLE_SITE_URL}/api/extension/${path}`, init);
@@ -165,12 +170,18 @@ export async function requestAccountTranslation(text: string, source: string, ta
   return payload.data.translation;
 }
 export async function requestAccountAnalysis(sentence: string, requestId: string, signal: AbortSignal, targetLanguage?: string): Promise<Response> {
-  const account = await refreshAccount();
+  signal.throwIfAborted();
+  // The analysis endpoint checks the current cookie against this owner before
+  // invoking the provider. A known owner doesn't need a separate network lookup.
+  const account = (await read()).account ?? await refreshAccount();
+  signal.throwIfAborted();
   if (!account) throw new AnalysisAccessError('请先登录 Tubitle 后使用 AI 解析', 'LOGIN_REQUIRED', `${TUBITLE_SITE_URL}/zh/sign-in`);
   const response = await request('analysis', { sentence, requestId, targetLanguage }, account.userId, signal);
   if (response.ok && response.headers.get('content-type')?.includes('text/event-stream') && response.body) {
     try {
-      if ((await refreshAccount())?.userId !== account.userId) throw new Error('账户已切换，请重新发起解析');
+      signal.throwIfAborted();
+      if ((await read()).account?.userId !== account.userId) throw new Error('账户已切换，请重新发起解析');
+      signal.throwIfAborted();
     } catch (error) { await response.body.cancel(); throw error; }
     const reader = response.body.getReader();
     return new Response(new ReadableStream<Uint8Array>({
@@ -187,7 +198,7 @@ export async function requestAccountAnalysis(sentence: string, requestId: string
   }
   const payload = await response.json() as { code?: number; message?: string; data?: { reason?: string; choices?: unknown } };
   if (!response.ok || payload.code !== 0) {
-    if (response.status === 401) await signedOut();
+    if (response.status === 401) await refreshAccount().catch(() => undefined);
     const reason = payload.data?.reason;
     throw new AnalysisAccessError(payload.message || 'AI 解析暂不可用，本次未扣除额度', reason,
       reason === 'QUOTA_EXHAUSTED' ? `${TUBITLE_SITE_URL}/zh/pricing` : reason === 'LOGIN_REQUIRED' ? `${TUBITLE_SITE_URL}/zh/sign-in` : undefined);

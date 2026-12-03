@@ -1,3 +1,5 @@
+import { dictionaryWordAtOffset } from "../shared/dictionary-lookup";
+import { CommentDictionary } from "./comment-dictionary";
 import { analysisSections } from "../shared/analysis-layout";
 import { streamSentenceAnalysis } from "../shared/analysis-stream";
 import { requestChromeTranslation } from "../shared/chrome-translator";
@@ -146,7 +148,8 @@ async function translateComment(text: string, settings: ExtensionSettings, signa
 export class YouTubeComments {
   private videoId: string | null = null;
   private settings?: ExtensionSettings;
-  private container?: Element;
+  private container?: HTMLElement;
+  private readonly dictionary = new CommentDictionary();
   private readonly rows = new Map<Element, CommentRow>();
   private translating = false;
   private activeTranslations = 0;
@@ -221,7 +224,9 @@ export class YouTubeComments {
     this.translating = false;
     this.discovery.disconnect();
     this.observer.disconnect();
+    this.container?.removeEventListener("dblclick", this.lookupCommentWord);
     this.container = undefined;
+    this.dictionary.close();
     if (this.frame !== undefined) cancelAnimationFrame(this.frame);
     this.frame = undefined;
     this.toggle.host.remove();
@@ -230,6 +235,7 @@ export class YouTubeComments {
   }
 
   localize(): void {
+    this.dictionary.localize();
     this.localizeToggle();
     for (const row of this.rows.values()) {
       this.renderTranslation(row);
@@ -260,13 +266,36 @@ export class YouTubeComments {
     this.toggle.host.style.setProperty("--tt-sort-offset", `${offset}px`);
   }
 
+  private readonly lookupCommentWord = (event: MouseEvent): void => {
+    if (!(event.target instanceof Element) || event.target.closest("a, button, [contenteditable=true]")) return;
+    const element = event.target.closest(COMMENT);
+    const row = element && this.rows.get(element);
+    if (!row?.body.contains(event.target)) return;
+    const caret = document.caretRangeFromPoint(event.clientX, event.clientY);
+    if (!caret) return;
+    const node = caret.startContainer;
+    if (node.nodeType !== Node.TEXT_NODE || !row.body.contains(node)) return;
+    const token = dictionaryWordAtOffset(node.textContent ?? "", caret.startOffset);
+    if (!token) return;
+    const range = document.createRange();
+    range.setStart(node, token.start);
+    range.setEnd(node, token.end);
+    if (this.disconnected(undefined)) return;
+    this.dictionary.open(token.word, range.getBoundingClientRect());
+  };
+
   private refresh(): void {
     if (!this.videoId) return;
-    const container = document.querySelector(COMMENTS);
+    const container = document.querySelector<HTMLElement>(COMMENTS);
     if (container !== this.container) {
       this.observer.disconnect();
+      this.container?.removeEventListener("dblclick", this.lookupCommentWord);
+      this.dictionary.close();
       this.container = container ?? undefined;
-      if (container) this.observer.observe(container, { childList: true, subtree: true, characterData: true });
+      if (container) {
+        this.observer.observe(container, { childList: true, subtree: true, characterData: true });
+        container.addEventListener("dblclick", this.lookupCommentWord);
+      }
     }
     const sort = container?.querySelector("ytd-comments-header-renderer #sort-menu, ytd-comments-header-renderer yt-sort-filter-sub-menu-renderer");
     if (sort) {

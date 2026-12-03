@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SYNC_STATE_KEY, TUBITLE_SITE_URL } from './shared/learning-sync';
+import { readAnalysisResponse } from './shared/read-analysis';
 let stored: Record<string, unknown>;
 let account: { userId: string; name: string } | undefined;
 let offlineUpload: boolean;
@@ -156,6 +157,36 @@ describe('account analysis streaming', () => {
     expect(new TextDecoder().decode((await reader.read()).value)).toContain('first');
     upstream.close();
     expect((await reader.read()).done).toBe(true);
+  });
+  it('delivers the first text for a known account before any network revalidation or provider completion', async () => {
+    account = { userId: 'alice', name: 'Alice' };
+    stored[SYNC_STATE_KEY] = { account, queue: [] };
+    let upstream!: ReadableStreamDefaultController<Uint8Array>;
+    const bytes = new TextEncoder();
+    request.mockImplementation(async (_url, init) => init?.method === 'GET' ? ok(account) : new Response(
+      new ReadableStream<Uint8Array>({ start(controller) { upstream = controller; } }),
+      { headers: { 'content-type': 'text/event-stream' } },
+    ));
+    const sync = await import('./learning-sync');
+    const signal = new AbortController().signal;
+    const response = await sync.requestAccountAnalysis('Hello.', crypto.randomUUID(), signal);
+    expect(request.mock.calls.map(([, init]) => init?.method)).toEqual(['POST']);
+    const received: string[] = [];
+    let firstDelta!: () => void;
+    const visible = new Promise<void>(resolve => { firstDelta = resolve; });
+    const completed = readAnalysisResponse(response, delta => {
+      received.push(delta);
+      firstDelta();
+    }, signal);
+    upstream.enqueue(bytes.encode('data: {"choices":[{"delta":{"content":"翻译：你好"}}]}\n\n'));
+    await visible;
+    expect(received).toEqual(['翻译：你好']);
+    expect(request.mock.calls.map(([, init]) => init?.method)).toEqual(['POST']);
+    upstream.enqueue(bytes.encode('data: {"choices":[{"delta":{"content":"。"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n'));
+    upstream.close();
+    await completed;
+    expect(received.join('')).toBe('翻译：你好。');
+    expect(request.mock.calls.map(([, init]) => init?.method)).toEqual(['POST', 'GET']);
   });
   it('refuses successful completion after an account switch', async () => {
     account = { userId: 'alice', name: 'Alice' };

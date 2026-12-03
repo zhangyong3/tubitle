@@ -59,7 +59,9 @@ import { buildTranscriptNotes, formatCaptionTime } from "./shared/transcript-not
 
 type SidebarTab = TranscriptPanelTab;
 
-const EMBEDDED = new URLSearchParams(location.search).has("embedded");
+const EMBEDDED_MODE = new URLSearchParams(location.search).get("embedded");
+const EMBEDDED = EMBEDDED_MODE !== null;
+const LOOKUP_POPUP = EMBEDDED_MODE === "lookup";
 const YOUTUBE_ORIGIN = "https://www.youtube.com";
 
 interface LookupResult {
@@ -230,7 +232,8 @@ function DictionaryDefinition({ html, css, onSearch, onPlaybackError }: {
 
 function App() {
   useI18n();
-  const [activeTab, setActiveTab] = useState<SidebarTab>(EMBEDDED ? "subtitles" : "dictionary");
+  const [activeTab, setActiveTab] = useState<SidebarTab>(EMBEDDED && !LOOKUP_POPUP ? "subtitles" : "dictionary");
+  const [hostReady, setHostReady] = useState(!LOOKUP_POPUP);
   const [autoReturnSeconds, setAutoReturnSeconds] = useState(0);
   const [playing, setPlaying] = useState(false);
   const shortcutsRef = useRef(DEFAULT_SETTINGS.shortcuts);
@@ -267,11 +270,12 @@ function App() {
   const historyRetentionDaysRef = useRef(DEFAULT_HISTORY_RETENTION_DAYS);
 
   useEffect(() => {
-    if (!EMBEDDED) return;
+    if (!EMBEDDED || !hostReady) return;
     const listener = (event: MessageEvent<TranscriptPanelHostMessage>) => {
       if (event.source !== window.parent || event.origin !== YOUTUBE_ORIGIN) return;
       const message = event.data;
       if (message?.source !== "tubitle-host") return;
+      if (LOOKUP_POPUP && message.type !== "LOOKUP_WORD") return;
       if (message.type === "TRANSCRIPT_STATE") {
         transcriptRef.current = message.state;
         setTranscript(message.state);
@@ -312,11 +316,15 @@ function App() {
     window.addEventListener("message", listener);
     postToHost({ source: "tubitle-panel", type: "PANEL_READY" });
     return () => window.removeEventListener("message", listener);
-  }, []);
+  }, [hostReady]);
 
   useEffect(() => {
     if (!EMBEDDED) return;
     function forwardShortcut(event: KeyboardEvent) {
+      if (LOOKUP_POPUP) {
+        if (event.key === "Escape") postToHost({ source: "tubitle-panel", type: "COLLAPSE_PANEL" });
+        return;
+      }
       const shortcut = playbackShortcutFromEvent(event);
       if (!shortcut || !Object.values(shortcutsRef.current).some((binding) => shortcutsMatch(shortcut, binding))) return;
       event.preventDefault();
@@ -458,6 +466,7 @@ function App() {
       setHistoryRetentionDays(settings.historyRetentionDays);
       const savedHistory = parseSidebarHistory(stored[SIDEBAR_HISTORY_KEY]);
       setHistory(savedHistory);
+      if (LOOKUP_POPUP) setHostReady(true);
       if (EMBEDDED) return;
       const analysisQuery = stored[ANALYSIS_QUERY_KEY] as AnalysisQuery | undefined;
       if (analysisQuery?.sentence) {
@@ -467,11 +476,13 @@ function App() {
         if (saved) openSavedAnalysis(saved);
         else analyze({ ...analysisQuery, targetLanguage: analysisQuery.targetLanguage || settings.targetLanguage });
       }
+    }).catch(() => {
+      if (LOOKUP_POPUP) setHostReady(true);
     });
     const listener = (changes: Record<string, chrome.storage.StorageChange>, area: string) => {
       if (area !== "local") return;
       const analysisQuery = changes[ANALYSIS_QUERY_KEY]?.newValue as AnalysisQuery | undefined;
-      if (analysisQuery?.sentence) analyze(analysisQuery);
+      if (!LOOKUP_POPUP && analysisQuery?.sentence) analyze(analysisQuery);
       if (changes[SIDEBAR_HISTORY_KEY]) setHistory(parseSidebarHistory(changes[SIDEBAR_HISTORY_KEY].newValue));
       if (changes.settings) {
         const previous = changes.settings.oldValue as ExtensionSettings | undefined;
@@ -541,7 +552,8 @@ function App() {
 
   const tabs = <>
     <header className="panel-header">
-      <SidebarTabs activeTab={activeTab} onSelect={setActiveTab} />
+      {LOOKUP_POPUP ? <strong className="side-tabs popup-dictionary-title">{t("查词")}</strong>
+        : <SidebarTabs activeTab={activeTab} onSelect={setActiveTab} />}
       {EMBEDDED && <div className="panel-actions">
         <button type="button" className="subtitle-icon" aria-label={t("完整设置")} title={t("完整设置")} onClick={() => void chrome.runtime.openOptionsPage()}>
           <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -674,8 +686,8 @@ function App() {
       <main
         className="page dictionary-page"
         id="dictionary-panel"
-        role="tabpanel"
-        aria-labelledby="dictionary-tab"
+        role={LOOKUP_POPUP ? undefined : "tabpanel"}
+        aria-labelledby={LOOKUP_POPUP ? undefined : "dictionary-tab"}
       >
         {lookup ? (
           <>

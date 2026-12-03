@@ -33,3 +33,16 @@ export function dictionaryTokens(text: string): Array<{value:string;word:boolean
   }
   return (text.match(/[\p{L}\p{M}]+(?:['’-][\p{L}\p{M}]+)*|[^\p{L}\p{M}]+/gu) ?? []).map(value=>({value,word:/^[\p{L}\p{M}]/u.test(value)}));
 }
+
+export function dictionaryWordAtOffset(text: string, offset: number): { word: string; start: number; end: number } | undefined {
+  let start = 0;
+  for (const token of dictionaryTokens(text)) {
+    const end = start + token.value.length;
+    if (token.word && offset >= start && offset <= end) {
+      const word = normalizeDictionaryWord(token.value);
+      return word && word.length <= 200 ? { word, start, end } : undefined;
+    }
+    if (offset < end) return undefined;
+    start = end;
+  }
+}
