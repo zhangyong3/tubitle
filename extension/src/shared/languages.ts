@@ -17,14 +17,13 @@ export function sourceLanguage(text: string, trackLanguage = ""): string {
   if (/[\uac00-\ud7af]/u.test(text)) return "ko";
   const letters = text.match(/\p{L}/gu) ?? [];
   const han = text.match(/\p{Script=Han}/gu) ?? [];
-  if (han.length > 0 && han.length / letters.length > 0.5) return "zh";
+  if (han.length > 0 && han.length / letters.length > 0.5) return languageFamily(trackLanguage) === "ja" ? trackLanguage : "zh";
   return trackLanguage;
 }
 
-export function shouldSkipTranslation(language: string, settings: Pick<ExtensionSettings, "targetLanguage" | "excludedLanguages">): boolean {
-  if (!language) return false;
+export function shouldSkipTranslation(language: string, settings: Pick<ExtensionSettings, "targetLanguage" | "learningLanguage">): boolean {
   const family = languageFamily(language);
-  return family === languageFamily(settings.targetLanguage) || settings.excludedLanguages.some((item) => languageFamily(item) === family);
+  return !family || family !== languageFamily(settings.learningLanguage) || family === languageFamily(settings.targetLanguage);
 }
 
 export function providerLanguage(language: string, provider: TranslationProvider): string {

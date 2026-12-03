@@ -4,6 +4,7 @@ type KeyboardLikeEvent = Pick<
 >;
 
 function physicalKey(event: KeyboardLikeEvent): string {
+  if (event.code === "Space" || event.key === " ") return "Space";
   if (/^Key[A-Z]$/.test(event.code)) return event.code.slice(3);
   if (/^Digit[0-9]$/.test(event.code)) return event.code.slice(5);
   if (/^(ArrowLeft|ArrowRight|ArrowUp|ArrowDown)$/.test(event.code)) return event.code;
@@ -21,5 +22,19 @@ export function shortcutFromEvent(event: KeyboardLikeEvent): string {
 }
 
 export function shortcutsMatch(actual: string, configured: string): boolean {
-  return actual.toLowerCase() === configured.replace(/\s+/g, "").toLowerCase();
+  return normalizedShortcut(actual) === normalizedShortcut(configured);
+}
+import type { ShortcutSettings } from "../shared/types";
+
+
+function normalizedShortcut(value: string): string {
+  const compact = value.replace(/\s+/g, "").toLowerCase();
+  const modifiers = compact.match(/^(?:(?:ctrl|alt|shift|meta)\+)+/)?.[0] ?? "";
+  return modifiers.split("+").sort().join("+") + ":" + compact.slice(modifiers.length);
+}
+
+export function findShortcutConflict(shortcuts: ShortcutSettings, field: keyof ShortcutSettings, value: string): keyof ShortcutSettings | undefined {
+  if (!value) return undefined;
+  return (Object.keys(shortcuts) as Array<keyof ShortcutSettings>).find((name) =>
+    name !== field && shortcutsMatch(value, shortcuts[name]));
 }

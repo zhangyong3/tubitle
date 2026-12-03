@@ -14,26 +14,24 @@ interface LearningPanelHandlers {
   onSubtitleMode?: (mode: import("../shared/subtitle-display").SubtitleDisplayMode) => void;
 }
 
-const PANEL_MIN_WIDTH = 320;
-const PANEL_OVERLAY_MAX_WIDTH = 420;
-const REVIEW_MIN_HEIGHT = 240;
-const EDGE_GAP = 12;
-
 const HOST_STYLES = `
-  :host{all:initial;position:fixed;z-index:2147483645;display:none;font-family:Inter,system-ui,-apple-system,"PingFang SC",sans-serif}
-  *{box-sizing:border-box}.frame{display:block;width:100%;height:100%;border:0;border-radius:13px;background:#111219;box-shadow:0 14px 38px rgba(0,0,0,.34)}
-  .launcher{display:none;align-items:center;gap:7px;min-height:42px;border:1px solid rgba(255,255,255,.18);border-radius:22px;padding:8px 13px;background:#201b31;color:#c5b9ff;font:600 13px/1 Inter,system-ui,-apple-system,"PingFang SC",sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.34);cursor:pointer}
-  .launcher:hover{background:#302650;color:#fff}.launcher svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-  :host(.launcher-only){width:auto!important;height:auto!important}:host(.launcher-only) .frame{display:none}:host(.launcher-only) .launcher{display:flex}
+  :host{all:initial;display:none;flex:none;align-self:stretch;width:100%;min-width:0;font-family:Inter,system-ui,-apple-system,"PingFang SC",sans-serif}
+  :host([data-visible]){display:block}
+  .panel-content{padding-bottom:12px}
+  *{box-sizing:border-box}.frame{display:block;width:100%;height:clamp(280px,62vh,640px);border:1px solid #292c38;border-radius:13px;background:#111219}
+  .launcher{display:none;align-items:center;gap:7px;width:100%;min-height:28px;border:0;border-radius:8px;padding:4px 12px;background:#201b31;color:#c5b9ff;font:600 13px/1 Inter,system-ui,-apple-system,"PingFang SC",sans-serif;cursor:pointer}
+  .launcher:hover{background:#302650;color:#fff}.launcher svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+  .launcher:focus-visible{outline:2px solid #a999ff;outline-offset:2px}.launcher .chevron{margin-inline-start:auto}
+  :host([data-collapsed]) .frame{display:none}:host([data-collapsed]) .launcher{display:flex}
 `;
 
-function launcherIcon(): SVGSVGElement {
+function launcherIcon(pathData: string): SVGSVGElement {
   const namespace = "http://www.w3.org/2000/svg";
   const svg = document.createElementNS(namespace, "svg");
   svg.setAttribute("viewBox", "0 0 24 24");
   svg.setAttribute("aria-hidden", "true");
   const path = document.createElementNS(namespace, "path");
-  path.setAttribute("d", "M4 5.5h16v11H9l-5 3v-14Zm4 4h8M8 13h5");
+  path.setAttribute("d", pathData);
   svg.append(path);
   return svg;
 }
@@ -42,16 +40,13 @@ export class PageLearningPanel {
   private readonly host = document.createElement("div");
   private readonly frame = document.createElement("iframe");
   private readonly launcher = document.createElement("button");
+  private readonly launcherLabel = document.createTextNode("");
   private snapshot?: TranscriptPanelSnapshot;
   private pendingTab?: TranscriptPanelTab;
   private pendingWord?: string;
   private frameReady = false;
   private visible = false;
   private playbackActive = false;
-  private manuallyCollapsed = false;
-  private forcedOverlay = false;
-  private lastBounds?: DOMRect;
-  private keepInView = false;
 
   constructor(private readonly handlers: LearningPanelHandlers) {
     this.host.id = "tubitle-learning-panel-host";
@@ -61,51 +56,61 @@ export class PageLearningPanel {
     root.append(style);
 
     this.frame.className = "frame";
+    this.frame.id = "tubitle-learning-panel";
     this.frame.allow = "translator; clipboard-write";
     this.frame.src = chrome.runtime.getURL("sidepanel.html?embedded=1");
-    this.frame.title = t("Tubitle 学习面板");
 
     this.launcher.className = "launcher";
     this.launcher.type = "button";
-    this.launcher.append(launcherIcon(), document.createTextNode(t("字幕")));
+    this.launcher.setAttribute("aria-controls", this.frame.id);
+    const chevron = launcherIcon("m6 9 6 6 6-6");
+    chevron.classList.add("chevron");
+    this.launcher.append(launcherIcon("M4 5.5h16v11H9l-5 3v-14Zm4 4h8M8 13h5"), this.launcherLabel, chevron);
     this.launcher.addEventListener("click", () => {
-      this.manuallyCollapsed = false;
-      this.forcedOverlay = true;
-      this.applyLayout();
-      this.openTab("subtitles");
+      this.setCollapsed(false);
+      this.frame.focus();
     });
-    root.append(this.frame, this.launcher);
-    document.documentElement.append(this.host);
+    this.setCollapsed(false);
+    this.localize();
+    // Keep the gap inside the shadow tree so YouTube's layout styles cannot reset it.
+    const content = document.createElement("div");
+    content.className = "panel-content";
+    content.append(this.frame, this.launcher);
+    root.append(content);
     window.addEventListener("message", this.onMessage);
   }
 
   localize(): void {
     this.frame.title = t("Tubitle 学习面板");
-    this.launcher.lastChild!.textContent = t("字幕");
+    this.launcherLabel.textContent = this.frame.title;
   }
 
   setVisible(visible: boolean): void {
     if (this.visible === visible) return;
     this.visible = visible;
-    this.host.style.display = visible ? "block" : "none";
-    if (!visible) {
-      this.setPlaybackActive(false);
-      this.forcedOverlay = false;
-      this.host.classList.remove("launcher-only");
-    }
+    this.host.toggleAttribute("data-visible", visible);
+    if (visible) this.updateLayout();
+    else this.setPlaybackActive(false);
   }
 
   setPlaybackActive(playing: boolean): void {
-    const active = playing && this.visible && !this.host.classList.contains("launcher-only");
+    const active = playing && this.visible && this.host.isConnected && !this.host.hasAttribute("data-collapsed");
     if (active === this.playbackActive) return;
     this.playbackActive = active;
     this.post({ source: "tubitle-host", type: "PANEL_PLAYBACK", playing: active });
   }
 
-  updateLayout(bounds: DOMRect, keepInView = false): void {
-    this.lastBounds = bounds;
-    this.keepInView = keepInView;
-    this.applyLayout();
+  updateLayout(): void {
+    if (!this.visible) return;
+    const recommendations = Array.from(document.querySelectorAll<HTMLElement>("ytd-watch-flexy #related"))
+      .find((element) => element.offsetWidth > 0);
+    if (!recommendations || recommendations.previousElementSibling === this.host) return;
+    if (recommendations.parentElement === this.host.parentElement) {
+      // The panel already precedes this list in the same container.
+      if (this.host.compareDocumentPosition(recommendations) & Node.DOCUMENT_POSITION_FOLLOWING) return;
+    }
+    this.frameReady = false;
+    recommendations.before(this.host);
   }
 
   setSnapshot(snapshot: TranscriptPanelSnapshot): void {
@@ -138,9 +143,7 @@ export class PageLearningPanel {
 
   openTab(tab: TranscriptPanelTab): void {
     this.pendingTab = tab;
-    this.manuallyCollapsed = false;
-    this.forcedOverlay = true;
-    this.applyLayout();
+    this.setCollapsed(false);
     this.post({ source: "tubitle-host", type: "OPEN_PANEL_TAB", tab });
   }
 
@@ -179,9 +182,8 @@ export class PageLearningPanel {
     } else if (message.type === "PREFETCH_CAPTIONS" && Array.isArray(message.indexes)) {
       this.handlers.onPrefetch(message.indexes.filter(Number.isInteger));
     } else if (message.type === "COLLAPSE_PANEL") {
-      this.manuallyCollapsed = true;
-      this.forcedOverlay = false;
-      this.applyLayout();
+      this.setCollapsed(true);
+      this.launcher.focus();
     }
   };
 
@@ -190,50 +192,9 @@ export class PageLearningPanel {
     this.frame.contentWindow?.postMessage(message, chrome.runtime.getURL("").slice(0, -1));
   }
 
-  private panelTop(top: number, height: number): number {
-    return this.keepInView
-      ? Math.max(EDGE_GAP, Math.min(top, window.innerHeight - height - EDGE_GAP))
-      : top;
-  }
-
-  private applyLayout(): void {
-    if (!this.visible || !this.lastBounds) return;
-    const bounds = this.lastBounds;
-    const availableRight = window.innerWidth - bounds.right - EDGE_GAP * 2;
-    const canDock = availableRight >= PANEL_MIN_WIDTH;
-    const launcherOnly = this.manuallyCollapsed || (!canDock && !this.forcedOverlay);
-    this.host.classList.toggle("launcher-only", launcherOnly);
-
-    if (launcherOnly) {
-      this.setPlaybackActive(false);
-      this.host.style.top = `${this.panelTop(bounds.top + 18, 42)}px`;
-      if (canDock) {
-        this.host.style.left = `${bounds.right + EDGE_GAP}px`;
-        this.host.style.right = "auto";
-      } else {
-        this.host.style.left = "auto";
-        this.host.style.right = "16px";
-      }
-      this.host.style.width = "auto";
-      this.host.style.height = "auto";
-      return;
-    }
-
-    const width = canDock
-      ? availableRight
-      : Math.min(PANEL_OVERLAY_MAX_WIDTH, Math.max(260, window.innerWidth - 32));
-    const height = this.keepInView
-      ? Math.min(Math.max(REVIEW_MIN_HEIGHT, bounds.height), Math.max(1, window.innerHeight - 2 * EDGE_GAP))
-      : Math.max(1, bounds.height);
-    this.host.style.top = `${this.panelTop(bounds.top, height)}px`;
-    this.host.style.height = `${height}px`;
-    this.host.style.width = `${width}px`;
-    if (canDock) {
-      this.host.style.left = `${bounds.right + EDGE_GAP}px`;
-      this.host.style.right = "auto";
-    } else {
-      this.host.style.left = "auto";
-      this.host.style.right = "16px";
-    }
+  private setCollapsed(collapsed: boolean): void {
+    this.host.toggleAttribute("data-collapsed", collapsed);
+    this.launcher.setAttribute("aria-expanded", String(!collapsed));
+    if (collapsed) this.setPlaybackActive(false);
   }
 }

@@ -4,6 +4,10 @@ export interface ShortcutSettings {
   previous: string;
   next: string;
   repeat: string;
+  slower: string;
+  normalSpeed: string;
+  faster: string;
+  togglePlayback: string;
   toggleTranslation: string;
   analyze: string;
 }
@@ -25,12 +29,13 @@ export interface ExtensionSettings {
   uiLanguage: import("./ui-language").UiLanguage;
   serviceMode: import("./service-mode").ServiceMode;
   onlineDictionaries: import("./online-dictionaries").OnlineDictionary[];
+  customDictionaryUrls: string;
   analysisServiceMode: import("./service-mode").ServiceMode;
   enabled: boolean;
   showChinese: boolean;
   hideSubtitles: boolean;
+  learningLanguage: string;
   targetLanguage: string;
-  excludedLanguages: string[];
   hoverPause: boolean;
   resumeAfterHover: boolean;
   autoReturnToSubtitlesSeconds: number;

@@ -3,9 +3,9 @@ import { translateForLanguage } from "./i18n";
 import { resolveUiLanguage } from "./ui-language";
 import { getSettings } from "./settings";
 import fontkit from "@pdf-lib/fontkit";
-import { Cache, CustomFontEmbedder, degrees, PDFDocument, PDFFont, type PDFPage, rgb } from "pdf-lib";
+import { Cache, CustomFontEmbedder, degrees, PDFDocument, PDFFont, type PDFPage, PDFString, rgb } from "pdf-lib";
 import { formatCaptionTime, type TranscriptNoteRow } from "./transcript-notes";
-import { PRINCETON_LICENSE, PRINCETON_NOTICE, WORDNET_COPYRIGHT, WORDNET_LICENSE, WORDNET_NAME, WORDNET_SITE } from "./wordnet";
+import { PRINCETON_LICENSE, PRINCETON_NOTICE, WORDNET_COPYRIGHT, WORDNET_LICENSE, WORDNET_NAME, WORDNET_SITE, WORDNET_TERMS } from "./wordnet";
 
 interface FontFace { file: string; ranges: string; family?: string }
 interface TextPart { text: string; highlight?: boolean }
@@ -163,17 +163,19 @@ export async function createTranscriptPdf(
   pdf.setCreator("Tubitle");
 
   const hasWordNet = rows.some((row) => row.words.length > 0);
-  const creditHeading = translate("词义来源与版权");
-  const creditFooter = translate("词义来源：{0} · CC BY 4.0", WORDNET_NAME);
-  const credit = [
-    `${WORDNET_NAME} (${WORDNET_SITE}) ${WORDNET_COPYRIGHT}`,
-    `CC BY 4.0: ${WORDNET_LICENSE}`,
-    translate("节选释义和例句，重新排版。"),
-    `Princeton WordNet license: ${PRINCETON_LICENSE}`,
-    PRINCETON_NOTICE
-  ].join("\n");
+  const creditFooter = translate("词义来源：{0} · CC BY 4.0", `${WORDNET_NAME} / Princeton WordNet`);
+  if (hasWordNet) {
+    const notice = [
+      `${WORDNET_NAME} (${WORDNET_SITE}) ${WORDNET_COPYRIGHT}`,
+      `CC BY 4.0: ${WORDNET_LICENSE}`,
+      translate("节选释义和例句，重新排版。"),
+      `Princeton WordNet license: ${PRINCETON_LICENSE}`,
+      PRINCETON_NOTICE
+    ].join("\n\n");
+    await pdf.attach(new TextEncoder().encode(notice), "WordNet-LICENSE.txt", { mimeType: "text/plain" });
+  }
   const noteSections = rows.map((row) => getNoteSections(row, translate));
-  const glyph = await prepareFonts(pdf, [LABELS, ...Object.values(labels), title, hasWordNet ? creditHeading + creditFooter + credit : "",
+  const glyph = await prepareFonts(pdf, [LABELS, ...Object.values(labels), title, hasWordNet ? creditFooter : "",
     ...rows.map((row) => row.text),
     ...noteSections.flatMap((sections) => sections.flatMap(({ paragraphs }) => paragraphs.map(({ text }) => text)))
   ].join("\n"), readAsset, language);
@@ -284,7 +286,7 @@ export async function createTranscriptPdf(
   let page = pdf.addPage([PAGE_WIDTH, PAGE_HEIGHT]);
   let y = bodyTop;
   const rowGap = 10;
-  function newPage(target = pdf.addPage([PAGE_WIDTH, PAGE_HEIGHT]), columns = true) {
+  function newPage(target = pdf.addPage([PAGE_WIDTH, PAGE_HEIGHT])) {
     page = target;
     pageWords.clear();
     y = bodyTop;
@@ -292,10 +294,8 @@ export async function createTranscriptPdf(
     draw(page, shape(`TUBITLE  /  ${labels.title}`, 9), MARGIN + 22, PAGE_HEIGHT - 39, 9, accent);
     titleLines.forEach((line, index) => draw(page, line, MARGIN, PAGE_HEIGHT - 66 - 21 * index, 17));
     page.drawLine({ start: { x: MARGIN, y: y + 35 }, end: { x: PAGE_WIDTH - MARGIN, y: y + 35 }, color: accent, thickness: 1 });
-    if (columns) {
-      draw(page, shape(labels.source, 9), BODY_X, y + 20, 9, accent, false, BODY_WIDTH);
-      draw(page, shape(labels.notes, 9), NOTES_X, y + 20, 9, accent, false, NOTES_WIDTH);
-    }
+    draw(page, shape(labels.source, 9), BODY_X, y + 20, 9, accent, false, BODY_WIDTH);
+    draw(page, shape(labels.notes, 9), NOTES_X, y + 20, 9, accent, false, NOTES_WIDTH);
   }
 
   newPage(page);
@@ -360,18 +360,18 @@ export async function createTranscriptPdf(
   });
 
   if (hasWordNet) {
-    const lines = wrap([{ text: credit }], PAGE_WIDTH - MARGIN * 2, 8);
-    const height = 22 + lines.length * 11;
-    if (y - height < FOOTER) {
-      newPage(undefined, false);
-    }
-    draw(page, shape(creditHeading, 10), MARGIN, y, 10, accent);
-    lines.forEach((line, index) => draw(page, line, MARGIN, y - 18 - index * 11, 8, muted));
+    const runs = shape(creditFooter, 8);
+    const width = runs.reduce((total, run) => total + run.width, 0);
+    draw(page, runs, MARGIN, 28, 8, muted);
+    const link = pdf.context.obj({
+      Type: "Annot", Subtype: "Link", Rect: [MARGIN, 26, MARGIN + width, 38], Border: [0, 0, 0],
+      A: { S: "URI", URI: PDFString.of(WORDNET_TERMS) }
+    });
+    page.node.addAnnot(pdf.context.register(link));
   }
 
   const pages = pdf.getPages();
   pages.forEach((item, index) => {
-    if (hasWordNet) draw(item, shape(creditFooter, 8), MARGIN, 28, 8, muted);
     draw(item, shape(`${index + 1} / ${pages.length}`, 8), PAGE_WIDTH - MARGIN - 35, 28, 8, muted);
   });
   await glyph.flush();

@@ -231,6 +231,7 @@ function App() {
   const [result, setResult] = useState<LookupResult>();
   const [lookup, setLookup] = useState<{ word: string; recordId?: string }>();
   const [onlineProviders, setOnlineProviders] = useState<OnlineDictionary[]>(["wordnet"]);
+  const [customDictionaryUrls, setCustomDictionaryUrls] = useState("");
   const [lookupLanguage, setLookupLanguage] = useState(DEFAULT_SETTINGS.targetLanguage);
   const lookupLanguageRef = useRef(lookupLanguage);
   lookupLanguageRef.current = lookupLanguage;
@@ -426,6 +427,7 @@ function App() {
     ]).then(([stored, settings]) => {
       setOfflineConfigured(settings.offlineDictionary.configured);
       setOnlineProviders(settings.onlineDictionaries);
+      setCustomDictionaryUrls(settings.customDictionaryUrls);
       setLookupLanguage(settings.targetLanguage);
       setAutoReturnSeconds(settings.autoReturnToSubtitlesSeconds);
       historyRetentionDaysRef.current = settings.historyRetentionDays;
@@ -453,6 +455,7 @@ function App() {
         setAutoReturnSeconds(normalizeAutoReturnSeconds(next?.autoReturnToSubtitlesSeconds));
         setOfflineConfigured(Boolean(next?.offlineDictionary?.configured));
         setOnlineProviders(normalizeOnlineDictionaries(next?.onlineDictionaries));
+        setCustomDictionaryUrls(next?.customDictionaryUrls ?? "");
         setLookupLanguage(next?.targetLanguage ?? DEFAULT_SETTINGS.targetLanguage);
         const nextHistoryRetentionDays = next?.historyRetentionDays ?? DEFAULT_HISTORY_RETENTION_DAYS;
         historyRetentionDaysRef.current = nextHistoryRetentionDays;
@@ -511,7 +514,23 @@ function App() {
     setHistory([]);
   }
 
-  const tabs = <><SidebarTabs activeTab={activeTab} onSelect={setActiveTab} /><LearningSyncIndicator onCollapse={EMBEDDED ? () => postToHost({ source: "tubitle-panel", type: "COLLAPSE_PANEL" }) : undefined} loginNotice={analysisAction.reason === "LOGIN_REQUIRED" ? analysisError : undefined} /></>;
+  const tabs = <>
+    <header className="panel-header">
+      <SidebarTabs activeTab={activeTab} onSelect={setActiveTab} />
+      {EMBEDDED && <div className="panel-actions">
+        <button type="button" className="subtitle-icon" aria-label={t("完整设置")} title={t("完整设置")} onClick={() => void chrome.runtime.openOptionsPage()}>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M10 3h4l.6 2.4 1.7 1 2.4-.7 2 3.5-1.8 1.7v2.2l1.8 1.7-2 3.5-2.4-.7-1.7 1-.6 2.4h-4l-.6-2.4-1.7-1-2.4.7-2-3.5 1.8-1.7v-2.2L3.3 9.2l2-3.5 2.4.7 1.7-1L10 3Z" />
+            <circle cx="12" cy="12" r="3" />
+          </svg>
+        </button>
+        <button type="button" className="subtitle-icon" aria-label={t("收起学习面板")} title={t("收起学习面板")} onClick={() => postToHost({ source: "tubitle-panel", type: "COLLAPSE_PANEL" })}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg>
+        </button>
+      </div>}
+    </header>
+    <LearningSyncIndicator loginNotice={analysisAction.reason === "LOGIN_REQUIRED" ? analysisError : undefined} />
+  </>;
 
   if (activeTab === "subtitles") {
     return (
@@ -656,7 +675,7 @@ function App() {
                   ) : <div className="status empty">{t("离线词典中没有找到完全匹配的词条。")}</div>}
               </section>
             )}
-            <OnlineDictionaries word={lookup.word} language={dictionaryLanguage(lookup.word, transcript?.sourceLanguage)} targetLanguage={lookupLanguage} providers={onlineProviders} historyDays={historyRetentionDays} recordId={lookup.recordId} />
+            <OnlineDictionaries word={lookup.word} language={dictionaryLanguage(lookup.word, transcript?.sourceLanguage)} targetLanguage={lookupLanguage} providers={onlineProviders} customUrls={customDictionaryUrls} offlineConfigured={offlineConfigured} historyDays={historyRetentionDays} recordId={lookup.recordId} />
             {offlineConfigured && !!result?.suggestions.length && (
               <div className="suggestions"><div className="brand">{t("相关词条")}</div>{result.suggestions.map((word) => (
                 <button type="button" key={word} onClick={() => void search(word)}>{word}</button>

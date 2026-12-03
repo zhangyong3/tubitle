@@ -4,21 +4,24 @@ import { resolveUiLanguage } from "./ui-language";
 declare const __TUBITLE_TRANSLATION_URL__: string | undefined;
 import { serviceMode, translationProvider, TUBITLE_SUBTITLE_SERVICE_ENABLED } from "./service-mode";
 import { DEFAULT_HISTORY_RETENTION_DAYS, normalizeHistoryDays } from "./history-retention";
-import type { ExtensionSettings } from "./types";
+import type { ExtensionSettings, ShortcutSettings } from "./types";
 
 export const MAX_AUTO_RETURN_SECONDS = 3600;
+const LEGACY_NAVIGATION_SHORTCUTS = { previous: "Alt+ArrowLeft", next: "Alt+ArrowRight", repeat: "Alt+R" } as const;
+const SHORTCUT_SETTINGS_VERSION = 13;
 
 export const DEFAULT_SETTINGS: ExtensionSettings = {
-  settingsVersion: 12,
+  settingsVersion: 14,
   uiLanguage: resolveUiLanguage(typeof navigator === "undefined" ? "en" : navigator.language),
   serviceMode: "custom",
   analysisServiceMode: "tubitle",
   onlineDictionaries: ["wordnet"],
+  customDictionaryUrls: "",
   enabled: true,
   showChinese: true,
   hideSubtitles: false,
+  learningLanguage: "en",
   targetLanguage: "zh",
-  excludedLanguages: ["zh"],
   hoverPause: true,
   resumeAfterHover: true,
   autoReturnToSubtitlesSeconds: 10,
@@ -49,15 +52,39 @@ export const DEFAULT_SETTINGS: ExtensionSettings = {
     chineseColor: "#ffe58f"
   },
   shortcuts: {
-    previous: "Alt+ArrowLeft",
-    next: "Alt+ArrowRight",
-    repeat: "Alt+R",
+    previous: "A",
+    next: "D",
+    repeat: "S",
+    slower: "Q",
+    normalSpeed: "W",
+    faster: "E",
+    togglePlayback: "Space",
     toggleTranslation: "Alt+T",
     analyze: "Alt+A"
   }
 };
 
 const STORAGE_KEY = "settings";
+
+function normalizeLearningLanguage(value: unknown): string {
+  return LANGUAGES.find(([code]) => code === value)?.[0] ?? DEFAULT_SETTINGS.learningLanguage;
+}
+
+function restoreShortcuts(saved?: Partial<ExtensionSettings>): ShortcutSettings {
+  const overrides = { ...saved?.shortcuts };
+  const shortcuts = { ...DEFAULT_SETTINGS.shortcuts };
+  if ((saved?.settingsVersion ?? 0) < SHORTCUT_SETTINGS_VERSION) {
+    const normalize = (key: string) => key.replace(/\s+/g, "").toLowerCase();
+    for (const name of Object.keys(LEGACY_NAVIGATION_SHORTCUTS) as Array<keyof typeof LEGACY_NAVIGATION_SHORTCUTS>) {
+      if (normalize(overrides[name] ?? "") === normalize(LEGACY_NAVIGATION_SHORTCUTS[name])) delete overrides[name];
+    }
+    const reserved = new Set(Object.values(overrides).map(normalize));
+    for (const name of Object.keys(shortcuts) as Array<keyof ShortcutSettings>) {
+      if (reserved.has(normalize(shortcuts[name]))) shortcuts[name] = "";
+    }
+  }
+  return { ...shortcuts, ...overrides };
+}
 
 export function normalizeAutoReturnSeconds(value: unknown): number {
   return typeof value === "number" && Number.isFinite(value)
@@ -70,12 +97,13 @@ export async function getSettings(): Promise<ExtensionSettings> {
   if (!result[STORAGE_KEY]) {
     const browserLanguage = chrome.i18n?.getUILanguage?.() || (typeof navigator === 'undefined' ? 'en' : navigator.language);
     const targetLanguage = /^zh-(?:tw|hk|hant)/i.test(browserLanguage) ? 'zh-TW' : LANGUAGES.find(([code]) => code === browserLanguage.split('-')[0])?.[0] || DEFAULT_SETTINGS.targetLanguage;
-    result[STORAGE_KEY] = { ...DEFAULT_SETTINGS, targetLanguage, excludedLanguages: [targetLanguage] };
+    result[STORAGE_KEY] = { ...DEFAULT_SETTINGS, targetLanguage };
     await chrome.storage.local.set({ [STORAGE_KEY]: result[STORAGE_KEY] });
   }
   const raw = result[STORAGE_KEY] as (Partial<ExtensionSettings> & Record<string, unknown>) | undefined;
   const saved = raw ? { ...raw } : undefined;
   if (saved) {
+    delete saved.excludedLanguages;
     delete saved.historyLimit;
     delete saved.accessToken;
     delete saved.refreshToken;
@@ -100,8 +128,10 @@ export async function getSettings(): Promise<ExtensionSettings> {
     serviceMode: subtitleMode,
     analysisServiceMode: serviceMode(saved?.analysisServiceMode ?? saved?.serviceMode),
     onlineDictionaries: normalizeOnlineDictionaries(saved?.onlineDictionaries),
+    customDictionaryUrls: typeof saved?.customDictionaryUrls === "string" ? saved.customDictionaryUrls : "",
     provider: translationProvider(subtitleMode, !TUBITLE_SUBTITLE_SERVICE_ENABLED && requestedMode === "tubitle" ? "chrome-local" : saved?.provider || DEFAULT_SETTINGS.provider),
     historyRetentionDays: normalizeHistoryDays(saved?.historyRetentionDays),
+    learningLanguage: normalizeLearningLanguage(saved?.learningLanguage),
     autoReturnToSubtitlesSeconds: normalizeAutoReturnSeconds(saved?.autoReturnToSubtitlesSeconds),
     offlineDictionary: { ...DEFAULT_SETTINGS.offlineDictionary, ...saved?.offlineDictionary },
     offlineDictionaryCss: { ...DEFAULT_SETTINGS.offlineDictionaryCss, ...saved?.offlineDictionaryCss },
@@ -109,7 +139,7 @@ export async function getSettings(): Promise<ExtensionSettings> {
     offlineDictionaryDirectory: { ...DEFAULT_SETTINGS.offlineDictionaryDirectory, ...saved?.offlineDictionaryDirectory },
     subtitlePosition: { ...DEFAULT_SETTINGS.subtitlePosition, ...saved?.subtitlePosition },
     subtitleAppearance: legacyAppearance,
-    shortcuts: { ...DEFAULT_SETTINGS.shortcuts, ...saved?.shortcuts }
+    shortcuts: restoreShortcuts(saved)
   };
   settings.tencentConcurrency = Math.min(5, Math.max(1, Math.round(settings.tencentConcurrency) || 3));
   if (raw && ((raw.settingsVersion as number | undefined) ?? 0) < DEFAULT_SETTINGS.settingsVersion) {
@@ -136,6 +166,7 @@ export async function updateSettings(
     onlineDictionaries: normalizeOnlineDictionaries(patch.onlineDictionaries ?? current.onlineDictionaries),
     provider: translationProvider(subtitleMode, !TUBITLE_SUBTITLE_SERVICE_ENABLED && requestedMode === "tubitle" ? "chrome-local" : patch.provider ?? current.provider),
     historyRetentionDays: normalizeHistoryDays(patch.historyRetentionDays ?? current.historyRetentionDays),
+    learningLanguage: normalizeLearningLanguage(patch.learningLanguage ?? current.learningLanguage),
     autoReturnToSubtitlesSeconds: normalizeAutoReturnSeconds(patch.autoReturnToSubtitlesSeconds ?? current.autoReturnToSubtitlesSeconds),
     offlineDictionary: { ...current.offlineDictionary, ...patch.offlineDictionary },
     offlineDictionaryCss: { ...current.offlineDictionaryCss, ...patch.offlineDictionaryCss },

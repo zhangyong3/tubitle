@@ -35,11 +35,14 @@ describe("subtitle translation from the extension background", () => {
   let targetLanguage: string;
   let alarmListeners: Array<(alarm: {name:string}) => void>;
   let removedListeners: Array<(tabId:number) => void>;
+  let onInstalled: (details: { reason: string }) => void;
+  const createTab = vi.fn();
   const createAlarm = vi.fn();
 
   beforeEach(async () => {
     alarmListeners = []; removedListeners = [];
     createAlarm.mockReset().mockResolvedValue(undefined);
+    createTab.mockReset().mockResolvedValue(undefined);
     platform.activity.mockReset().mockResolvedValue(undefined);
     platform.syncActivity.mockReset().mockResolvedValue(undefined);
     mode = "custom";
@@ -59,11 +62,11 @@ describe("subtitle translation from the extension background", () => {
     let onConnect: (port: unknown) => void;
     vi.stubGlobal("chrome", {
       alarms: { create: createAlarm, onAlarm: { addListener: (handler: (alarm: {name:string}) => void) => alarmListeners.push(handler) } },
-      tabs: { onRemoved: { addListener: (handler: (tabId:number) => void) => removedListeners.push(handler) } },
+      tabs: { create: createTab, onRemoved: { addListener: (handler: (tabId:number) => void) => removedListeners.push(handler) } },
       runtime: {
         id: "qa-extension", getURL: (path: string) => `chrome-extension://qa-extension/${path}`,
         onStartup: { addListener() {} },
-        onInstalled: { addListener() {} },
+        onInstalled: { addListener(handler: typeof onInstalled) { onInstalled = handler; } },
         onMessage: {
           addListener: (handler: (message: ExtensionMessage, sender: unknown, reply: (response: MessageResponse) => void) => void) => {
             send = (message, sender = {}) => new Promise((resolve) => handler(message, sender, resolve));
@@ -118,7 +121,14 @@ describe("subtitle translation from the extension background", () => {
     expect(platform.syncActivity).toHaveBeenCalledTimes(3);
   });
 
-  it("translates dictionary definitions even when their language is excluded from subtitle translation", async () => {
+  it("opens language settings on first install only", () => {
+    onInstalled({ reason: "update" });
+    expect(createTab).not.toHaveBeenCalled();
+    onInstalled({ reason: "install" });
+    expect(createTab).toHaveBeenCalledExactlyOnceWith({ url: "chrome-extension://qa-extension/options.html#language" });
+  });
+
+  it("translates dictionary definitions even when their language does not match the learning language", async () => {
     alarmListeners = []; removedListeners = [];
     createAlarm.mockReset().mockResolvedValue(undefined);
     platform.activity.mockReset().mockResolvedValue(undefined);
@@ -260,7 +270,7 @@ describe("subtitle translation from the extension background", () => {
   it("preserves rate-limit status and delay through the subtitle port", async () => {
     mode = "tubitle";
     platform.translate.mockRejectedValue(Object.assign(new Error('limited'), { status: 429, retryAfterMs: 12000 }));
-    const result = requestSubtitleTranslation({ type: 'TRANSLATE', provider: 'hy-mt-local', text: 'Limited subtitle.' }, new AbortController().signal);
+    const result = requestSubtitleTranslation({ type: 'TRANSLATE', provider: 'hy-mt-local', text: 'Limited subtitle.', sourceLanguage: 'en' }, new AbortController().signal);
     await expect(result).rejects.toMatchObject({ status: 429, retryAfterMs: 12000 });
   });
 
@@ -322,7 +332,7 @@ describe("subtitle translation from the extension background", () => {
     request.mockImplementation(() => new Promise<Response>(resolve => { finish = () => resolve(Response.json({translation:'共享译文'})); }));
     const first = new AbortController();
     const second = new AbortController();
-    const translate = (signal: AbortSignal) => requestSubtitleTranslation({type:'TRANSLATE',provider:'hy-mt-local',text:'Same subtitle in two tabs.'}, signal);
+    const translate = (signal: AbortSignal) => requestSubtitleTranslation({type:'TRANSLATE',provider:'hy-mt-local',text:'Same subtitle in two tabs.',sourceLanguage:'en'}, signal);
     const one = translate(first.signal).catch(error => error);
     const two = translate(second.signal);
     await vi.advanceTimersByTimeAsync(0);
@@ -359,7 +369,7 @@ describe("subtitle translation from the extension background", () => {
     });
     const first = new AbortController();
     const second = new AbortController();
-    const translate = (signal: AbortSignal) => requestSubtitleTranslation({type:'TRANSLATE',provider:'hy-mt-local',text:'Cancel both subscribers.'}, signal).catch(error => error);
+    const translate = (signal: AbortSignal) => requestSubtitleTranslation({type:'TRANSLATE',provider:'hy-mt-local',text:'Cancel both subscribers.',sourceLanguage:'en'}, signal).catch(error => error);
     const one = translate(first.signal);
     const two = translate(second.signal);
     await vi.advanceTimersByTimeAsync(0);

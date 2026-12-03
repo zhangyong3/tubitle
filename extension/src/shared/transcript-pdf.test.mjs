@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import fontkit from "@pdf-lib/fontkit";
-import { decodePDFRawStream, PDFDict, PDFDocument, PDFName, PDFRawStream } from "pdf-lib";
+import { decodePDFRawStream, PDFArray, PDFDict, PDFDocument, PDFName, PDFRawStream } from "pdf-lib";
 import { expect, it } from "vitest";
 import { copyPdfFontAssets } from "../../../scripts/pdf-font-assets.mjs";
 import { createTranscriptPdf } from "./transcript-pdf";
@@ -74,6 +74,7 @@ import { afterAll, beforeAll, describe, vi } from "vitest";
 import { UI_LANGUAGES, getUiLanguage, setUiLanguage, translateForLanguage } from "./i18n";
 import { DEFAULT_SETTINGS } from "./settings";
 import { downloadTranscriptPdf } from "./transcript-pdf";
+import { PRINCETON_NOTICE, WORDNET_TERMS } from "./wordnet";
 
 describe("localized PDF exports", () => {
   let directory;
@@ -87,6 +88,28 @@ describe("localized PDF exports", () => {
     };
   });
   afterAll(async () => { await rm(directory, { recursive: true, force: true }); });
+
+  it("shows one WordNet footer and keeps the full notice inside the PDF as an attachment", async () => {
+    const pdf = await PDFDocument.load(await createTranscriptPdf("WordNet sample", [{
+      startMs: 0, text: "Learn a word.", highlights: [],
+      words: [{ word: "learn", senses: [{ partOfSpeech: "verb", definitions: ["gain knowledge"], examples: [] }] }]
+    }], readAsset, "en"));
+
+    expect(pdf.getPageCount()).toBe(1);
+    const page = pdf.getPage(0);
+    const text = extractPageText(pdf, page);
+    expect(text.match(/CC BY 4\.0/g)).toHaveLength(1);
+    expect(text).toContain("Open English WordNet / Princeton WordNet");
+    expect(text).not.toContain("Permission to use, copy");
+    const action = page.node.Annots().lookup(0, PDFDict).lookup(PDFName.of("A"), PDFDict);
+    expect(action.lookup(PDFName.of("URI")).decodeText()).toBe(WORDNET_TERMS);
+
+    const files = pdf.catalog.lookup(PDFName.of("Names"), PDFDict).lookup(PDFName.of("EmbeddedFiles"), PDFDict);
+    const entries = files.lookup(PDFName.of("Names"), PDFArray);
+    expect(entries.lookup(0).decodeText()).toBe("WordNet-LICENSE.txt");
+    const file = entries.lookup(1, PDFDict).lookup(PDFName.of("EF"), PDFDict).lookup(PDFName.of("F"), PDFRawStream);
+    expect(new TextDecoder().decode(decodePDFRawStream(file).decode())).toContain(PRINCETON_NOTICE);
+  });
 
   for (const [language] of UI_LANGUAGES) {
     it(`uses ${language} target language with visible local fonts and a header logo`, async () => {
@@ -141,7 +164,7 @@ describe("localized PDF exports", () => {
     expect(checked).toBe(true);
   });
 
-  it("repeats the logo on later pages and localizes the copyright section", async () => {
+  it("repeats the logo on later pages and shows the localized credit once on the final page", async () => {
     const rows = Array.from({ length: 60 }, (_, index) => ({
       startMs: index * 3000, text: "Learn one sentence at a time.", translation: "Ein Satz nach dem anderen.", highlights: [],
       words: index === 0 ? [{ word: "learn", senses: [{ partOfSpeech: "v", definitions: ["gain knowledge"], examples: [] }] }] : []
@@ -152,7 +175,9 @@ describe("localized PDF exports", () => {
       expect(page.node.Resources().lookup(PDFName.of("XObject"), PDFDict).entries().length).toBeGreaterThan(0);
       expect(extractPageText(pdf, page)).toContain("Lernnotizen zu Untertiteln");
     }
-    expect(pdf.getPages().map((page) => extractPageText(pdf, page)).join("\n")).toContain("Definitionsquellen und Urheberrecht");
+    const pages = pdf.getPages().map((page) => extractPageText(pdf, page));
+    expect(pages.slice(0, -1).every((text) => !text.includes("CC BY 4.0"))).toBe(true);
+    expect(pages.at(-1)).toContain("Definitionen: Open English WordNet / Princeton WordNet · CC BY 4.0");
   });
 
   it("downloads with the configured target language and the uniform product filename", async () => {

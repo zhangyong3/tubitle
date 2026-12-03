@@ -13,6 +13,7 @@ import { PageLearningPanel } from "./learning-panel";
 import { SubtitleOverlay } from "./overlay";
 import { prefetchBatchPlan, type PrefetchBatchState } from "./prefetch";
 import { CaptionPlaybackPosition } from "./playback-position";
+import { AutoPauseControl, CaptionAutoPause } from "./auto-pause";
 import { shortcutFromEvent, shortcutsMatch } from "./shortcuts";
 import { findSentenceIndex, navigationTargetIndex, type NavigationDirection } from "./navigation";
 import { requestSubtitleTranslation } from "../shared/subtitle-translation";
@@ -41,11 +42,12 @@ let lastLayoutUpdate = 0;
 let captionSession: AbortController | undefined;
 let observedCaptionButton: HTMLButtonElement | null = null;
 let captionButtonObserver: MutationObserver | undefined;
-let panelLayoutFrame: number | undefined;
 let unavailableSubtitleTimer: number | undefined;
 let transcriptLoading = false;
 let transcriptError = "";
 const playbackPosition = new CaptionPlaybackPosition();
+const autoPause = new CaptionAutoPause();
+let autoPauseControl: AutoPauseControl | undefined;
 let positionPending = false;
 const translations = new Map<string, string>();
 const officialTranslations = new Map<string, string>();
@@ -215,6 +217,7 @@ function requestTranscript(videoId: string, languageCode?: string): Promise<Tran
 }
 
 function resetCaptionData(): void {
+  autoPause.reset();
   ++loadVersion;
   captionLanguage = "";
   window.clearTimeout(unavailableSubtitleTimer);
@@ -481,6 +484,7 @@ function activateSentence(index: number): void {
 function seekTo(index: number, video = videoElement()): void {
   const sentence = sentences[index];
   if (!sentence || !video || (!captionSession && !isReviewingFinishedVideo(video))) return;
+  autoPause.reset();
   video.currentTime = sentence.startMs / 1000 + 0.01;
   if (captionSession) activateSentence(index);
   void video.play().catch(() => undefined);
@@ -489,19 +493,32 @@ function seekTo(index: number, video = videoElement()): void {
 function seekRelative(direction: NavigationDirection): void {
   const video = videoElement();
   if (!video) return;
-  const targetIndex = navigationTargetIndex(sentences, video.currentTime * 1000, direction);
+  const held = autoPause.heldIndex(video);
+  const targetIndex = held === undefined
+    ? navigationTargetIndex(sentences, video.currentTime * 1000, direction)
+    : Math.min(sentences.length - 1, Math.max(0, held + direction));
   if (targetIndex >= 0) seekTo(targetIndex, video);
 }
 
 function handleShortcut(event: KeyboardEvent): void {
-  if (!captionSession || event.repeat) return;
-  const target = event.target as HTMLElement | null;
-  if (target?.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target?.tagName ?? "")) return;
+  if (!captionSession || event.repeat || event.isComposing || event.defaultPrevented) return;
+  const target = event.composedPath()[0] as HTMLElement | undefined;
+  if (target?.isContentEditable || target?.closest?.("input, textarea, select, [role='textbox'], #tubetitle-auto-pause")) return;
+  const video = videoElement();
+  if (!video || video.closest(".ad-showing, .ad-interrupting")) return;
   const shortcut = shortcutFromEvent(event);
+  if (shortcut === "Space" && target?.closest?.("button, a[href], [role='button'], [role='switch'], [role='slider']")) return;
   let handled = true;
   if (shortcutsMatch(shortcut, settings.shortcuts.previous)) seekRelative(-1);
   else if (shortcutsMatch(shortcut, settings.shortcuts.next)) seekRelative(1);
   else if (shortcutsMatch(shortcut, settings.shortcuts.repeat)) seekRelative(0);
+  else if (shortcutsMatch(shortcut, settings.shortcuts.slower)) video.playbackRate = Math.max(0.25, video.playbackRate - 0.25);
+  else if (shortcutsMatch(shortcut, settings.shortcuts.normalSpeed)) video.playbackRate = 1;
+  else if (shortcutsMatch(shortcut, settings.shortcuts.faster)) video.playbackRate = Math.min(2, video.playbackRate + 0.25);
+  else if (shortcutsMatch(shortcut, settings.shortcuts.togglePlayback)) {
+    if (video.paused) void video.play().catch(() => undefined);
+    else video.pause();
+  }
   else if (shortcutsMatch(shortcut, settings.shortcuts.toggleTranslation)) {
     void updateSettings({ showChinese: !settings.showChinese, hideSubtitles: false });
   } else if (shortcutsMatch(shortcut, settings.shortcuts.analyze)) void analyzeCurrentSentence();
@@ -510,17 +527,6 @@ function handleShortcut(event: KeyboardEvent): void {
     event.preventDefault();
     event.stopPropagation();
   }
-}
-
-function schedulePanelLayoutUpdate(): void {
-  if (panelLayoutFrame !== undefined) return;
-  panelLayoutFrame = window.requestAnimationFrame(() => {
-    panelLayoutFrame = undefined;
-    const video = videoElement();
-    if (!video || document.fullscreenElement) return;
-    const reviewing = isReviewingFinishedVideo(video);
-    if (captionSession || reviewing) learningPanel.updateLayout(video.getBoundingClientRect(), reviewing);
-  });
 }
 
 function syncNativeCaptionStyle(): void {
@@ -534,6 +540,8 @@ function syncNativeCaptionStyle(): void {
 function stopCaptionSession(): void {
   captionSession?.abort();
   captionSession = undefined;
+  autoPause.reset();
+  autoPauseControl?.hide();
   pendingTranslations.clear();
   prefetchQueue.clear();
   prefetchStateByProvider.clear();
@@ -613,16 +621,24 @@ function tick(timestamp: number): void {
       positionPending = !reviewing && !playbackPosition.ready(video, timestamp,
         Boolean(document.querySelector("#movie_player.ad-showing, #movie_player.ad-interrupting")));
       if (captionSession && !reviewing && !positionPending) {
-        activateSentence(findSentenceIndex(sentences, video.currentTime * 1000));
-      }
+        activateSentence(autoPause.update(video, sentences));
+      } else autoPause.reset();
       if (positionPending !== wasPending) publishTranscriptSnapshot();
       if (timestamp - lastLayoutUpdate >= 200) {
         const fullscreenParent = document.fullscreenElement;
         overlay.attachTo(fullscreenParent?.contains(video) ? fullscreenParent : document.documentElement);
         const bounds = video.getBoundingClientRect();
         overlay.updateVideoBounds(bounds);
+        const player = captionSession && document.querySelector("#movie_player");
+        if (player) {
+          autoPauseControl ??= new AutoPauseControl(() => {
+            autoPause.reset();
+            return autoPause.enabled = !autoPause.enabled;
+          });
+          autoPauseControl.attachTo(player);
+        }
         if (panelVisible) {
-          learningPanel.updateLayout(bounds, reviewing);
+          learningPanel.updateLayout();
           if (!positionPending) learningPanel.setActive(activeIndex, video.currentTime * 1000, Number.isFinite(video.duration) ? video.duration * 1000 : 0);
         }
         lastLayoutUpdate = timestamp;
@@ -655,13 +671,20 @@ document.addEventListener("yt-navigate-finish", syncCaptionVideo);
 document.addEventListener("ended", finishCaptionPlayback, true);
 for (const eventName of ["pause", "waiting", "seeking", "ended"]) {
   document.addEventListener(eventName, (event) => {
-    if (event.target === videoElement()) learningPanel.setPlaybackActive(false);
+    if (event.target !== videoElement()) return;
+    if (eventName === "seeking") autoPause.reset();
+    learningPanel.setPlaybackActive(false);
   }, true);
 }
+document.addEventListener("timeupdate", (event) => {
+  if (!document.hidden || !autoPause.enabled || !captionSession || positionPending) return;
+  const video = videoElement();
+  if (video && event.target === video && !video.seeking && !video.ended && !video.closest(".ad-showing, .ad-interrupting")) {
+    activateSentence(autoPause.update(video, sentences));
+  }
+}, true);
 window.addEventListener("popstate", syncCaptionVideo);
 document.addEventListener("keydown", handleShortcut, true);
-document.addEventListener("scroll", schedulePanelLayoutUpdate, { capture: true, passive: true });
-window.addEventListener("resize", schedulePanelLayoutUpdate, { passive: true });
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== "local") return;
   const accountChange = changes[SYNC_STATE_KEY];
@@ -685,7 +708,7 @@ chrome.storage.onChanged.addListener((changes, area) => {
   }
   if (!changes.settings) return;
   void getSettings().then((next) => {
-    const languagesChanged = settings.targetLanguage !== next.targetLanguage || JSON.stringify(settings.excludedLanguages) !== JSON.stringify(next.excludedLanguages);
+    const languagesChanged = settings.targetLanguage !== next.targetLanguage || settings.learningLanguage !== next.learningLanguage;
     const localModeChanged = (settings.provider === "hy-mt-local") !== (next.provider === "hy-mt-local");
     const connectionChanged =
       settings.provider !== next.provider ||
@@ -698,7 +721,7 @@ chrome.storage.onChanged.addListener((changes, area) => {
       settings.tencentRegion !== next.tencentRegion ||
       settings.tencentConcurrency !== next.tencentConcurrency;
     const displayChanged = subtitleDisplayMode(settings) !== subtitleDisplayMode(next);
-    if (displayChanged) {
+    if (displayChanged || languagesChanged) {
       const hadSession = Boolean(captionSession);
       captionSession?.abort();
       captionSession = hadSession ? new AbortController() : undefined;
@@ -724,6 +747,7 @@ chrome.storage.onChanged.addListener((changes, area) => {
 initializeI18n();
 subscribeUiLanguage(() => {
   overlay.localize();
+  autoPauseControl?.localize();
   learningPanel.localize();
 });
 void getSettings().then((loaded) => {

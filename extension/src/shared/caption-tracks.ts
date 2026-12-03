@@ -1,8 +1,10 @@
 import type { CaptionTrack } from "./types";
+import { languageFamily } from "./languages";
 
-export function selectSourceTrack(tracks: CaptionTrack[]): CaptionTrack | undefined {
-  const english = tracks.filter((track) => /^en(?:-|$)/i.test(track.languageCode));
-  return english.find((track) => track.kind !== "asr") ?? english[0] ?? tracks.find((track) => track.kind === "asr") ?? tracks[0];
+export function selectSourceTrack(tracks: CaptionTrack[], learningLanguage = "en"): CaptionTrack | undefined {
+  const family = languageFamily(learningLanguage);
+  const matching = tracks.filter((track) => languageFamily(track.languageCode) === family);
+  return matching.find((track) => track.kind !== "asr") ?? matching[0] ?? tracks.find((track) => track.kind === "asr") ?? tracks[0];
 }
 
 export type RawCaptionTrack = {

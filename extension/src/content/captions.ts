@@ -294,7 +294,7 @@ export async function fetchBilingualCaptions(
       return transcriptFallback(track.languageCode);
     }
   };
-  const source = selectSourceTrack(tracks);
+  const source = selectSourceTrack(tracks, settings.learningLanguage);
   if (!source) throw new Error("这个视频没有可用的字幕");
   const sourceCues = normalizeCues(await loadCues(source));
   if (!sourceCues.length) throw new Error("字幕轨道为空");

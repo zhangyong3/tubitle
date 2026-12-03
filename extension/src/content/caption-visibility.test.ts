@@ -19,6 +19,7 @@ const fixture = vi.hoisted(() => ({
   openTab: vi.fn(),
   fetchCaptions: vi.fn(),
   setCaptionsVisible: vi.fn(),
+  toggleAutoPause: undefined as (() => boolean) | undefined,
   sendTranslation: vi.fn(),
   sentences: [
     { id: "one", text: "This is the first sentence.", startMs: 0, endMs: 1000 },
@@ -41,6 +42,14 @@ vi.mock("./overlay", () => ({
     showSentence() {}
     showTranslation() {}
     showTranslationError = fixture.showTranslationError;
+  }
+}));
+vi.mock("./auto-pause", async (importOriginal) => ({
+  ...await importOriginal<typeof import("./auto-pause")>(),
+  AutoPauseControl: class {
+    constructor(onToggle: () => boolean) { fixture.toggleAutoPause = onToggle; }
+    attachTo() {}
+    hide() {}
   }
 }));
 vi.mock("./learning-panel", () => ({
@@ -71,6 +80,7 @@ async function openFixture(url = "https://www.youtube.com/watch?v=test") {
   vi.resetModules();
   vi.clearAllMocks();
   fixture.storageListeners.length = 0;
+  fixture.toggleAutoPause = undefined;
   fixture.fetchCaptions.mockImplementation(async () => captions());
   let pressed = "false";
   let storedSettings: typeof DEFAULT_SETTINGS = { ...DEFAULT_SETTINGS, serviceMode: "tubitle", provider: "hy-mt-local" };
@@ -78,6 +88,7 @@ async function openFixture(url = "https://www.youtube.com/watch?v=test") {
     currentTime: 0.5, duration: 2, paused: true, ended: false, seeking: false,
     playbackRate: 1, readyState: 4, HAVE_FUTURE_DATA: 3,
     pause: vi.fn(() => { video.paused = true; }),
+    play: vi.fn(async () => { video.paused = false; }),
     closest: vi.fn(() => null),
     getBoundingClientRect: () => ({})
   };
@@ -87,7 +98,7 @@ async function openFixture(url = "https://www.youtube.com/watch?v=test") {
     createElement: () => ({ isConnected: false, remove() {} }),
     documentElement: { append() {} },
     querySelector: (selector: string) => selector.includes("ytp-subtitles-button") ? button :
-      selector.startsWith("video") ? video : null
+      selector.startsWith("video") ? video : selector === "#movie_player" ? {} : null
   });
   let nextFrame: FrameRequestCallback;
   const tick = (timestamp = 250) => nextFrame(timestamp);
@@ -157,6 +168,59 @@ it("waits for a timestamp link to settle before following or translating caption
   } finally {
     fixture.sentences.pop();
   }
+});
+
+it("pauses at successive caption boundaries and replays the held caption with S", async () => {
+  const { tick, video, document, setPressed } = await openFixture();
+  setPressed("true");
+  tick();
+  expect(fixture.toggleAutoPause?.()).toBe(true);
+  video.paused = false;
+  video.currentTime = 0.9;
+  tick(500);
+  video.currentTime = 1.01;
+  tick(750);
+  expect(video.pause).toHaveBeenCalledOnce();
+  expect(fixture.setActive).toHaveBeenLastCalledWith(0, 1010, 2000);
+
+  const keydown = Object.assign(new Event("keydown", { cancelable: true }), { key: "s", code: "KeyS" });
+  document.dispatchEvent(keydown);
+  expect(keydown.defaultPrevented).toBe(true);
+  expect(video.currentTime).toBeCloseTo(0.01);
+  expect(video.paused).toBe(false);
+
+  tick(1000);
+  video.currentTime = 1.01;
+  tick(1250);
+  expect(video.pause).toHaveBeenCalledTimes(2);
+  await video.play();
+  tick(1500);
+  video.currentTime = 1.9;
+  tick(1750);
+  video.currentTime = 2;
+  tick(2000);
+  expect(video.pause).toHaveBeenCalledTimes(3);
+});
+
+it("changes speed with Q, W, E and toggles playback with Space while studying", async () => {
+  const { tick, video, document, setPressed } = await openFixture();
+  const press = (code: string, key: string) => document.dispatchEvent(Object.assign(
+    new Event("keydown", { cancelable: true }), { code, key }
+  ));
+  press("KeyQ", "q");
+  expect(video.playbackRate).toBe(1);
+  setPressed("true");
+  tick();
+  press("KeyQ", "q");
+  expect(video.playbackRate).toBe(0.75);
+  press("KeyW", "w");
+  expect(video.playbackRate).toBe(1);
+  press("KeyE", "e");
+  expect(video.playbackRate).toBe(1.25);
+  press("Space", " ");
+  expect(video.paused).toBe(false);
+  press("Space", " ");
+  expect(video.paused).toBe(true);
 });
 
 it("does not activate or translate intermediate captions during a seek", async () => {
@@ -311,7 +375,7 @@ it("discards a previous video's caption download that finishes after the URL cha
   expect(fixture.setSnapshot).toHaveBeenCalledTimes(published);
 });
 
-it("retries a failed caption load when CC is opened and translates the recovered transcript", async () => {
+it("retries a failed caption load when CC is opened and shows only the original when its language is unknown", async () => {
   const { tick, document, publishTracks, button, setPressed } = await openFixture();
   const consoleWarn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
   try {
@@ -334,12 +398,10 @@ it("retries a failed caption load when CC is opened and translates the recovered
     setPressed("true");
     tick();
     await vi.waitFor(() => expect(fixture.setSnapshot).toHaveBeenLastCalledWith(
-      expect.objectContaining({ loading: false, sentences: [expect.objectContaining({ text: "A recovered subtitle." })] })
+      expect.objectContaining({ loading: false, sentences: [expect.objectContaining({ text: "A recovered subtitle.", translationSkipped: true })] })
     ));
     tick();
-    expect(fixture.sendTranslation).toHaveBeenCalledWith(
-      expect.objectContaining({ text: "A recovered subtitle." }), expect.any(AbortSignal)
-    );
+    expect(fixture.sendTranslation).not.toHaveBeenCalled();
   } finally {
     consoleWarn.mockRestore();
   }

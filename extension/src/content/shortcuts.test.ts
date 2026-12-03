@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { shortcutFromEvent, shortcutsMatch } from "./shortcuts";
+import { findShortcutConflict, shortcutFromEvent, shortcutsMatch } from "./shortcuts";
+import { DEFAULT_SETTINGS } from "../shared/settings";
 
 function keyboardEvent(overrides: Partial<KeyboardEvent>): KeyboardEvent {
   return {
@@ -28,5 +29,13 @@ describe("keyboard shortcuts", () => {
 
   it("matches configured shortcuts without case or whitespace sensitivity", () => {
     expect(shortcutsMatch("Alt+R", " alt + r ")).toBe(true);
+  });
+
+  it("finds existing bindings regardless of modifier order and ignores the field being edited", () => {
+    const shortcuts = { ...DEFAULT_SETTINGS.shortcuts, analyze: " Shift + Ctrl + A " };
+    const pressed = shortcutFromEvent(keyboardEvent({ code: "KeyA", key: "A", ctrlKey: true, shiftKey: true }));
+    expect(findShortcutConflict(shortcuts, "repeat", pressed)).toBe("analyze");
+    expect(findShortcutConflict(shortcuts, "analyze", pressed)).toBeUndefined();
+    expect(findShortcutConflict(shortcuts, "repeat", "")).toBeUndefined();
   });
 });

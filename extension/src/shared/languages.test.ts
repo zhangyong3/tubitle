@@ -8,16 +8,18 @@ describe("translation language policy", () => {
       expect(shouldSkipTranslation(sourceLanguage("这个视频介绍如何学习英语。", track), DEFAULT_SETTINGS)).toBe(true);
     }
   });
-  it("matches regional variants and multiple excluded languages", () => {
-    const settings = { targetLanguage: "fr", excludedLanguages: ["zh", "ja"] };
-    for (const language of ["zh-Hant", "zh-CN", "ja-JP", "fr-CA"]) expect(shouldSkipTranslation(language, settings)).toBe(true);
-    expect(shouldSkipTranslation("en-US", settings)).toBe(false);
+  it("translates only the learning language and accepts its regional variants", () => {
+    const settings = { targetLanguage: "fr", learningLanguage: "ja" };
+    for (const language of ["", "zh-Hant", "fr-CA", "en-US"]) expect(shouldSkipTranslation(language, settings)).toBe(true);
+    expect(shouldSkipTranslation("ja-JP", settings)).toBe(false);
   });
-  it("allows Chinese to be translated when targeting English without exclusions", () => {
-    expect(shouldSkipTranslation("zh", { targetLanguage: "en", excludedLanguages: [] })).toBe(false);
+  it("allows Chinese to be a learning language and skips matching targets", () => {
+    expect(shouldSkipTranslation("zh-CN", { targetLanguage: "en", learningLanguage: "zh" })).toBe(false);
+    expect(shouldSkipTranslation("zh-CN", { targetLanguage: "zh", learningLanguage: "zh" })).toBe(true);
   });
   it("does not confuse Japanese or Korean with Chinese", () => {
     expect(sourceLanguage("今日は日本語を勉強します", "")).toBe("ja");
+    expect(sourceLanguage("日本語", "ja-JP")).toBe("ja-JP");
     expect(sourceLanguage("한국어 자막", "")).toBe("ko");
     expect(sourceLanguage("This is an English sentence.", "en-US")).toBe("en-US");
   });

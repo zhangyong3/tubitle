@@ -229,6 +229,24 @@ describe("cuesToSentences", () => {
 });
 
  describe("configurable caption languages", () => {
+  it("prefers the learning-language track and leaves other tracks untranslated as a fallback", async () => {
+    const { fetchBilingualCaptions } = await import("./captions");
+    const { DEFAULT_SETTINGS } = await import("../shared/settings");
+    const settings = { ...DEFAULT_SETTINGS, learningLanguage: "ja", targetLanguage: "zh" };
+    const tracks = ["en", "zh", "ja"].map((languageCode) => ({
+      baseUrl: `https://www.youtube.com/api/timedtext?lang=${languageCode}`, languageCode, name: languageCode
+    }));
+    const fetchMock = vi.fn(async () => Response.json({ events: [{ tStartMs: 0, dDurationMs: 1000, segs: [{ utf8: "Subtitle." }] }] }));
+    vi.stubGlobal("fetch", fetchMock);
+    const result = await fetchBilingualCaptions(tracks, settings);
+    expect(result.sourceLanguage).toBe("ja");
+    expect(fetchMock.mock.calls).toHaveLength(2);
+    fetchMock.mockClear();
+    const fallback = await fetchBilingualCaptions(tracks.slice(0, 2), settings);
+    expect(fallback.sourceLanguage).toBe("en");
+    expect(fallback.officialTranslations.size).toBe(0);
+    expect(fetchMock.mock.calls).toHaveLength(1);
+  });
   it("keeps Chinese source captions without fetching a duplicate translation", async () => {
     const { fetchBilingualCaptions } = await import("./captions");
     const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ events: [{ tStartMs: 0, dDurationMs: 1000, segs: [{ utf8: "这是中文字幕。" }] }] })));

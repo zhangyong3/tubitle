@@ -388,7 +388,13 @@ async function scheduleLearningSync(resumeActivity = false) {
 }
 chrome.alarms.onAlarm.addListener((alarm) => { if (alarm.name === SYNC_ALARM) void flushLearning().catch(() => undefined); });
 chrome.runtime.onStartup.addListener(() => { void scheduleLearningSync(true).catch(() => undefined); });
-chrome.runtime.onInstalled.addListener(() => { void getSettings().catch(() => undefined); void scheduleLearningSync(true).catch(() => undefined); });
+chrome.runtime.onInstalled.addListener(({ reason }) => {
+  void getSettings().catch(() => undefined);
+  void scheduleLearningSync(true).catch(() => undefined);
+  if (reason === "install") {
+    void chrome.tabs.create({ url: chrome.runtime.getURL("options.html#language") }).catch(() => undefined);
+  }
+});
 void scheduleLearningSync().catch(() => undefined);
 
 chrome.alarms.onAlarm.addListener((alarm) => { if (alarm.name === "history-retention") void cleanHistory().catch(() => undefined); });

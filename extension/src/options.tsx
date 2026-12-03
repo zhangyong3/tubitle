@@ -1,11 +1,12 @@
 import { ONLINE_DICTIONARIES } from "./shared/online-dictionaries";
+import { parseCustomDictionaries } from "./shared/custom-dictionaries";
 import { keylessRequest } from "./keyless-providers";
 import { translateInChrome } from "./shared/chrome-translator";
 import { t, initializeI18n, UI_LANGUAGES, setUiLanguage, getUiLanguage } from "./shared/i18n";
 import { useI18n } from "./shared/use-i18n";
 import { createSettingsAutosave } from "./shared/settings-autosave";
 import { normalizeHistoryDays } from "./shared/history-retention";
-import { useEffect, useRef, useState, type ChangeEvent, type SetStateAction, type FocusEvent } from "react";
+import { useEffect, useRef, useState, type ChangeEvent, type SetStateAction, type FocusEvent, type KeyboardEvent } from "react";
 import { createRoot } from "react-dom/client";
 import { LANGUAGES } from "./shared/languages";
 import { DEFAULT_SETTINGS, getSettings, MAX_AUTO_RETURN_SECONDS, normalizeAutoReturnSeconds, updateSettings } from "./shared/settings";
@@ -21,16 +22,12 @@ import type { ExtensionSettings, ShortcutSettings, TranslationProvider } from ".
 import { selectDictionaryDirectoryFiles } from "./shared/dictionary-directory";
 import { sendMessage } from "./shared/messaging";
 import { KEYLESS_PROVIDERS, isKeylessProvider } from "./shared/service-mode";
+import { findShortcutConflict, shortcutFromEvent } from "./content/shortcuts";
 
 const categories = [
   { id: "general", label: "常规", icon: "settings", description: "管理学习记录与使用偏好。" },
-  { id: "subtitles", label: "字幕", icon: "subtitles", description: "选择翻译语言，调整字幕交互与外观。", children: [
-    { id: "language", label: "翻译语言" }, { id: "interaction", label: "字幕交互" }, { id: "appearance", label: "字幕样式" }
-  ] },
   { id: "services", label: "服务与 API", icon: "services", description: "选择字幕翻译和 AI 语句分析的服务方式。" },
-  { id: "online-dictionary", label: "在线词典", icon: "dictionary", description: "选择查词时使用的在线词典，可多选。" },
-  { id: "dictionary", label: "离线词典", icon: "dictionary", description: "导入本地词典，随时查阅单词释义。" },
-  { id: "shortcuts", label: "快捷键", icon: "shortcuts", description: "按你的习惯设置播放与学习快捷键。" }
+  { id: "dictionary", label: "词典", icon: "dictionary", description: "" }
 ] as const;
 type CategoryId = typeof categories[number]["id"];
 
@@ -41,10 +38,8 @@ function languageName(code: string) {
 function CategoryIcon({ name }: { name: string }) {
   const paths: Record<string, string> = {
     settings: "M4 7h16M4 17h16M8 4v6M16 14v6",
-    subtitles: "M4 5h16v14H4zM7 10h4m2 0h4M7 14h10",
     services: "m9 4-5 8 5 8m6-16 5 8-5 8M13 5l-2 14",
-    dictionary: "M12 6C9 4 5 4 3 5v14c3-1 6-1 9 1m0-14c3-2 7-2 9-1v14c-3-1-6-1-9 1V6Z",
-    shortcuts: "M3 6h18v12H3zM6 10h1m3 0h1m3 0h1m3 0h.1M7 14h10"
+    dictionary: "M12 6C9 4 5 4 3 5v14c3-1 6-1 9 1m0-14c3-2 7-2 9-1v14c-3-1-6-1-9 1V6Z"
   };
   return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={paths[name]} /></svg>;
 }
@@ -53,15 +48,20 @@ const shortcutLabels: Record<keyof ShortcutSettings, string> = {
   previous: "上一句",
   next: "下一句",
   repeat: "重复当前句",
+  slower: "调慢播放速度",
+  normalSpeed: "恢复正常速度",
+  faster: "调快播放速度",
+  togglePlayback: "播放／暂停",
   toggleTranslation: "显示/隐藏翻译",
   analyze: "解析当前句"
 };
+const shortcutNames = Object.keys(shortcutLabels) as Array<keyof ShortcutSettings>;
 
-export function App() {
+export function App({ initialCategory = "general", languageSetup = false }: { initialCategory?: CategoryId; languageSetup?: boolean }) {
   const uiLanguage = useI18n();
   const [form, setFormState] = useState<ExtensionSettings>(DEFAULT_SETTINGS);
   const [loaded, setLoaded] = useState(false);
-  const [activeCategory, setActiveCategory] = useState<CategoryId>("general");
+  const [activeCategory, setActiveCategory] = useState<CategoryId>(initialCategory);
   const [saveStatus, setSaveStatus] = useState("所有更改已保存");
   const formRef = useRef(form);
   const autosave = useRef(createSettingsAutosave(updateSettings));
@@ -71,6 +71,7 @@ export function App() {
   const [providerMessage, setProviderMessage] = useState("");
   const [testedProvider, setTestedProvider] = useState<TranslationProvider | "llm">();
   const dictionaryDirectoryInput = useRef<HTMLInputElement>(null);
+  const [shortcutConflict, setShortcutConflict] = useState<{ field: keyof ShortcutSettings; key: string; existing: keyof ShortcutSettings }>();
 
   useEffect(() => {
     formRef.current = { ...formRef.current, uiLanguage };
@@ -155,7 +156,22 @@ export function App() {
     }
   }
 
-  function setShortcut(name: keyof ShortcutSettings, value: string) {
+  function recordShortcut(name: keyof ShortcutSettings, event: KeyboardEvent<HTMLInputElement>) {
+    if (event.key === "Tab" || event.nativeEvent.isComposing) return;
+    event.preventDefault();
+    if (event.key === "Escape") {
+      event.currentTarget.blur();
+      return;
+    }
+    if (event.repeat || ["Control", "Alt", "AltGraph", "Shift", "Meta", "Dead", "Process", "Unidentified"].includes(event.key)) return;
+    const pressed = shortcutFromEvent(event);
+    const value = pressed === "Backspace" || pressed === "Delete" ? "" : pressed;
+    const existing = findShortcutConflict(formRef.current.shortcuts, name, value);
+    if (existing) {
+      setShortcutConflict({ field: name, key: value, existing });
+      return;
+    }
+    setShortcutConflict(undefined);
     setForm((current) => ({ ...current, shortcuts: { ...current.shortcuts, [name]: value } }));
   }
 
@@ -210,26 +226,23 @@ export function App() {
   }
 
   const category = categories.find((item) => item.id === activeCategory)!;
+  const { invalidLines } = parseCustomDictionaries(form.customDictionaryUrls);
   if (!loaded) return <main className="loading" role="status">{t("正在加载设置…")}</main>;
   return (
     <div className="settings-shell">
       <aside className="sidebar" aria-label={t("设置导航")}>
         <div className="brand"><img className="brand-mark" src="icons/logo.svg" alt="" width="26" height="26" /><span>Tubitle <span className="brand-label">{t("设置")}</span></span></div>
         <nav aria-label={t("设置分类")}>
-          {categories.map((item) => <div key={item.id}>
-            <button type="button" className={`nav-item ${activeCategory === item.id ? "is-active" : ""}`} aria-current={activeCategory === item.id ? "page" : undefined} aria-expanded={"children" in item ? activeCategory === item.id : undefined} onClick={() => setActiveCategory(item.id)}>
+          {categories.map((item) =>
+            <button key={item.id} type="button" className={`nav-item ${activeCategory === item.id ? "is-active" : ""}`} aria-current={activeCategory === item.id ? "page" : undefined} onClick={() => setActiveCategory(item.id)}>
               <CategoryIcon name={item.icon} /><span>{t(item.label)}</span>
-              {"children" in item && <span className="chevron" aria-hidden="true">{activeCategory === item.id ? "⌄" : "›"}</span>}
             </button>
-            {"children" in item && activeCategory === item.id && <div className="nav-children">
-              {item.children.map((child) => <a key={child.id} href={`#${child.id}`}>{t(child.label)}</a>)}
-            </div>}
-          </div>)}
+          )}
         </nav>
         <div className="sidebar-footer">Tubitle<span>{t("浏览器扩展")}</span></div>
       </aside>
       <main className="page">
-        <header className="page-header"><div><h1>{t("{0}设置", t(category.label))}</h1><p className="lead">{t(category.description)}</p></div><span className={`save-status ${saveStatus.includes("失败") ? "is-error" : ""}`} role="status">{t(saveStatus)}{saveStatus.includes("失败") && <button type="button" className="retry-save" onClick={() => void persist({})}>{t("重试")}</button>}</span></header>
+        <header className="page-header"><div><h1>{t("{0}设置", t(category.label))}</h1>{category.description && <p className="lead">{t(category.description)}</p>}</div><span className={`save-status ${saveStatus.includes("失败") ? "is-error" : ""}`} role="status">{t(saveStatus)}{saveStatus.includes("失败") && <button type="button" className="retry-save" onClick={() => void persist({})}>{t("重试")}</button>}</span></header>
         <form onSubmit={(event) => event.preventDefault()} onBlur={normalizeField}>
         <div hidden={activeCategory !== "services"}>
         <section className="card">
@@ -285,10 +298,10 @@ export function App() {
         </>}
         </section>
         </div>
-        <div hidden={activeCategory !== "online-dictionary"}>
+        <div className="compact-settings" hidden={activeCategory !== "dictionary"}>
           <section className="card"><h2>{t("在线词典（可多选）")}</h2>
             <p className="hint">{t("查词时分别显示所选词典结果，单个词典失败不会影响其他词典或离线词典。")}</p>
-            <div className="grid">{ONLINE_DICTIONARIES.map(([id,name,origin])=><label key={id}>
+            <div className="setting-rows">{ONLINE_DICTIONARIES.map(([id,name,origin])=><label key={id}>
               <input type="checkbox" checked={form.onlineDictionaries.includes(id)} onChange={event=>{
                 const checked=event.target.checked;
                 void (async()=>{
@@ -300,108 +313,134 @@ export function App() {
             <p className="hint">{t("WordNet 仅支持英语；必应主要支持英汉；有道支持英、中、日、韩、法语。其他语种可使用离线词典，或在词典网站继续查询。")}</p>
             {providerMessage && <p className="hint" role="status">{t(providerMessage)}</p>}
           </section>
+          <section className="card">
+            <h2>{t("离线词典")}</h2>
+            <input ref={dictionaryDirectoryInput} hidden multiple type="file" {...({ webkitdirectory: "" } as { webkitdirectory: string })} onChange={(event) => void chooseDictionaryDirectory(event)} />
+            {form.offlineDictionary.configured ? (
+              <div>
+                <p><strong>{form.offlineDictionaryDirectory.name || t("已导入的词典目录")}</strong></p>
+                <p className="hint">MDX：{form.offlineDictionary.name}（{formatFileSize(form.offlineDictionary.size)}）</p>
+                <p className="hint">CSS：{form.offlineDictionaryCss.configured ? `${form.offlineDictionaryCss.name}（${formatFileSize(form.offlineDictionaryCss.size)}）` : t("未找到")}</p>
+                <p className="hint">MDD：{form.offlineDictionaryResources.configured
+                  ? form.offlineDictionaryResources.files.map((file) => `${file.name}（${formatFileSize(file.size)}）`).join("、")
+                  : t("未找到")}</p>
+                <p className="hint">{t("目录内的匹配文件已复制到浏览器扩展存储，不会上传到服务。")}</p>
+              </div>
+            ) : <p className="hint">{t("选择包含 MDX、CSS 和 MDD 的词典目录，扩展会自动识别并导入。未设置时，查词页会隐藏离线词典。")}</p>}
+            <div className="actions">
+              <button type="button" disabled={dictionaryBusy} onClick={() => dictionaryDirectoryInput.current?.click()}>{form.offlineDictionary.configured ? t("重新选择词典目录") : t("选择词典目录")}</button>
+              {form.offlineDictionary.configured && <button type="button" disabled={dictionaryBusy} onClick={() => void removeDictionary()}>{t("移除离线词典")}</button>}
+            </div>
+            {dictionaryMessage && <p className="hint">{t(dictionaryMessage)}</p>}
+          </section>
+          <section className="card">
+            <div className="field custom-dictionary-field">
+              <div className="custom-dictionary-label">
+                <label htmlFor="custom-dictionary-urls">{t("用户自定义词典网址")}</label>
+                <button type="button" className="field-info" aria-label={t("用户自定义词典网址")} aria-describedby="custom-dictionary-hint">ⓘ</button>
+                <span className="field-tooltip" id="custom-dictionary-hint" role="tooltip">{t("每行输入一个包含大写 WORD 的网址。查词时会用当前词替换 WORD，并显示 U1、U2 等链接。")}</span>
+              </div>
+              <textarea id="custom-dictionary-urls" dir="ltr" rows={3} spellCheck={false}
+                placeholder="https://www.example.com/dictionary?q=WORD"
+                aria-describedby={invalidLines.length ? "custom-dictionary-hint custom-dictionary-error" : "custom-dictionary-hint"}
+                aria-invalid={invalidLines.length > 0} value={form.customDictionaryUrls}
+                onChange={(event) => setForm({ ...form, customDictionaryUrls: event.target.value })} />
+              {invalidLines.length > 0 && <span id="custom-dictionary-error" className="hint field-error">{t("以下行需要填写包含大写 WORD 的 HTTP 或 HTTPS 网址：{0}", invalidLines.join(", "))}</span>}
+            </div>
+          </section>
         </div>
-        <div hidden={activeCategory !== "subtitles"}>
-        <section className="card">
-          <h2 id="language">{t("翻译语言")}</h2>
-          <div className="field"><label htmlFor="target-language">{t("目标语言")}</label>
-            <select id="target-language" value={form.targetLanguage} onChange={(event) => setForm({ ...form, targetLanguage: event.target.value })}>
-              {LANGUAGES.map(([code, label]) => <option key={code} value={code}>{languageName(code)}</option>)}
-            </select>
+        <div className="compact-settings general-settings" hidden={activeCategory !== "general"}>
+          <div>
+            <section className="card" aria-labelledby="language">
+              <h2 id="language">{t("语言设置")}</h2>
+              {languageSetup && <p className="hint" id="language-setup-hint">{t("首次使用，请设置界面语言、学习的语言和母语。")}</p>}
+              <div className="field">
+                <label htmlFor="ui-language">{t("界面语言")}</label>
+                <select id="ui-language" value={form.uiLanguage} onChange={(event) => setForm({ ...form, uiLanguage: event.target.value as ExtensionSettings["uiLanguage"] })}>
+                  {UI_LANGUAGES.map(([code, name]) => <option lang={code} dir="auto" key={code} value={code}>{name}</option>)}
+                </select>
+              </div>
+              <div className="field">
+                <label htmlFor="learning-language">{t("学习的语言")}</label>
+                <select id="learning-language" autoFocus={languageSetup} aria-describedby={languageSetup ? "language-setup-hint" : undefined}
+                  value={form.learningLanguage} onChange={(event) => setForm({ ...form, learningLanguage: event.target.value })}>
+                  {LANGUAGES.map(([code]) => <option key={code} value={code}>{languageName(code)}</option>)}
+                </select>
+              </div>
+              <div className="field"><label htmlFor="target-language">{t("目标语言（母语）")}</label>
+                <select id="target-language" value={form.targetLanguage} onChange={(event) => setForm({ ...form, targetLanguage: event.target.value })}>
+                  {LANGUAGES.map(([code]) => <option key={code} value={code}>{languageName(code)}</option>)}
+                </select>
+              </div>
+            </section>
+            <section className="card">
+              <h2 id="interaction">{t("字幕交互")}</h2>
+              <div className="setting-rows">
+                <label><input type="checkbox" checked={form.showChinese} onChange={(event) => setForm({ ...form, showChinese: event.target.checked })} />{t("默认显示翻译")}</label>
+                <label><input type="checkbox" checked={form.hoverPause} onChange={(event) => setForm({ ...form, hoverPause: event.target.checked })} />{t("悬停字幕时暂停")}</label>
+                <label><input type="checkbox" checked={form.resumeAfterHover} onChange={(event) => setForm({ ...form, resumeAfterHover: event.target.checked })} />{t("离开后恢复播放")}</label>
+                <div className="field">
+                  <label htmlFor="auto-return-subtitles">{t("自动返回字幕（秒）")}</label>
+                  <input id="auto-return-subtitles" type="number" min="0" max={MAX_AUTO_RETURN_SECONDS} step="1" required
+                    aria-describedby="auto-return-subtitles-hint"
+                    value={Number.isNaN(form.autoReturnToSubtitlesSeconds) ? "" : form.autoReturnToSubtitlesSeconds}
+                    onChange={(event) => setForm({ ...form, autoReturnToSubtitlesSeconds: event.target.valueAsNumber })} />
+                  <span className="hint" id="auto-return-subtitles-hint">{t("播放时自动返回字幕面板（默认10秒，填0关闭）。")}</span>
+                </div>
+              </div>
+            </section>
+            <section className="card">
+              <h2 id="appearance">{t("字幕样式")}</h2>
+              <div className="setting-rows">
+                <div className="field">
+                  <label htmlFor="english-size">{t("原文字号：")}{form.subtitleAppearance.englishFontSize}px</label>
+                  <input id="english-size" type="range" min="14" max="48" value={form.subtitleAppearance.englishFontSize} onChange={(event) => setForm({ ...form, subtitleAppearance: { ...form.subtitleAppearance, englishFontSize: Number(event.target.value) } })} />
+                </div>
+                <div className="field">
+                  <label htmlFor="chinese-size">{t("译文字号：")}{form.subtitleAppearance.chineseFontSize}px</label>
+                  <input id="chinese-size" type="range" min="12" max="42" value={form.subtitleAppearance.chineseFontSize} onChange={(event) => setForm({ ...form, subtitleAppearance: { ...form.subtitleAppearance, chineseFontSize: Number(event.target.value) } })} />
+                </div>
+                <div className="field">
+                  <label htmlFor="english-color">{t("原文颜色")}</label>
+                  <input id="english-color" type="color" value={form.subtitleAppearance.englishColor} onChange={(event) => setForm({ ...form, subtitleAppearance: { ...form.subtitleAppearance, englishColor: event.target.value } })} />
+                </div>
+                <div className="field">
+                  <label htmlFor="chinese-color">{t("译文颜色")}</label>
+                  <input id="chinese-color" type="color" value={form.subtitleAppearance.chineseColor} onChange={(event) => setForm({ ...form, subtitleAppearance: { ...form.subtitleAppearance, chineseColor: event.target.value } })} />
+                </div>
+              </div>
+              <div className="actions"><button type="button" onClick={() => setForm({ ...form, subtitlePosition: DEFAULT_SETTINGS.subtitlePosition })}>{t("恢复默认字幕位置")}</button></div>
+              <p className="hint">{t("字幕默认位于播放器中下方。播放时也可以从字幕框的空白处拖动，位置会自动保存。")}</p>
+            </section>
           </div>
-          <fieldset><legend>{t("不需要翻译的语言（多选）")}</legend><div className="grid">
-            {LANGUAGES.filter(([code]) => code !== "zh-TW").map(([code, label]) => <label key={code}>
-              <input type="checkbox" checked={form.excludedLanguages.includes(code)} onChange={(event) => setForm({ ...form, excludedLanguages: event.target.checked ? [...form.excludedLanguages, code] : form.excludedLanguages.filter((item) => item !== code) })} /> {code === "zh" ? t("中文（简体及繁体）") : languageName(code)}
-            </label>)}
-          </div></fieldset>
-          <p className="hint">{t("所选语言及与目标语言相同的字幕只显示原文，不请求翻译。")}</p>
-          </section><section className="card"><h2 id="interaction">{t("字幕交互")}</h2>
-          <div className="grid">
-            <label><input type="checkbox" checked={form.showChinese} onChange={(event) => setForm({ ...form, showChinese: event.target.checked })} />{t("默认显示翻译")}</label>
-            <label><input type="checkbox" checked={form.hoverPause} onChange={(event) => setForm({ ...form, hoverPause: event.target.checked })} />{t("悬停字幕时暂停")}</label>
-            <label><input type="checkbox" checked={form.resumeAfterHover} onChange={(event) => setForm({ ...form, resumeAfterHover: event.target.checked })} />{t("离开后恢复播放")}</label>
-            <div className="field full">
-              <label htmlFor="auto-return-subtitles">{t("自动返回字幕（秒）")}</label>
-              <input id="auto-return-subtitles" type="number" min="0" max={MAX_AUTO_RETURN_SECONDS} step="1" required
-                aria-describedby="auto-return-subtitles-hint"
-                value={Number.isNaN(form.autoReturnToSubtitlesSeconds) ? "" : form.autoReturnToSubtitlesSeconds}
-                onChange={(event) => setForm({ ...form, autoReturnToSubtitlesSeconds: event.target.valueAsNumber })} />
-              <span className="hint" id="auto-return-subtitles-hint">{t("播放时自动返回字幕面板（默认10秒，填0关闭）。")}</span>
-            </div>
+          <div>
+            <section className="card">
+              <h2>{t("快捷键")}</h2>
+              <div className="setting-rows">
+                {shortcutNames.map((name) => (
+                  <div className="field" key={name}>
+                    <label htmlFor={`shortcut-${name}`}>{t(shortcutLabels[name])}</label>
+                    <input id={`shortcut-${name}`} value={form.shortcuts[name]} readOnly onKeyDown={(event) => recordShortcut(name, event)}
+                      aria-invalid={shortcutConflict?.field === name}
+                      aria-describedby={shortcutConflict?.field === name ? "shortcut-conflict shortcut-hint" : "shortcut-hint"} />
+                    {shortcutConflict?.field === name && <span className="hint field-error" id="shortcut-conflict" role="status">
+                      {t("快捷键 {0} 已用于「{1}」。", shortcutConflict.key, t(shortcutLabels[shortcutConflict.existing]))}
+                    </span>}
+                  </div>
+                ))}
+              </div>
+              <p className="hint" id="shortcut-hint">{t("点击输入框后按下快捷键。按 Backspace 或 Delete 清除。")}</p>
+            </section>
+            <section className="card"><h2>{t("关于 Tubitle")}</h2><p className="hint">{t("默认使用 Chrome Translator，无需填写 API Key。自备 API 的密钥仅保存在本机浏览器，不会上传到 Tubitle。")}</p><p className="hint">{t("所有设置自动保存，并立即应用到已打开的学习面板与字幕。")}</p></section>
           </div>
-        </section>
-        <section className="card">
-          <h2 id="appearance">{t("字幕样式")}</h2>
-          <div className="grid">
-            <div className="field">
-              <label htmlFor="english-size">{t("原文字号：")}{form.subtitleAppearance.englishFontSize}px</label>
-              <input id="english-size" type="range" min="14" max="48" value={form.subtitleAppearance.englishFontSize} onChange={(event) => setForm({ ...form, subtitleAppearance: { ...form.subtitleAppearance, englishFontSize: Number(event.target.value) } })} />
-            </div>
-            <div className="field">
-              <label htmlFor="chinese-size">{t("译文字号：")}{form.subtitleAppearance.chineseFontSize}px</label>
-              <input id="chinese-size" type="range" min="12" max="42" value={form.subtitleAppearance.chineseFontSize} onChange={(event) => setForm({ ...form, subtitleAppearance: { ...form.subtitleAppearance, chineseFontSize: Number(event.target.value) } })} />
-            </div>
-            <div className="field">
-              <label htmlFor="english-color">{t("原文颜色")}</label>
-              <input id="english-color" type="color" value={form.subtitleAppearance.englishColor} onChange={(event) => setForm({ ...form, subtitleAppearance: { ...form.subtitleAppearance, englishColor: event.target.value } })} />
-            </div>
-            <div className="field">
-              <label htmlFor="chinese-color">{t("译文颜色")}</label>
-              <input id="chinese-color" type="color" value={form.subtitleAppearance.chineseColor} onChange={(event) => setForm({ ...form, subtitleAppearance: { ...form.subtitleAppearance, chineseColor: event.target.value } })} />
-            </div>
-          </div>
-          <div className="actions"><button type="button" onClick={() => setForm({ ...form, subtitlePosition: DEFAULT_SETTINGS.subtitlePosition })}>{t("恢复默认字幕位置")}</button></div>
-          <p className="hint">{t("字幕默认位于播放器中下方。播放时也可以从字幕框的空白处拖动，位置会自动保存。")}</p>
-        </section>
-        </div><div hidden={activeCategory !== "dictionary"}>
-        <section className="card">
-          <h2>{t("离线词典")}</h2>
-          <input ref={dictionaryDirectoryInput} hidden multiple type="file" {...({ webkitdirectory: "" } as { webkitdirectory: string })} onChange={(event) => void chooseDictionaryDirectory(event)} />
-          {form.offlineDictionary.configured ? (
-            <div>
-              <p><strong>{form.offlineDictionaryDirectory.name || t("已导入的词典目录")}</strong></p>
-              <p className="hint">MDX：{form.offlineDictionary.name}（{formatFileSize(form.offlineDictionary.size)}）</p>
-              <p className="hint">CSS：{form.offlineDictionaryCss.configured ? `${form.offlineDictionaryCss.name}（${formatFileSize(form.offlineDictionaryCss.size)}）` : t("未找到")}</p>
-              <p className="hint">MDD：{form.offlineDictionaryResources.configured
-                ? form.offlineDictionaryResources.files.map((file) => `${file.name}（${formatFileSize(file.size)}）`).join("、")
-                : t("未找到")}</p>
-              <p className="hint">{t("目录内的匹配文件已复制到浏览器扩展存储，不会上传到服务。")}</p>
-            </div>
-          ) : <p className="hint">{t("选择包含 MDX、CSS 和 MDD 的词典目录，扩展会自动识别并导入。未设置时，查词页会隐藏离线词典。")}</p>}
-          <div className="actions">
-            <button type="button" disabled={dictionaryBusy} onClick={() => dictionaryDirectoryInput.current?.click()}>{form.offlineDictionary.configured ? t("重新选择词典目录") : t("选择词典目录")}</button>
-            {form.offlineDictionary.configured && <button type="button" disabled={dictionaryBusy} onClick={() => void removeDictionary()}>{t("移除离线词典")}</button>}
-          </div>
-          {dictionaryMessage && <p className="hint">{t(dictionaryMessage)}</p>}
-        </section>
-        </div><div hidden={activeCategory !== "general"}>
-        <section className="card"><h2>Language</h2><div className="field"><label htmlFor="ui-language">{t("界面语言")}</label><select id="ui-language" value={form.uiLanguage} onChange={(event) => setForm({ ...form, uiLanguage: event.target.value as ExtensionSettings["uiLanguage"] })}>
-          {UI_LANGUAGES.map(([code, name]) => <option lang={code} dir="auto" key={code} value={code}>{name}</option>)}
-        </select><p className="hint">{t("选择插件界面的显示语言，不会改变字幕翻译的目标语言。")}</p></div></section>
-        <section className="card">
-          <h2>{t("学习面板历史")}</h2>
-          <div className="grid">
+          <section className="card">
+            <h2>{t("学习面板历史")}</h2>
             <div className="field">
               <label htmlFor="history-limit">{t("最多保存天数")}</label>
               <input id="history-limit" type="number" min="1" max="365" value={Number.isNaN(form.historyRetentionDays) ? "" : form.historyRetentionDays} onChange={(event) => setForm({ ...form, historyRetentionDays: event.target.valueAsNumber })} />
               <span className="hint">{t("按本地日期保留最近 1–365 天（含今天）的查词、翻译和分析记录，默认 30 天。过期记录自动清理；不影响已上传的网页记录。")}</span>
             </div>
-          </div>
-        </section>
-        <section className="card"><h2>{t("关于 Tubitle")}</h2><p className="hint">{t("默认使用 Chrome Translator，无需填写 API Key。自备 API 的密钥仅保存在本机浏览器，不会上传到 Tubitle。")}</p><p className="hint">{t("所有设置自动保存，并立即应用到已打开的学习面板与字幕。")}</p></section>
-        </div><div hidden={activeCategory !== "shortcuts"}>
-        <section className="card">
-          <h2>{t("快捷键")}</h2>
-          <div className="grid">
-            {(Object.keys(shortcutLabels) as Array<keyof ShortcutSettings>).map((name) => (
-              <div className="field" key={name}>
-                <label htmlFor={`shortcut-${name}`}>{t(shortcutLabels[name])}</label>
-                <input id={`shortcut-${name}`} value={form.shortcuts[name]} onChange={(event) => setShortcut(name, event.target.value)} placeholder="Alt+R" />
-              </div>
-            ))}
-          </div>
-          <p className="hint">{t("格式示例：Alt+ArrowLeft、Alt+R、Ctrl+Shift+A。若与系统或浏览器快捷键冲突，请在此修改。")}</p>
-        </section>
+          </section>
         </div>
         </form>
       </main>
@@ -411,7 +450,9 @@ export function App() {
 
 if (typeof document !== "undefined") {
   initializeI18n(true);
-  createRoot(document.getElementById("root")!).render(<App />);
+  createRoot(document.getElementById("root")!).render(
+    <App initialCategory={location.hash === "#dictionary" ? "dictionary" : "general"} languageSetup={location.hash === "#language"} />
+  );
 }
 
 function formatFileSize(bytes: number): string {

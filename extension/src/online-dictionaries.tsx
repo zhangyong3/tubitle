@@ -2,11 +2,12 @@ import { presentDictionaryResult } from "./shared/dictionary-translation";
 import { persistDictionarySnapshot } from "./shared/dictionary-snapshots";
 import { useEffect, useState } from 'react';
 import { t } from './shared/i18n';
+import { customDictionaryUrl, parseCustomDictionaries } from './shared/custom-dictionaries';
 import { ONLINE_DICTIONARIES, dictionaryQueryLanguage, dictionaryUrl, lookupDictionaryWithFallback, type OnlineDictionary, type OnlineDictionaryResult } from './shared/online-dictionaries';
 import { saveWordNetLookup } from './shared/sidebar-history';
-import { WORDNET_NAME, WORDNET_SITE, WORDNET_COPYRIGHT, WORDNET_LICENSE, PRINCETON_NOTICE, PRINCETON_LICENSE } from './shared/wordnet';
+import { WORDNET_NAME, WORDNET_TERMS, WORDNET_LICENSE, PRINCETON_LICENSE } from './shared/wordnet';
 interface State { result?: OnlineDictionaryResult; error?: string; language?: string; translationError?: string }
-export function OnlineDictionaries({word,language,targetLanguage,providers,historyDays,recordId}:{word:string;language:string;targetLanguage:string;providers:OnlineDictionary[];historyDays:number;recordId?:string}) {
+export function OnlineDictionaries({word,language,targetLanguage,providers,customUrls,offlineConfigured,historyDays,recordId}:{word:string;language:string;targetLanguage:string;providers:OnlineDictionary[];customUrls?:string;offlineConfigured?:boolean;historyDays:number;recordId?:string}) {
   const [states,setStates]=useState<Partial<Record<OnlineDictionary,State>>>({});
   const [retry,setRetry]=useState(0);
   useEffect(()=>{
@@ -32,8 +33,19 @@ export function OnlineDictionaries({word,language,targetLanguage,providers,histo
     }
     return ()=>controller.abort();
   },[word,language,targetLanguage,providers,historyDays,retry,recordId]);
-  if(!providers.length) return <p className="status empty">{t('未启用在线词典，可在设置中多选词典。')}</p>;
-  return <>{providers.map(provider=>{
+  const { urls } = parseCustomDictionaries(customUrls);
+  if(!providers.length && !urls.length) return <p className="status empty">{t('未启用在线词典，可在设置中多选词典。')}</p>;
+  return <>
+    {providers.length === 1 && providers[0] === 'wordnet' && !offlineConfigured && urls.length === 0 &&
+      <p className="dictionary-setup"><a className="dictionary-link" href="options.html#dictionary" target="_blank" rel="noopener noreferrer">{t('定义您的个性化词典')}</a></p>}
+    {urls.length > 0 && <div className="custom-dictionary-links" role="group" aria-label={t("用户自定义词典网址")}>
+      {urls.map((template, index) => (
+        <a key={index} href={customDictionaryUrl(template, word)} target="_blank" rel="noopener noreferrer" title={template.host}>
+          <span>U{index + 1}</span> <bdi>{template.host}</bdi>
+        </a>
+      ))}
+    </div>}
+    {providers.map(provider=>{
     const state=states[provider];const result=state?.result;
     const name=ONLINE_DICTIONARIES.find(([id])=>id===provider)![1];
     const queryLanguage = dictionaryQueryLanguage(provider, language);
@@ -54,10 +66,11 @@ export function OnlineDictionaries({word,language,targetLanguage,providers,histo
         </li>)}</ol>
       </>}
 
-      {provider==='wordnet' && <details className="dictionary-credit"><summary>{t('WordNet 版权与许可 · CC BY 4.0')}</summary>
-        <p><a href={WORDNET_SITE} target="_blank" rel="noopener noreferrer">{WORDNET_NAME}</a> · {WORDNET_COPYRIGHT} <a href={WORDNET_LICENSE} target="_blank" rel="noopener noreferrer">CC BY 4.0</a>{t('· 节选释义和例句，重新排版。')}</p>
-        <p lang="en">{PRINCETON_NOTICE}</p><a href={PRINCETON_LICENSE} target="_blank" rel="noopener noreferrer">{t('Princeton WordNet 许可原文')}</a>
-      </details>}
+      {provider === 'wordnet' && !!result?.senses.length && <p className="dictionary-credit">
+        <a href={WORDNET_TERMS} target="_blank" rel="noopener noreferrer">{WORDNET_NAME}</a>
+        {' / '}<a href={PRINCETON_LICENSE} target="_blank" rel="noopener noreferrer">Princeton WordNet</a>
+        {' · '}<a href={WORDNET_LICENSE} target="_blank" rel="noopener noreferrer">CC BY 4.0</a>
+      </p>}
     </section>;
   })}</>;
 }
