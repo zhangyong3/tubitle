@@ -176,3 +176,17 @@ it("copies a saved translation as plain text even if its content resembles a sec
   await copyAnalysisToClipboard("Original wording.", "结构：existing wording", { plain: true });
   expect(writeText).toHaveBeenCalledWith("Original: Original wording.\n\n结构：existing wording");
 });
+
+it("merges repeated analysis headings without losing streamed grammar points", () => {
+  setUiLanguage("en");
+  const firstChunk = "翻译：不，是摘要。\n结构：这是省略句。\n结构：";
+  const firstRender = renderToStaticMarkup(<AnalysisText value={firstChunk} language="zh" />);
+  expect(firstRender).toContain("这是省略句。");
+  expect(firstRender.match(/>Structure<\/h2>/g)).toHaveLength(1);
+
+  const value = firstChunk + "主语被省略。\n**词汇**\n- TLDR：摘要。\n结构：系动词是 is。";
+  const html = renderToStaticMarkup(<AnalysisText value={value} language="zh" />);
+  expect(html.match(/>Structure<\/h2>/g)).toHaveLength(1);
+  expect(html).toContain("<li>这是省略句。</li><li>主语被省略。</li><li>系动词是 is。</li>");
+  expect(html).toContain(">Vocabulary</h2>");
+});

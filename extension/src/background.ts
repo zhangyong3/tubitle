@@ -12,6 +12,7 @@ import { getTubitleModel, MicrosoftRateLimitError, requestAnalysis, translateLoc
 import { SmoothRateLimit } from "./shared/smooth-rate-limit";
 import { SUBTITLE_TRANSLATION_PORT, type SubtitleTranslationRequest } from "./shared/subtitle-translation";
 import { tubitleConnection } from "./shared/tubitle-connection";
+import { MAX_ANALYSIS_TEXT_LENGTH } from "../../web/src/lib/analysis-prompt";
 
 const learningTabs = new Set<number>();
 
@@ -185,15 +186,15 @@ async function runTranslation(job: TranslationJob): Promise<string> {
   throw new Error("翻译请求失败");
 }
 
-async function enqueueTranslation(text: string, provider: TranslationProvider, priority: "current" | "prefetch" = "prefetch", trackLanguage = "", signal?: AbortSignal, purpose?: "dictionary", expectedTarget?: string): Promise<string> {
+async function enqueueTranslation(text: string, provider: TranslationProvider, priority: "current" | "prefetch" = "prefetch", trackLanguage = "", signal?: AbortSignal, purpose?: SubtitleTranslationRequest["purpose"], expectedTarget?: string): Promise<string> {
   const settings = await getSettings();
   provider = settings.provider;
   signal?.throwIfAborted();
-  if (purpose === "dictionary" && expectedTarget && expectedTarget !== settings.targetLanguage) {
+  if (purpose && expectedTarget && expectedTarget !== settings.targetLanguage) {
     throw new Error("翻译目标语言已更改，请重试");
   }
-  const source = purpose === "dictionary" && trackLanguage ? trackLanguage : sourceLanguage(text, trackLanguage);
-  if (purpose !== "dictionary" && shouldSkipTranslation(source, settings)) return "";
+  const source = purpose === "comment" ? "" : purpose === "dictionary" && trackLanguage ? trackLanguage : sourceLanguage(text, trackLanguage);
+  if (!purpose && shouldSkipTranslation(source, settings)) return "";
   const accountSelection = settings.serviceMode === "tubitle" ? await getAccountTranslationSelection() : undefined;
   const expectedModel = !accountSelection && provider === "hy-mt-local" ? await getTubitleModel(settings) : undefined;
   signal?.throwIfAborted();
@@ -349,12 +350,20 @@ chrome.runtime.onConnect.addListener((port) => {
     });
     return;
   }
-  if (port.name !== "analysis-stream") return;
-  if (port.sender?.id !== chrome.runtime.id || !port.sender.url?.startsWith(chrome.runtime.getURL(""))) { port.disconnect(); return; }
+  const fromComment = port.name === "comment-analysis-stream";
+  if (!fromComment && port.name !== "analysis-stream") return;
+  const sender = port.sender;
+  const trustedPage = fromComment
+    ? sender?.frameId === 0 && !!sender.url && /^https:\/\/www\.youtube\.com\/watch(?:\?|$)/u.test(sender.url)
+    : sender?.url?.startsWith(chrome.runtime.getURL(""));
+  if (sender?.id !== chrome.runtime.id || !trustedPage) { port.disconnect(); return; }
   let controller: AbortController | undefined;
   port.onDisconnect.addListener(() => controller?.abort());
   port.onMessage.addListener((message: AnalysisStreamRequest) => {
-    if (!message.sentence || controller) return;
+    if (controller || typeof message?.sentence !== "string" || !message.sentence.trim() || message.sentence.length > MAX_ANALYSIS_TEXT_LENGTH) {
+      port.disconnect();
+      return;
+    }
     controller = new AbortController();
     void streamAnalysis(message, controller.signal, (payload) => port.postMessage(payload))
       .catch((error) => {

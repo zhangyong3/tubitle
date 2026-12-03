@@ -29,12 +29,14 @@ import type {
 import type { TranscriptCue } from "../shared/youtube-transcript";
 import { cuesToSentences } from "./captions";
 import { isExtensionContextInvalidated } from "../shared/extension-context";
+import { YouTubeComments } from "./comments";
 
 const pageSession = new AbortController();
 const pageEvents = { signal: pageSession.signal };
 const mediaEvents = { ...pageEvents, capture: true };
 let unsubscribeUiLanguage: (() => void) | undefined;
 let settings: ExtensionSettings;
+const comments = new YouTubeComments(stopIfExtensionDisconnected);
 let sentences: CaptionSentence[] = [];
 let activeIndex = -1;
 let captionLanguage = "";
@@ -257,6 +259,7 @@ function syncCaptionVideo(): string | null {
   const videoId = watchVideoId();
   if (videoId === captionVideoId) return videoId;
   captionVideoId = videoId;
+  if (settings) comments.sync(videoId, settings);
   playbackPosition.reset(location.href);
   positionPending = playbackPosition.pending;
   finishedVideo = undefined;
@@ -519,6 +522,7 @@ function seekRelative(direction: NavigationDirection): void {
 }
 
 function handleShortcut(event: KeyboardEvent): void {
+  if ((event.target as HTMLElement | null)?.dataset?.tubitleCommentControl !== undefined) return;
   const shortcut = playbackShortcutFromEvent(event);
   if (!shortcut || !runPlaybackShortcut(shortcut)) return;
   event.preventDefault();
@@ -569,6 +573,7 @@ function stopIfExtensionDisconnected(error?: unknown): boolean {
   if (pageSession.signal.aborted) return true;
   if (chrome.runtime?.id && !isExtensionContextInvalidated(error)) return false;
   pageSession.abort();
+  comments.destroy();
   captionButtonObserver?.disconnect();
   if (pausedByHover && settings?.resumeAfterHover) void videoElement()?.play().catch(() => undefined);
   pausedByHover = false;
@@ -735,6 +740,9 @@ document.addEventListener("keydown", handleShortcut, mediaEvents);
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== "local" || !settings || stopIfExtensionDisconnected()) return;
   const accountChange = changes[SYNC_STATE_KEY];
+  if (accountChange?.oldValue?.account?.userId !== accountChange?.newValue?.account?.userId) {
+    comments.sync(watchVideoId(), settings, settings.serviceMode === "tubitle", settings.analysisServiceMode === "tubitle");
+  }
   if (settings?.serviceMode === "tubitle" && accountChange?.oldValue?.account?.userId !== accountChange?.newValue?.account?.userId) {
     const failedIndexes = sentences.flatMap((sentence, index) => translationErrors.has(sentence.id) ? [index] : []);
     // Old anonymous requests must not put quota errors back after sign-in.
@@ -783,7 +791,17 @@ chrome.storage.onChanged.addListener((changes, area) => {
       prefetchStateByProvider.clear();
       translationErrors.clear();
     }
+    const commentTranslationChanged = connectionChanged || languagesChanged ||
+      settings.serviceMode !== next.serviceMode ||
+      settings.tubitleBaseUrl !== next.tubitleBaseUrl ||
+      settings.tubitleApiKey !== next.tubitleApiKey;
+    const commentAnalysisChanged = settings.targetLanguage !== next.targetLanguage ||
+      settings.analysisServiceMode !== next.analysisServiceMode ||
+      settings.llmBaseUrl !== next.llmBaseUrl ||
+      settings.llmApiKey !== next.llmApiKey ||
+      settings.llmModel !== next.llmModel;
     settings = next;
+    comments.sync(watchVideoId(), next, commentTranslationChanged, commentAnalysisChanged);
     syncCaptionVideo();
     if (languagesChanged || localModeChanged) { void loadTracks(latestTracks); return; }
     applySettings();
@@ -799,10 +817,12 @@ unsubscribeUiLanguage = subscribeUiLanguage(() => {
   overlay.localize();
   autoPauseControl?.localize();
   learningPanel.localize();
+  comments.localize();
 });
 void getSettings().then((loaded) => {
   if (stopIfExtensionDisconnected()) return;
   settings = loaded;
+  comments.sync(watchVideoId(), settings);
   applySettings();
   document.dispatchEvent(new CustomEvent("tubetitle:request-tracks"));
   requestAnimationFrame(tick);

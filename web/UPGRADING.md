@@ -1,3 +1,7 @@
+## 2026-12-03: YouTube comment analysis
+
+Deploy the updated web API with the extension to support platform analysis of comments over 2,000 characters. The endpoint accepts up to 20,000 UTF-16 code units and uses the existing analysis quota. No database migration is required.
+
 ## 2026-11-17: Sidebar boundary toggle
 
 Account and admin layouts share a boundary arrow to collapse/expand navigation. The empty top toolbar has been removed; existing optional header actions float at the upper right. The same control opens the navigation drawer on mobile and supports icon/offcanvas desktop modes. No migration or configuration change is needed.

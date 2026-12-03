@@ -7,10 +7,10 @@ import { AnalysisProviderError, generateAnalysis } from '@/core/ai/openai-analys
 import { readLearningBody } from '@/server/learning/api';
 import { enforceMinIntervalRateLimit } from '@/lib/rate-limit';
 import { respData, respJson } from '@/lib/resp';
-import { isAnalysisLanguage } from '@/lib/analysis-prompt';
+import { isAnalysisLanguage, MAX_ANALYSIS_TEXT_LENGTH } from '@/lib/analysis-prompt';
 
 const input = z.object({
-  sentence: z.string().trim().min(1).max(2000),
+  sentence: z.string().trim().min(1).max(MAX_ANALYSIS_TEXT_LENGTH),
   requestId: z.string().uuid(),
   targetLanguage: z.string().refine(isAnalysisLanguage).default('zh'),
 }).strict();
@@ -29,7 +29,7 @@ export async function handleExtensionAnalysis(request: Request) {
     const userLimited = enforceMinIntervalRateLimit(request, { intervalMs: 200, keyPrefix: 'analysis-user', extraKey: userId });
     if (userLimited) return userLimited;
     if (request.method === 'GET') return respData(await analysis.quota(access.userId), { headers });
-    const parsed = input.safeParse(await readLearningBody(request, 16384));
+    const parsed = input.safeParse(await readLearningBody(request, 128 * 1024));
     if (!parsed.success) return respJson(-1, '解析请求格式无效', undefined, { status: 400, headers });
     reservation = await analysis.reserve(access.userId, parsed.data.requestId, parsed.data.sentence, undefined, parsed.data.targetLanguage);
     const owner = userId;

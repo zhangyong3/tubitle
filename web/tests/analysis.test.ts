@@ -80,9 +80,12 @@ test('API requires login, blocks exhausted accounts, refunds provider failures a
   let calls = 0;
   let fail = false;
   let prompt = '';
+  let source = '';
   globalThis.fetch = async (_url, init) => {
     calls++;
-    prompt = JSON.parse(String(init?.body)).messages[0].content;
+    const { messages } = JSON.parse(String(init?.body));
+    prompt = messages[0].content;
+    source = messages[1].content;
     return fail ? new Response('Unavailable', { status: 503 }) : Response.json({ choices: [{ finish_reason: 'stop', message: { content: '翻译：你好\n结构：问候语' } }] });
   };
   const send = (login?: {cookie: string; userId: string}, requestId = crypto.randomUUID(), extra = {}) => {
@@ -122,10 +125,12 @@ test('API requires login, blocks exhausted accounts, refunds provider failures a
     assert.equal(mismatch.status, 409);
     assert.equal((await mismatch.json()).data.reason, 'REQUEST_MISMATCH');
     assert.equal(calls, before);
-    const japanese = await send(credential, crypto.randomUUID(), { targetLanguage: 'ja' });
+    const comment = '这是用来验证长评论分析的文字。'.repeat(650);
+    const japanese = await send(credential, crypto.randomUUID(), { targetLanguage: 'ja', sentence: comment });
     assert.equal(japanese.status, 200);
     await japanese.text();
     assert.match(prompt, /Japanese \(ja\)/);
+    assert.equal(source, comment);
     const { getAuth } = await import('../src/core/auth');
     await getAuth().api.signOut({ headers: new Headers({cookie: credential.cookie}) });
     assert.equal((await send(credential)).status, 401);

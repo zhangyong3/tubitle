@@ -49,6 +49,13 @@ vi.mock("./overlay", () => ({
     destroy = fixture.destroyOverlay;
   }
 }));
+vi.mock("./comments", () => ({
+  YouTubeComments: class {
+    sync() {}
+    localize() {}
+    destroy() {}
+  }
+}));
 vi.mock("./auto-pause", async (importOriginal) => ({
   ...await importOriginal<typeof import("./auto-pause")>(),
   AutoPauseControl: class {

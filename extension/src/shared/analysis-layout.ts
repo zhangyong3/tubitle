@@ -6,17 +6,23 @@ const exampleEnding = /[.!?。！？؟…]["”’»」』）)]?$/u;
 function sectionsOf(value: string) {
   const sections: Array<{ heading?: Heading; lines: string[] }> = [];
   let current: (typeof sections)[number] = { lines: [] };
+  function finishSection() {
+    if (!current.heading && !current.lines.length) return;
+    const existing = current.heading && sections.find((section) => section.heading === current.heading);
+    if (existing) existing.lines.push(...current.lines);
+    else sections.push(current);
+  }
   for (const raw of value.split(/\r?\n/)) {
     const line = raw.trim();
-    const heading = /^(?:#{1,6}\s+)?(?:\*\*)?(翻译|结构|词汇|短语)(?:\*\*)?\s*[：:](?:\*\*)?\s*(.*)$/u.exec(line);
+    const heading = /^(?:#{1,6}\s+)?(?:\*\*)?(翻译|结构|词汇|短语)(?:\*\*)?(?:\s*[：:](?:\*\*)?\s*(.*))?$/u.exec(line);
     if (heading) {
-      if (current.heading || current.lines.length) sections.push(current);
+      finishSection();
       current = { heading: heading[1] as Heading, lines: heading[2] ? [heading[2]] : [] };
     } else if (line) {
       current.lines.push(line);
     }
   }
-  if (current.heading || current.lines.length) sections.push(current);
+  finishSection();
   return sections;
 }
 

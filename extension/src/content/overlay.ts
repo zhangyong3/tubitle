@@ -1,3 +1,4 @@
+import { WAND_ICON } from "./wand-icon";
 import { dictionaryTokens } from "../shared/dictionary-lookup";
 import { t } from "../shared/i18n";
 import type {
@@ -27,7 +28,7 @@ const STYLES = `
   .caption{display:none;position:relative;flex-direction:column;align-items:center;gap:5px;max-width:100%;padding:10px 16px 11px;border-radius:12px;background:rgba(48,48,48,.12);cursor:grab;touch-action:none}.caption.visible{display:inline-flex}.caption.dragging{cursor:grabbing}
   .english,.chinese{max-width:100%;line-height:1.42;text-wrap:balance;overflow-wrap:anywhere;cursor:default;text-shadow:0 1px 3px rgba(0,0,0,.92),0 0 5px rgba(0,0,0,.55)}.english{font-size:var(--tt-english-size,19px);font-weight:680;letter-spacing:.01em;color:var(--tt-english-color,#fff)}.chinese{font-size:var(--tt-chinese-size,20px);font-weight:520;color:var(--tt-chinese-color,#ffe58f)}.chinese.hidden{display:none}
   .word{position:relative;border-radius:4px;cursor:pointer;transition:background .12s,color .12s;user-select:none}.word:hover{background:#7c5cff;color:#fff}.word.copied::after,.word.copy-error::after{content:attr(data-copy-success);position:absolute;z-index:4;left:50%;top:-8px;transform:translate(-50%,-100%);border:1px solid rgba(255,255,255,.22);border-radius:7px;padding:4px 7px;background:#7c5cff;color:#fff;font-size:11px;font-weight:700;white-space:nowrap;box-shadow:0 4px 14px rgba(0,0,0,.35)}.word.copy-error::after{content:attr(data-copy-error);background:#b83a4b}
-  .analyze-action{position:absolute;right:7px;bottom:7px;display:grid;width:32px;height:32px;place-items:center;border:1px solid rgba(255,255,255,.22);border-radius:9px;padding:0;background:rgba(20,18,31,.92);color:#d8ceff;opacity:0;visibility:hidden;pointer-events:none;transform:translate(3px,3px) scale(.88);cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.38);transition:opacity .15s,transform .15s,visibility .15s,background .15s,color .15s}.caption:hover .analyze-action,.analyze-action:focus-visible{opacity:1;visibility:visible;pointer-events:auto;transform:none}.analyze-action:hover,.analyze-action:focus-visible{outline:none;background:#7c5cff;color:#fff}.analyze-action svg{width:19px;height:19px;overflow:visible;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.analyze-action .spark{fill:currentColor;stroke:none}
+  .analyze-action{position:absolute;right:7px;bottom:7px;display:grid;width:32px;height:32px;place-items:center;border:1px solid rgba(255,255,255,.22);border-radius:9px;padding:0;background:rgba(20,18,31,.92);color:#d8ceff;opacity:0;visibility:hidden;pointer-events:none;transform:translate(3px,3px) scale(.88);cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.38);transition:opacity .15s,transform .15s,visibility .15s,background .15s,color .15s}.caption:hover .analyze-action,.analyze-action:focus-visible{opacity:1;visibility:visible;pointer-events:auto;transform:none}.analyze-action:hover,.analyze-action:focus-visible{outline:none;background:#7c5cff;color:#fff}.analyze-action svg{width:19px;height:19px;overflow:visible;fill:none;stroke:currentColor;stroke-width:1.55;stroke-linecap:round;stroke-linejoin:round}
   .status{display:none;margin:0 auto 8px;width:max-content;max-width:80vw;padding:7px 11px;border-radius:8px;background:rgba(12,13,18,.85);color:#d9dae2;font-size:12px}.status.visible{display:block}.status.error{color:#ffb4b4}
 `;
 
@@ -62,12 +63,7 @@ export class SubtitleOverlay {
       <div class="status"></div>
       <div class="caption">
         <button class="analyze-action" type="button" data-action="analyze" >
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="m14.8 5.2 4 4L8.4 19.6a2 2 0 0 1-2.8-2.8Z" />
-            <path d="m12.8 7.2 4 4" />
-            <path d="M6 2.5v3M4.5 4h3M19 15.5v4M17 17.5h4" />
-            <circle class="spark" cx="19" cy="4.5" r="1" />
-          </svg>
+          ${WAND_ICON}
         </button>
         <div class="english"></div><div class="chinese"></div>
       </div>`;

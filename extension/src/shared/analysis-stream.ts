@@ -16,13 +16,14 @@ export type AnalysisStreamRequest = Pick<AnalysisQuery, "sentence" | "requestId"
 export async function streamSentenceAnalysis(
   request: AnalysisStreamRequest,
   onDelta: (delta: string) => void,
-  signal: AbortSignal
+  signal: AbortSignal,
+  portName: "analysis-stream" | "comment-analysis-stream" = "analysis-stream"
 ): Promise<void> {
   signal.throwIfAborted();
   await new Promise<void>((resolve, reject) => {
-    const port = chrome.runtime.connect({ name: "analysis-stream" });
+    const port = chrome.runtime.connect({ name: portName });
     let settled = false;
-    const abort = () => { settled = true; port.disconnect(); reject(new DOMException("Aborted", "AbortError")); };
+    const abort = () => { settled = true; try { port.disconnect(); } finally { reject(signal.reason); } };
     signal.addEventListener("abort", abort, { once: true });
     port.onMessage.addListener((payload: { delta?: string; error?: string; done?: boolean; reason?: string; actionUrl?: string }) => {
       if (settled || signal.aborted) return;

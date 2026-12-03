@@ -14,19 +14,33 @@ export async function translateInChrome(text: string, source: string, target: st
   const pair = { sourceLanguage: normalize(source), targetLanguage: normalize(target) };
   if (pair.sourceLanguage === pair.targetLanguage) return text;
   const key = JSON.stringify(pair);
-  let pending = translators.get(key);
-  if (!pending) {
-    pending = (async () => {
+  const getTranslator = () => {
+    const pending = translators.get(key);
+    if (pending) return pending;
+    const created = (async () => {
       const availability = await api.availability(pair);
       if (availability === 'unavailable') throw new Error('Chrome 不支持此翻译语言对，请切换引擎');
       if (availability !== 'available' && !navigator.userActivation?.isActive) throw new Error('请先在视频页面点击播放，再重试以下载 Chrome 翻译语言包');
       return api.create({ ...pair, monitor: monitor => monitor.addEventListener('downloadprogress', event => progress?.((event as Event & {loaded: number}).loaded)) });
     })().catch(error => { translators.delete(key); throw error; });
-    translators.set(key, pending);
-  }
+    translators.set(key, created);
+    return created;
+  };
+  const pending = getTranslator();
   const translator = await pending;
   signal?.throwIfAborted();
-  const result = await translator.translate(text, { signal });
+  let result: string;
+  try {
+    result = await translator.translate(text, { signal });
+  } catch (error) {
+    signal?.throwIfAborted();
+    // A transient browser failure can invalidate a cached translator.
+    if (!(error instanceof DOMException && ["UnknownError", "OperationError", "NotReadableError"].includes(error.name))) throw error;
+    if (translators.get(key) === pending) translators.delete(key);
+    const retry = await getTranslator();
+    signal?.throwIfAborted();
+    result = await retry.translate(text, { signal });
+  }
   if (!result.trim()) throw new Error('Chrome 未返回有效译文');
   return result;
 }

@@ -29,3 +29,16 @@ it('requires a user gesture for language pack download and can retry after failu
   vi.stubGlobal('navigator',{userActivation:{isActive:true}});
   expect(await translateInChrome('Hi','en','zh')).toBe('你好');
 });
+
+it('recreates a browser translator once after a transient engine failure', async () => {
+  vi.resetModules();
+  const failing = { translate: vi.fn().mockRejectedValue(new DOMException('Other generic failures occurred.', 'UnknownError')) };
+  const working = { translate: vi.fn().mockResolvedValue('谢谢！') };
+  const create = vi.fn().mockResolvedValueOnce(failing).mockResolvedValue(working);
+  vi.stubGlobal('Translator', { availability: async () => 'available', create });
+  const { translateInChrome } = await import('./chrome-translator');
+  await expect(translateInChrome('Thanks!', 'en', 'zh')).resolves.toBe('谢谢！');
+  expect(create).toHaveBeenCalledTimes(2);
+  await expect(translateInChrome('Thank you!', 'en', 'zh')).resolves.toBe('谢谢！');
+  expect(create).toHaveBeenCalledTimes(2);
+});

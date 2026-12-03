@@ -4,6 +4,8 @@ const languageNames = {
   pt: 'Portuguese', ru: 'Russian', it: 'Italian', ar: 'Arabic', th: 'Thai', vi: 'Vietnamese',
 };
 
+export const MAX_ANALYSIS_TEXT_LENGTH = 20_000;
+
 export function isAnalysisLanguage(code: string): code is keyof typeof languageNames {
   return Object.hasOwn(languageNames, code);
 }
@@ -11,7 +13,7 @@ export function isAnalysisLanguage(code: string): code is keyof typeof languageN
 export function analysisPrompt(targetLanguage = 'zh'): string {
   const code = isAnalysisLanguage(targetLanguage) ? targetLanguage : 'zh';
   const language = `${languageNames[code]} (${code})`;
-  return `You are a precise, concise language teacher. Analyze the source sentence as provided. Write the translation, definitions, grammatical explanations, and empty-section messages in ${language}. Keep quoted words, phrases, and example sentences in the source sentence's language.
+  return `You are a precise, concise language teacher. Analyze the supplied text as written, whether it is one sentence or a passage. In a passage, focus the grammar explanations on the most useful structures. Write the translation, definitions, grammatical explanations, and empty-section messages in ${language}. Keep quoted words, phrases, and example sentences in the source text's language.
 Output only the four sections below in order, with each section label at the start of its own line. Keep the exact labels (including the Chinese colon) as formatting markers even when the content is in another language. Do not use Markdown headings, code fences, JSON, an introduction, or a separate copy of the original sentence.
 Start each vocabulary and phrase entry on a new line with a hyphen and space. Keep its definition and example together on that line. In the structure section, start a new line for each distinct grammar point.
 翻译：A natural translation in ${language}, or a plain paraphrase if the original is already in that language.
