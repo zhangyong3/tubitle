@@ -18,6 +18,15 @@ import {
   DialogTrigger,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+
+type ExportFormat = 'pdf' | 'anki';
 
 function dateInputValue(date: Date) {
   const parts = [date.getFullYear(), date.getMonth() + 1, date.getDate()];
@@ -31,9 +40,18 @@ export function LearningExportDialog() {
   const [start, setStart] = useState('');
   const [end, setEnd] = useState('');
   const [today, setToday] = useState('');
+  const [format, setFormat] = useState<ExportFormat>('pdf');
   const [empty, setEmpty] = useState(false);
   const download = useMutation({
-    mutationFn: async ({ start, end }: { start: string; end: string }) => {
+    mutationFn: async ({
+      start,
+      end,
+      format,
+    }: {
+      start: string;
+      end: string;
+      format: ExportFormat;
+    }) => {
       const exclusiveEnd = new Date(`${end}T00:00:00`);
       exclusiveEnd.setDate(exclusiveEnd.getDate() + 1);
       const params = new URLSearchParams({
@@ -45,8 +63,13 @@ export function LearningExportDialog() {
       );
       if (!records.length) return false;
 
-      const { downloadLearningPdf } = await import('@/lib/learning-pdf');
-      await downloadLearningPdf(records, start, end, getLocale());
+      if (format === 'anki') {
+        const { downloadLearningAnki } = await import('@/lib/learning-anki');
+        downloadLearningAnki(records, start, end);
+      } else {
+        const { downloadLearningPdf } = await import('@/lib/learning-pdf');
+        await downloadLearningPdf(records, start, end, getLocale());
+      }
       return true;
     },
     onSuccess: (downloaded) => {
@@ -74,7 +97,7 @@ export function LearningExportDialog() {
     event.preventDefault();
     if (!download.isPending && start && end && start <= end) {
       setEmpty(false);
-      download.mutate({ start, end });
+      download.mutate({ start, end, format });
     }
   };
 
@@ -90,7 +113,7 @@ export function LearningExportDialog() {
       </DialogTrigger>
       <DialogContent showCloseButton={false} className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>{m['tubitle.library.pdf.title']()}</DialogTitle>
+          <DialogTitle>{m['tubitle.library.export']()}</DialogTitle>
           <DialogDescription>
             {m['tubitle.library.pdf.description']()}
           </DialogDescription>
@@ -100,6 +123,33 @@ export function LearningExportDialog() {
           onSubmit={submit}
           aria-busy={download.isPending}
         >
+          <div className="grid gap-1.5">
+            <label htmlFor="learning-export-format">
+              {m['tubitle.library.export.format']()}
+            </label>
+            <Select<ExportFormat>
+              value={format}
+              disabled={download.isPending}
+              onValueChange={(value) => {
+                if (!value) return;
+                setFormat(value);
+                download.reset();
+              }}
+            >
+              <SelectTrigger id="learning-export-format" className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="pdf">PDF</SelectItem>
+                <SelectItem value="anki">Anki (.tsv)</SelectItem>
+              </SelectContent>
+            </Select>
+            {format === 'anki' && (
+              <p className="text-muted-foreground text-sm">
+                {m['tubitle.library.anki.instructions']()}
+              </p>
+            )}
+          </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="grid gap-1.5">
               {m['tubitle.library.pdf.start']()}
@@ -136,7 +186,9 @@ export function LearningExportDialog() {
           {empty && <p role="status">{m['tubitle.library.pdf.empty']()}</p>}
           {download.isError && (
             <p role="alert" className="text-destructive">
-              {m['tubitle.library.pdf.error']()}
+              {format === 'anki'
+                ? m['tubitle.library.anki.error']()
+                : m['tubitle.library.pdf.error']()}
             </p>
           )}
           <DialogFooter>
@@ -155,9 +207,13 @@ export function LearningExportDialog() {
               type="submit"
               disabled={!start || !end || start > end || download.isPending}
             >
-              {download.isPending
-                ? m['tubitle.library.pdf.preparing']()
-                : m['tubitle.library.pdf.title']()}
+              {format === 'anki'
+                ? download.isPending
+                  ? m['tubitle.library.anki.preparing']()
+                  : m['tubitle.library.anki.title']()
+                : download.isPending
+                  ? m['tubitle.library.pdf.preparing']()
+                  : m['tubitle.library.pdf.title']()}
             </Button>
           </DialogFooter>
         </form>
