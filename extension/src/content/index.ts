@@ -521,16 +521,39 @@ function seekRelative(direction: NavigationDirection): void {
   if (targetIndex >= 0) seekTo(targetIndex, video);
 }
 
+let ownsSpacePress = false;
+
+function isSpaceKey(event: KeyboardEvent): boolean {
+  return event.code === "Space" || event.key === " ";
+}
+
+function consumeShortcut(event: KeyboardEvent): void {
+  event.preventDefault();
+  event.stopImmediatePropagation();
+}
+
 function handleShortcut(event: KeyboardEvent): void {
+  const space = isSpaceKey(event);
+  if (space && event.repeat && ownsSpacePress) {
+    consumeShortcut(event);
+    return;
+  }
+  if (space) ownsSpacePress = false;
   if ((event.target as HTMLElement | null)?.dataset?.tubitleCommentControl !== undefined) return;
   const shortcut = playbackShortcutFromEvent(event);
   if (!shortcut || !runPlaybackShortcut(shortcut)) return;
-  event.preventDefault();
-  event.stopPropagation();
+  ownsSpacePress ||= space;
+  consumeShortcut(event);
+}
+
+function handleShortcutRelease(event: KeyboardEvent): void {
+  if (!ownsSpacePress || !isSpaceKey(event)) return;
+  ownsSpacePress = false;
+  consumeShortcut(event);
 }
 
 function runPlaybackShortcut(shortcut: string): boolean {
-  if (stopIfExtensionDisconnected() || !captionSession) return false;
+  if (stopIfExtensionDisconnected() || !settings || !captionSession) return false;
   const video = videoElement();
   if (!video || video.closest(".ad-showing, .ad-interrupting")) return false;
   if (shortcutsMatch(shortcut, settings.shortcuts.previous)) seekRelative(-1);
@@ -736,7 +759,11 @@ document.addEventListener("timeupdate", (event) => {
   }
 }, mediaEvents);
 window.addEventListener("popstate", syncCaptionVideo, pageEvents);
-document.addEventListener("keydown", handleShortcut, mediaEvents);
+// Capture before YouTube's document and player handlers. Consume keyup too
+// when Tubitle owns the press, so the player cannot toggle a second time.
+window.addEventListener("keydown", handleShortcut, mediaEvents);
+window.addEventListener("keyup", handleShortcutRelease, mediaEvents);
+window.addEventListener("blur", () => { ownsSpacePress = false; }, pageEvents);
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== "local" || !settings || stopIfExtensionDisconnected()) return;
   const accountChange = changes[SYNC_STATE_KEY];

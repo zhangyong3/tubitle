@@ -217,12 +217,14 @@ test('admin OpenAI test exercises sentence analysis and reports the upstream HTT
     assert.equal(requests[0]?.url, 'https://ai.example.test/v1/chat/completions');
     assert.equal(requests[0]?.body.stream, true);
     assert.equal(requests[0]?.body.max_tokens, 4096);
+    assert.equal(requests[0]?.body.thinking, undefined);
     assert.match(JSON.stringify(requests[0]?.body.messages), /Simplified Chinese/);
     assert.equal(rejected.success, false);
     assert.match(rejected.message, /HTTP 400/);
     assert.doesNotMatch(rejected.message, /private upstream response/);
     status = 200;
-    const accepted = await runTest('openai', inputs, config);
+    const accepted = await runTest('openai', { ...inputs, model: 'deepseek-flash' }, { ...config, openai_base_url: 'https://api.deepseek.com/v1' });
+    assert.deepEqual(requests.at(-1)?.body.thinking, { type: 'disabled' });
     assert.equal(accepted.success, true);
     assert.match(accepted.details?.Reply ?? '', /豹子/);
   } finally { globalThis.fetch = savedFetch; }

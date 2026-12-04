@@ -228,7 +228,7 @@ it("pauses at successive caption boundaries and replays the held caption with S"
   expect(fixture.setActive).toHaveBeenLastCalledWith(0, 1010, 2000);
 
   const keydown = Object.assign(new Event("keydown", { cancelable: true }), { key: "s", code: "KeyS" });
-  document.dispatchEvent(keydown);
+  window.dispatchEvent(keydown);
   expect(keydown.defaultPrevented).toBe(true);
   expect(video.currentTime).toBeCloseTo(0.01);
   expect(video.paused).toBe(false);
@@ -260,10 +260,16 @@ it("runs the player's shortcuts when focus remains on a clicked subtitle row", a
 });
 
 it("changes speed with Q, W, E and toggles playback with Space while studying", async () => {
-  const { tick, video, document, setPressed } = await openFixture();
-  const press = (code: string, key: string) => document.dispatchEvent(Object.assign(
-    new Event("keydown", { cancelable: true }), { code, key }
-  ));
+  const { tick, video, setPressed } = await openFixture();
+  const key = (type: string, code: string, value: string, repeat = false) => {
+    const event = Object.assign(new Event(type, { cancelable: true }), { code, key: value, repeat });
+    window.dispatchEvent(event);
+    return event;
+  };
+  const press = (code: string, value: string) => key("keydown", code, value);
+  const nativeSpace = vi.fn();
+  window.addEventListener("keydown", nativeSpace);
+  window.addEventListener("keyup", nativeSpace);
   press("KeyQ", "q");
   expect(video.playbackRate).toBe(1);
   setPressed("true");
@@ -274,10 +280,15 @@ it("changes speed with Q, W, E and toggles playback with Space while studying", 
   expect(video.playbackRate).toBe(1);
   press("KeyE", "e");
   expect(video.playbackRate).toBe(1.25);
-  press("Space", " ");
+  nativeSpace.mockClear();
+  expect(press("Space", " ").defaultPrevented).toBe(true);
   expect(video.paused).toBe(false);
+  expect(key("keydown", "Space", " ", true).defaultPrevented).toBe(true);
+  expect(video.paused).toBe(false);
+  expect(key("keyup", "Space", " ").defaultPrevented).toBe(true);
   press("Space", " ");
   expect(video.paused).toBe(true);
+  expect(nativeSpace).not.toHaveBeenCalled();
 });
 
 it("does not activate or translate intermediate captions during a seek", async () => {

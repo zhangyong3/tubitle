@@ -30,7 +30,11 @@ export async function generateAnalysis(sentence: string, targetLanguage: string,
         // as an HTTP error below without forwarding credentials.
         method: 'POST', redirect: 'manual', signal: upstreamSignal,
         headers: { Authorization: `Bearer ${config.openai_api_key}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ model: config.openai_model, stream, temperature: 0.2, max_tokens: 4096, messages: [{ role: 'system', content: analysisPrompt(targetLanguage) }, { role: 'user', content: sentence }] }),
+        body: JSON.stringify({
+          model: config.openai_model, stream, temperature: 0.2, max_tokens: 4096,
+          ...(base.hostname === 'api.deepseek.com' ? { thinking: { type: 'disabled' } } : {}),
+          messages: [{ role: 'system', content: analysisPrompt(targetLanguage) }, { role: 'user', content: sentence }],
+        }),
       });
     } catch {
       signal?.throwIfAborted();
