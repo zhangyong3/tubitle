@@ -49,6 +49,15 @@ it("does not add an online translation when a saved analysis omits its translati
   expect(row?.explanation).toBe("结构：这是一个祈使句。");
 });
 
+it("keeps background in its own PDF note instead of the preceding translation", () => {
+  const [row] = buildTranscriptNotes(snapshot, [{
+    type: "analysis", id: "a", requestId: "a", createdAt: 1, videoId: "current",
+    sentence: "Keep the cats indoors.", result: "翻译：把猫留在室内。\n语境背景：\n这句话用于提醒养猫人。"
+  }]);
+  expect(row?.translation).toBe("把猫留在室内。");
+  expect(row?.contextBackground).toBe("这句话用于提醒养猫人。");
+});
+
 it("ignores cached MDX excerpts and exports WordNet senses and examples for whole phrases", () => {
   const legacy = { type: "dictionary", id: "old", createdAt: 1, word: "cat", definitionNote: "BrE NAmE 小猫" } as const;
   const oldRow = buildTranscriptNotes(snapshot, [legacy])[1]!;

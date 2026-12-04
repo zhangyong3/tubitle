@@ -120,6 +120,21 @@ it("preserves a partial heading and plain saved translations", () => {
   expect(saved).toBe('<p class="analysis-plain" dir="auto">翻译：既存の訳文</p>');
 });
 
+it("shows and copies the background separately once the streamed text arrives", async () => {
+  setUiLanguage("en");
+  const partial = "短语：spill the tea：爆料。\n语境背景：";
+  const background = "“Spill the tea” 是口语俚语，常用于轻松地分享八卦。";
+  expect(renderToStaticMarkup(<AnalysisText value={partial} />)).not.toContain("Context and background");
+
+  const value = partial + background;
+  const html = renderToStaticMarkup(<AnalysisText value={value} language="zh" />);
+  expect(html).toContain(`>Context and background</h2><p dir="ltr" lang="zh">${background}</p>`);
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  vi.stubGlobal("navigator", { clipboard: { writeText } });
+  await copyAnalysisToClipboard("She spilled the tea.", value, { language: "zh" });
+  expect(writeText).toHaveBeenCalledWith(expect.stringContaining(`\n\nContext and background\n${background}`));
+});
+
 it.each(LANGUAGES.map(([language]) => language))("copies %s without dropping characters or line breaks, including on fallback", async (language) => {
   setUiLanguage("en");
   const source = "The leopards find shelter.";

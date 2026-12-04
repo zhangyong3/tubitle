@@ -1,11 +1,11 @@
-type AnalysisHeading = '翻译' | '结构' | '词汇' | '短语';
+type AnalysisHeading = '翻译' | '结构' | '词汇' | '短语' | '语境背景';
 
 export function localizeAnalysisHeadings(
   text: string,
   labels: Record<AnalysisHeading, string>,
 ): string {
-  return text.replace(
-    /^([ \t]*)(?:#{1,6}[ \t]+)?(\*\*)?(翻译|结构|词汇|短语)(?:\2[ \t]*[：:]|[ \t]*[：:]\2)([ \t]*)/gmu,
+  return text.replace(/(?:^|\r?\n)[ \t]*(?:#{1,6}[ \t]+)?(?:\*\*)?语境背景(?:\*\*)?(?:[ \t]*[：:](?:\*\*)?)?\s*$/u, '').replace(
+    /^([ \t]*)(?:#{1,6}[ \t]+)?(\*\*)?(翻译|结构|词汇|短语|语境背景)(?:\2[ \t]*[：:]|[ \t]*[：:]\2)([ \t]*)/gmu,
     (marker: string, indent: string, _bold: string | undefined, heading: AnalysisHeading, gap: string, offset: number) => {
       const next = text[offset + marker.length];
       const label = labels[heading];

@@ -138,6 +138,7 @@ export function LearningLibrary() {
             结构: m['tubitle.library.analysis.structure'](),
             词汇: m['tubitle.library.analysis.vocabulary'](),
             短语: m['tubitle.library.analysis.phrases'](),
+            语境背景: m['tubitle.library.analysis.context'](),
           }) : active.analysis}</div>
         </section>}
         {active.context && <section className="tt-study-explanation"><h3>{m['tubitle.library.contextLabel']()}</h3><p>{active.context}</p></section>}

@@ -16,6 +16,11 @@ const input = z.object({
 }).strict();
 // Non-literal import also permits the Node deployment and isolated API tests.
 const CF_WORKERS_MODULE = 'cloudflare:workers';
+const analysisFailureMessages: Record<string, string> = {
+  TRUNCATED: '大模型达到输出长度上限，解析被截断。本次未扣除额度，请重试。',
+  TIMEOUT: 'AI 解析超时，本次未扣除额度，请重试。',
+  STREAM_READ_FAILED: '大模型连接意外中断，本次未扣除额度，请重试。',
+};
 export async function handleExtensionAnalysis(request: Request) {
   const headers = { 'cache-control': 'private, no-store' };
   const limited = enforceMinIntervalRateLimit(request, { intervalMs: 100, keyPrefix: 'analysis-ip' });
@@ -60,13 +65,13 @@ export async function handleExtensionAnalysis(request: Request) {
           send({ choices: [{ delta: {}, finish_reason: 'stop' }] });
           if (!cancelled) stream.enqueue(encoder.encode('data: [DONE]\n\n'));
         } catch (error) {
+          const code = error instanceof AnalysisProviderError ? error.code : 'ANALYSIS_FAILED';
           if (!signal.aborted) {
-            const code = error instanceof AnalysisProviderError ? error.code : 'ANALYSIS_FAILED';
             const status = error instanceof AnalysisProviderError ? error.status : undefined;
             console.warn('[sentence-analysis]', { code, status });
           }
           if (!claimed.result) await analysis.refund(owner, claimed.id);
-          send({ error: { message: 'AI 解析未完整完成，本次未扣除额度，请稍后重试' } });
+          send({ error: { message: analysisFailureMessages[code] ?? 'AI 解析未完整完成，本次未扣除额度，请稍后重试' } });
         } finally {
           try { if (!cancelled) stream.close(); }
           finally { settled(); }

@@ -20,6 +20,7 @@ interface PdfLabels {
   notes: string;
   continued: string;
   analysis: string;
+  contextBackground: string;
   wordNetCredit: (source: string) => string;
   wordNetAdaptation: string;
 }
@@ -109,11 +110,14 @@ function getSourceParts(row: TranscriptNoteRow): TextPart[] {
   return parts;
 }
 
-function getNoteSections(row: TranscriptNoteRow, analysisLabel: string): NoteSection[] {
+function getNoteSections(row: TranscriptNoteRow, labels: PdfLabels): NoteSection[] {
   const sections: NoteSection[] = [];
   if (row.translation) sections.push({ paragraphs: [{ text: row.translation }] });
   if (row.explanation) sections.push({ paragraphs: [
-    { text: analysisLabel, kind: "heading" }, { text: row.explanation }
+    { text: labels.analysis, kind: "heading" }, { text: row.explanation }
+  ] });
+  if (row.contextBackground) sections.push({ paragraphs: [
+    { text: labels.contextBackground, kind: "heading" }, { text: row.contextBackground }
   ] });
   for (const { word, senses } of row.words) {
     sections.push({
@@ -175,7 +179,7 @@ export async function renderNotesPdf(
     ].join("\n\n");
     await pdf.attach(new TextEncoder().encode(notice), "WordNet-LICENSE.txt", { mimeType: "text/plain" });
   }
-  const noteSections = rows.map((row) => getNoteSections(row, labels.analysis));
+  const noteSections = rows.map((row) => getNoteSections(row, labels));
   const glyph = await prepareFonts(pdf, [LABELS, labels.title, labels.source, labels.notes, labels.continued, title, hasWordNet ? creditFooter : "",
     ...rows.map((row) => row.text),
     ...noteSections.flatMap((sections) => sections.flatMap(({ paragraphs }) => paragraphs.map(({ text }) => text)))

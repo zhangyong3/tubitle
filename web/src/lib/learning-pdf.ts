@@ -38,6 +38,7 @@ export function learningPdfRow(item: LearningItem): TranscriptNoteRow {
             结构: m['tubitle.library.analysis.structure'](),
             词汇: m['tubitle.library.analysis.vocabulary'](),
             短语: m['tubitle.library.analysis.phrases'](),
+            语境背景: m['tubitle.library.analysis.context'](),
           })
         : item.analysis;
     notes.push({
@@ -121,6 +122,7 @@ export async function downloadLearningPdf(
       notes: m['tubitle.library.pdf.notes'](),
       continued: m['tubitle.library.pdf.continued'](),
       analysis: m['tubitle.library.pdf.analysis'](),
+      contextBackground: m['tubitle.library.analysis.context'](),
       wordNetCredit: (source) => m['tubitle.library.pdf.credit']({ source }),
       wordNetAdaptation: m['tubitle.wordnet.adaptation'](),
     }

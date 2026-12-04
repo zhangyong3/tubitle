@@ -441,7 +441,7 @@ export class YouTubeComments {
         title.textContent = t(heading);
         section.append(title);
       }
-      const bulletList = list || (heading && heading !== "翻译");
+      const bulletList = list || (heading && heading !== "翻译" && heading !== "语境背景");
       const body = document.createElement("div");
       body.className = "analysis-body";
       body.dir = direction;

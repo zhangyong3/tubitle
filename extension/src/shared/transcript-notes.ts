@@ -11,19 +11,26 @@ export function captionWords(text: string) {
 }
 const normalizeSentence = (text: string) => text.trim().replace(/\s+/g, " ").replace(/[‘’]/g, "'").toLowerCase();
 
-function parseAnalysis(result: string): { translation?: string; explanation?: string } {
+function parseAnalysis(result: string): Pick<TranscriptNoteRow, "translation" | "explanation" | "contextBackground"> {
   const translation: string[] = [];
   const explanation: string[] = [];
-  let inTranslation = false;
+  const contextBackground: string[] = [];
+  let destination = explanation;
   for (const raw of result.split("\n")) {
     const line = raw.trim().replace(/^#{1,6}\s+/, "").replace(/\*\*/g, "");
-    const heading = /^(原句|翻译|结构|词汇|短语)\s*[：:]\s*(.*)$/.exec(line);
-    if (heading) inTranslation = heading[1] === "翻译";
-    if (heading?.[1] === "原句") continue;
-    if (inTranslation) translation.push(heading ? heading[2]! : line);
-    else if (line) explanation.push(line);
+    const heading = /^(原句|翻译|结构|词汇|短语|语境背景)\s*[：:]\s*(.*)$/.exec(line);
+    if (heading) {
+      destination = heading[1] === "翻译" ? translation : heading[1] === "语境背景" ? contextBackground : explanation;
+      if (heading[1] === "原句") continue;
+    }
+    const content = heading && destination !== explanation ? heading[2] : line;
+    if (content) destination.push(content);
   }
-  return { translation: translation.join(" ").trim() || undefined, explanation: explanation.join("\n") || undefined };
+  return {
+    translation: translation.join(" ").trim() || undefined,
+    explanation: explanation.join("\n") || undefined,
+    contextBackground: contextBackground.join("\n") || undefined,
+  };
 }
 
 export function buildTranscriptNotes(snapshot: TranscriptPanelSnapshot, history: SidebarHistoryEntry[]): TranscriptNoteRow[] {
@@ -99,6 +106,7 @@ export function buildTranscriptNotes(snapshot: TranscriptPanelSnapshot, history:
       for (let index = match.start; index <= match.end; index++) analysisCoverage.add(index);
       const analysis = parseAnalysis(entry.result);
       row.translation = analysis.translation;
+      if (analysis.contextBackground) row.contextBackground = analysis.contextBackground;
       row.explanation = match.start === match.end ? analysis.explanation
         : [`解析对应第 ${match.start + 1} 至 ${match.end + 1} 段`, analysis.explanation].filter(Boolean).join("\n");
     }

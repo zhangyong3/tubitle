@@ -1,4 +1,4 @@
-type Heading = "翻译" | "结构" | "词汇" | "短语";
+type Heading = "翻译" | "结构" | "词汇" | "短语" | "语境背景";
 const listMarker = /^(?:[-*•]\s+|\d+[.)、]\s*)/u;
 const entryHeading = /^[\p{L}\p{M}](?:[\p{L}\p{M}\p{N}\p{Zs}'’‘-]|…|\.{2,3}){0,80}(?:[（(][^/／)）]{1,80}[)）]\s*)?[:：]/u;
 const exampleEnding = /[.!?。！？؟…]["”’»」』）)]?$/u;
@@ -14,7 +14,7 @@ function sectionsOf(value: string) {
   }
   for (const raw of value.split(/\r?\n/)) {
     const line = raw.trim();
-    const heading = /^(?:#{1,6}\s+)?(?:\*\*)?(翻译|结构|词汇|短语)(?:\*\*)?(?:\s*[：:](?:\*\*)?\s*(.*))?$/u.exec(line);
+    const heading = /^(?:#{1,6}\s+)?(?:\*\*)?(翻译|结构|词汇|短语|语境背景)(?:\*\*)?(?:\s*[：:](?:\*\*)?\s*(.*))?$/u.exec(line);
     if (heading) {
       finishSection();
       current = { heading: heading[1] as Heading, lines: heading[2] ? [heading[2]] : [] };
@@ -72,7 +72,7 @@ function structurePoints(lines: string[], language?: string): string[] {
 }
 
 export function analysisSections(value: string, language?: string) {
-  return sectionsOf(value).map(({ heading, lines }) => {
+  return sectionsOf(value).filter(({ heading, lines }) => heading !== "语境背景" || lines.length > 0).map(({ heading, lines }) => {
     const entries = heading === "结构" ? structurePoints(lines, language)
       : heading === "词汇" || heading === "短语" ? entriesOf(lines) : [];
     return {

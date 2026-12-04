@@ -130,6 +130,8 @@ test('API requires login, blocks exhausted accounts, refunds provider failures a
     assert.equal(japanese.status, 200);
     await japanese.text();
     assert.match(prompt, /Japanese \(ja\)/);
+    assert.match(prompt, /语境背景：.*people, cultural references, historical background, or slang/);
+    assert.match(prompt, /omit this entire section, including its label/);
     assert.equal(source, comment);
     const { getAuth } = await import('../src/core/auth');
     await getAuth().api.signOut({ headers: new Headers({cookie: credential.cookie}) });
@@ -157,7 +159,10 @@ test('API streams the first delta before generation finishes', async () => {
       controller.enqueue(encoder.encode('data: {"choices":[{"delta":{"content":"翻译：你好"}}]}\r\n\r\n'));
       started();
       await gate;
-      controller.enqueue(encoder.encode('data: {"choices":[{"delta":{"content":"。"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n'));
+      const completion = {
+        choices: [{ delta: { content: '。\n结构：问候语。\n词汇：无。\n短语：无。' }, finish_reason: 'stop' }],
+      };
+      controller.enqueue(encoder.encode('data: ' + JSON.stringify(completion) + '\n\ndata: [DONE]\n\n'));
       controller.close();
     } }), { headers: { 'content-type': 'text/event-stream' } });
   };
@@ -180,6 +185,8 @@ test('API streams the first delta before generation finishes', async () => {
     let rest = '';
     while (true) { const chunk = await reader.read(); if (chunk.done) break; rest += new TextDecoder().decode(chunk.value); }
     assert.match(rest, /\[DONE\]/);
+    assert.match(rest, /短语：无/);
+    assert.doesNotMatch(rest, /语境背景|"error"/);
     assert.equal((await analysis.quota(credential.userId)).used, 1);
   } finally { release(); await pending; globalThis.fetch = realFetch; }
 });
@@ -313,6 +320,7 @@ test('stream failures, truncation and client cancellation refund once and never 
         const text = await response.text();
         assert.match(text, /partial/);
         assert.match(text, /未扣除额度/);
+        if (mode === 'truncated') assert.match(text, /达到输出长度上限/);
         assert.doesNotMatch(text, /\[DONE\]|private vendor detail/);
       }
       assert.equal((await analysis.quota(credential.userId)).used, 0);

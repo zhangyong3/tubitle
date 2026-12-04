@@ -9,6 +9,7 @@ export interface TranscriptNoteRow {
   words: Array<{ word: string; senses: WordNetSense[] }>;
   translation?: string;
   explanation?: string;
+  contextBackground?: string;
   notes?: NoteSection[];
   hasWordNet?: boolean;
 }
