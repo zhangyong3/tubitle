@@ -8,6 +8,7 @@ import type { CaptionSentence, CaptionTrack } from "../shared/types";
 
 interface Json3Segment {
   utf8?: string;
+  tOffsetMs?: number;
 }
 
 interface Json3Event {
@@ -24,12 +25,19 @@ interface CaptionCue {
   text: string;
   startMs: number;
   endMs: number;
+  timedOffsets?: Map<number, number>;
 }
 
 export interface BilingualCaptions {
   sourceLanguage?: string;
   sentences: CaptionSentence[];
   officialTranslations: Map<string, string>;
+}
+
+const captionOffsets = new WeakMap<CaptionSentence, (offset: number) => number>();
+
+export function captionWordStart(sentence: CaptionSentence, offset: number): number {
+  return captionOffsets.get(sentence)?.(offset) ?? sentence.startMs;
 }
 
 function normalizeText(text: string): string {
@@ -75,6 +83,7 @@ function collapseRollingCues(cues: CaptionCue[]): CaptionCue[] {
     // Consecutive nonoverlapping cues can be genuine repetition.
     if (previous && prior && cue.startMs < previous.endMs && isRollingPrefix(prior, current)) {
       previous.text = cue.text;
+      previous.timedOffsets = new Map([...previous.timedOffsets ?? [], ...cue.timedOffsets ?? []]);
       previous.endMs = Math.max(previous.endMs, cue.endMs);
     } else if (previous && prior && cue.startMs < previous.endMs && isRollingPrefix(current, prior)) {
       previous.endMs = Math.max(previous.endMs, cue.endMs);
@@ -146,6 +155,7 @@ function groupCaptionCues(input: CaptionCue[]): CaptionSentence[] {
 
   function flushBlock() {
     if (!block.length) return;
+    const cues = block;
     const breaks = new Map(block.map((cue, index) => [cue.offset, cue.startMs - (block[index - 1]?.endMs ?? cue.startMs)]));
     const readingUnits = [0];
     for (let i = 0; i < text.length; i++) {
@@ -153,26 +163,31 @@ function groupCaptionCues(input: CaptionCue[]): CaptionSentence[] {
     }
     const timeAt = (offset: number) => {
       let cueIndex = 0;
-      let high = block.length;
+      let high = cues.length;
       while (cueIndex + 1 < high) {
         const middle = (cueIndex + high) >>> 1;
-        if (block[middle]!.offset <= offset) cueIndex = middle;
+        if (cues[middle]!.offset <= offset) cueIndex = middle;
         else high = middle;
       }
-      const cue = block[cueIndex]!;
+      const cue = cues[cueIndex]!;
       const fraction = Math.min(1, (offset - cue.offset) / cue.text.length);
-      const end = block[cueIndex + 1]
-        ? Math.min(cue.endMs, block[cueIndex + 1]!.startMs)
+      const end = cues[cueIndex + 1]
+        ? Math.min(cue.endMs, cues[cueIndex + 1]!.startMs)
         : cue.endMs;
       return cue.startMs + fraction * Math.max(0, end - cue.startMs);
     };
+    const timedOffsets = new Map(cues.flatMap((cue) =>
+      [...cue.timedOffsets ?? []].map(([offset, time]) => [cue.offset + offset, time] as const)
+    ));
     const fits = (start: number, end: number) =>
       readingUnits[end]! - readingUnits[start]! <= MAX_READING_UNITS &&
       timeAt(end) - timeAt(start) <= MAX_CAPTION_DURATION_MS;
     const emit = (start: number, end: number) => {
       const startMs = timeAt(start);
       const endMs = timeAt(end);
-      sentences.push({ id: `${Math.round(startMs)}-${sentences.length}`, text: text.slice(start, end), startMs, endMs: Math.max(startMs + 1, endMs) });
+      const sentence = { id: `${Math.round(startMs)}-${sentences.length}`, text: text.slice(start, end), startMs, endMs: Math.max(startMs + 1, endMs) };
+      captionOffsets.set(sentence, (offset) => timedOffsets.get(start + offset) ?? timeAt(start + offset));
+      sentences.push(sentence);
     };
     let captionStart = 0;
     let captionEnd = 0;
@@ -215,7 +230,11 @@ function groupCaptionCues(input: CaptionCue[]): CaptionSentence[] {
     if (!addition) continue;
     if (previous && cue.startMs - previous.endMs > JOIN_GAP_MS) flushBlock();
     const offset = text.length + (text ? 1 : 0);
-    block.push({ ...cue, text: addition, offset });
+    const removed = cue.text.length - addition.length;
+    const timedOffsets = cue.timedOffsets && new Map([...cue.timedOffsets]
+      .filter(([offset]) => offset >= removed)
+      .map(([offset, time]) => [offset - removed, time]));
+    block.push({ ...cue, text: addition, offset, timedOffsets });
     text += (text ? " " : "") + addition;
   }
   flushBlock();
@@ -234,10 +253,23 @@ function json3Cues(body: string): CaptionCue[] | undefined {
     return undefined;
   }
   return (json.events ?? []).flatMap((event) => {
-    const text = normalizeText(event.segs?.map((segment) => segment.utf8 ?? "").join("") ?? "");
-    if (!text || event.tStartMs === undefined) return [];
+    const startMs = event.tStartMs;
+    if (startMs === undefined) return [];
+    const timedOffsets = new Map<number, number>();
+    let rawText = "";
     const duration = event.dDurationMs ?? 2000;
-    return [{ text, startMs: event.tStartMs, endMs: event.tStartMs + duration }];
+    for (const segment of event.segs ?? []) {
+      const fragment = segment.utf8 ?? "";
+      const relative = segment.tOffsetMs;
+      if (relative !== undefined && Number.isFinite(relative) && relative >= 0 && relative < duration && fragment.trim()) {
+        const prefixLength = normalizeText(rawText + (fragment.match(/^\s*/u)?.[0] ?? "")).length;
+        const offset = prefixLength + (prefixLength > 0 && (/\s$/u.test(rawText) || /^\s/u.test(fragment)) ? 1 : 0);
+        timedOffsets.set(offset, startMs + relative);
+      }
+      rawText += fragment;
+    }
+    const text = normalizeText(rawText);
+    return text ? [{ text, startMs, endMs: startMs + duration, timedOffsets }] : [];
   });
 }
 
@@ -326,8 +358,11 @@ export async function fetchBilingualCaptions(
     matching.find((track) => track.kind !== "asr") ?? matching[0];
   // When both tracks exist, retain their authored text and timing. Independent
   // sentence regrouping destroys the original correspondence between tracks.
-  const sentences = target ? sourceCues.map((cue, index) => ({ ...cue, id: `${Math.round(cue.startMs)}-${index}` })) :
-    cuesToSentences(sourceCues);
+  const sentences = target ? sourceCues.map(({ text, startMs, endMs, timedOffsets }, index) => {
+    const sentence = { text, startMs, endMs, id: `${Math.round(startMs)}-${index}` };
+    captionOffsets.set(sentence, (offset) => timedOffsets?.get(offset) ?? startMs + offset / text.length * (endMs - startMs));
+    return sentence;
+  }) : cuesToSentences(sourceCues);
   const officialTranslations = new Map<string, string>();
   const result: BilingualCaptions = { sentences, officialTranslations, sourceLanguage: source.languageCode };
   if (!target) return result;

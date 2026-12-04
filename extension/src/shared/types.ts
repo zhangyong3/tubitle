@@ -116,6 +116,15 @@ export interface TranscriptPanelSnapshot {
 
 export type TranscriptPanelTab = "subtitles" | "dictionary" | "analysis" | "history";
 
+export interface SubtitleLookupSource {
+  videoId: string;
+  videoTitle: string;
+  sourceLanguage?: string;
+  startMs: number;
+  context: string;
+  translation?: string;
+}
+
 export type TranscriptPanelHostMessage =
   | { source: "tubitle-host"; type: "TRANSCRIPT_STATE"; state: TranscriptPanelSnapshot }
   | { source: "tubitle-host"; type: "TRANSCRIPT_ACTIVE"; activeIndex: number; currentTimeMs: number; durationMs: number }
@@ -123,7 +132,7 @@ export type TranscriptPanelHostMessage =
   | { source: "tubitle-host"; type: "TRANSCRIPT_TRANSLATION"; sentenceId: string; translation?: string; error?: string }
   | { source: "tubitle-host"; type: "STUDY_TRANSLATION"; videoId: string; sentence: CaptionSentence; translation?: string; error?: string }
   | { source: "tubitle-host"; type: "OPEN_PANEL_TAB"; tab: TranscriptPanelTab }
-  | { source: "tubitle-host"; type: "LOOKUP_WORD"; word: string };
+  | { source: "tubitle-host"; type: "LOOKUP_WORD"; word: string; subtitle?: SubtitleLookupSource };
 
 export type TranscriptPanelFrameMessage =
   | { source: "tubitle-panel"; type: "PANEL_READY" }

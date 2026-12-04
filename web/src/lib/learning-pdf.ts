@@ -123,7 +123,6 @@ export async function downloadLearningPdf(
       continued: m['tubitle.library.pdf.continued'](),
       analysis: m['tubitle.library.pdf.analysis'](),
       contextBackground: m['tubitle.library.analysis.context'](),
-      wordNetCredit: (source) => m['tubitle.library.pdf.credit']({ source }),
       wordNetAdaptation: m['tubitle.wordnet.adaptation'](),
     }
   );

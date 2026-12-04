@@ -1,13 +1,11 @@
 import { localizeAnalysisHeadings } from '@/lib/analysis-headings';
 import { readDictionarySnapshots } from '@/lib/dictionary-snapshots';
-import { videoLink, type LearningItem } from '@/lib/learning';
+import { formatVideoTime, videoLink, type LearningItem } from '@/lib/learning';
 import {
-  PRINCETON_LICENSE,
   PRINCETON_NOTICE,
   WORDNET_COPYRIGHT,
-  WORDNET_LICENSE,
-  WORDNET_NAME,
-  WORDNET_SITE,
+  WORDNET_CREDIT,
+  WORDNET_TERMS,
 } from '@/lib/wordnet';
 import { m } from '@/paraglide/messages.js';
 
@@ -33,40 +31,110 @@ function htmlText(value: string) {
     .replace(/\r\n?|\n/g, '<br>');
 }
 
-function cardBack(item: LearningItem) {
-  const sections = [htmlText(item.translation.trim())];
-  const context = item.context.trim();
-  if (context && context !== item.text.trim()) sections.push(htmlText(context));
+function captionText(context: string, word: string) {
+  if (!word) return htmlText(context);
+  const escaped = word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const pattern = new RegExp(
+    `(?<![\\p{L}\\p{M}\\p{N}])${escaped}(?![\\p{L}\\p{M}\\p{N}])`,
+    'giu'
+  );
+  let text = '';
+  let end = 0;
+  for (const match of context.matchAll(pattern)) {
+    text += htmlText(context.slice(end, match.index));
+    text += `<mark style="background:#7864db38;color:inherit;border-radius:4px;padding:0 2px">${htmlText(match[0])}</mark>`;
+    end = match.index + match[0].length;
+  }
+  return text + htmlText(context.slice(end));
+}
 
-  const dictionaries = readDictionarySnapshots(item.analysis);
-  for (const dictionary of dictionaries) {
+const divider = 'border-top:1px solid rgba(128,128,144,.35);padding-top:13px';
+const labelStyle = 'font-size:.8em;font-weight:650;opacity:.78';
+const secondary = 'font-size:.86em;opacity:.8';
+
+function cardBack(item: LearningItem) {
+  const sections: string[] = [];
+  const translation = item.translation.trim();
+  const context = item.context.trim();
+  const note = item.note.trim();
+  const contextTranslation =
+    item.kind === 'word'
+      ? note.match(/^语境译文[：:]\s*([\s\S]+)$/u)?.[1]
+      : undefined;
+
+  if (translation && item.kind === 'word') {
+    sections.push(
+      `<div dir="auto" style="margin:0 0 14px;font-weight:600">${htmlText(translation)}</div>`
+    );
+  }
+
+  const sourceLine = context && context !== item.text.trim() ? context : '';
+  const translatedLine =
+    item.kind === 'word' ? contextTranslation : translation;
+  if (sourceLine || translatedLine) {
+    sections.push(
+      `<div style="margin:0 0 16px;padding:12px 15px;border-inline-start:3px solid #8b78de;border-radius:8px;background:rgba(125,104,200,.10)">` +
+        (sourceLine
+          ? `<div dir="auto" style="font-weight:600">${captionText(sourceLine, item.kind === 'word' ? item.text : '')}</div>`
+          : '') +
+        (translatedLine
+          ? `<div dir="auto" style="${secondary};${sourceLine ? 'margin-top:5px' : ''}">${htmlText(translatedLine)}</div>`
+          : '') +
+        '</div>'
+    );
+  }
+
+  for (const dictionary of readDictionarySnapshots(item.analysis)) {
     const heading = [
       dictionary.name,
-      dictionary.lemma,
-      ...(dictionary.phonetics ?? []),
+      dictionary.lemma !== item.text ? dictionary.lemma : '',
     ]
       .filter(Boolean)
+      .map(htmlText)
       .join(' · ');
-    const senses = dictionary.senses.flatMap((sense) => [
-      [sense.partOfSpeech, ...sense.definitions].filter(Boolean).join(' · '),
-      ...sense.examples,
-    ]);
+    const phonetics = (dictionary.phonetics ?? [])
+      .filter(Boolean)
+      .map(htmlText)
+      .join(' · ');
+    const senses = dictionary.senses
+      .map((sense) => {
+        const definitions = sense.definitions
+          .filter(Boolean)
+          .map((definition) => `<div dir="auto">${htmlText(definition)}</div>`)
+          .join('');
+        const examples = sense.examples
+          .filter(Boolean)
+          .map(
+            (example) =>
+              `<div dir="auto" style="margin:4px 0 0;padding-inline-start:9px;border-inline-start:2px solid #8b78de77;${secondary}">${htmlText(example)}</div>`
+          )
+          .join('');
+        if (!definitions && !examples) return '';
+        const partOfSpeech = sense.partOfSpeech
+          ? `<span style="display:inline-block;margin-bottom:3px;padding:0 6px;border-radius:4px;background:#7864db26;${labelStyle}">${htmlText(sense.partOfSpeech)}</span>`
+          : '';
+        return `<div style="margin-top:8px">${partOfSpeech}${definitions}${examples}</div>`;
+      })
+      .filter(Boolean)
+      .join('');
+    if (!senses) continue;
+    const credit =
+      dictionary.provider === 'wordnet'
+        ? `<div style="margin-top:9px;${secondary}"><a href="${WORDNET_TERMS}" style="color:inherit">${WORDNET_CREDIT}</a></div>` +
+          `<!-- ${htmlText([WORDNET_COPYRIGHT, m['tubitle.wordnet.adaptation'](), PRINCETON_NOTICE].join(' '))} -->`
+        : '';
     sections.push(
-      [
-        `<strong>${htmlText(heading)}</strong>`,
-        ...senses.filter(Boolean).map(htmlText),
-      ].join('<br>')
+      `<section style="margin-top:14px;${divider}">` +
+        `<div dir="auto" style="${labelStyle}">${heading}</div>` +
+        (phonetics
+          ? `<div dir="auto" style="${secondary}">${phonetics}</div>`
+          : '') +
+        senses +
+        credit +
+        '</section>'
     );
   }
-  if (dictionaries.some((dictionary) => dictionary.provider === 'wordnet')) {
-    sections.push(
-      `<details><summary>${htmlText(m['tubitle.wordnet.license']())}</summary>` +
-        `<a href="${WORDNET_SITE}">${WORDNET_NAME}</a> · ${WORDNET_COPYRIGHT} ` +
-        `<a href="${WORDNET_LICENSE}">CC BY 4.0</a> · ${htmlText(m['tubitle.wordnet.adaptation']())}` +
-        `<p lang="en">${htmlText(PRINCETON_NOTICE)}</p>` +
-        `<a href="${PRINCETON_LICENSE}">Princeton WordNet</a></details>`
-    );
-  }
+
   if (item.kind === 'sentence' && item.analysis?.trim()) {
     const analysis = localizeAnalysisHeadings(item.analysis.trim(), {
       翻译: m['tubitle.library.analysis.translation'](),
@@ -75,20 +143,56 @@ function cardBack(item: LearningItem) {
       短语: m['tubitle.library.analysis.phrases'](),
       语境背景: m['tubitle.library.analysis.context'](),
     });
-    sections.push(htmlText(analysis));
+    const headings = [
+      m['tubitle.library.analysis.translation'](),
+      m['tubitle.library.analysis.structure'](),
+      m['tubitle.library.analysis.vocabulary'](),
+      m['tubitle.library.analysis.phrases'](),
+      m['tubitle.library.analysis.context'](),
+    ].map((heading) => heading.trim());
+    sections.push(
+      `<section dir="auto" style="margin-top:14px;${divider}">` +
+        analysis
+          .split(/\r?\n/)
+          .filter((line) => line.trim())
+          .map((line) => {
+            const heading = headings.find((heading) =>
+              line.trimStart().startsWith(heading)
+            );
+            return heading
+              ? `<div style="margin-top:8px"><strong>${htmlText(heading)}</strong> ${htmlText(line.trimStart().slice(heading.length).trimStart())}</div>`
+              : `<div>${htmlText(line)}</div>`;
+          })
+          .join('') +
+        '</section>'
+    );
   }
-  if (item.note.trim()) sections.push(htmlText(item.note.trim()));
+  if (note && !contextTranslation) {
+    sections.push(
+      `<div style="margin-top:14px;${divider}"><div style="${labelStyle}">${htmlText(m['tubitle.library.noteLabel']())}</div><div dir="auto">${htmlText(note)}</div></div>`
+    );
+  }
 
   const title = item.videoTitle.trim();
   if (item.videoId) {
     const href = htmlText(videoLink(item.videoId, item.startSeconds));
+    const time = formatVideoTime(item.startSeconds);
     sections.push(
-      `<a href="${href}">${htmlText(title || m['tubitle.library.anki.video']())}</a>`
+      `<div style="margin-top:16px;${divider}">` +
+        `<a href="${href}" style="color:inherit;font-weight:650;text-decoration:underline">${htmlText(m['tubitle.library.anki.video']())} · ${time}</a>` +
+        (title
+          ? `<div dir="auto" style="margin-top:4px;${secondary}">${htmlText(title)}</div>`
+          : '') +
+        '</div>'
     );
   } else if (title) {
-    sections.push(htmlText(title));
+    sections.push(
+      `<div dir="auto" style="margin-top:14px;${secondary}">${htmlText(title)}</div>`
+    );
   }
-  return sections.filter(Boolean).join('<br><br>');
+  return sections.length
+    ? `<div style="box-sizing:border-box;max-width:42rem;margin:12px auto 20px;padding:0 8px;text-align:start;font-size:.92em;line-height:1.56;overflow-wrap:anywhere">${sections.join('')}</div>`
+    : '';
 }
 
 export function learningAnkiTsv(items: readonly LearningItem[]) {

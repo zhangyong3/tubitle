@@ -19,7 +19,6 @@ export function createTranscriptPdf(
     continued: translate("续"),
     analysis: translate("句子解析"),
     contextBackground: translate("语境背景"),
-    wordNetCredit: (source) => translate("词义来源：{0} · CC BY 4.0", source),
     wordNetAdaptation: translate("节选释义和例句，重新排版。")
   });
 }

@@ -1,9 +1,30 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cuesToSentences, fetchEnglishSentences } from "./captions";
+import { captionWordStart, cuesToSentences, fetchEnglishSentences } from "./captions";
 
 afterEach(() => vi.unstubAllGlobals());
 
 describe("cuesToSentences", () => {
+  it("locates the clicked occurrence in the original cues of a combined subtitle", () => {
+    const [sentence] = cuesToSentences([
+      { text: "I was appalled,", startMs: 306000, endMs: 308000 },
+      { text: "really appalled at that behavior.", startMs: 309000, endMs: 312000 }
+    ]);
+    expect(sentence!.startMs).toBe(306000);
+    expect(captionWordStart(sentence!, sentence!.text.lastIndexOf("appalled"))).toBeGreaterThan(309000);
+  });
+
+  it("prefers YouTube's word timestamps to the estimated position within a cue", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ events: [{
+      tStartMs: 306000,
+      dDurationMs: 5000,
+      segs: [{ utf8: "I was", tOffsetMs: 0 }, { utf8: " appalled.", tOffsetMs: 3100 }]
+    }] }))));
+    const [sentence] = await fetchEnglishSentences([
+      { baseUrl: "https://www.youtube.com/api/timedtext", languageCode: "en", name: "English" }
+    ]);
+    expect(captionWordStart(sentence!, sentence!.text.indexOf("appalled"))).toBe(309100);
+  });
+
   it("bounds unpunctuated automatic captions from the reported conversation", () => {
     const fragments = [
       "straightforward and direct right right right right exactly so um what's another one Lindsay all right so could be better",

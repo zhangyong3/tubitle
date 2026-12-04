@@ -22,6 +22,7 @@ import {
 } from "./shared/offline-dictionary";
 import type {
   ExtensionSettings,
+  SubtitleLookupSource,
   TranscriptPanelFrameMessage,
   TranscriptPanelHostMessage,
   TranscriptPanelSnapshot,
@@ -308,7 +309,7 @@ function App() {
           setStudyFeedback({ videoId, text: `${formatCaptionTime(sentence.startMs)} 的译文已加入 PDF 旁批` });
         }).catch(() => setStudyFeedback({ videoId, text: "无法保存句子译文", error: true }));
       } else if (message.type === "LOOKUP_WORD") {
-        void search(message.word);
+        void search(message.word, true, message.subtitle);
       } else if (message.type === "OPEN_PANEL_TAB") {
         setActiveTab(message.tab);
       }
@@ -390,7 +391,7 @@ function App() {
     });
   }
 
-  async function search(input: string, saveToHistory = true) {
+  async function search(input: string, saveToHistory = true, subtitle?: SubtitleLookupSource) {
     const word = normalizeDictionaryText(input);
     if (!word) return;
     wordNetController.current?.abort();
@@ -404,9 +405,17 @@ function App() {
     const lookupSnapshot = transcriptRef.current;
     const lookupTargetLanguage = lookupLanguageRef.current;
     const lookupSentence = lookupSnapshot?.sentences[lookupSnapshot.activeIndex];
+    const source = subtitle ?? {
+      videoId: lookupSnapshot?.videoId,
+      videoTitle: lookupSnapshot?.videoTitle,
+      sourceLanguage: lookupSnapshot?.sourceLanguage,
+      startMs: lookupSentence?.startMs ?? lookupSnapshot?.currentTimeMs,
+      context: lookupSentence?.text,
+      translation: lookupSentence?.translation
+    };
     try {
       const entries = await (saveToHistory
-        ? recordDictionaryHistory(word, historyRetentionDaysRef.current, { videoId: lookupSnapshot?.videoId, videoTitle: lookupSnapshot?.videoTitle, startMs: lookupSentence?.startMs ?? lookupSnapshot?.currentTimeMs, context: lookupSentence?.text })
+        ? recordDictionaryHistory(word, historyRetentionDaysRef.current, { videoId: source.videoId, videoTitle: source.videoTitle, startMs: source.startMs, context: source.context })
         : getSidebarHistory()).catch(() => []);
       if (!controller.signal.aborted) {
         const saved = entries.find(item => item.type === "dictionary" && normalizeDictionaryWord(item.word) === normalizeDictionaryWord(word));
@@ -416,10 +425,10 @@ function App() {
         const entry = entries.find((item) => item.type === "dictionary" && normalizeDictionaryWord(item.word) === normalizeDictionaryWord(word));
         void sendMessage({ type: "LEARNING_SYNC_ENQUEUE", record: {
           clientRecordId: entry?.id || crypto.randomUUID(), kind: "word", text: word,
-          sourceLanguage: ((language) => language === "auto" ? undefined : language)(dictionaryLanguage(word, lookupSnapshot?.sourceLanguage)), targetLanguage: lookupTargetLanguage,
-          context: lookupSentence?.text || "", note: lookupSentence?.translation ? `语境译文：${lookupSentence.translation}` : "",
-          videoId: lookupSnapshot?.videoId || "", videoTitle: lookupSnapshot?.videoTitle || "",
-          startSeconds: Math.max(0, Math.floor((lookupSentence?.startMs ?? lookupSnapshot?.currentTimeMs ?? 0) / 1000))
+          sourceLanguage: ((language) => language === "auto" ? undefined : language)(dictionaryLanguage(word, source.sourceLanguage)), targetLanguage: lookupTargetLanguage,
+          context: source.context || "", note: source.translation ? `语境译文：${source.translation}` : "",
+          videoId: source.videoId || "", videoTitle: source.videoTitle || "",
+          startSeconds: Math.max(0, Math.floor((source.startMs ?? 0) / 1000))
         } }).catch(() => undefined);
       }
       if (controller.signal.aborted) return;

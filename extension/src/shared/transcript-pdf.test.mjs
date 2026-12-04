@@ -164,7 +164,7 @@ describe("localized PDF exports", () => {
     expect(checked).toBe(true);
   });
 
-  it("repeats the logo on later pages and shows the localized credit once on the final page", async () => {
+  it("repeats the logo on later pages and shows only a short credit on the final page", async () => {
     const rows = Array.from({ length: 60 }, (_, index) => ({
       startMs: index * 3000, text: "Learn one sentence at a time.", translation: "Ein Satz nach dem anderen.", highlights: [],
       words: index === 0 ? [{ word: "learn", senses: [{ partOfSpeech: "v", definitions: ["gain knowledge"], examples: [] }] }] : []
@@ -177,7 +177,8 @@ describe("localized PDF exports", () => {
     }
     const pages = pdf.getPages().map((page) => extractPageText(pdf, page));
     expect(pages.slice(0, -1).every((text) => !text.includes("CC BY 4.0"))).toBe(true);
-    expect(pages.at(-1)).toContain("Definitionen: Open English WordNet / Princeton WordNet · CC BY 4.0");
+    expect(pages.at(-1)).toContain("Open English WordNet / Princeton WordNet · CC BY 4.0");
+    expect(pages.at(-1)).not.toContain("Definitionen:");
   });
 
   it("downloads with the configured target language and the uniform product filename", async () => {

@@ -13,6 +13,8 @@ function normalizeDictionaryWord(value: string): string {
 export const WORDNET_NAME = "Open English WordNet";
 export const WORDNET_SITE = "https://en-word.net";
 export const WORDNET_LICENSE = "https://creativecommons.org/licenses/by/4.0/";
+export const WORDNET_TERMS = "https://github.com/globalwordnet/english-wordnet/blob/main/LICENSE.md";
+export const WORDNET_CREDIT = `${WORDNET_NAME} / Princeton WordNet · CC BY 4.0`;
 export const PRINCETON_LICENSE = "https://github.com/globalwordnet/english-wordnet/blob/main/WNDB_License.txt";
 export const WORDNET_COPYRIGHT = "© 2019–present The Open English WordNet Team.";
 export const PRINCETON_COPYRIGHT = "WordNet 3.1 Copyright 2011 by Princeton University. All rights reserved.";

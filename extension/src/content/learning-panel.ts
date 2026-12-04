@@ -3,7 +3,8 @@ import type {
   TranscriptPanelFrameMessage,
   TranscriptPanelHostMessage,
   TranscriptPanelSnapshot,
-  TranscriptPanelTab
+  TranscriptPanelTab,
+  SubtitleLookupSource
 } from "../shared/types";
 
 interface LearningPanelHandlers {
@@ -45,7 +46,7 @@ export class PageLearningPanel {
   private readonly extensionOrigin: string;
   private snapshot?: TranscriptPanelSnapshot;
   private pendingTab?: TranscriptPanelTab;
-  private pendingWord?: string;
+  private pendingLookup?: Extract<TranscriptPanelHostMessage, { type: "LOOKUP_WORD" }>;
   private frameReady = false;
   private visible = false;
   private playbackActive = false;
@@ -156,10 +157,11 @@ export class PageLearningPanel {
     this.post({ source: "tubitle-host", type: "OPEN_PANEL_TAB", tab });
   }
 
-  lookupWord(word: string): void {
+  lookupWord(word: string, subtitle: SubtitleLookupSource): void {
     this.openTab("dictionary");
-    if (this.frameReady) this.post({ source: "tubitle-host", type: "LOOKUP_WORD", word });
-    else this.pendingWord = word;
+    const message = { source: "tubitle-host", type: "LOOKUP_WORD", word, subtitle } as const;
+    if (this.frameReady) this.post(message);
+    else this.pendingLookup = message;
   }
 
   destroy(): void {
@@ -177,9 +179,9 @@ export class PageLearningPanel {
       if (this.snapshot) this.post({ source: "tubitle-host", type: "TRANSCRIPT_STATE", state: this.snapshot });
       this.post({ source: "tubitle-host", type: "PANEL_PLAYBACK", playing: this.playbackActive });
       if (this.pendingTab) this.post({ source: "tubitle-host", type: "OPEN_PANEL_TAB", tab: this.pendingTab });
-      if (this.pendingWord) {
-        this.post({ source: "tubitle-host", type: "LOOKUP_WORD", word: this.pendingWord });
-        this.pendingWord = undefined;
+      if (this.pendingLookup) {
+        this.post(this.pendingLookup);
+        this.pendingLookup = undefined;
       }
     } else if (message.type === "SET_SUBTITLE_MODE" && ["hidden", "bilingual", "source"].includes(message.mode)) {
       this.handlers.onSubtitleMode?.(message.mode);

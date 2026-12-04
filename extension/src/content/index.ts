@@ -8,7 +8,7 @@ import { historyNavigationAction } from "../shared/history-navigation";
 import { decodeTextEntities } from "../shared/text-entities";
 import { captionErrorNotice, CAPTION_NOTICE_DURATION_MS } from "./caption-errors";
 import { sourceLanguage, shouldSkipTranslation } from "../shared/languages";
-import { fetchBilingualCaptions } from "./captions";
+import { captionWordStart, fetchBilingualCaptions } from "./captions";
 import { PageLearningPanel } from "./learning-panel";
 import { SubtitleOverlay } from "./overlay";
 import { prefetchBatchPlan, type PrefetchBatchState } from "./prefetch";
@@ -157,9 +157,7 @@ const overlay = new SubtitleOverlay({
     if (pausedByHover && settings.resumeAfterHover && video) void video.play().catch(() => undefined);
     pausedByHover = false;
   },
-  onLookup: (word) => {
-    openDictionary(word);
-  },
+  onLookup: openDictionary,
   onCopy: async (word) => {
     await navigator.clipboard.writeText(word);
   },
@@ -482,10 +480,20 @@ async function analyzeCurrentSentence(): Promise<void> {
   }
 }
 
-function openDictionary(value: string): void {
-  if (stopIfExtensionDisconnected() || !captionSession) return;
+function openDictionary(value: string, sentence: CaptionSentence, offset: number): void {
+  if (stopIfExtensionDisconnected() || !captionSession || !captionVideoId || captionVideoId !== watchVideoId()) return;
   const word = normalizeDictionaryWord(value);
-  if (word) learningPanel.lookupWord(word);
+  if (!word) return;
+  learningPanel.lookupWord(word, {
+    videoId: captionVideoId,
+    videoTitle: currentVideoTitle(),
+    sourceLanguage: captionLanguage,
+    startMs: captionWordStart(sentence, offset),
+    context: sentence.text,
+    translation: subtitleTranslationEnabled(settings)
+      ? officialTranslations.get(sentence.id) || translations.get(translationKey(sentence, settings.provider))
+      : undefined
+  });
 }
 
 function activateSentence(index: number): void {

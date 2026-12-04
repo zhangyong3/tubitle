@@ -1,7 +1,7 @@
 import bidiFactory from "bidi-js";
 import fontkit from "@pdf-lib/fontkit";
 import { Cache, CustomFontEmbedder, degrees, PDFDocument, PDFFont, type PDFPage, PDFString, rgb } from "pdf-lib";
-import { PRINCETON_LICENSE, PRINCETON_NOTICE, WORDNET_COPYRIGHT, WORDNET_LICENSE, WORDNET_NAME, WORDNET_SITE } from "./wordnet";
+import { PRINCETON_LICENSE, PRINCETON_NOTICE, WORDNET_COPYRIGHT, WORDNET_CREDIT, WORDNET_LICENSE, WORDNET_NAME, WORDNET_SITE, WORDNET_TERMS } from "./wordnet";
 import { formatCaptionTime, type NoteParagraph, type NoteSection, type TranscriptNoteRow } from "./notes-pdf-row";
 
 interface FontFace { file: string; ranges: string; family?: string }
@@ -21,7 +21,6 @@ interface PdfLabels {
   continued: string;
   analysis: string;
   contextBackground: string;
-  wordNetCredit: (source: string) => string;
   wordNetAdaptation: string;
 }
 
@@ -168,7 +167,6 @@ export async function renderNotesPdf(
   pdf.setCreator("Tubitle");
 
   const hasWordNet = rows.some((row) => row.hasWordNet || row.words.length > 0);
-  const creditFooter = labels.wordNetCredit(`${WORDNET_NAME} / Princeton WordNet`);
   if (hasWordNet) {
     const notice = [
       `${WORDNET_NAME} (${WORDNET_SITE}) ${WORDNET_COPYRIGHT}`,
@@ -180,7 +178,7 @@ export async function renderNotesPdf(
     await pdf.attach(new TextEncoder().encode(notice), "WordNet-LICENSE.txt", { mimeType: "text/plain" });
   }
   const noteSections = rows.map((row) => getNoteSections(row, labels));
-  const glyph = await prepareFonts(pdf, [LABELS, labels.title, labels.source, labels.notes, labels.continued, title, hasWordNet ? creditFooter : "",
+  const glyph = await prepareFonts(pdf, [LABELS, labels.title, labels.source, labels.notes, labels.continued, title, hasWordNet ? WORDNET_CREDIT : "",
     ...rows.map((row) => row.text),
     ...noteSections.flatMap((sections) => sections.flatMap(({ paragraphs }) => paragraphs.map(({ text }) => text)))
   ].join("\n"), readAsset, language);
@@ -365,12 +363,12 @@ export async function renderNotesPdf(
   });
 
   if (hasWordNet) {
-    const runs = shape(creditFooter, 8);
+    const runs = shape(WORDNET_CREDIT, 8);
     const width = runs.reduce((total, run) => total + run.width, 0);
     draw(page, runs, MARGIN, 28, 8, muted);
     const link = pdf.context.obj({
       Type: "Annot", Subtype: "Link", Rect: [MARGIN, 26, MARGIN + width, 38], Border: [0, 0, 0],
-      A: { S: "URI", URI: PDFString.of("https://github.com/globalwordnet/english-wordnet/blob/main/LICENSE.md") }
+      A: { S: "URI", URI: PDFString.of(WORDNET_TERMS) }
     });
     page.node.addAnnot(pdf.context.register(link));
   }
