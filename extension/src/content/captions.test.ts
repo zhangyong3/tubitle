@@ -23,32 +23,34 @@ describe("cuesToSentences", () => {
   it("splits an oversized sentence at a clause rather than an arbitrary word", () => {
     const first = "We planned the whole journey carefully and brought enough food for everyone in our group";
     const second = "but the weather changed overnight and we had to find another route through the mountains before we could reach the village.";
-    const result = cuesToSentences([{ text: `${first}, ${second}`, startMs: 0, endMs: 12000 }]);
+    const result = cuesToSentences([{ text: `${first}, ${second}`, startMs: 0, endMs: 10000 }]);
     expect(result.map((item) => item.text)).toEqual([`${first},`, second]);
   });
 
-  it("keeps the screenshot sentence together even when it exceeds the preferred length", () => {
+  it("splits a sentence that runs longer than six seconds without losing text", () => {
     const first = "Don't spend the majority of your younger years sacrificing your health to make a living only to spend that very same";
     const second = "money in your later years trying to get your health back.";
     const result = cuesToSentences([
       { text: first, startMs: 137000, endMs: 148000 },
       { text: second, startMs: 148000, endMs: 153000 }
     ]);
-    expect(result.map((item) => item.text)).toEqual([`${first} ${second}`]);
-    expect(result[0]).toMatchObject({ startMs: 137000, endMs: 153000 });
+    expect(result.map((item) => item.text).join(" ")).toBe(`${first} ${second}`);
+    expect(result.every((item) => item.endMs - item.startMs <= 6000)).toBe(true);
+    expect(result[0]?.startMs).toBe(137000);
+    expect(result.at(-1)?.endMs).toBe(153000);
   });
 
-  it("packs short complete sentences within the preferred length", () => {
+  it("packs short complete sentences within the time budget", () => {
     const result = cuesToSentences([{ text: "Hello there. Welcome back! Let's begin.", startMs: 0, endMs: 3000 }]);
     expect(result.map((item) => item.text)).toEqual(["Hello there. Welcome back! Let's begin."]);
   });
 
-  it("does not split an unfinished sentence at a long pause", () => {
+  it("splits even unpunctuated fragments at a long pause", () => {
     const result = cuesToSentences([
       { text: "Keep the same", startMs: 0, endMs: 1000 },
       { text: "sentence together.", startMs: 4000, endMs: 6000 }
     ]);
-    expect(result.map((item) => item.text)).toEqual(["Keep the same sentence together."]);
+    expect(result.map((item) => item.text)).toEqual(["Keep the same", "sentence together."]);
   });
 
   it("merges caption fragments into natural sentences", () => {
@@ -70,40 +72,30 @@ describe("cuesToSentences", () => {
 
   it("keeps a long single sentence intact without losing words", () => {
     const text = "We started walking through the quiet forest, and after we passed several streams and steep hills we found a small cabin, but nobody was home so we continued toward the lake where we planned to rest.";
-    const result = cuesToSentences([{ text, startMs: 2000, endMs: 14000 }]);
+    const result = cuesToSentences([{ text, startMs: 2000, endMs: 8000 }]);
     expect(result).toHaveLength(1);
     expect(result.map((item) => item.text).join(" ")).toBe(text);
     expect(result[0]?.startMs).toBe(2000);
-    expect(result.at(-1)?.endMs).toBe(14000);
+    expect(result.at(-1)?.endMs).toBe(8000);
   });
 
-  it("starts another caption before adding a sentence that exceeds the length budget", () => {
-    const first = "a".repeat(59) + ".";
-    const second = "b".repeat(58) + ".";
-    const third = "Next.";
-    const result = cuesToSentences([{ text: `${first} ${second} ${third}`, startMs: 0, endMs: 12500 }]);
-    expect(result.map((item) => item.text)).toEqual([`${first} ${second}`, third]);
-    expect(result[0]?.text).toHaveLength(120);
-    expect(result[0]?.endMs).toBeLessThan(result[1]!.startMs);
-    expect(result.at(-1)?.endMs).toBe(12500);
+  it("does not merge two short sentences whose combined duration exceeds six seconds", () => {
+    const result = cuesToSentences([
+      { text: "First sentence.", startMs: 0, endMs: 4000 },
+      { text: "Second sentence.", startMs: 4000, endMs: 8000 }
+    ]);
+    expect(result.map((item) => item.text)).toEqual(["First sentence.", "Second sentence."]);
   });
 
-  it("keeps a sentence below 200 characters intact between short sentences", () => {
-    const long = "This sentence " + "continues ".repeat(15) + "until here.";
-    const result = cuesToSentences([{ text: `Before. ${long} After.`, startMs: 0, endMs: 10000 }]);
-    expect(result.map((item) => item.text)).toEqual(["Before.", long, "After."]);
-  });
-
-  it("packs Chinese sentences only at complete sentence boundaries", () => {
-    const first = "短句。";
-    const long = "这是一个很长但必须完整显示的句子".repeat(10) + "。";
-    const result = cuesToSentences([{ text: `${first}${long}下一句。最后一句！`, startMs: 0, endMs: 10000 }]);
-    expect(result.map((item) => item.text)).toEqual([first, long, "下一句。最后一句！"]);
+  it("merges complete Chinese sentences when they fit the time and reading budgets", () => {
+    const text = "短句。下一句。最后一句！";
+    const result = cuesToSentences([{ text, startMs: 0, endMs: 6000 }]);
+    expect(result.map((item) => item.text)).toEqual([text]);
   });
 
   it("keeps unpunctuated fragments below 200 characters intact", () => {
     const text = "an unfinished sentence ".repeat(8).trim();
-    expect(cuesToSentences([{ text, startMs: 0, endMs: 10000 }]).map((item) => item.text)).toEqual([text]);
+    expect(cuesToSentences([{ text, startMs: 0, endMs: 6000 }]).map((item) => item.text)).toEqual([text]);
   });
 
   it("preserves exactly 200 characters and splits only above that limit", () => {
@@ -122,32 +114,43 @@ describe("cuesToSentences", () => {
     const second = "the weather changed overnight so we had to find another route through the mountains before we could reach the village safely";
     const result = cuesToSentences([
       { text: first, startMs: 0, endMs: 5000 },
-      { text: second, startMs: 5700, endMs: 12000 }
+      { text: second, startMs: 5700, endMs: 11700 }
     ]);
     expect(result.map((item) => item.text)).toEqual([first, second]);
-    expect(result.map((item) => [item.startMs, item.endMs])).toEqual([[0, 5000], [5700, 12000]]);
+    expect(result.map((item) => [item.startMs, item.endMs])).toEqual([[0, 5000], [5700, 11700]]);
   });
 
   it("prefers a clause connector in an unpunctuated oversized cue", () => {
     const first = "We discussed all the details of our journey and made sure that everyone understood the plan";
     const second = "but the weather changed overnight forcing everyone to find another route through the mountains before reaching the village";
-    const result = cuesToSentences([{ text: `${first} ${second}`, startMs: 0, endMs: 12000 }]);
+    const result = cuesToSentences([{ text: `${first} ${second}`, startMs: 0, endMs: 10000 }]);
     expect(result.map((item) => item.text)).toEqual([first, second]);
   });
 
   it("bounds Chinese sentences without spaces and keeps every character", () => {
-    const first = "我们需要完整表达这个想法".repeat(8) + "，";
-    const second = "然后继续说明接下来需要完成的事情".repeat(9) + "。";
+    const first = "我们需要完整表达这个想法".repeat(4) + "，";
+    const second = "然后继续说明接下来需要完成的事情".repeat(3) + "。";
     const text = first + second;
-    const result = cuesToSentences([{ text, startMs: 0, endMs: 12000 }]);
+    const result = cuesToSentences([{ text, startMs: 0, endMs: 10000 }]);
     expect(result.map((item) => item.text)).toEqual([first, second]);
-    expect(result.every((item) => item.text.length <= 200)).toBe(true);
+    expect(result.every((item) => item.text.length <= 50)).toBe(true);
     expect(result.map((item) => item.text).join("")).toBe(text);
+  });
+
+  it("splits fast unpunctuated Chinese at an original cue boundary within six seconds", () => {
+    const first = "今天我们来看看这个网站有什么变化".repeat(2);
+    const second = "这里可以找到新的域名也可以注册账户".repeat(2);
+    const result = cuesToSentences([
+      { text: first, startMs: 0, endMs: 3000 },
+      { text: second, startMs: 3000, endMs: 6000 }
+    ]);
+    expect(result.map((item) => item.text)).toEqual([first, second]);
+    expect(result.map(({ startMs, endMs }) => [startMs, endMs])).toEqual([[0, 3000], [3000, 6000]]);
   });
 
   it("bounds text with no usable boundaries without breaking Unicode characters", () => {
     const text = "字" + "😀".repeat(250);
-    const result = cuesToSentences([{ text, startMs: 0, endMs: 12000 }]);
+    const result = cuesToSentences([{ text, startMs: 0, endMs: 10000 }]);
     expect(result.every((item) => item.text.length <= 200)).toBe(true);
     expect(result.map((item) => item.text).join("")).toBe(text);
     expect(result.every((item) => !/^[\uDC00-\uDFFF]|[\uD800-\uDBFF]$/u.test(item.text))).toBe(true);

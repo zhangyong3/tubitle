@@ -56,9 +56,10 @@ interface PositionedCue extends CaptionCue {
 }
 
 // Pack short sentences to this size, but preserve individual sentences up to 200.
-const CAPTION_LENGTH = 120;
-const MAX_CAPTION_LENGTH = 200;
-const MIN_CLAUSE_LENGTH = 80;
+const MAX_CAPTION_DURATION_MS = 6_000;
+// Reading budget approximates display width. Dense CJK text gets a shorter cap.
+const MAX_READING_UNITS = 200;
+const WIDE_CAPTION_CHARACTER = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}，。！？；：、]/u;
 const JOIN_GAP_MS = 1400;
 
 function isRollingPrefix(prefix: string, text: string): boolean {
@@ -94,14 +95,21 @@ function isAbbreviation(text: string, period: number): boolean {
 
 function splitOversizedSentence(
   text: string, start: number, end: number, breaks: Map<number, number>,
+  fits: (start: number, end: number) => boolean,
   emit: (start: number, end: number) => void
 ) {
-  while (end - start > MAX_CAPTION_LENGTH) {
-    const window = text.slice(start, start + MAX_CAPTION_LENGTH + 1);
+  while (!fits(start, end)) {
+    let limit = start;
+    while (limit < end) {
+      const next = limit + (text.codePointAt(limit)! > 0xffff ? 2 : 1);
+      if (limit > start && !fits(start, next)) break;
+      limit = next;
+    }
+    const window = text.slice(start, limit + 1);
     const candidates = [...window.matchAll(/ +|(?<=[，；：、—])(?=\S)/gu)].flatMap((match) => {
       const cut = start + match.index;
       const next = cut + match[0].length;
-      if (cut === start || cut - start > MAX_CAPTION_LENGTH) return [];
+      if (cut === start || cut > limit) return [];
       const left = text.slice(start, cut);
       const right = text.slice(next, Math.min(end, next + 40));
       const pause = breaks.get(next);
@@ -111,14 +119,14 @@ function splitOversizedSentence(
         pause !== undefined ? 1 : 0;
       return [{ cut, next, score }];
     });
-    const natural = candidates.filter(({ cut, next }) => cut - start >= MIN_CLAUSE_LENGTH && end - next >= 40);
+    const natural = candidates.filter(({ cut, next }) => cut - start >= Math.min(80, Math.floor((limit - start) / 2)) && end > next);
     const boundary = natural.sort((a, b) => b.score - a.score || b.cut - a.cut)[0] ?? candidates.at(-1);
     // Fall back to character boundaries only for text without usable spaces or
     // clause punctuation (e.g. unpunctuated CJK), preserving surrogate pairs.
-    let cut = boundary?.cut ?? start + MAX_CAPTION_LENGTH;
-    if (!boundary && /[\uD800-\uDBFF]/u.test(text[cut - 1]!)) cut--;
+    const cut = boundary?.cut ?? limit;
     emit(start, cut);
     start = boundary?.next ?? cut;
+    if (text[start] === " ") start++;
   }
   if (start < end) emit(start, end);
 }
@@ -130,7 +138,7 @@ function normalizeCues(input: CaptionCue[]): CaptionCue[] {
     .sort((left, right) => left.startMs - right.startMs);
 }
 
-function groupCaptionCues(input: CaptionCue[], preferredLength: number): CaptionSentence[] {
+function groupCaptionCues(input: CaptionCue[]): CaptionSentence[] {
   const ordered = normalizeCues(input);
   const sentences: CaptionSentence[] = [];
   let block: PositionedCue[] = [];
@@ -139,9 +147,18 @@ function groupCaptionCues(input: CaptionCue[], preferredLength: number): Caption
   function flushBlock() {
     if (!block.length) return;
     const breaks = new Map(block.map((cue, index) => [cue.offset, cue.startMs - (block[index - 1]?.endMs ?? cue.startMs)]));
-    let cueIndex = 0;
+    const readingUnits = [0];
+    for (let i = 0; i < text.length; i++) {
+      readingUnits.push(readingUnits[i]! + (WIDE_CAPTION_CHARACTER.test(text[i]!) ? 4 : 1));
+    }
     const timeAt = (offset: number) => {
-      while (block[cueIndex + 1] && offset >= block[cueIndex + 1]!.offset) cueIndex++;
+      let cueIndex = 0;
+      let high = block.length;
+      while (cueIndex + 1 < high) {
+        const middle = (cueIndex + high) >>> 1;
+        if (block[middle]!.offset <= offset) cueIndex = middle;
+        else high = middle;
+      }
       const cue = block[cueIndex]!;
       const fraction = Math.min(1, (offset - cue.offset) / cue.text.length);
       const end = block[cueIndex + 1]
@@ -149,6 +166,9 @@ function groupCaptionCues(input: CaptionCue[], preferredLength: number): Caption
         : cue.endMs;
       return cue.startMs + fraction * Math.max(0, end - cue.startMs);
     };
+    const fits = (start: number, end: number) =>
+      readingUnits[end]! - readingUnits[start]! <= MAX_READING_UNITS &&
+      timeAt(end) - timeAt(start) <= MAX_CAPTION_DURATION_MS;
     const emit = (start: number, end: number) => {
       const startMs = timeAt(start);
       const endMs = timeAt(end);
@@ -158,16 +178,16 @@ function groupCaptionCues(input: CaptionCue[], preferredLength: number): Caption
     let captionEnd = 0;
     const appendSentence = (start: number, end: number) => {
       if (start >= end) return;
-      if (end - start > MAX_CAPTION_LENGTH) {
+      if (!fits(start, end)) {
         if (captionEnd > captionStart) emit(captionStart, captionEnd);
-        splitOversizedSentence(text, start, end, breaks, emit);
+        splitOversizedSentence(text, start, end, breaks, fits, emit);
         captionStart = captionEnd = end;
         return;
       }
       // Preserve complete sentences unless they exceed the hard reading limit.
       if (captionStart === captionEnd) captionStart = start;
       if (captionEnd > captionStart &&
-        (end - captionStart > preferredLength || (breaks.get(start) ?? 0) > JOIN_GAP_MS)) {
+        !fits(captionStart, end)) {
         emit(captionStart, captionEnd);
         captionStart = start;
       }
@@ -193,6 +213,7 @@ function groupCaptionCues(input: CaptionCue[], preferredLength: number): Caption
       ? removeOverlap(previous.text, cue.text)
       : cue.text;
     if (!addition) continue;
+    if (previous && cue.startMs - previous.endMs > JOIN_GAP_MS) flushBlock();
     const offset = text.length + (text ? 1 : 0);
     block.push({ ...cue, text: addition, offset });
     text += (text ? " " : "") + addition;
@@ -202,7 +223,7 @@ function groupCaptionCues(input: CaptionCue[], preferredLength: number): Caption
 }
 
 export function cuesToSentences(input: CaptionCue[]): CaptionSentence[] {
-  return groupCaptionCues(input, CAPTION_LENGTH);
+  return groupCaptionCues(input);
 }
 
 function json3Cues(body: string): CaptionCue[] | undefined {
