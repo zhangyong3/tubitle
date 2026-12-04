@@ -65,6 +65,7 @@ package-lock.json
 
 # Runtime image uploads (no-storage local fallback)
 /public/uploads/
+/public/pdf-fonts/
 
 # Private podcast files and per-deployment worker settings
 data/podcasts/

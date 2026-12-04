@@ -445,3 +445,33 @@ test('activity uploads require the session owner, reject invalid data and return
   for(const patch of [{days:[{day:'2026-02-31',sentences:2,durationMs:10}]},{days:[{day:'2026-11-26',sentences:-1,durationMs:10}]},{userId:'someone-else'}]) assert.equal((await handleExtensionLearning(request({...body,...patch}))).status,400);
   assert.equal((await learning.list(login.userId)).total,0);
 });
+
+test('date-range exports include all records for the account and exclude the next day', async () => {
+  const start = new Date('2026-12-01T16:00:00.000Z');
+  const end = new Date('2026-12-02T16:00:00.000Z');
+  const owner = 'range-export';
+  await db().insert(user).values({ id: owner, name: 'Export', email: 'export@example.test' });
+  const rows = Array.from({ length: 25 }, (_, index) => ({
+    ...input,
+    kind: index % 2 ? 'word' : 'sentence',
+    id: `range-${index}`,
+    clientRecordId: `range-${index}`,
+    userId: owner,
+    context: '',
+    translation: '',
+    note: '',
+    videoTitle: '',
+    createdAt: new Date(start.getTime() + index * 1000),
+    updatedAt: start,
+  }));
+  await db().insert(learningRecord).values([
+    ...rows,
+    { ...rows[0], id: 'range-before', clientRecordId: 'range-before', createdAt: new Date(start.getTime() - 1) },
+    { ...rows[0], id: 'range-after', clientRecordId: 'range-after', createdAt: end },
+    { ...rows[0], id: 'range-deleted', clientRecordId: 'range-deleted', deletedAt: start },
+    { ...rows[0], id: 'range-other-user', clientRecordId: 'range-other-user', userId: 'bob' },
+  ]);
+
+  const exported = await learning.exportRecords(owner, { start, end });
+  assert.deepEqual(exported.map((row: { id: string }) => row.id), rows.toReversed().map((row) => row.id));
+});

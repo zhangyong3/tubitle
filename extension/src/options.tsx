@@ -354,7 +354,7 @@ export function App({ initialCategory = "general", languageSetup = false, extens
             <div className="dictionary-card-heading">
               <h2>{t("离线词典")}</h2>
               <a className="dictionary-help" href={offlineGuideUrl} target="_blank" rel="noopener noreferrer"
-                aria-label={t("离线词典使用指南")} title={t("离线词典使用指南")}>?</a>
+                aria-label={t("如何使用离线词典")} data-tooltip={t("如何使用离线词典")}>?</a>
             </div>
             <input ref={dictionaryDirectoryInput} hidden multiple type="file" {...({ webkitdirectory: "" } as { webkitdirectory: string })} onChange={(event) => void chooseDictionaryDirectory(event)} />
             {form.offlineDictionary.configured ? (

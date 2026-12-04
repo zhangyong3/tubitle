@@ -43,7 +43,7 @@ export function SiteFooter({
   socials?: FooterSocial[];
   copyright?: string;
   /** Style of the "Built with ShipAny" attribution. */
-  builtWith?: 'pill' | 'text';
+  builtWith?: 'pill' | 'text' | false;
 }) {
   const year = new Date().getFullYear();
 
@@ -141,8 +141,8 @@ export function SiteFooter({
 
         {/* Bottom bar */}
         <div className="mt-6 flex flex-col gap-3 border-t border-neutral-800 pt-5 sm:flex-row sm:items-center sm:justify-between">
-          <BuiltWithShipAny variant={builtWith} className="text-neutral-200" />
-          <span className="text-sm text-neutral-400">
+          {builtWith && <BuiltWithShipAny variant={builtWith} className="text-neutral-200" />}
+          <span className="text-sm text-neutral-400 sm:ml-auto">
             {copyright ||
               m['landing.footer.copyright']({ year, appName: envConfigs.app_name })}
           </span>

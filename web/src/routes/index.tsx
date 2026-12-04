@@ -32,7 +32,7 @@ function HomePage() {
         <FAQ />
         <CTA />
       </main>
-      <Footer />
+      <Footer hideAttribution />
     </div>
   );
 }

@@ -84,7 +84,10 @@ it("shows online, offline, and custom dictionaries on the same settings page", (
   expect(html).toContain("Offline dictionary");
   expect(html).toContain('aria-label="Add custom dictionary"');
   expect(html).toContain('href="https://tubitle.com/offline-dictionary"');
-  expect(render("zh-CN", "dictionary")).toContain('href="https://tubitle.com/zh/offline-dictionary"');
+  expect(html).toContain('data-tooltip="How to use the offline dictionary"');
+  const chinese = render("zh-CN", "dictionary");
+  expect(chinese).toContain('href="https://tubitle.com/zh/offline-dictionary"');
+  expect(chinese).toContain('data-tooltip="如何使用离线词典"');
   expect(html).toContain('id="dictionary-languages-bing">Mainly supports English and Chinese');
 });
 

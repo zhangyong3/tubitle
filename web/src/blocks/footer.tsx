@@ -1,7 +1,7 @@
 import { m } from '@/paraglide/messages.js';
 import { SiteFooter } from '@/components/site-footer';
 
-export function Footer() {
+export function Footer({ hideAttribution = false }: { hideAttribution?: boolean }) {
   return (
     <SiteFooter
       columns={[
@@ -40,7 +40,7 @@ export function Footer() {
           ],
         },
       ]}
-      builtWith="text"
+      builtWith={hideAttribution ? false : 'text'}
     />
   );
 }

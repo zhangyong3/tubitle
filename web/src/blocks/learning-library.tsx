@@ -2,7 +2,7 @@ import { SavedDictionaries } from './saved-dictionaries';
 import { readDictionarySnapshots } from '@/lib/dictionary-snapshots';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { BookOpen, ChevronDown, ChevronLeft, ChevronRight, Download, Pause, Play, RotateCcw, Search, Trash2 } from 'lucide-react';
+import { BookOpen, ChevronDown, ChevronLeft, ChevronRight, Pause, Play, RotateCcw, Search, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useSession } from '@/core/auth/client';
 import { apiDelete, apiGet, apiPatch } from '@/lib/api-client';
@@ -14,6 +14,7 @@ import { useConfirm } from '@/hooks/use-confirm';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { LearningPlayer, type LearningPlayerHandle } from './learning-player';
+import { LearningExportDialog } from './learning-export-dialog';
 import { WordNetDefinition } from './wordnet-definition';
 
 export function LearningLibrary() {
@@ -79,7 +80,7 @@ export function LearningLibrary() {
     <a className="tt-skip" href="#study-detail">{m['tubitle.library.skip']()}</a>
     <aside className="tt-study-sidebar" aria-label={m['tubitle.library.history']()}>
       <header className="tt-study-overview">
-        <div className="tt-study-title"><h1>{m['tubitle.library.title']()}</h1><a href="/api/learning/export" className="tt-export" aria-label={m['tubitle.library.export']()} title={m['tubitle.library.export']()}><Download size={17} /></a></div>
+        <div className="tt-study-title"><h1>{m['tubitle.library.title']()}</h1><LearningExportDialog /></div>
         <div className="tt-study-stats" aria-busy={query.isPending}>
           {[
             { label: m['tubitle.library.total'](), value: summary?.total },

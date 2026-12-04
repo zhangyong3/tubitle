@@ -1,4 +1,5 @@
 import { readFileSync, realpathSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { tanstackStart } from '@tanstack/react-start/plugin/vite';
 import { paraglideVitePlugin } from '@inlang/paraglide-js';
 import mdx from '@mdx-js/rollup';
@@ -8,6 +9,7 @@ import { nitro } from 'nitro/vite';
 import { defineConfig } from 'vite';
 
 import { loadEnvFiles } from './src/lib/env.ts';
+import { copyPdfFontAssets } from './scripts/pdf-font-assets.mjs';
 
 // Populate process.env from .env.local / .env.{NODE_ENV} / .env for the
 // dev server and build process (Vite only exposes VITE_* via import.meta.env;
@@ -68,6 +70,12 @@ export default defineConfig({
       : {},
   },
   plugins: [
+    {
+      name: 'tubitle-pdf-fonts',
+      async configResolved({ root, publicDir }) {
+        await copyPdfFontAssets(root, resolve(publicDir, 'pdf-fonts'), null);
+      },
+    },
     // MDX must run before the react plugin so JSX in compiled MDX gets transformed.
     // .claude/ holds agent skills served verbatim (`?raw`) — never compile them.
     {

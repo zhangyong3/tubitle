@@ -188,12 +188,16 @@ export async function remove(userId: string, id: string) {
     })
     .where(and(owned(userId), eq(learningRecord.id, id)));
 }
-export async function exportRecords(userId: string) {
+export async function exportRecords(userId: string, range?: { start: Date; end: Date }) {
   return db()
     .select(publicColumns)
     .from(learningRecord)
-    .where(owned(userId))
-    .orderBy(desc(learningRecord.createdAt));
+    .where(and(
+      owned(userId),
+      range ? gte(learningRecord.createdAt, range.start) : undefined,
+      range ? lt(learningRecord.createdAt, range.end) : undefined
+    ))
+    .orderBy(desc(learningRecord.createdAt), desc(learningRecord.id));
 }
 
 export { savePlayback as saveActivity } from '@/lib/member-usage';

@@ -37,8 +37,9 @@
       .dictionary-card-heading{display:flex;align-items:center;justify-content:space-between;gap:8px}
       .compact-settings .dictionary-card-heading h2{margin:0}
       .dictionary-help,.dictionary-row-button{display:grid;place-items:center;flex:none;width:26px;height:26px;padding:0;font-weight:650;color:var(--accent)}
-      .dictionary-help{width:20px;height:20px;border:1px solid currentColor;border-radius:50%;text-decoration:none;font-size:12px}
+      .dictionary-help{position:relative;width:20px;height:20px;border:1px solid currentColor;border-radius:50%;text-decoration:none;font-size:12px}
       .dictionary-help:hover{color:#ddd0ff}
+      .dictionary-help:is(:hover,:focus-visible)::after{content:attr(data-tooltip);position:absolute;z-index:1;inset-block-start:calc(100% + 6px);inset-inline-end:0;width:max-content;max-width:240px;padding:5px 8px;border:1px solid #555;border-radius:6px;background:#333;color:#eee;font-size:12px;font-weight:500;pointer-events:none}
       .custom-dictionary-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr) auto;gap:8px;align-items:start;margin-top:8px}
       .custom-dictionary-field{display:grid;gap:3px;min-width:0}
       .custom-dictionary-row .dictionary-row-button{margin-top:24px}

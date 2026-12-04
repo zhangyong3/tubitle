@@ -1,16 +1,10 @@
 import { normalizeDictionaryWord } from "./dictionary-lookup";
 import type { DictionaryHistoryEntry, SidebarHistoryEntry } from "./sidebar-history";
 import type { TranscriptPanelSnapshot } from "./types";
-import type { WordNetSense } from "./wordnet";
+import type { TranscriptNoteRow } from "../../../web/src/lib/notes-pdf-row";
 
-export interface TranscriptNoteRow {
-  startMs: number;
-  text: string;
-  highlights: Array<{ start: number; end: number }>;
-  words: Array<{ word: string; senses: WordNetSense[] }>;
-  translation?: string;
-  explanation?: string;
-}
+export type { TranscriptNoteRow } from "../../../web/src/lib/notes-pdf-row";
+export { formatCaptionTime } from "../../../web/src/lib/notes-pdf-row";
 
 export function captionWords(text: string) {
   return text.matchAll(/\p{L}+(?:['’-]\p{L}+)*/gu);
@@ -115,14 +109,4 @@ export function buildTranscriptNotes(snapshot: TranscriptPanelSnapshot, history:
     row.translation = snapshot.sentences[index]!.translation?.trim() || savedTranslations.get(index);
   });
   return rows;
-}
-
-export function formatCaptionTime(valueMs: number): string {
-  if (!Number.isFinite(valueMs) || valueMs < 0) return "00:00";
-  const seconds = Math.floor(valueMs / 1000);
-  const hours = Math.floor(seconds / 3600);
-  const minutes = Math.floor(seconds % 3600 / 60);
-  const remainder = seconds % 60;
-  const pad = (value: number) => String(value).padStart(2, "0");
-  return hours ? `${hours}:${pad(minutes)}:${pad(remainder)}` : `${pad(minutes)}:${pad(remainder)}`;
 }
