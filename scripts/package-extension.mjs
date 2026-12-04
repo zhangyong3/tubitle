@@ -6,7 +6,14 @@ const root = resolve(import.meta.dirname, "..");
 const extension = resolve(root, "extension");
 const dist = resolve(extension, "dist");
 const manifest = JSON.parse(await readFile(resolve(dist, "manifest.json"), "utf8"));
-const archive = resolve(extension, `tubitle-v${manifest.version}.zip`);
+const release = process.argv.includes("--release");
+const archive = resolve(extension, `tubitle-v${manifest.version}${release ? "" : "-local"}.zip`);
+
+const hosts = manifest.host_permissions;
+if (release && (!hosts.includes("https://tubitle.com/*") ||
+    hosts.some((host) => /^https?:\/\/(?:127\.0\.0\.1|localhost|\[::1\])(?=[:/])/.test(host)))) {
+  throw new Error("发布包必须使用 https://tubitle.com，且不能声明本地服务权限");
+}
 
 await rm(archive, { force: true });
 

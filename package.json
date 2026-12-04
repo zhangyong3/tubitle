@@ -1,6 +1,6 @@
 {
   "name": "tubetitle",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "private": true,
   "workspaces": [
     "extension"
@@ -10,6 +10,7 @@
     "build:extension": "npm run build -w @tubetitle/extension",
     "package": "npm run package:extension",
     "package:extension": "npm run build:extension && node scripts/package-extension.mjs",
+    "package:chrome": "node scripts/build-extension.mjs --release && node scripts/package-extension.mjs --release",
     "dev:extension": "npm run dev -w @tubetitle/extension",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "npm run test --workspaces --if-present"

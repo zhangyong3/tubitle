@@ -1,6 +1,10 @@
 import type { ExtensionSettings } from "./types";
 
-export const LOCAL_TRANSLATION_ORIGIN = "http://127.0.0.1:18081";
+declare const __TUBITLE_TRANSLATION_URL__: string | undefined;
+
+export const LOCAL_TRANSLATION_ORIGIN = typeof __TUBITLE_TRANSLATION_URL__ === "string"
+  ? __TUBITLE_TRANSLATION_URL__
+  : "http://127.0.0.1:18081";
 
 export function tubitleConnection(settings: Pick<ExtensionSettings, "tubitleBaseUrl" | "tubitleApiKey">) {
   const url = new URL(settings.tubitleBaseUrl.trim() || LOCAL_TRANSLATION_ORIGIN);

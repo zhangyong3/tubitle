@@ -3,7 +3,7 @@
   "name": "__MSG_extensionName__",
   "default_locale": "en",
   "description": "__MSG_extensionDescription__",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "minimum_chrome_version": "120",
   "permissions": ["alarms", "storage", "unlimitedStorage", "activeTab", "clipboardWrite"],
   "host_permissions": [
@@ -12,7 +12,6 @@
     "https://tmt.tencentcloudapi.com/*",
     "https://api.cognitive.microsofttranslator.com/*",
     "https://translation.googleapis.com/*",
-    "http://127.0.0.1:18081/*",
     "https://en-word.net/*"
   ],
   "optional_host_permissions": ["https://*/*", "http://*/*"],

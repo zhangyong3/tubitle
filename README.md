@@ -36,12 +36,16 @@ npm run build
 生成可分发的 ZIP 安装包：
 
 ```bash
-npm run package
+npm run package         # 本地调试 ZIP
+npm run package:chrome  # Chrome 应用商店 ZIP
 ```
 
-命令会先执行生产构建，再生成 `extension/tubitle-v<版本号>.zip`。ZIP 根目录直接包含 `manifest.json`，可用于发布或上传 Chrome 扩展商店。
+- 本地调试用 `npm run package`，生成 `extension/tubitle-v<版本号>-local.zip`。网站和独立翻译服务默认分别使用 `http://127.0.0.1:3100` 和 `http://127.0.0.1:18081`。可用 `TUBITLE_SITE_URL` 和 `TUBITLE_TRANSLATION_URL` 覆盖本地构建地址。解压后在 `chrome://extensions` 开启开发者模式，选择「加载已解压的扩展程序」。
+- 发布到 Chrome 应用商店用 `npm run package:chrome`，生成 `extension/tubitle-v<版本号>.zip`。Tubitle 服务固定使用 `https://tubitle.com`，本地环境变量不会覆盖它。ZIP 根目录包含 `manifest.json`，可以直接上传。
 
-固定申请的服务地址包括腾讯云、Microsoft、Google 翻译和 Tubitle 自研翻译服务的 `http://127.0.0.1:18081`。自定义 Microsoft Endpoint 与大模型 Base URL 会在保存时由浏览器请求对应的可选主机权限。
+日常开发可用 `npm run dev:extension` 监听源码变化，并加载 `extension/dist`。
+
+自定义 Microsoft Endpoint 与大模型 Base URL 会在保存时由浏览器请求对应的可选主机权限。
 
 ## 项目结构
 
@@ -78,7 +82,7 @@ npm run build
 
 同步直接使用网站登录会话，没有连接码、手动连接或补传功能。退出登录或会话过期停止上传；切换账户时清除旧账户待上传队列。本地历史不受影响。上传失败保留已登录账户的队列，每分钟重试（最多 1000 条）。日字幕额度的服务端执行仍待接入。
 
-本地网站：`cd web && pnpm dev`，打开 `http://127.0.0.1:3100/zh`。发行构建由开发者设置网站域名，例如 `TUBITLE_SITE_URL=https://your-domain.example npm run package`；构建会将网站地址和对应访问权限写入扩展，用户无需配置。扩展和登录网站须使用同一 Chrome 配置文件。完整接口和隐私边界见 `web/docs/learning-api.md`。
+本地网站：`cd web && pnpm dev`，打开 `http://127.0.0.1:3100/zh`。商店包通过 `npm run package:chrome` 构建，固定连接 `https://tubitle.com`。扩展和登录网站须使用同一 Chrome 配置文件。完整接口和隐私边界见 `web/docs/learning-api.md`。
 
 ### 插件历史记录
 
@@ -100,7 +104,7 @@ AI 语句分析使用 SSE 流式输出，收到正文后立即显示。连接中
 
 选择「使用自己的 API Key」后才显示 Microsoft / Google 翻译配置，以及 OpenAI 兼容大模型的接口地址、密钥和模型。自备 API 请求从插件直接发送到服务商，不要求 Tubitle 登录，不消耗 Tubitle 额度；费用由用户的 API 账户承担。个人密钥只存在本机，切回平台模式仍保留配置但不再使用。两种模式在登录后都会自动上传学习记录。
 
-开发者发行时设置 `TUBITLE_SITE_URL=https://your-domain.example`，构建会写入网站地址及对应访问权限。平台翻译通过该网站的 `/api/extension/translation`，供应商地址和密钥从 Web 后台管理，切换无需重发插件。旧的 `TUBITLE_TRANSLATION_URL` 不再用于平台模式。更多配置和 Cloudflare 部署边界见 [Web 说明](web/README.md#platform-subtitle-translation)。
+商店包使用 `https://tubitle.com`，本地调试可通过 `TUBITLE_SITE_URL` 指定网站地址。平台翻译通过该网站的 `/api/extension/translation`，供应商地址和密钥从 Web 后台管理，切换无需重发插件。旧的 `TUBITLE_TRANSLATION_URL` 不再用于平台模式。更多配置和 Cloudflare 部署边界见 [Web 说明](web/README.md#platform-subtitle-translation)。
 
 ### Pro 会员与支付
 
