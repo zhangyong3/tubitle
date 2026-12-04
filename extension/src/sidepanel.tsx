@@ -896,7 +896,7 @@ function TranscriptPage({ snapshot, autoFollow, onAutoFollowChange, studyFeedbac
           }}
         >
           {snapshot.sentences.map((sentence, index) => (
-            <TranscriptCueRow sentence={sentence} index={index} active={index === activeIndex} videoId={snapshot.videoId} key={sentence.id} />
+            <TranscriptCueRow sentence={sentence} index={index} active={index === activeIndex} key={sentence.id} />
           ))}
         </ol>
       ) : (
@@ -906,11 +906,10 @@ function TranscriptPage({ snapshot, autoFollow, onAutoFollowChange, studyFeedbac
   );
 }
 
-const TranscriptCueRow = memo(function TranscriptCueRow({ sentence, index, active, videoId }: {
+const TranscriptCueRow = memo(function TranscriptCueRow({ sentence, index, active }: {
   sentence: TranscriptPanelSnapshot["sentences"][number];
   index: number;
   active: boolean;
-  videoId: string;
 }) {
   useI18n();
   return (
@@ -930,13 +929,7 @@ const TranscriptCueRow = memo(function TranscriptCueRow({ sentence, index, activ
           </small>}
         </span>
       </button>
-      {!sentence.translationSkipped && <button
-        type="button"
-        className="transcript-study"
-        title={t("翻译并保存到 PDF 旁批")}
-        aria-label={t("翻译并保存 {0} 的字幕", formatCaptionTime(sentence.startMs))}
-        onClick={() => postToHost({ source: "tubitle-panel", type: "STUDY_CAPTION", videoId, sentenceId: sentence.id })}
-      ><span aria-hidden="true">↳</span></button>}
+
     </li>
   );
 });

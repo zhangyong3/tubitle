@@ -47,6 +47,24 @@ npm run package:chrome  # Chrome 应用商店 ZIP
 
 自定义 Microsoft Endpoint 与大模型 Base URL 会在保存时由浏览器请求对应的可选主机权限。
 
+## 部署 Web 到 Cloudflare
+
+生产网站 `https://tubitle.com` 运行在 Cloudflare Worker `tubitle` 上。以下命令在项目根目录执行。
+
+1. 进入 `web/` 并安装依赖。首次在这台机器部署时，运行 `pnpm exec wrangler login` 登录有权部署的 Cloudflare 账号，可用 `pnpm exec wrangler whoami` 检查。
+2. 确认 `web/.env.production` 和 `web/wrangler.jsonc` 使用生产配置，可参考同目录的 `.env.example` 和 `wrangler.example.jsonc`。将 `VITE_APP_URL` 设为 `https://tubitle.com`，确认自定义域名、现有 D1 数据库和播客存储及队列绑定。密钥使用 Worker Secrets，生产配置文件留在本地。
+3. 发布并检查线上响应。
+
+```bash
+cd web
+pnpm install --frozen-lockfile
+pnpm run cf:deploy
+curl -fsS -o /dev/null -w '首页 HTTP %{http_code}\n' https://tubitle.com/
+curl -fsS -o /dev/null -w '配置接口 HTTP %{http_code}\n' https://tubitle.com/api/config/public
+```
+
+`cf:deploy` 会加载 `.env.production`、构建 Cloudflare 版本并发布。记录输出的 `Current Version ID`，并确认两个地址都返回 HTTP 200。若本次包含 D1 结构变更，须先审查并应用对应迁移。播客消费者是单独的 Worker，Chrome 插件也有独立打包命令。
+
 ## 项目结构
 
 ```text

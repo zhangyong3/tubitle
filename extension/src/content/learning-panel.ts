@@ -19,7 +19,7 @@ const HOST_STYLES = `
   :host{all:initial;display:none;flex:none;align-self:stretch;width:100%;min-width:0;font-family:Inter,system-ui,-apple-system,"PingFang SC",sans-serif}
   :host([data-visible]){display:block}
   .panel-content{padding-bottom:12px}
-  *{box-sizing:border-box}.frame{display:block;width:100%;height:clamp(280px,62vh,640px);border:1px solid #292c38;border-radius:13px;background:#111219}
+  *{box-sizing:border-box}.frame{display:block;width:100%;height:var(--tt-player-height,clamp(280px,62vh,640px));border:1px solid #292c38;border-radius:13px;background:#111219}
   .launcher{display:none;align-items:center;gap:7px;width:100%;min-height:28px;border:0;border-radius:8px;padding:4px 12px;background:#201b31;color:#c5b9ff;font:600 13px/1 Inter,system-ui,-apple-system,"PingFang SC",sans-serif;cursor:pointer}
   .launcher:hover{background:#302650;color:#fff}.launcher svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
   .launcher:focus-visible{outline:2px solid #a999ff;outline-offset:2px}.launcher .chevron{margin-inline-start:auto}
@@ -103,8 +103,14 @@ export class PageLearningPanel {
     this.post({ source: "tubitle-host", type: "PANEL_PLAYBACK", playing: active });
   }
 
-  updateLayout(): void {
+  updateLayout(playerHeight?: number): void {
     if (!this.visible) return;
+    if (playerHeight !== undefined && Number.isFinite(playerHeight) && playerHeight > 0) {
+      const height = `${playerHeight}px`;
+      if (this.frame.style.getPropertyValue("--tt-player-height") !== height) {
+        this.frame.style.setProperty("--tt-player-height", height);
+      }
+    }
     const recommendations = Array.from(document.querySelectorAll<HTMLElement>("ytd-watch-flexy #related"))
       .find((element) => element.offsetWidth > 0);
     if (!recommendations || recommendations.previousElementSibling === this.host) return;

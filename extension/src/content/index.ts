@@ -704,8 +704,8 @@ function tick(timestamp: number): void {
         overlay.attachTo(fullscreenParent?.contains(video) ? fullscreenParent : document.documentElement);
         const bounds = video.getBoundingClientRect();
         overlay.updateVideoBounds(bounds);
-        const player = captionSession && document.querySelector("#movie_player");
-        if (player) {
+        const player = document.querySelector("#movie_player");
+        if (captionSession && player) {
           autoPauseControl ??= new AutoPauseControl(() => {
             autoPause.reset();
             return autoPause.enabled = !autoPause.enabled;
@@ -713,7 +713,8 @@ function tick(timestamp: number): void {
           autoPauseControl.attachTo(player);
         }
         if (panelVisible) {
-          learningPanel.updateLayout();
+          const playerHeight = player?.getBoundingClientRect?.().height || bounds.height;
+          learningPanel.updateLayout(playerHeight);
           if (!positionPending) learningPanel.setActive(activeIndex, video.currentTime * 1000, Number.isFinite(video.duration) ? video.duration * 1000 : 0);
         }
         lastLayoutUpdate = timestamp;
