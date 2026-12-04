@@ -27,7 +27,7 @@ describe("cuesToSentences", () => {
     expect(result.map((item) => item.text)).toEqual([`${first},`, second]);
   });
 
-  it("splits a sentence that runs longer than six seconds without losing text", () => {
+  it("splits a sentence that runs longer than ten seconds without losing text", () => {
     const first = "Don't spend the majority of your younger years sacrificing your health to make a living only to spend that very same";
     const second = "money in your later years trying to get your health back.";
     const result = cuesToSentences([
@@ -35,7 +35,7 @@ describe("cuesToSentences", () => {
       { text: second, startMs: 148000, endMs: 153000 }
     ]);
     expect(result.map((item) => item.text).join(" ")).toBe(`${first} ${second}`);
-    expect(result.every((item) => item.endMs - item.startMs <= 6000)).toBe(true);
+    expect(result.every((item) => item.endMs - item.startMs <= 10000)).toBe(true);
     expect(result[0]?.startMs).toBe(137000);
     expect(result.at(-1)?.endMs).toBe(153000);
   });
@@ -79,10 +79,10 @@ describe("cuesToSentences", () => {
     expect(result.at(-1)?.endMs).toBe(8000);
   });
 
-  it("does not merge two short sentences whose combined duration exceeds six seconds", () => {
+  it("does not merge two short sentences whose combined duration exceeds ten seconds", () => {
     const result = cuesToSentences([
-      { text: "First sentence.", startMs: 0, endMs: 4000 },
-      { text: "Second sentence.", startMs: 4000, endMs: 8000 }
+      { text: "First sentence.", startMs: 0, endMs: 6000 },
+      { text: "Second sentence.", startMs: 6000, endMs: 13000 }
     ]);
     expect(result.map((item) => item.text)).toEqual(["First sentence.", "Second sentence."]);
   });
@@ -137,7 +137,7 @@ describe("cuesToSentences", () => {
     expect(result.map((item) => item.text).join("")).toBe(text);
   });
 
-  it("splits fast unpunctuated Chinese at an original cue boundary within six seconds", () => {
+  it("splits fast unpunctuated Chinese at an original cue boundary within ten seconds", () => {
     const first = "今天我们来看看这个网站有什么变化".repeat(2);
     const second = "这里可以找到新的域名也可以注册账户".repeat(2);
     const result = cuesToSentences([

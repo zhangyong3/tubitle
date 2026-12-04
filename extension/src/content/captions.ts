@@ -56,7 +56,7 @@ interface PositionedCue extends CaptionCue {
 }
 
 // Pack short sentences to this size, but preserve individual sentences up to 200.
-const MAX_CAPTION_DURATION_MS = 6_000;
+const MAX_CAPTION_DURATION_MS = 10_000;
 // Reading budget approximates display width. Dense CJK text gets a shorter cap.
 const MAX_READING_UNITS = 200;
 const WIDE_CAPTION_CHARACTER = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}，。！？；：、]/u;
