@@ -6,8 +6,16 @@ import { db } from '@/core/db';
 import { user } from '@/config/db/schema';
 import { getAllConfigs } from '@/modules/config/service';
 import * as service from '@/modules/podcasts/service';
-import { planFor } from '@/lib/learning-plan';
-import { languageCode, MAX_PODCAST_SEGMENTS, PodcastError } from '@/lib/podcast';
+import {
+  getMembershipCredits,
+  getPodcastQuota,
+} from '@/lib/membership-credits';
+import {
+  languageCode,
+  MAX_PODCAST_SEGMENTS,
+  MAX_PODCAST_SOURCES,
+  PodcastError,
+} from '@/lib/podcast';
 import { respData, respErr } from '@/lib/resp';
 
 import { ttsLanguage } from './provider';
@@ -91,7 +99,12 @@ export async function handlePodcasts(
       if (segment !== undefined)
         return audioResponse(
           row,
-          z.coerce.number().int().min(0).max(MAX_PODCAST_SEGMENTS - 1).parse(segment),
+          z.coerce
+            .number()
+            .int()
+            .min(0)
+            .max(MAX_PODCAST_SEGMENTS - 1)
+            .parse(segment),
           request,
           await getAllConfigs()
         );
@@ -120,7 +133,11 @@ export async function handlePodcasts(
         .object({
           client: z.string().uuid(),
           sequence: z.number().int().min(1).max(2147483647),
-          segment: z.number().int().min(0).max(MAX_PODCAST_SEGMENTS - 1),
+          segment: z
+            .number()
+            .int()
+            .min(0)
+            .max(MAX_PODCAST_SEGMENTS - 1),
           offset: z.number().int().min(0).max(90000),
           deltaMs: z.number().int().min(0).max(30000),
         })
@@ -136,9 +153,9 @@ export async function handlePodcasts(
         .min(1)
         .max(1000)
         .parse(new URL(request.url).searchParams.get('page') || 1);
-      const [p, plan, rows, account] = await Promise.all([
+      const [p, membership, rows, account] = await Promise.all([
         service.preference(userId),
-        planFor(userId),
+        getMembershipCredits(userId),
         service.listEpisodes(userId, page),
         db()
           .select({ notice: user.podcastLanguageNotice })
@@ -148,7 +165,8 @@ export async function handlePodcasts(
       return respData(
         {
           preference: p,
-          plan,
+          plan: membership.plan,
+          quota: await getPodcastQuota(userId, membership),
           notice: !!account[0]?.notice,
           episodes: rows.map(publicEpisode),
           page,
@@ -171,14 +189,25 @@ export async function handlePodcasts(
     const config = await getAllConfigs();
     if (config.podcast_enabled !== 'true')
       throw new PodcastError('PODCAST_NOT_CONFIGURED', 503);
-    const p = await service.preference(userId);
-    ttsLanguage(p.language);
-    const selected = await service.selectSources(userId);
-    ttsLanguage(selected.language);
-    const episode = await service.createEpisode(userId);
-    const queue = (globalThis as typeof globalThis & {
-      __CF_ENV__?: { PODCAST_QUEUE?: { send(message: { id: string }): Promise<void> } };
-    }).__CF_ENV__?.PODCAST_QUEUE;
+    const { recordIds } = z
+      .object({
+        recordIds: z
+          .array(z.string().min(1).max(191))
+          .min(1)
+          .max(MAX_PODCAST_SOURCES),
+      })
+      .strict()
+      .parse(await readLearningBody(request, 4096));
+    const episode = await service.createEpisode(userId, new Date(), {
+      recordIds,
+    });
+    const queue = (
+      globalThis as typeof globalThis & {
+        __CF_ENV__?: {
+          PODCAST_QUEUE?: { send(message: { id: string }): Promise<void> };
+        };
+      }
+    ).__CF_ENV__?.PODCAST_QUEUE;
     if (queue && episode?.status === 'queued') {
       try {
         await queue.send({ id: episode.id });
@@ -189,6 +218,13 @@ export async function handlePodcasts(
     }
     return respData(publicEpisode(episode), { headers });
   } catch (error) {
+    if (
+      error instanceof Error &&
+      ['PODCAST_ALREADY_RESERVED', 'INVALID_PODCAST_SELECTION'].includes(
+        error.message
+      )
+    )
+      return respErr(error.message, { status: 409, headers });
     if (error instanceof PodcastError)
       return respErr(error.code, { status: error.status, headers });
     if (error instanceof z.ZodError)

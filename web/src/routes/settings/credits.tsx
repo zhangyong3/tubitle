@@ -8,12 +8,11 @@ import { Link } from '@/core/i18n/navigation';
 import { apiGet, type PageResult } from '@/lib/api-client';
 import { cn } from '@/lib/utils';
 import { m } from '@/paraglide/messages.js';
+import { getLocale } from '@/paraglide/runtime.js';
 import { DataTable, type Column } from '@/components/data-table';
 import { Badge } from '@/components/ui/badge';
 import { buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-
-import { FeatureGate } from './-feature-gate';
 
 type CreditRow = {
   id: string;
@@ -50,7 +49,10 @@ function CreditsPage() {
 
   const balanceQuery = useQuery({
     queryKey: ['user-credits', 'balance'],
-    queryFn: () => apiGet<{ balance: number }>('/api/credits'),
+    queryFn: () =>
+      apiGet<{ balance: number; allowance: number; resetsAt: string }>(
+        '/api/credits'
+      ),
   });
   const balance = balanceQuery.data?.balance ?? null;
   const balanceLoaded = !balanceQuery.isPending;
@@ -78,7 +80,20 @@ function CreditsPage() {
     },
     {
       header: m['settings.credits.description_col'](),
-      cell: (r) => <span>{r.description || '—'}</span>,
+      cell: (r) => (
+        <span>
+          {['membership_month', 'analysis', 'pdf', 'podcast'].includes(
+            r.transactionScene || ''
+          )
+            ? tDynamic(`settings.credits.scene_${r.transactionScene}`)
+            : r.description || '—'}
+          {r.status === 'deleted' && r.transactionType === 'consume' && (
+            <Badge variant="outline" className="ml-2">
+              {m['settings.credits.revoked']()}
+            </Badge>
+          )}
+        </span>
+      ),
     },
     {
       header: m['settings.credits.type'](),
@@ -113,7 +128,9 @@ function CreditsPage() {
       className: 'text-right',
       cell: (r) => (
         <span className="text-muted-foreground text-sm tabular-nums">
-          {r.remainingCredits}
+          {r.expiresAt && new Date(r.expiresAt).getTime() <= Date.now()
+            ? 0
+            : r.remainingCredits}
         </span>
       ),
     },
@@ -149,21 +166,36 @@ function CreditsPage() {
           <div className="flex items-center justify-between">
             <CardTitle>{m['settings.credits.balance']()}</CardTitle>
             <Link
-              href="/pricing"
+              href="/settings/membership"
               className={cn(
                 buttonVariants({ variant: 'outline', size: 'sm' }),
                 'gap-2'
               )}
             >
               <Coins className="size-4" />
-              {m['settings.credits.purchase']()}
+              {m['tubitle.membership.title']()}
             </Link>
           </div>
         </CardHeader>
         <CardContent>
           <p className="text-3xl font-bold">
-            {balanceLoaded ? (balance ?? 0) : '…'}
+            {balanceLoaded && balanceQuery.data
+              ? m['settings.credits.balancePeriod']({
+                  balance: balance!,
+                  allowance: balanceQuery.data.allowance,
+                })
+              : '…'}
           </p>
+          {balanceQuery.data && (
+            <p className="text-muted-foreground mt-2 text-sm">
+              {m['settings.credits.resetsAt']({
+                date: new Intl.DateTimeFormat(getLocale(), {
+                  dateStyle: 'medium',
+                  timeStyle: 'short',
+                }).format(new Date(balanceQuery.data.resetsAt)),
+              })}
+            </p>
+          )}
         </CardContent>
       </Card>
 
@@ -207,9 +239,5 @@ function CreditsPage() {
 }
 
 export const Route = createFileRoute('/settings/credits')({
-  component: () => (
-    <FeatureGate feature="credits">
-      <CreditsPage />
-    </FeatureGate>
-  ),
+  component: CreditsPage,
 });

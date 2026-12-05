@@ -615,6 +615,7 @@ function App() {
           {analysisStatus === "streaming" && <span className="typewriter-cursor" aria-hidden="true" />}
         </section>
         {analysisError && analysisAction.reason !== "LOGIN_REQUIRED" && <div className="analysis-stream-error">{t(analysisError)}
+          {analysisAction.reason === "INSUFFICIENT_CREDITS" && analysisAction.actionUrl && <button type="button" onClick={() => void chrome.tabs.create({ url: analysisAction.actionUrl })}>{t("查看积分")}</button>}
           {analysisAction.reason === "QUOTA_EXHAUSTED" && analysisAction.actionUrl && <button type="button" onClick={() => void chrome.tabs.create({ url: analysisAction.actionUrl })}>{t("查看 / 升级套餐")}</button>}
         </div>}
         <div className={`analysis-progress ${analysisStatus}`} hidden={analysisAction.reason === "LOGIN_REQUIRED"}>
@@ -800,11 +801,13 @@ function TranscriptPage({ snapshot, autoFollow, onAutoFollowChange, studyFeedbac
     setExportError("");
     setExporting(true);
     try {
-      await sendMessage({ type: "CHECK_TRANSCRIPT_PDF_ACCESS" });
+      const userId = await sendMessage<string>({ type: "CHECK_TRANSCRIPT_PDF_ACCESS" });
+      const requestId = crypto.randomUUID();
       const [{ downloadTranscriptPdf }, history] = await Promise.all([import("./shared/transcript-pdf"), getSidebarHistory()]);
-      await downloadTranscriptPdf(snapshot.videoTitle, buildTranscriptNotes(snapshot, history));
+      await downloadTranscriptPdf(snapshot.videoTitle, buildTranscriptNotes(snapshot, history),
+        () => sendMessage({ type: "CHARGE_TRANSCRIPT_PDF", userId, requestId }));
     } catch (error) {
-      setExportError(`无法下载字幕 PDF：${error instanceof Error ? error.message : String(error)}`);
+      setExportError(t("无法下载字幕 PDF：{0}", t(error instanceof Error ? error.message : String(error))));
     } finally {
       setExporting(false);
     }

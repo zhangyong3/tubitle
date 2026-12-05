@@ -2,6 +2,7 @@ import { createFileRoute } from '@tanstack/react-router';
 
 import { m } from '@/paraglide/messages.js';
 import { getLocale } from '@/paraglide/runtime.js';
+import { FAQ } from '@/blocks/faq';
 import { Footer } from '@/blocks/footer';
 import { Header } from '@/blocks/header';
 import { Pricing } from '@/blocks/pricing';
@@ -31,6 +32,7 @@ function PricingPage() {
       <Header />
       <main id="main-content" className="flex-1">
         <Pricing />
+        <FAQ billingOnly />
       </main>
       <Footer />
     </div>

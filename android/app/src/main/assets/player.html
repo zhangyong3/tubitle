@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <meta name="referrer" content="strict-origin-when-cross-origin" />
+  <style>
+    html,
+    body,
+    #player {
+      margin: 0;
+      width: 100%;
+      height: 100%;
+      background: #17121e;
+      overflow: hidden;
+    }
+  </style>
+  <div id="player"></div>
+  <script>
+    const params = new URLSearchParams(location.search);
+    const parentOrigin = "https://tubitle.com";
+    const id = params.get("v");
+    const start = Number(params.get("t")) || 0;
+    let player;
+    function send(state) {
+      parent.postMessage(state, parentOrigin);
+    }
+    function onYouTubeIframeAPIReady() {
+      if (!/^[\w-]{11}$/.test(id || "")) return;
+      player = new YT.Player("player", {
+        videoId: id,
+        playerVars: {
+          start: Math.floor(start),
+          playsinline: 1,
+          origin: location.origin,
+        },
+        events: {
+          onReady: () => send({ type: "ready" }),
+          onStateChange: (event) =>
+            send({ type: "state", playing: event.data === 1 }),
+          onError: () => send({ type: "error" }),
+        },
+      });
+    }
+    addEventListener("message", (event) => {
+      if (
+        event.source !== parent ||
+        event.origin !== parentOrigin ||
+        !player?.getPlayerState
+      )
+        return;
+      const message = event.data;
+      if (message?.type === "toggle")
+        player.getPlayerState() === 1
+          ? player.pauseVideo()
+          : player.playVideo();
+      if (message?.type === "pause") player.pauseVideo();
+      if (message?.type === "seek" && Number.isFinite(message.seconds)) {
+        player.seekTo(Math.max(0, message.seconds), true);
+        if (message.play) player.playVideo();
+      }
+      if (message?.type === "rate") {
+        const rates = player.getAvailablePlaybackRates();
+        const current = player.getPlaybackRate();
+        const index = rates.indexOf(current);
+        const next = rates[index + message.delta];
+        if (next) player.setPlaybackRate(next);
+      }
+    });
+    setInterval(() => {
+      if (player?.getCurrentTime)
+        send({
+          type: "time",
+          seconds: player.getCurrentTime(),
+          rate: player.getPlaybackRate(),
+        });
+    }, 350);
+  </script>
+  <script src="https://www.youtube.com/iframe_api"></script>
+</html>

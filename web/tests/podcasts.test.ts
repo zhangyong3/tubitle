@@ -29,6 +29,7 @@ const { db } = await import('../src/core/db');
 const { eq, and } = await import('drizzle-orm');
 const schema = await import('../src/config/db/schema');
 const service = await import('../src/modules/podcasts/service');
+const { getMembershipCredits, getPodcastQuota, withMembershipCharge } = await import('../src/lib/membership-credits');
 const usage = await import('../src/modules/member-usage/service');
 const runner = await import('../src/server/podcasts/runner');
 const { validateScript, validateTeachingOrder, RETENTION_MS, usageDay } =
@@ -140,7 +141,7 @@ test('language support and script validation protect coverage, ownership and byt
   );
   assert.throws(() => mp3Duration(new Uint8Array([1, 2, 3])));
 });
-test('concurrent free reservations produce one episode; success alone consumes trial; ownership enforced', async () => {
+test('concurrent free reservations produce one episode; success alone spends credits; ownership enforced', async () => {
   await seed('trial');
   const results = await Promise.allSettled(
     Array.from({ length: 5 }, () => service.createEpisode('trial'))
@@ -148,7 +149,7 @@ test('concurrent free reservations produce one episode; success alone consumes t
   const rows = await service.listEpisodes('trial');
   assert.equal(rows.length, 1);
   assert.ok(results.some((r) => r.status === 'fulfilled'));
-  assert.equal((await service.preference('trial')).trialConsumedAt, null);
+  assert.equal((await getMembershipCredits('trial')).balance, 100);
   assert.equal(await service.ownedEpisode('other', rows[0].id), null);
   const claims = await Promise.all(
     Array.from({ length: 4 }, () => service.claim(rows[0].id))
@@ -161,8 +162,8 @@ test('concurrent free reservations produce one episode; success alone consumes t
   const ready = await service.ownedEpisode('trial', rows[0].id);
   assert.equal(ready.status, 'ready');
   assert.equal(ready.durationMs, 250000);
-  assert.ok((await service.preference('trial')).trialConsumedAt);
-  await assert.rejects(service.createEpisode('trial'), /TRIAL_USED/);
+  assert.equal((await getMembershipCredits('trial')).balance, 85);
+  await assert.rejects(service.createEpisode('trial'), /PODCAST_MONTHLY_LIMIT/);
 });
 test('Pro auto-generation fills a legacy blank language from registration and honors later choices', async () => {
   const id = 'pro-default-podcast-language';
@@ -195,7 +196,7 @@ test('language changes affect new tasks only and dismissing the notice does not 
   await service.setPreference('language', { dismissNotice: true });
   assert.equal((await service.preference('language')).language, 'fr');
 });
-test('failed segment is resumed without regenerating script or previous audio; trial not consumed', async () => {
+test('failed segment is resumed without regenerating script or previous audio; credits are not consumed', async () => {
   await seed('failure');
   const row = await service.createEpisode('failure');
   await runner.runEpisode(row.id, {}, providers());
@@ -203,7 +204,9 @@ test('failed segment is resumed without regenerating script or previous audio; t
   const failed = await service.ownedEpisode('failure', row.id);
   assert.equal(failed.status, 'retry');
   assert.ok(failed.script);
-  assert.equal((await service.preference('failure')).trialConsumedAt, null);
+  const membership = await getMembershipCredits('failure');
+  assert.equal(membership.balance, 100);
+  assert.equal((await getPodcastQuota('failure', membership)).remaining, 1);
   await db()
     .update(schema.podcastEpisode)
     .set({ retryAt: null })
@@ -276,7 +279,7 @@ test('usage is daily, monotonic across retries, capped by device count and rejec
   });
   assert.equal((await usage.usageFor('usage')).days.length, 1);
 });
-test('30-day expiry denies reads immediately; cleanup removes children and content but retains trial', async () => {
+test('30-day expiry denies reads immediately; cleanup removes children and content without returning credits', async () => {
   await seed('expiry');
   const row = await service.createEpisode('expiry');
   await complete(row.id);
@@ -316,7 +319,11 @@ test('30-day expiry denies reads immediately; cleanup removes children and conte
     ).length,
     0
   );
-  assert.ok((await service.preference('expiry')).trialConsumedAt);
+  assert.equal((await getMembershipCredits('expiry')).balance, 85);
+  await assert.rejects(
+    service.createEpisode('expiry', new Date(), { recordIds: ['expiry-0'] }),
+    /PODCAST_MONTHLY_LIMIT/
+  );
 });
 test('cleanup failure scrubs script, retains only inaccessible retryable object references', async () => {
   await seed('cleanup-failure');
@@ -971,4 +978,94 @@ test('synthesis returns valid audio without a speech transcription request', asy
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+test('manual generation accepts one chosen sentence and charges 15 only at publication', async () => {
+  await seed('manual-one');
+  await db().update(schema.learningRecord).set({ kind: 'sentence' })
+    .where(eq(schema.learningRecord.id, 'manual-one-0'));
+  assert.equal((await service.preference('manual-one')).enabled, 0);
+  assert.deepEqual((await service.manualMaterials('manual-one', 1, 'sentence')).rows.map((r: any) => r.id), ['manual-one-0']);
+  await assert.rejects(
+    service.createEpisode('manual-one', new Date(), { recordIds: ['trial-0'] }),
+    /INVALID_PODCAST_SELECTION/
+  );
+  const row = await service.createEpisode('manual-one', new Date(), { recordIds: ['manual-one-0'] });
+  const fake = {
+    ...providers(),
+    script: async ([record]: any[]) => ({
+      title: 'One sentence',
+      segments: [
+        { language: 'ja', sourceRecordIds: [record.id], spokenText: record.text },
+        { language: 'en', sourceRecordIds: [record.id], spokenText: 'A brief explanation.' },
+      ],
+    }),
+  };
+  assert.equal((await getMembershipCredits('manual-one')).balance, 100);
+  for (let i = 0; i < 4; i++) await runner.runEpisode(row.id, {}, fake);
+  assert.equal((await service.ownedEpisode('manual-one', row.id)).status, 'ready');
+  const membership = await getMembershipCredits('manual-one');
+  assert.equal(membership.balance, 85);
+  assert.deepEqual(await getPodcastQuota('manual-one', membership), { used: 1, limit: 1, remaining: 0 });
+  await assert.rejects(
+    service.createEpisode('manual-one', new Date(), { recordIds: ['manual-one-0'] }),
+    /PODCAST_MONTHLY_LIMIT/
+  );
+  assert.ok(await service.createEpisode('manual-one', new Date(membership.resetsAt), { recordIds: ['manual-one-0'] }));
+});
+
+test('automatic generation is opt-in and skips prior normalized words even after deletion', async () => {
+  await seed('auto-fresh', true);
+  const uid = 'auto-fresh';
+  const { remove } = await import('../src/modules/learning/service');
+  await assert.rejects(service.createEpisode(uid, new Date(), { automatic: true }), /PODCAST_AUTO_DISABLED/);
+  await service.setPreference(uid, { enabled: true });
+  const first = await service.createEpisode(uid, new Date(), { automatic: true });
+  await complete(first.id);
+  const previouslyUsed = (await service.sourcesFor(first.id)).map(({ record }: any) => record.id);
+  await remove(uid, 'auto-fresh-0');
+  const clone = async (id: string, text: string) => {
+    const [sample] = await db().select().from(schema.learningRecord).where(eq(schema.learningRecord.id, 'auto-fresh-1'));
+    await db().insert(schema.learningRecord).values({ ...sample, id, clientRecordId: id, text,
+      lastPodcastAt: null, podcastFingerprint: null, createdAt: new Date() });
+  };
+  await clone('auto-fresh-repeat', '  単語０。 ');
+  await db().update(schema.podcastPreference).set({ nextDueAt: null }).where(eq(schema.podcastPreference.userId, uid));
+  await assert.rejects(service.createEpisode(uid, new Date(), { automatic: true }), /NOT_ENOUGH_MATERIAL/);
+  for (let i = 0; i < 5; i++) await clone(`auto-fresh-new-${i}`, `新しい単語${i}`);
+  const next = await service.createEpisode(uid, new Date(), { automatic: true });
+  const chosen = (await service.sourcesFor(next.id)).map(({ record }: any) => record.id);
+  assert.equal(chosen.length, 5);
+  assert.ok(chosen.every((id: string) => !previouslyUsed.includes(id) && id !== 'auto-fresh-repeat'));
+});
+
+test('Pro cap accepts exactly 15 charges under concurrency, counts retries once, and is shared by manual and automatic creation', async () => {
+  const uid = 'pro-monthly-podcasts';
+  await seed(uid, true);
+  const membership = await getMembershipCredits(uid);
+  const attempt = (requestId: string) => withMembershipCharge({
+    userId: uid, action: 'podcast', requestId,
+  });
+  await Promise.all([attempt('first'), attempt('first')]);
+  const results = await Promise.allSettled(
+    Array.from({ length: 19 }, (_, i) => attempt(`next-${i}`))
+  );
+  assert.equal(results.filter(result => result.status === 'fulfilled').length, 14);
+  assert.ok(results.every(result =>
+    result.status === 'fulfilled' || result.reason.message === 'PODCAST_MONTHLY_LIMIT'
+  ));
+  assert.deepEqual(await getPodcastQuota(uid, membership), { used: 15, limit: 15, remaining: 0 });
+  assert.equal((await getMembershipCredits(uid)).balance, 1275);
+
+  await service.setPreference(uid, { enabled: true });
+  await assert.rejects(
+    service.createEpisode(uid, new Date(), { recordIds: [`${uid}-0`] }),
+    /PODCAST_MONTHLY_LIMIT/
+  );
+  await assert.rejects(
+    service.createEpisode(uid, new Date(), { automatic: true }),
+    /PODCAST_MONTHLY_LIMIT/
+  );
+  const nextCycle = await getMembershipCredits(uid, new Date(membership.resetsAt));
+  assert.deepEqual(await getPodcastQuota(uid, nextCycle), { used: 0, limit: 15, remaining: 15 });
 });

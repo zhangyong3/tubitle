@@ -5,7 +5,7 @@
  * the setting has never been saved.
  */
 export const USER_FEATURES = {
-  credits_enabled: false,
+  credits_enabled: true,
   billing_enabled: true,
   payments_enabled: true,
   /** API Keys page. Off until the project actually offers an API. */

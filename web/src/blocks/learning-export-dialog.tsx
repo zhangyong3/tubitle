@@ -1,8 +1,8 @@
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { Download } from 'lucide-react';
 
-import { apiGet } from '@/lib/api-client';
+import { ApiError, apiGet, apiPost } from '@/lib/api-client';
 import type { LearningItem } from '@/lib/learning';
 import { m } from '@/paraglide/messages.js';
 import { getLocale } from '@/paraglide/runtime.js';
@@ -42,6 +42,7 @@ export function LearningExportDialog() {
   const [today, setToday] = useState('');
   const [format, setFormat] = useState<ExportFormat>('pdf');
   const [empty, setEmpty] = useState(false);
+  const pdfRequest = useRef<{ range: string; id: string } | null>(null);
   const download = useMutation({
     mutationFn: async ({
       start,
@@ -68,13 +69,28 @@ export function LearningExportDialog() {
         downloadLearningAnki(records, start, end);
       } else {
         const { downloadLearningPdf } = await import('@/lib/learning-pdf');
-        await downloadLearningPdf(records, start, end, getLocale());
+        const range = `${start}/${end}`;
+        if (pdfRequest.current?.range !== range)
+          pdfRequest.current = { range, id: crypto.randomUUID() };
+        const requestId = pdfRequest.current.id;
+        await downloadLearningPdf(
+          records,
+          start,
+          end,
+          getLocale(),
+          async () => {
+            await apiPost('/api/credits', { requestId });
+          }
+        );
       }
       return true;
     },
     onSuccess: (downloaded) => {
       setEmpty(!downloaded);
-      if (downloaded) setOpen(false);
+      if (downloaded) {
+        pdfRequest.current = null;
+        setOpen(false);
+      }
     },
   });
 
@@ -144,6 +160,11 @@ export function LearningExportDialog() {
                 <SelectItem value="anki">Anki (.tsv)</SelectItem>
               </SelectContent>
             </Select>
+            {format === 'pdf' && (
+              <p className="text-muted-foreground text-sm">
+                {m['tubitle.library.pdf.cost']()}
+              </p>
+            )}
             {format === 'anki' && (
               <p className="text-muted-foreground text-sm">
                 {m['tubitle.library.anki.instructions']()}
@@ -188,7 +209,10 @@ export function LearningExportDialog() {
             <p role="alert" className="text-destructive">
               {format === 'anki'
                 ? m['tubitle.library.anki.error']()
-                : m['tubitle.library.pdf.error']()}
+                : download.error instanceof ApiError &&
+                    download.error.message === 'INSUFFICIENT_CREDITS'
+                  ? m['settings.credits.insufficient']()
+                  : m['tubitle.library.pdf.error']()}
             </p>
           )}
           <DialogFooter>

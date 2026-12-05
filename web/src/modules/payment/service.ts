@@ -462,6 +462,7 @@ export async function settleCheckoutOrder(
       interval: subscriptionInfo.interval,
       intervalCount: subscriptionInfo.intervalCount,
       trialPeriodDays: subscriptionInfo.trialPeriodDays,
+      createdAt: subscriptionInfo.currentPeriodStart,
       currentPeriodStart: subscriptionInfo.currentPeriodStart,
       currentPeriodEnd: subscriptionInfo.currentPeriodEnd,
       billingUrl: subscriptionInfo.billingUrl,

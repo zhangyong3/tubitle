@@ -98,7 +98,8 @@ export async function downloadLearningPdf(
   items: LearningItem[],
   start: string,
   end: string,
-  locale: string
+  locale: string,
+  authorizeDownload: () => Promise<void>
 ) {
   const format = new Intl.DateTimeFormat(locale, { dateStyle: 'medium' });
   const range = format.formatRange(
@@ -126,6 +127,7 @@ export async function downloadLearningPdf(
       wordNetAdaptation: m['tubitle.wordnet.adaptation'](),
     }
   );
+  await authorizeDownload();
   const url = URL.createObjectURL(
     new Blob([bytes], { type: 'application/pdf' })
   );

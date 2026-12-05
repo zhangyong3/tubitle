@@ -523,3 +523,15 @@ Configure Admin → Settings → AI → Learning podcasts: enable switch, script
 Deploy the dedicated D1 worker using `wrangler.podcasts.example.jsonc`, with the same D1 database/private R2 bucket as the website, plus the generation/cleanup queue and dead-letter queue. This worker template targets D1; a Node/local worker is available for the existing non-D1 deployment. Keep maintenance running when generation is disabled, and configure a 30-day R2 lifecycle rule for `podcasts/` to cover orphaned uploads. For web-on-Workers audio, add a `PODCAST_BUCKET` binding to the same private bucket. See `../docs/podcast-development.md` for setup and verification.
 
 Rollback by disabling generation/consumption of generation jobs while leaving cleanup jobs and the maintenance schedule active. Keep the additive tables and valid-content reads; do not drop learning records or the persistent free-trial marker.
+
+## Android Google login and flashcard sync
+
+The Android app uses the existing Google provider and requires the additional redirect URI `https://<Tubitle host>/api/auth/android-google` in the same Google OAuth web client. Apply the `20261204_android_flashcards.sql` migration for the deployment database before enabling Android cloud review. This adds nullable dates to existing learning records; existing review and library records continue to load with no initial schedule.
+
+### Tubitle membership credits
+
+Monthly membership credits reuse the existing `credit` table and require no schema migration. Existing Free or Pro accounts get the current cycle's grant on their first membership balance or billable action request. Credit history is enabled by default. If an existing configuration explicitly hides Credits, enable it in **Settings → Users → User Features** to show the history page. Deploy the web server and podcast worker before releasing the updated extension. See [membership credits](../docs/membership-credits.md).
+
+### Podcast source fingerprints
+
+Apply the additive `20261205_podcast_fingerprint.sql` migration for the deployed database dialect before deploying the site and podcast Worker. The column preserves a normalized source fingerprint when audio expires or a learning record is removed. Existing published learning records with text supply their fingerprint on demand.

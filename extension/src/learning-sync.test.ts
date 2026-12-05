@@ -321,15 +321,23 @@ it('uploads the word record without definitions when an old queue contains only 
   expect(JSON.stringify(uploaded)).not.toContain('private offline definition');
 });
 
-it('requires a currently verified Pro account for annotated transcript PDF downloads', async () => {
+it('lets Free and Pro accounts spend one credit for a transcript PDF', async () => {
   const sync = await import('./learning-sync');
   await expect(sync.requireTranscriptPdfAccess()).rejects.toThrow('登录');
-  account = { userId: 'alice', name: 'Alice' };
-  await expect(sync.requireTranscriptPdfAccess()).rejects.toThrow('Pro');
-  request.mockImplementation(async () => ok({ ...account, plan: 'pro' }));
-  await expect(sync.requireTranscriptPdfAccess()).resolves.toBeUndefined();
-  request.mockImplementation(async () => ok({ ...account, plan: 'free' }));
-  await expect(sync.requireTranscriptPdfAccess()).rejects.toThrow('Pro');
+  const requestId = crypto.randomUUID();
+  for (const plan of ['free', 'pro']) {
+    request.mockImplementation(async (_url, init) => init?.method === 'POST'
+      ? ok({ charged: true })
+      : ok({ userId: 'alice', name: 'Alice', plan }));
+    await expect(sync.requireTranscriptPdfAccess()).resolves.toBe('alice');
+    await expect(sync.chargeTranscriptPdf('alice', requestId)).resolves.toBeUndefined();
+    expect(request).toHaveBeenLastCalledWith(`${TUBITLE_SITE_URL}/api/credits`, expect.objectContaining({
+      method: 'POST', body: JSON.stringify({ requestId }),
+      headers: expect.objectContaining({ 'X-Tubitle-Account': 'alice' }),
+    }));
+  }
+  request.mockResolvedValue(Response.json({ code: -1, data: { reason: 'INSUFFICIENT_CREDITS' } }, { status: 403 }));
+  await expect(sync.chargeTranscriptPdf('alice', requestId)).rejects.toThrow('积分不足');
 });
 
 it('shows library quota messages and retains the unsynced record for a later retry', async () => {

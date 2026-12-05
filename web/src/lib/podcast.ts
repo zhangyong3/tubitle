@@ -3,6 +3,7 @@ import { z } from 'zod';
 export const DAY_MS = 86400000;
 export const RETENTION_MS = 30 * DAY_MS;
 export const PODCAST_INTERVAL_MS = 3 * DAY_MS;
+export const MAX_PODCAST_SOURCES = 8;
 export const MAX_PODCAST_SEGMENTS = 96;
 export const podcastLanguages = [
   'en',
@@ -42,7 +43,7 @@ export const scriptSchema = z
           })
           .strict()
       )
-      .min(5)
+      .min(2)
       .max(MAX_PODCAST_SEGMENTS),
   })
   .strict();

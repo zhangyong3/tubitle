@@ -24,7 +24,7 @@ export function SubtitleToolbar({ mode, onModeChange, autoFollow, onAutoFollowCh
 
   const names = { hidden: t('不显示字幕'), bilingual: t('显示双语字幕'), source: t('仅显示源语字幕') };
   const modeLabel = t('当前：{0}；点击切换为：{1}', names[mode], names[nextSubtitleDisplayMode(mode)]);
-  const exportLabel = exporting ? t('生成中…') : t('下载 PDF');
+  const exportLabel = exporting ? t('生成中…') : t('下载 PDF（1 积分）');
   const followLabel = autoFollow ? t('关闭自动跟随') : t('开启自动跟随');
   return <div className="transcript-actions">
     <span className="subtitle-tool" data-tooltip={modeLabel} data-tooltip-state={modeTooltip} onPointerEnter={reopenModeTooltip}>

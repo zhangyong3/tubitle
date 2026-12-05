@@ -1,7 +1,11 @@
 import { ArrowRight, Check } from 'lucide-react';
 
 import { Link } from '@/core/i18n/navigation';
-import { ANALYSIS_DAILY_LIMITS } from '@/config/learning-plans';
+import {
+  ANALYSIS_DAILY_LIMITS,
+  MONTHLY_MEMBERSHIP_CREDITS,
+  MONTHLY_PODCAST_LIMITS,
+} from '@/config/learning-plans';
 import { getPricingProduct, PRO_MONTHLY_PRODUCT_ID } from '@/config/pricing';
 import { m } from '@/paraglide/messages.js';
 import { getLocale } from '@/paraglide/runtime.js';
@@ -17,24 +21,40 @@ export function Pricing() {
       price: usd.format(0),
       description: m['tubitle.pricing.freeDescription'](),
       features: [
+        m['tubitle.pricing.monthlyCredits']({
+          count: MONTHLY_MEMBERSHIP_CREDITS.free,
+        }),
         m['tubitle.pricing.free1'](),
         m['tubitle.pricing.free2'](),
         m['tubitle.pricing.free3']({ count: ANALYSIS_DAILY_LIMITS.free }),
-        m['tubitle.pricing.free4'](),
+        m['tubitle.pricing.pro3'](),
+        m['tubitle.pricing.ankiExport'](),
         m['tubitle.pricing.freePodcast'](),
+        m['tubitle.pricing.podcastLimit']({
+          count: MONTHLY_PODCAST_LIMITS.free,
+        }),
       ],
       cta: m['tubitle.pricing.freeCta'](),
     },
     {
       title: m['tubitle.pricing.pro'](),
-      price: usd.format(getPricingProduct(PRO_MONTHLY_PRODUCT_ID)!.priceInCents / 100)
-        + m['tubitle.membership.perMonth'](),
+      price:
+        usd.format(
+          getPricingProduct(PRO_MONTHLY_PRODUCT_ID)!.priceInCents / 100
+        ) + m['tubitle.membership.perMonth'](),
       description: m['tubitle.pricing.proDescription'](),
       features: [
-        m['tubitle.pricing.pro1']({ count: ANALYSIS_DAILY_LIMITS.pro }),
+        m['tubitle.pricing.monthlyCredits']({
+          count: MONTHLY_MEMBERSHIP_CREDITS.pro,
+        }),
+        m['tubitle.pricing.pro1'](),
         m['tubitle.pricing.pro2'](),
         m['tubitle.pricing.pro3'](),
+        m['tubitle.pricing.ankiExport'](),
         m['tubitle.pricing.proPodcast'](),
+        m['tubitle.pricing.podcastLimit']({
+          count: MONTHLY_PODCAST_LIMITS.pro,
+        }),
       ],
       cta: m['tubitle.pricing.proCta'](),
     },
@@ -78,7 +98,6 @@ export function Pricing() {
           </article>
         ))}
       </div>
-      <p className="tt-plan-note">{m['tubitle.pricing.note']()}</p>
     </section>
   );
 }

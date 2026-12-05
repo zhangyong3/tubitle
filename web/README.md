@@ -13,7 +13,7 @@ A product website and private English learning library built from the supplied S
 - Automatic Chrome extension sync through the current website login session, account-bound retry queues, and full analysis viewing. No connection codes, manual backfill or manual record creation.
 - Saved-record metadata appears in the existing admin user timeline.
 
-Subtitle quota enforcement, website PDF creation, dictation, shadowing and recurring reports are not implemented in this website release. Platform subtitle translation now uses the website's manually selected provider; custom extension translation and PDF providers remain separate. Account AI analysis uses the website provider and server-enforced daily limits (Free 2 / Pro 30).
+Platform subtitle translation and AI sentence analysis use the website's configured providers. Membership credits cover account AI analysis, PDF downloads and personalized podcasts. The [membership credits documentation](../docs/membership-credits.md) describes allowances, renewal and failure handling.
 
 ## Platform subtitle translation
 

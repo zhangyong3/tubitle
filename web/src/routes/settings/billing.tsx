@@ -264,6 +264,9 @@ function BillingPage() {
         <p className="text-muted-foreground">
           {m['settings.billing.description']()}
         </p>
+        <Link href="/settings/membership" className="text-sm underline">
+          {m['tubitle.membership.title']()}
+        </Link>
       </div>
 
       <Card className="max-w-md">

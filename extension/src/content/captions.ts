@@ -300,6 +300,10 @@ function xmlCues(body: string): CaptionCue[] | undefined {
   return result;
 }
 
+export function parseCaptionTrack(body: string): CaptionCue[] {
+  return json3Cues(body) ?? xmlCues(body) ?? [];
+}
+
 async function fetchTrackCues(track: CaptionTrack): Promise<CaptionCue[]> {
   const jsonUrl = new URL(track.baseUrl);
   jsonUrl.searchParams.set("fmt", "json3");
@@ -314,8 +318,8 @@ async function fetchTrackCues(track: CaptionTrack): Promise<CaptionCue[]> {
     const body = await response.text();
     if (!body.trim()) continue;
     receivedBody = true;
-    const cues = json3Cues(body) ?? xmlCues(body);
-    if (cues && cues.length > 0) return cues;
+    const cues = parseCaptionTrack(body);
+    if (cues.length > 0) return cues;
   }
   if (lastStatus !== undefined && (lastStatus < 200 || lastStatus >= 300)) {
     throw new Error(`读取字幕失败 (${lastStatus})`);

@@ -5,6 +5,7 @@ import { z } from 'zod';
 
 import {
   confirmMaterialLanguage,
+  manualMaterials,
   unknownMaterials,
 } from '@/modules/podcasts/service';
 import { languageCode } from '@/lib/podcast';
@@ -22,6 +23,16 @@ async function handle(request: Request) {
         .min(1)
         .max(1000)
         .parse(new URL(request.url).searchParams.get('page') || 1);
+      const params = new URL(request.url).searchParams;
+      if (params.get('mode') === 'manual') {
+        const kind = z
+          .enum(['word', 'sentence'])
+          .optional()
+          .parse(params.get('kind') ?? undefined);
+        return respData(await manualMaterials(access.userId!, page, kind), {
+          headers,
+        });
+      }
       return respData(await unknownMaterials(access.userId!, page), {
         headers,
       });

@@ -1196,7 +1196,7 @@ export function getSettings(): Setting[] {
       type: 'text',
       group: 'openai',
       tab: 'ai',
-      tip: 'Required model ID for Tubitle sentence analysis. Daily quota: Free 2, Pro 30.',
+      tip: 'Required model ID for Tubitle sentence analysis. Each successful analysis costs 1 membership credit. Free accounts have a daily limit of 3.',
     },
 
     // ─── AI / Anthropic ──────────────────────────────────────────────

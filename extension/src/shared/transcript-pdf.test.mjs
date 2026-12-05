@@ -189,7 +189,7 @@ describe("localized PDF exports", () => {
     vi.stubGlobal("window", { setTimeout: vi.fn() });
     const createUrl = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:pdf-test");
     try {
-      await downloadTranscriptPdf("Video: sample", [{ startMs: 0, text: "Hello.", highlights: [], words: [] }]);
+      await downloadTranscriptPdf("Video: sample", [{ startMs: 0, text: "Hello.", highlights: [], words: [] }], async () => {});
       expect(link.download).toBe("Video_ sample - tubitle.pdf");
       expect(link.click).toHaveBeenCalledOnce();
       const pdf = await PDFDocument.load(await createUrl.mock.calls[0][0].arrayBuffer());

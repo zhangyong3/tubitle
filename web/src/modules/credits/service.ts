@@ -7,6 +7,7 @@ import {
   gte,
   inArray,
   isNull,
+  ne,
   or,
   sql,
   sum,
@@ -42,6 +43,7 @@ export enum CreditTransactionScene {
   GIFT = 'gift',
   REWARD = 'reward',
   REFUND = 'refund',
+  MEMBERSHIP_MONTH = 'membership_month',
 }
 
 type NewCredit = typeof credit.$inferInsert;
@@ -67,13 +69,22 @@ export function calculateCreditExpirationTime(params: {
   return expiresAt;
 }
 
-function validCreditConditions(userId: string) {
-  const now = new Date();
+function validCreditConditions(
+  userId: string,
+  now = new Date(),
+  grantId?: string
+) {
   return and(
     eq(credit.userId, userId),
     eq(credit.transactionType, CreditTransactionType.GRANT),
     eq(credit.status, CreditStatus.ACTIVE),
     gt(credit.remainingCredits, 0),
+    grantId
+      ? eq(credit.id, grantId)
+      : or(
+          isNull(credit.transactionScene),
+          ne(credit.transactionScene, CreditTransactionScene.MEMBERSHIP_MONTH)
+        ),
     or(isNull(credit.expiresAt), gt(credit.expiresAt, now))
   );
 }
@@ -155,6 +166,9 @@ export async function planConsume(params: {
   scene?: string;
   description?: string;
   metadata?: string;
+  grantId?: string;
+  consumeId?: string;
+  now?: Date;
 }): Promise<{
   consumedCredit: NewCredit;
   steps: (q: any) => AtomicStep[];
@@ -174,7 +188,7 @@ export async function planConsume(params: {
   const grants: (typeof credit.$inferSelect)[] = await db()
     .select()
     .from(credit)
-    .where(validCreditConditions(userId))
+    .where(validCreditConditions(userId, params.now, params.grantId))
     .orderBy(asc(credit.expiresAt))
     .limit(10_000);
 
@@ -201,7 +215,7 @@ export async function planConsume(params: {
   if (remainingToConsume > 0) return null;
 
   const consumedCredit: NewCredit = {
-    id: getUuid(),
+    id: params.consumeId ?? getUuid(),
     userId,
     userEmail: userEmail || '',
     transactionNo: getSnowId(),
@@ -218,6 +232,17 @@ export async function planConsume(params: {
   return {
     consumedCredit,
     steps: (q) => [
+      params.grantId &&
+        guard({
+          table: credit,
+          column: 'userId',
+          where: eq(credit.id, params.grantId),
+          require: and(
+            eq(credit.status, CreditStatus.ACTIVE),
+            gt(credit.expiresAt, params.now ?? new Date())
+          )!,
+          message: 'Insufficient credits',
+        }),
       ...consumedItems.map((item) =>
         q
           .update(credit)
@@ -336,7 +361,9 @@ export async function planDeductForRefund(params: {
 
 // --- Revoke (restore credits from a consumed record) ---
 
-export async function revoke(consumeCreditId: string) {
+export async function planRevoke(
+  consumeCreditId: string
+): Promise<(q: any) => AtomicStep[]> {
   const [consumeRecord] = await db()
     .select()
     .from(credit)
@@ -349,37 +376,41 @@ export async function revoke(consumeCreditId: string) {
     )
     .limit(1);
 
-  if (!consumeRecord || !consumeRecord.consumedDetail) return;
+  if (!consumeRecord || !consumeRecord.consumedDetail) return () => [];
 
   const items: { creditId: string; creditsConsumed: number }[] = JSON.parse(
     consumeRecord.consumedDetail
   );
 
-  try {
-    await atomic((q) => [
-      // Claim the consumption record first: a retried or concurrent revoke
-      // (e.g. a provider's failure callback delivered twice) must restore once.
-      guard({
-        table: credit,
-        column: 'userId',
-        where: eq(credit.id, consumeCreditId),
-        require: eq(credit.status, CreditStatus.ACTIVE),
-        message: 'Already revoked',
-      }),
+  return (q) => [
+    // Claim the consumption record first: a retried or concurrent revoke
+    // (e.g. a provider's failure callback delivered twice) must restore once.
+    guard({
+      table: credit,
+      column: 'userId',
+      where: eq(credit.id, consumeCreditId),
+      require: eq(credit.status, CreditStatus.ACTIVE),
+      message: 'Already revoked',
+    }),
+    q
+      .update(credit)
+      .set({ status: CreditStatus.DELETED })
+      .where(eq(credit.id, consumeCreditId)),
+    // Atomic increment per source grant — no read-modify-write race.
+    ...items.map((item) =>
       q
         .update(credit)
-        .set({ status: CreditStatus.DELETED })
-        .where(eq(credit.id, consumeCreditId)),
-      // Atomic increment per source grant — no read-modify-write race.
-      ...items.map((item) =>
-        q
-          .update(credit)
-          .set({
-            remainingCredits: sql`${credit.remainingCredits} + ${item.creditsConsumed}`,
-          })
-          .where(eq(credit.id, item.creditId))
-      ),
-    ]);
+        .set({
+          remainingCredits: sql`${credit.remainingCredits} + ${item.creditsConsumed}`,
+        })
+        .where(eq(credit.id, item.creditId))
+    ),
+  ];
+}
+
+export async function revoke(consumeCreditId: string) {
+  try {
+    await atomic(await planRevoke(consumeCreditId));
   } catch (error) {
     if (error instanceof AtomicGuardError) return; // already revoked
     throw error;

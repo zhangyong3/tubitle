@@ -475,3 +475,33 @@ test('date-range exports include all records for the account and exclude the nex
   const exported = await learning.exportRecords(owner, { start, end });
   assert.deepEqual(exported.map((row: { id: string }) => row.id), rows.toReversed().map((row) => row.id));
 });
+
+test('flashcard sync is account scoped and ignores duplicate or older reviews', async () => {
+  const { testLogin } = await import('./helpers/login');
+  const { handleFlashcards } = await import('../src/routes/api/learning/flashcards');
+  const owner = await testLogin('flashcard-owner');
+  const stranger = await testLogin('flashcard-stranger');
+  const record = await learning.create(owner.userId, { ...input, clientRecordId: 'android-review' });
+  const reviewedAt = Math.floor(Date.now() / 1000) * 1000;
+  const endpoint = 'http://localhost:3000/api/learning/flashcards';
+  const request = (cookie: string, body?: object, origin = 'http://localhost:3000') => {
+    globalThis.__minIntervalRateLimitStore = new Map();
+    return new Request(endpoint + (body ? '' : '?id=' + record.id), {
+      method: body ? 'POST' : 'GET',
+      headers: { cookie, origin, 'content-type': 'application/json' },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+  };
+  const review = { recordId: record.id, reviewedAt, days: 3 };
+  assert.equal((await handleFlashcards(request(stranger.cookie, review))).status, 404);
+  assert.deepEqual((await (await handleFlashcards(request(stranger.cookie))).json()).data, []);
+  assert.equal((await handleFlashcards(request(owner.cookie, review, 'https://example.test'))).status, 403);
+  const first = await (await handleFlashcards(request(owner.cookie, review))).json();
+  assert.equal(first.data.reviewDueAt, new Date(reviewedAt + 3 * 86_400_000).toISOString());
+  for (const stale of [{ ...review, days: 1 }, { ...review, reviewedAt: reviewedAt - 1000 }]) {
+    assert.deepEqual((await (await handleFlashcards(request(owner.cookie, stale))).json()).data, first.data);
+  }
+  assert.equal((await learning.list(owner.userId)).items[0].status, 'learning');
+  await learning.remove(owner.userId, record.id);
+  assert.equal((await handleFlashcards(request(owner.cookie, review))).status, 404);
+});

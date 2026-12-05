@@ -55,7 +55,7 @@ export async function runEpisode(
       throw new Error('PRO_EXPIRED');
     const records = await service.sourcesFor(id);
     if (
-      records.length < 5 ||
+      records.length === 0 ||
       records.some(
         (s: any) => s.record.deletedAt || s.record.userId !== row.userId
       )
@@ -112,7 +112,11 @@ export async function runEpisode(
   } catch (error) {
     const code = error instanceof Error ? error.message : 'GENERATION_FAILED';
     const safe = /^[A-Z_]{3,60}$/.test(code) ? code : 'GENERATION_FAILED';
-    const blocked = safe === 'PRO_EXPIRED';
+    const blocked = [
+      'PRO_EXPIRED',
+      'INSUFFICIENT_CREDITS',
+      'PODCAST_MONTHLY_LIMIT',
+    ].includes(safe);
     const terminal = [
       'SOURCE_DELETED',
       'AUDIO_TOO_LONG',

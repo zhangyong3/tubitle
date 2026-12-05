@@ -23,13 +23,14 @@ export function createTranscriptPdf(
   });
 }
 
-export async function downloadTranscriptPdf(title: string, rows: TranscriptNoteRow[]): Promise<void> {
+export async function downloadTranscriptPdf(title: string, rows: TranscriptNoteRow[], authorizeDownload: () => Promise<unknown>): Promise<void> {
   const settings = await getSettings();
   const bytes = await createTranscriptPdf(title, rows, async (name) => {
     const response = await fetch(chrome.runtime.getURL(`pdf-fonts/${name}`));
     if (!response.ok) throw new Error("无法读取 PDF 字体");
     return response.arrayBuffer();
   }, settings.targetLanguage);
+  await authorizeDownload();
   const url = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
   const link = document.createElement("a");
   link.href = url;

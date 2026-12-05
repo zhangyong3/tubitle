@@ -8,7 +8,7 @@ import { TRANSLATION_DEFAULTS } from '@/core/translation/config';
 import { envConfigs } from '@/config';
 import { translationQuota } from '@/config/db/schema';
 import { analysisDay } from '@/config/learning-plans';
-import { planFor } from '@/modules/analysis/service';
+import { planFor } from '@/lib/learning-plan';
 
 export const GUEST_LOGIN_MESSAGE = '今日匿名双语翻译额度已用完，请登录Tubitle开启更高额度';
 export const FREE_QUOTA_MESSAGE =

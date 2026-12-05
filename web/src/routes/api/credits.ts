@@ -1,31 +1,94 @@
 import { createFileRoute } from '@tanstack/react-router';
+import { authorizeLearning, readLearningBody } from '@/server/learning/api';
+import { authorizeExtension } from '@/server/learning/extension-auth';
+import { z } from 'zod';
 
 import { getAuth } from '@/core/auth';
-import { getBalance, getHistory } from '@/modules/credits/service';
-import { respData, respErr } from '@/lib/resp';
+import { getHistory } from '@/modules/credits/service';
+import {
+  acknowledgeMembershipReset,
+  getMembershipCredits,
+  MembershipCreditsError,
+  withMembershipCharge,
+} from '@/lib/membership-credits';
+import { enforceMinIntervalRateLimit } from '@/lib/rate-limit';
+import { respData, respErr, respJson } from '@/lib/resp';
+
+const headers = { 'cache-control': 'private, no-store' };
+const pdfInput = z.object({ requestId: z.string().uuid() }).strict();
 
 async function GET({ request }: { request: Request }) {
+  const session = await getAuth().api.getSession({ headers: request.headers });
+  if (!session?.user) return respErr('Unauthorized', { status: 401, headers });
+  const { balance, allowance, resetsAt, renewalNotice } =
+    await getMembershipCredits(session.user.id);
+  const summary = { balance, allowance, resetsAt, renewalNotice };
+  if (new URL(request.url).searchParams.has('summary'))
+    return respData(summary, { headers });
+  return respData(
+    { ...summary, history: await getHistory(session.user.id) },
+    { headers }
+  );
+}
+
+async function PATCH({ request }: { request: Request }) {
+  const access = await authorizeLearning(request);
+  if (access.response) return access.response;
+  let grantId: string;
   try {
-    const auth = getAuth();
-    const session = await auth.api.getSession({ headers: request.headers });
+    ({ grantId } = z
+      .object({ grantId: z.string().regex(/^[a-f0-9]{64}$/) })
+      .strict()
+      .parse(await readLearningBody(request, 4096)));
+  } catch {
+    return respErr('Invalid credit notice', { status: 400, headers });
+  }
+  await acknowledgeMembershipReset(access.userId!, grantId);
+  return respData({ acknowledged: true }, { headers });
+}
 
-    if (!session?.user) {
-      return respErr('Unauthorized');
-    }
-
-    const [balance, history] = await Promise.all([
-      getBalance(session.user.id),
-      getHistory(session.user.id),
-    ]);
-
-    return respData({ balance, history });
-  } catch (error: any) {
-    return respErr(error.message || 'Failed to get credits');
+export async function chargePdfDownload(request: Request) {
+  const isExtension = request.headers.get('x-tubitle-extension') === '1';
+  const access = isExtension
+    ? await authorizeExtension(request)
+    : await authorizeLearning(request);
+  if (access.response) return access.response;
+  if (isExtension) {
+    const limited = enforceMinIntervalRateLimit(request, {
+      intervalMs: 150,
+      burst: 4,
+      keyPrefix: 'extension-pdf',
+      extraKey: access.userId,
+    });
+    if (limited) return limited;
+  }
+  let input: z.infer<typeof pdfInput>;
+  try {
+    input = pdfInput.parse(await readLearningBody(request, 4096));
+  } catch {
+    return respErr('Invalid PDF download request', { status: 400, headers });
+  }
+  try {
+    await withMembershipCharge({
+      userId: access.userId!,
+      action: 'pdf',
+      requestId: input.requestId,
+    });
+    return respData({ charged: true }, { headers });
+  } catch (error) {
+    if (error instanceof MembershipCreditsError)
+      return respJson(
+        -1,
+        'INSUFFICIENT_CREDITS',
+        { reason: error.message },
+        { status: 403, headers }
+      );
+    throw error;
   }
 }
 
 export const Route = createFileRoute('/api/credits')({
   server: {
-    handlers: { GET },
+    handlers: { GET, PATCH, POST: ({ request }) => chargePdfDownload(request) },
   },
 });

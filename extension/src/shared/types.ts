@@ -156,6 +156,7 @@ export type ExtensionMessage =
   | { type: "LEARNING_ACTIVITY"; activity: import("./learning-activity").LearningActivity; synchronize?: boolean }
   | { type: "LEARNING_SYNC_STATUS"; cached?: boolean }
   | { type: "CHECK_TRANSCRIPT_PDF_ACCESS" }
+  | { type: "CHARGE_TRANSCRIPT_PDF"; userId: string; requestId: string }
   | { type: "LEARNING_SYNC_ENQUEUE"; record: import("./learning-sync").SyncRecord }
   | { type: "GET_SETTINGS" }
   | { type: "UPDATE_SETTINGS"; settings: Partial<ExtensionSettings> }

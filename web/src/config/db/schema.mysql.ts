@@ -692,6 +692,7 @@ export const learningRecord = table(
     sourceLanguage: varchar('source_language', { length: 191 }),
     targetLanguage: varchar('target_language', { length: 191 }),
     lastPodcastAt: timestamp('last_podcast_at'),
+    podcastFingerprint: varchar('podcast_fingerprint', { length: 64 }),
     context: text('context').notNull(),
     translation: text('translation').notNull(),
     note: text('note').notNull(),
@@ -703,6 +704,8 @@ export const learningRecord = table(
     status: varchar191('status').notNull().default('new'),
     createdAt: timestamp('created_at').notNull(),
     updatedAt: timestamp('updated_at').notNull(),
+    reviewedAt: timestamp('reviewed_at'),
+    reviewDueAt: timestamp('review_due_at'),
     deletedAt: timestamp('deleted_at'),
   },
   (t) => [

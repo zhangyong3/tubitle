@@ -1,3 +1,4 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createFileRoute, Outlet } from '@tanstack/react-router';
 import {
   Coins,
@@ -13,7 +14,9 @@ import {
   User,
 } from 'lucide-react';
 
+import { Link } from '@/core/i18n/navigation';
 import { envConfigs } from '@/config';
+import { apiGet, apiPatch } from '@/lib/api-client';
 import { m } from '@/paraglide/messages.js';
 import { useGuestPostInfo } from '@/hooks/use-guest-posts';
 import { useUserFeatures } from '@/hooks/use-user-features';
@@ -21,6 +24,7 @@ import { PodcastRegistrationNotice } from '@/blocks/podcast-library';
 import { SupportWidget } from '@/blocks/support-widget';
 import { AppLayout } from '@/components/app-layout';
 import type { NavItem } from '@/components/app-sidebar';
+import { Button } from '@/components/ui/button';
 
 export const Route = createFileRoute('/settings')({
   component: SettingsLayout,
@@ -114,9 +118,57 @@ function SettingsLayout() {
       logo={envConfigs.app_logo}
       brandHref="/"
     >
+      <MembershipCreditNotice />
       <PodcastRegistrationNotice />
       <Outlet />
       <SupportWidget />
     </AppLayout>
+  );
+}
+
+function MembershipCreditNotice() {
+  const client = useQueryClient();
+  const queryKey = ['user-credits', 'summary'];
+  const query = useQuery({
+    queryKey,
+    queryFn: () =>
+      apiGet<{
+        resetsAt: string;
+        renewalNotice: { grantId: string; allowance: number } | null;
+      }>('/api/credits?summary'),
+    refetchInterval: ({ state }) =>
+      state.data
+        ? Math.max(
+            1_000,
+            Math.min(3_600_000, Date.parse(state.data.resetsAt) - Date.now())
+          )
+        : false,
+  });
+  const dismiss = useMutation({
+    mutationFn: (grantId: string) => apiPatch('/api/credits', { grantId }),
+    onSuccess: () => client.invalidateQueries({ queryKey }),
+  });
+  const notice = query.data?.renewalNotice;
+  if (!notice || (dismiss.isSuccess && dismiss.variables === notice.grantId))
+    return null;
+  return (
+    <div
+      role="status"
+      className="border-border bg-muted flex flex-wrap items-center gap-3 border-b px-6 py-2 text-sm"
+    >
+      <p>{m['settings.credits.renewed']({ count: notice.allowance })}</p>
+      <Link href="/settings/credits" className="underline">
+        {m['settings.nav.credits']()}
+      </Link>
+      <Button
+        size="sm"
+        variant="ghost"
+        className="ml-auto"
+        disabled={dismiss.isPending}
+        onClick={() => dismiss.mutate(notice.grantId)}
+      >
+        {m['settings.credits.dismissNotice']()}
+      </Button>
+    </div>
   );
 }

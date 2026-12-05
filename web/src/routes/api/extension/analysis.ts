@@ -17,9 +17,9 @@ const input = z.object({
 // Non-literal import also permits the Node deployment and isolated API tests.
 const CF_WORKERS_MODULE = 'cloudflare:workers';
 const analysisFailureMessages: Record<string, string> = {
-  TRUNCATED: '大模型达到输出长度上限，解析被截断。本次未扣除额度，请重试。',
-  TIMEOUT: 'AI 解析超时，本次未扣除额度，请重试。',
-  STREAM_READ_FAILED: '大模型连接意外中断，本次未扣除额度，请重试。',
+  TRUNCATED: '大模型达到输出长度上限，解析被截断。本次未扣除积分，请重试。',
+  TIMEOUT: 'AI 解析超时，本次未扣除积分，请重试。',
+  STREAM_READ_FAILED: '大模型连接意外中断，本次未扣除积分，请重试。',
 };
 export async function handleExtensionAnalysis(request: Request) {
   const headers = { 'cache-control': 'private, no-store' };
@@ -71,7 +71,7 @@ export async function handleExtensionAnalysis(request: Request) {
             console.warn('[sentence-analysis]', { code, status });
           }
           if (!claimed.result) await analysis.refund(owner, claimed.id);
-          send({ error: { message: analysisFailureMessages[code] ?? 'AI 解析未完整完成，本次未扣除额度，请稍后重试' } });
+          send({ error: { message: analysisFailureMessages[code] ?? 'AI 解析未完整完成，本次未扣除积分，请稍后重试' } });
         } finally {
           try { if (!cancelled) stream.close(); }
           finally { settled(); }
@@ -89,7 +89,7 @@ export async function handleExtensionAnalysis(request: Request) {
     if (reservation && !reservation.result && userId) await analysis.refund(userId, reservation.id);
     if (error instanceof analysis.AnalysisError) return respJson(-1, error.message, { reason: error.code, quota: error.detail }, { status: error.status, headers });
     const invalid = error instanceof SyntaxError || (error instanceof Error && ['Expected JSON', 'Missing body', 'Body too large'].includes(error.message));
-    return respJson(-1, invalid ? '解析请求格式无效' : 'AI 解析暂不可用，本次未扣除额度，请稍后重试', undefined, { status: invalid ? 400 : 503, headers });
+    return respJson(-1, invalid ? '解析请求格式无效' : 'AI 解析暂不可用，本次未扣除积分，请稍后重试', undefined, { status: invalid ? 400 : 503, headers });
   }
 }
 export const Route = createFileRoute('/api/extension/analysis')({ server: { handlers: {

@@ -1,6 +1,6 @@
 import { readAnalysisResponse } from "./shared/read-analysis";
 import { requestSentenceAnalysis } from "./analysis-provider";
-import { requireTranscriptPdfAccess, AnalysisAccessError, recordLearningActivity, syncLearningActivity, enqueueLearning, flushLearning, syncStatus, getAccountTranslationSelection, requestAccountTranslation, type AccountTranslationSelection } from "./learning-sync";
+import { chargeTranscriptPdf, requireTranscriptPdfAccess, AnalysisAccessError, recordLearningActivity, syncLearningActivity, enqueueLearning, flushLearning, syncStatus, getAccountTranslationSelection, requestAccountTranslation, type AccountTranslationSelection } from "./learning-sync";
 import { pruneSidebarHistory } from "./shared/sidebar-history";
 import { SYNC_ALARM } from "./shared/learning-sync";
 import { sourceLanguage, shouldSkipTranslation } from "./shared/languages";
@@ -299,7 +299,8 @@ chrome.runtime.onMessage.addListener((message: ExtensionMessage, _sender, sendRe
       }
       switch (message.type) {
         case "LEARNING_ACTIVITY": if (_sender.tab?.id !== undefined) learningTabs.add(_sender.tab.id); await recordLearningActivity(message.activity); if (message.synchronize) await syncLearningActivity(true); sendResponse({ ok: true, data: null }); break;
-        case "CHECK_TRANSCRIPT_PDF_ACCESS": await requireTranscriptPdfAccess(); sendResponse({ ok: true, data: null }); break;
+        case "CHECK_TRANSCRIPT_PDF_ACCESS": sendResponse({ ok: true, data: await requireTranscriptPdfAccess() }); break;
+        case "CHARGE_TRANSCRIPT_PDF": await chargeTranscriptPdf(message.userId, message.requestId); sendResponse({ ok: true, data: null }); break;
         case "LEARNING_SYNC_STATUS": sendResponse({ ok: true, data: await syncStatus(message.cached) }); break;
         case "LEARNING_SYNC_ENQUEUE": await enqueueLearning(message.record); sendResponse({ ok: true, data: null }); break;
         case "GET_SETTINGS": sendResponse({ ok: true, data: await getSettings() }); break;

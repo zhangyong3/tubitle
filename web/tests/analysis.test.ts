@@ -29,7 +29,7 @@ const { db } = await import('../src/core/db');
 const { user, subscription } = await import('../src/config/db/schema');
 const analysis = await import('../src/modules/analysis/service');
 const { analysisDay, analysisResetAt } = await import('../src/config/learning-plans');
-await db().insert(user).values(['free', 'pro', 'expired', 'refund', 'reset'].map(id => ({ id, name: id, email: `${id}@example.test` })));
+await db().insert(user).values(['free', 'pro', 'expired', 'refund', 'reset'].map(id => ({ id, name: id, email: `${id}@example.test`, createdAt: new Date('2026-01-01T00:00:00Z') })));
 after(async () => { await rm(dir, { recursive: true, force: true }); });
 
 test('Beijing midnight defines the daily boundary', () => {
@@ -37,9 +37,10 @@ test('Beijing midnight defines the daily boundary', () => {
   assert.equal(analysisDay(new Date('2026-11-16T16:00:00Z')), '2026-11-17');
   assert.equal(analysisResetAt(new Date('2026-11-16T15:59:59Z')), '2026-11-16T16:00:00.000Z');
 });
-test('concurrent requests cannot exceed two free slots', async () => {
+test('concurrent requests cannot exceed three free uses', async () => {
   const results = await Promise.allSettled(Array.from({length: 12}, (_, i) => analysis.reserve('free', `req-${i}`, 'Hello.')));
-  assert.equal(results.filter(r => r.status === 'fulfilled').length, 2);
+  assert.equal(results.filter(r => r.status === 'fulfilled').length, 3);
+  assert.equal((await analysis.quota('free')).creditBalance, 97);
   assert.equal((await analysis.quota('free')).remaining, 0);
   assert.ok(results.filter(r => r.status === 'rejected').every(r => r.status === 'rejected' && r.reason.code === 'QUOTA_EXHAUSTED'));
 });
@@ -52,20 +53,22 @@ test('completed retries are cached and failures release their slot once', async 
   await assert.rejects(analysis.reserve('refund', 'second', 'Hi.'), { code: 'ANALYSIS_IN_PROGRESS' });
   await Promise.all([analysis.refund('refund', second.id), analysis.refund('refund', second.id)]);
   assert.equal((await analysis.quota('refund')).used, 1);
+  assert.equal((await analysis.quota('refund')).creditBalance, 99);
   await analysis.refund('refund', first.id);
   assert.equal((await analysis.quota('refund')).used, 1);
 });
-test('only an active recognized Pro subscription grants 30 uses', async () => {
+test('only an active recognized Pro subscription grants 1500 credits with no daily cap', async () => {
   const now = new Date();
   await db().insert(subscription).values(['pro', 'expired'].map(id => ({ id, userId: id, subscriptionNo: id, subscriptionId: id, paymentProvider: 'test', status: 'active', productId: 'tubitle-pro-monthly', currentPeriodEnd: new Date(now.getTime() + (id === 'pro' ? 86400000 : -86400000)) })));
-  assert.equal((await analysis.quota('pro')).limit, 30);
-  assert.equal((await analysis.quota('expired')).limit, 2);
+  assert.equal((await analysis.quota('pro')).limit, null);
+  assert.equal((await analysis.quota('expired')).limit, 3);
   const results = await Promise.allSettled(Array.from({length: 31}, (_, i) => analysis.reserve('pro', `pro-${i}`, 'Hello.')));
-  assert.equal(results.filter(r => r.status === 'fulfilled').length, 30);
+  assert.equal(results.filter(r => r.status === 'fulfilled').length, 31);
+  assert.equal((await analysis.quota('pro')).creditBalance, 1469);
 });
 test('previous day usage does not reduce the next day quota', async () => {
   await analysis.reserve('reset', 'old', 'Hello.', new Date('2026-11-16T15:59:59Z'));
-  assert.equal((await analysis.quota('reset', new Date('2026-11-16T16:00:00Z'))).remaining, 2);
+  assert.equal((await analysis.quota('reset', new Date('2026-11-16T16:00:00Z'))).remaining, 3);
 });
 
 test('API requires login, blocks exhausted accounts, refunds provider failures and caches success', async () => {
@@ -75,7 +78,7 @@ test('API requires login, blocks exhausted accounts, refunds provider failures a
   await db().insert(user).values({ id: 'api', name: 'API QA', email: 'api@example.test' });
   const credential = await testLogin('analysis');
   const exhausted = await testLogin('exhausted');
-  await Promise.all(Array.from({length:2}, (_,i) => analysis.reserve(exhausted.userId, `exhausted-${i}`, 'Hello.')));
+  await Promise.all(Array.from({length:3}, (_,i) => analysis.reserve(exhausted.userId, `exhausted-${i}`, 'Hello.')));
   const realFetch = globalThis.fetch;
   let calls = 0;
   let fail = false;
@@ -321,7 +324,7 @@ test('stream failures, truncation and client cancellation refund once and never 
       } else {
         const text = await response.text();
         assert.match(text, /partial/);
-        assert.match(text, /未扣除额度/);
+        assert.match(text, /未扣除积分/);
         if (mode === 'truncated') assert.match(text, /达到输出长度上限/);
         assert.doesNotMatch(text, /\[DONE\]|private vendor detail/);
       }
@@ -347,8 +350,86 @@ test('quota windows use registration time zone and handle daylight-saving transi
   const before = new Date('2026-11-17T07:59:59Z');
   await analysis.reserve('timezone-la', 'local-1', 'Hello.', before);
   await analysis.reserve('timezone-la', 'local-2', 'Hi.', before);
+  await analysis.reserve('timezone-la', 'local-3', 'Hey.', before);
   const exhausted = await analysis.quota('timezone-la', before);
   assert.equal(exhausted.remaining, 0);
   assert.equal(exhausted.resetsAt, '2026-11-17T08:00:00.000Z');
-  assert.equal((await analysis.quota('timezone-la', new Date('2026-11-17T08:00:00Z'))).remaining, 2);
+  assert.equal((await analysis.quota('timezone-la', new Date('2026-11-17T08:00:00Z'))).remaining, 3);
+});
+
+test('monthly membership grants reset at clamped anniversaries and never accumulate', async () => {
+  const { acknowledgeMembershipReset, getMembershipCredits, withMembershipCharge } = await import('../src/lib/membership-credits');
+  const anchor = new Date('2026-01-31T08:30:00Z');
+  await db().insert(user).values({ id: 'cycle', name: 'Cycle', email: 'cycle@example.test', createdAt: anchor });
+  const initial = await Promise.all(Array.from({ length: 6 }, () => getMembershipCredits('cycle', anchor)));
+  assert.equal(new Set(initial.map(grant => grant.grantId)).size, 1);
+  assert.ok(initial.every(grant => grant.balance === 100 && !grant.renewalNotice && grant.resetsAt === '2026-02-28T08:30:00.000Z'));
+  await Promise.all(Array.from({ length: 6 }, () => withMembershipCharge({
+    userId: 'cycle', action: 'pdf', requestId: 'one-download', now: anchor,
+  })));
+  const beforeReset = await getMembershipCredits('cycle', new Date('2026-02-28T08:29:59Z'));
+  assert.equal(beforeReset.balance, 99);
+  assert.equal(beforeReset.renewalNotice, null);
+  const reset = await getMembershipCredits('cycle', new Date('2026-02-28T08:30:00Z'));
+  assert.equal(reset.balance, 100);
+  assert.equal(reset.resetsAt, '2026-03-31T08:30:00.000Z');
+  assert.deepEqual(reset.renewalNotice, { grantId: reset.grantId, allowance: 100 });
+  await acknowledgeMembershipReset('another-account', reset.grantId);
+  assert.ok((await getMembershipCredits('cycle', new Date('2026-02-28T08:30:01Z'))).renewalNotice);
+  await acknowledgeMembershipReset('cycle', reset.grantId);
+  assert.equal((await getMembershipCredits('cycle', new Date('2026-02-28T08:30:02Z'))).renewalNotice, null);
+
+  await db().insert(subscription).values({
+    id: 'cycle-pro', userId: 'cycle', subscriptionNo: 'cycle-pro', subscriptionId: 'cycle-pro',
+    paymentProvider: 'test', status: 'active', productId: 'tubitle-pro-yearly',
+    createdAt: anchor, currentPeriodStart: anchor, currentPeriodEnd: new Date('2027-01-31T08:30:00Z'),
+  });
+  assert.equal((await getMembershipCredits('cycle', new Date('2026-02-01T00:00:00Z'))).balance, 1500);
+  await withMembershipCharge({ userId: 'cycle', action: 'podcast', requestId: 'episode', now: new Date('2026-02-01T00:00:00Z') });
+  assert.equal((await getMembershipCredits('cycle', new Date('2026-02-01T00:00:00Z'))).balance, 1485);
+  assert.equal((await getMembershipCredits('cycle', new Date('2026-02-28T08:30:00Z'))).balance, 1500);
+});
+
+test('PDF downloads require authorization and share the same balance across site and extension', async () => {
+  const { chargePdfDownload } = await import('../src/routes/api/credits');
+  const { getMembershipCredits } = await import('../src/lib/membership-credits');
+  const { credit } = await import('../src/config/db/schema');
+  const { eq } = await import('drizzle-orm');
+  const { testLogin } = await import('./helpers/login');
+  const { userId, cookie } = await testLogin('pdf-credits');
+  const grant = await getMembershipCredits(userId);
+  await db().update(credit).set({ remainingCredits: 1 }).where(eq(credit.id, grant.grantId));
+  const requestId = crypto.randomUUID();
+  function request(origin: string, id: string, extension = false, accountId = userId) {
+    return new Request('http://localhost:3000/api/credits', {
+      method: 'POST',
+      headers: { origin, cookie, 'content-type': 'application/json',
+        ...(extension ? { 'x-tubitle-extension': '1', 'x-tubitle-account': accountId } : {}),
+      },
+      body: JSON.stringify({ requestId: id }),
+    });
+  }
+  const extensionOrigin = 'chrome-extension://' + 'a'.repeat(32);
+  assert.equal((await chargePdfDownload(request('https://example.test', requestId))).status, 403);
+  assert.equal((await chargePdfDownload(request(extensionOrigin, requestId, true, 'wrong-user'))).status, 401);
+  assert.equal((await chargePdfDownload(request('http://localhost:3000', requestId))).status, 200);
+  assert.equal((await chargePdfDownload(request(extensionOrigin, requestId, true))).status, 200);
+  const declined = await chargePdfDownload(request(extensionOrigin, crypto.randomUUID(), true));
+  assert.equal(declined.status, 403);
+  assert.equal((await declined.json()).data.reason, 'INSUFFICIENT_CREDITS');
+  assert.equal((await getMembershipCredits(userId)).balance, 0);
+  await assert.rejects(analysis.reserve(userId, 'no-points', 'Hello.'), { code: 'INSUFFICIENT_CREDITS' });
+});
+
+test('membership anniversaries preserve the local clock across short months and daylight saving', async () => {
+  const { membershipCreditPeriod } = await import('../src/lib/membership-credit-period');
+  const shanghai = new Date('2026-01-30T18:00:00Z'); // January 31 at 02:00.
+  const feb = membershipCreditPeriod(shanghai, shanghai, 'Asia/Shanghai');
+  assert.equal(feb.end.toISOString(), '2026-02-27T18:00:00.000Z');
+  assert.equal(membershipCreditPeriod(shanghai, feb.end, 'Asia/Shanghai').end.toISOString(), '2026-03-30T18:00:00.000Z');
+
+  const losAngeles = new Date('2026-02-08T10:30:00Z'); // February 8 at 02:30.
+  const march = membershipCreditPeriod(losAngeles, losAngeles, 'America/Los_Angeles');
+  assert.equal(march.end.toISOString(), '2026-03-08T10:30:00.000Z'); // March 8 at 03:30 after the gap.
+  assert.equal(membershipCreditPeriod(losAngeles, march.end, 'America/Los_Angeles').end.toISOString(), '2026-04-08T09:30:00.000Z');
 });

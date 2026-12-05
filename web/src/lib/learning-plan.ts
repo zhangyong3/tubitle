@@ -1,4 +1,4 @@
-import { and, eq, gt, inArray, isNull, lte, or } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, isNull, lte, or } from 'drizzle-orm';
 
 import { db } from '@/core/db';
 import { subscription } from '@/config/db/schema';
@@ -21,6 +21,7 @@ export async function activeProSubscription(userId: string, now = new Date()) {
         )
       )
     )
+    .orderBy(desc(subscription.createdAt), desc(subscription.id))
     .limit(1);
   return paid ?? null;
 }

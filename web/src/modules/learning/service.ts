@@ -1,3 +1,4 @@
+import { podcastFingerprint } from '@/lib/podcast-db';
 import { userQuotaTimeZone } from '@/lib/user-quota-timezone';
 import { quotaDayWindow } from '@/lib/quota-timezone';
 import { atomic, AtomicGuardError, guard } from '@/core/db/atomic';
@@ -171,9 +172,16 @@ export async function updateStatus(
 }
 export async function remove(userId: string, id: string) {
   // Retain a tombstone for retry protection, while removing the saved content itself.
+  const [record] = await db().select({
+    text: learningRecord.text, sourceLanguage: learningRecord.sourceLanguage,
+    lastPodcastAt: learningRecord.lastPodcastAt,
+  }).from(learningRecord).where(and(owned(userId), eq(learningRecord.id, id)));
   await db()
     .update(learningRecord)
     .set({
+      ...(record?.lastPodcastAt ? {
+        podcastFingerprint: sql`coalesce(${learningRecord.podcastFingerprint}, ${podcastFingerprint(record)})`,
+      } : {}),
       deletedAt: new Date(),
       updatedAt: new Date(),
       text: '',

@@ -1,0 +1,41 @@
+plugins {
+    id 'com.android.application' version '8.9.2'
+}
+
+def localTranslation = providers.gradleProperty('withMlKit').orElse('true').get().toBoolean()
+
+android {
+    namespace 'com.tubitle.android'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'com.tubitle.android'
+        minSdk 23
+        targetSdk 35
+        versionCode 3
+        versionName '0.1.2'
+        buildConfigField 'String', 'SITE_ORIGIN', '"https://tubitle.com"'
+        buildConfigField 'String', 'YOUTUBE_API_KEY', '"' +
+            providers.gradleProperty('tubitleYouTubeKey').orElse(providers.environmentVariable('TUBITLE_YOUTUBE_API_KEY')).orElse('').get().replaceAll('[^A-Za-z0-9_-]', '') + '"'
+    }
+    buildFeatures { buildConfig true }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    sourceSets.main.java.srcDir(localTranslation ? 'src/local/java' : 'src/online/java')
+}
+
+dependencies {
+    if (localTranslation) implementation 'com.google.mlkit:translate:17.0.3'
+}
+
+def generatedAssets = layout.buildDirectory.dir('generated/panelAssets')
+def bundlePanels = tasks.register('bundlePanels', Exec) {
+    workingDir rootProject.projectDir
+    inputs.files(fileTree('../scripts'), fileTree('../../extension/src/shared'), file('../../extension/src/content/captions.ts'), fileTree('../../extension/vendor/mdict-browser'))
+    outputs.dir(generatedAssets)
+    commandLine 'node', 'scripts/bundle-panels.mjs', generatedAssets.get().asFile.absolutePath
+}
+android.sourceSets.main.assets.srcDir(generatedAssets)
+tasks.named('preBuild').configure { dependsOn(bundlePanels) }

@@ -14,7 +14,11 @@ import { toast } from 'sonner';
 import { tDynamic } from '@/core/i18n/dynamic';
 import { Link } from '@/core/i18n/navigation';
 import { apiDelete, apiGet, apiPatch, apiPost, apiPut } from '@/lib/api-client';
-import { podcastLanguages, type PodcastScript } from '@/lib/podcast';
+import {
+  MAX_PODCAST_SOURCES,
+  podcastLanguages,
+  type PodcastScript,
+} from '@/lib/podcast';
 import {
   podcastClock,
   podcastPositionAt,
@@ -48,12 +52,12 @@ export type PodcastRow = {
 };
 type Library = {
   plan: 'free' | 'pro';
+  quota: { limit: number; remaining: number };
   notice: boolean;
   preference: {
     language: string;
     enabled: number;
     nextDueAt: string | null;
-    trialConsumedAt: string | null;
   };
   episodes: PodcastRow[];
 };
@@ -75,8 +79,11 @@ function showError(error: Error) {
     [
       'NOT_ENOUGH_MATERIAL',
       'CONFIRM_PODCAST_LANGUAGE',
-      'TRIAL_USED',
+      'INSUFFICIENT_CREDITS',
+      'PODCAST_MONTHLY_LIMIT',
       'PODCAST_NOT_DUE',
+      'INVALID_PODCAST_SELECTION',
+      'PODCAST_ALREADY_RESERVED',
       'PODCAST_NOT_CONFIGURED',
       'PODCAST_REQUEST_FAILED',
     ].includes(error.message)
@@ -185,8 +192,10 @@ export function PodcastLibrary() {
   const client = useQueryClient();
   const [selected, setSelected] = useState<string | null>(null);
   const generate = useMutation({
-    mutationFn: () => apiPost<PodcastRow>('/api/podcasts'),
+    mutationFn: (recordIds: string[]) =>
+      apiPost<PodcastRow>('/api/podcasts', { recordIds }),
     onSuccess: (r) => {
+      setPage(1);
       setSelected(r.id);
       client.invalidateQueries({ queryKey: ['podcasts'] });
     },
@@ -229,15 +238,8 @@ export function PodcastLibrary() {
       ) : (
         <>
           <div className="flex flex-wrap items-center gap-3">
-            <Button
-              disabled={generate.isPending}
-              onClick={() => generate.mutate()}
-            >
-              {query.data?.plan === 'pro'
-                ? m['podcast.generate']()
-                : m['podcast.trial']()}
-            </Button>
-            {query.data?.plan === 'pro' && (
+            {(query.data?.plan === 'pro' ||
+              !!query.data?.preference.enabled) && (
               <Button
                 variant="outline"
                 disabled={toggle.isPending}
@@ -248,12 +250,30 @@ export function PodcastLibrary() {
                   : m['podcast.enable']()}
               </Button>
             )}
-            {query.data?.preference.nextDueAt && (
-              <span className="text-muted-foreground text-sm">
-                {new Date(query.data.preference.nextDueAt).toLocaleString()}
-              </span>
-            )}
+            {!!query.data?.preference.enabled &&
+              query.data.preference.nextDueAt && (
+                <span className="text-muted-foreground text-sm">
+                  {new Date(query.data.preference.nextDueAt).toLocaleString()}
+                </span>
+              )}
           </div>
+          {query.data?.plan === 'pro' && (
+            <p className="text-muted-foreground text-sm">
+              {m['podcast.autoHint']()}
+            </p>
+          )}
+          {query.data?.quota && (
+            <p role="status" className="text-muted-foreground text-sm">
+              {m['podcast.monthlyRemaining'](query.data.quota)}
+              {query.data.quota.remaining === 0 &&
+                ` ${m['podcast.PODCAST_MONTHLY_LIMIT']()}`}
+            </p>
+          )}
+          <ManualPodcastMaterials
+            exhausted={query.data?.quota?.remaining === 0}
+            pending={generate.isPending}
+            onGenerate={(ids) => generate.mutateAsync(ids)}
+          />
           {!query.data?.episodes.length && (
             <Card>
               <CardContent className="text-muted-foreground flex min-h-48 items-center justify-center p-8 text-center">
@@ -321,6 +341,142 @@ export function PodcastLibrary() {
     </div>
   );
 }
+type ManualMaterial = {
+  id: string;
+  text: string;
+  kind: 'word' | 'sentence';
+  sourceLanguage: string;
+};
+
+function ManualPodcastMaterials({
+  exhausted,
+  pending,
+  onGenerate,
+}: {
+  exhausted: boolean;
+  pending: boolean;
+  onGenerate: (ids: string[]) => Promise<PodcastRow>;
+}) {
+  const [kind, setKind] = useState<'all' | 'word' | 'sentence'>('all');
+  const [page, setPage] = useState(1);
+  const [picked, setPicked] = useState<ManualMaterial[]>([]);
+  const material = useQuery({
+    queryKey: ['manual-podcast-materials', page, kind],
+    queryFn: () =>
+      apiGet<{ rows: ManualMaterial[]; hasMore: boolean }>(
+        `/api/podcasts/materials?mode=manual&page=${page}${kind === 'all' ? '' : `&kind=${kind}`}`
+      ),
+  });
+  const sourceLanguage = picked[0]?.sourceLanguage;
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>{m['podcast.selectMaterials']()}</CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        <p className="text-muted-foreground text-sm">
+          {m['podcast.selectMaterialsHint']()}
+        </p>
+        <div className="flex flex-wrap items-center gap-3">
+          <select
+            value={kind}
+            aria-label={m['podcast.filterMaterials']()}
+            disabled={pending}
+            onChange={(event) => {
+              setKind(event.target.value as typeof kind);
+              setPage(1);
+            }}
+            className="bg-background rounded-md border p-2 text-sm"
+          >
+            <option value="all">{m['podcast.allMaterials']()}</option>
+            <option value="word">{m['podcast.words']()}</option>
+            <option value="sentence">{m['podcast.sentences']()}</option>
+          </select>
+          <span aria-live="polite" className="text-sm">
+            {m['podcast.selectedMaterials']({ count: picked.length })}
+          </span>
+          {picked.length > 0 && (
+            <Button
+              variant="ghost"
+              disabled={pending}
+              onClick={() => setPicked([])}
+            >
+              {m['podcast.clearMaterials']()}
+            </Button>
+          )}
+        </div>
+        {material.isError && <p role="alert">{m['podcast.loadError']()}</p>}
+        {material.isSuccess && !material.data.rows.length && (
+          <p className="text-muted-foreground text-sm">
+            {m['podcast.noMaterials']()}
+          </p>
+        )}
+        <ul className="max-h-64 divide-y overflow-y-auto rounded-md border empty:hidden">
+          {material.data?.rows.map((row) => {
+            const checked = picked.some((item) => item.id === row.id);
+            return (
+              <li key={row.id}>
+                <label className="flex items-start gap-3 p-2 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    className="mt-1"
+                    disabled={
+                      pending ||
+                      (!checked &&
+                        (picked.length >= MAX_PODCAST_SOURCES ||
+                          (!!sourceLanguage &&
+                            row.sourceLanguage !== sourceLanguage)))
+                    }
+                    onChange={(event) =>
+                      setPicked((choices) =>
+                        event.target.checked
+                          ? [...choices, row]
+                          : choices.filter((item) => item.id !== row.id)
+                      )
+                    }
+                  />
+                  <span className="min-w-0 flex-1 break-words">{row.text}</span>
+                  <span className="text-muted-foreground text-xs">
+                    {label(row.sourceLanguage)}
+                  </span>
+                </label>
+              </li>
+            );
+          })}
+        </ul>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant="ghost"
+            disabled={page === 1 || pending}
+            onClick={() => setPage((p) => p - 1)}
+          >
+            {m['podcast.previous']()}
+          </Button>
+          <Button
+            variant="ghost"
+            disabled={!material.data?.hasMore || pending}
+            onClick={() => setPage((p) => p + 1)}
+          >
+            {m['podcast.next']()}
+          </Button>
+          <Button
+            disabled={pending || exhausted || !picked.length}
+            onClick={() => {
+              void onGenerate(picked.map((row) => row.id)).then(
+                () => setPicked([]),
+                () => {}
+              );
+            }}
+          >
+            {m['podcast.generate']()}
+          </Button>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
 export function PodcastDetail({
   id,
   adminUserId,
@@ -635,7 +791,12 @@ export function PodcastDetail({
             {tDynamic(
               `podcast.${row.status === 'retry' ? 'retryStatus' : row.status}`
             )}{' '}
-            · {row.errorCode}
+            ·{' '}
+            {row.errorCode === 'INSUFFICIENT_CREDITS'
+              ? m['podcast.INSUFFICIENT_CREDITS']()
+              : row.errorCode === 'PODCAST_MONTHLY_LIMIT'
+                ? m['podcast.PODCAST_MONTHLY_LIMIT']()
+                : row.errorCode}
           </p>
         )}
         <section className="space-y-3">

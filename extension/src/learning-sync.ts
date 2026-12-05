@@ -31,10 +31,11 @@ async function request(path: string, data?: unknown, userId?: string, signal?: A
     },
     ...(data ? { body: JSON.stringify(data) } : {}),
   };
-  let response = await fetch(`${TUBITLE_SITE_URL}/api/extension/${path}`, init);
+  const url = `${TUBITLE_SITE_URL}/api/${path === "credits" ? path : `extension/${path}`}`;
+  let response = await fetch(url, init);
   if (!data && response.status === 429) {
     await new Promise(resolve => setTimeout(resolve, 250));
-    response = await fetch(`${TUBITLE_SITE_URL}/api/extension/${path}`, init);
+    response = await fetch(url, init);
   }
   return response;
 }
@@ -122,10 +123,18 @@ async function drain() {
     await new Promise(resolve => setTimeout(resolve, 250));
   }
 }
-export async function requireTranscriptPdfAccess(): Promise<void> {
+export async function requireTranscriptPdfAccess(): Promise<string> {
   const account = await refreshAccount();
   if (!account) throw new Error('请先登录 Tubitle 后下载旁批 PDF');
-  if (account.plan !== 'pro') throw new Error('旁批 PDF 下载为 Pro 功能，请升级后使用');
+  return account.userId;
+}
+export async function chargeTranscriptPdf(userId: string, requestId: string): Promise<void> {
+  const data = { requestId };
+  const response = await request('credits', data, userId).catch(() => request('credits', data, userId));
+  if (response.status === 401) throw new Error('请先登录 Tubitle 后下载旁批 PDF');
+  const payload = await response.json() as { code?: number; data?: { reason?: string } };
+  if (payload.data?.reason === 'INSUFFICIENT_CREDITS') throw new Error('积分不足，无法下载 PDF');
+  if (!response.ok || payload.code !== 0) throw new Error('暂时无法确认 PDF 下载扣分，请重试');
 }
 export class AnalysisAccessError extends Error {
   constructor(message: string, public reason?: string, public actionUrl?: string) { super(message); }
@@ -200,8 +209,8 @@ export async function requestAccountAnalysis(sentence: string, requestId: string
   if (!response.ok || payload.code !== 0) {
     if (response.status === 401) await refreshAccount().catch(() => undefined);
     const reason = payload.data?.reason;
-    throw new AnalysisAccessError(payload.message || 'AI 解析暂不可用，本次未扣除额度', reason,
-      reason === 'QUOTA_EXHAUSTED' ? `${TUBITLE_SITE_URL}/zh/pricing` : reason === 'LOGIN_REQUIRED' ? `${TUBITLE_SITE_URL}/zh/sign-in` : undefined);
+    throw new AnalysisAccessError(payload.message || 'AI 解析暂不可用，本次未扣除积分', reason,
+      reason === 'INSUFFICIENT_CREDITS' ? `${TUBITLE_SITE_URL}/settings/membership` : reason === 'QUOTA_EXHAUSTED' ? `${TUBITLE_SITE_URL}/zh/pricing` : reason === 'LOGIN_REQUIRED' ? `${TUBITLE_SITE_URL}/zh/sign-in` : undefined);
   }
   // Do not display/upload an old account's result after a login switch.
   if ((await refreshAccount())?.userId !== account.userId) throw new Error('账户已切换，请重新发起解析');

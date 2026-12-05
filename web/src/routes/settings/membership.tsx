@@ -4,7 +4,10 @@ import { createFileRoute } from '@tanstack/react-router';
 import { toast } from 'sonner';
 
 import { Link } from '@/core/i18n/navigation';
-import { ANALYSIS_DAILY_LIMITS } from '@/config/learning-plans';
+import {
+  MONTHLY_MEMBERSHIP_CREDITS,
+  MONTHLY_PODCAST_LIMITS,
+} from '@/config/learning-plans';
 import { getPricingProduct, PRO_MONTHLY_PRODUCT_ID } from '@/config/pricing';
 import { apiGet, apiPost } from '@/lib/api-client';
 import { m } from '@/paraglide/messages.js';
@@ -22,10 +25,10 @@ import {
 
 type Membership = {
   plan: 'free' | 'pro';
-  analysisDaily: number;
+  analysisDaily: number | null;
+  credits: { balance: number; allowance: number; resetsAt: string };
   libraryDaily: number | null;
   libraryTotal: number | null;
-  pdfEnabled: boolean;
   checkoutAvailable: boolean;
   subscription: {
     status: string;
@@ -107,26 +110,48 @@ function MembershipPage() {
                     }).format(new Date(member.subscription.currentPeriodEnd))}
                   </p>
                 )}
+                <p className="text-xl font-semibold">
+                  {m['settings.credits.balancePeriod']({
+                    balance: member.credits.balance,
+                    allowance: member.credits.allowance,
+                  })}
+                </p>
+                <p className="text-muted-foreground text-sm">
+                  {m['settings.credits.resetsAt']({
+                    date: new Intl.DateTimeFormat(getLocale(), {
+                      dateStyle: 'medium',
+                      timeStyle: 'short',
+                    }).format(new Date(member.credits.resetsAt)),
+                  })}
+                </p>
+                <Link href="/settings/credits" className="underline">
+                  {m['settings.nav.credits']()}
+                </Link>
+                <p>{m['tubitle.pricing.creditCosts']()}</p>
                 <ul className="list-disc space-y-2 pl-5">
                   <li>
-                    {m['tubitle.membership.analysis']({
-                      count: member.analysisDaily,
-                    })}
+                    {member.analysisDaily === null
+                      ? m['tubitle.pricing.pro1']()
+                      : m['tubitle.membership.analysis']({
+                          count: member.analysisDaily,
+                        })}
                   </li>
                   <li>
                     {member.plan === 'pro'
                       ? m['tubitle.pricing.pro2']()
                       : m['tubitle.pricing.free2']()}
                   </li>
-                  <li>
-                    {member.pdfEnabled
-                      ? m['tubitle.pricing.pro3']()
-                      : m['tubitle.pricing.free4']()}
-                  </li>
+                  <li>{m['tubitle.pricing.pro3']()}</li>
+                  <li>{m['tubitle.pricing.ankiExport']()}</li>
                   <li>
                     {member.plan === 'pro'
                       ? m['tubitle.pricing.proPodcast']()
                       : m['tubitle.pricing.freePodcast']()}
+                  </li>
+                  <li>
+                    {m['tubitle.pricing.podcastLimit']({
+                      count: MONTHLY_PODCAST_LIMITS[member.plan],
+                    })}
                   </li>
                 </ul>
                 {member.subscription?.status === 'active' && (
@@ -158,13 +183,19 @@ function MembershipPage() {
                   <p>{m['tubitle.membership.recurring']()}</p>
                   <ul className="list-disc space-y-2 pl-5">
                     <li>
-                      {m['tubitle.pricing.pro1']({
-                        count: ANALYSIS_DAILY_LIMITS.pro,
+                      {m['tubitle.pricing.monthlyCredits']({
+                        count: MONTHLY_MEMBERSHIP_CREDITS.pro,
                       })}
                     </li>
                     <li>{m['tubitle.pricing.pro2']()}</li>
                     <li>{m['tubitle.pricing.pro3']()}</li>
+                    <li>{m['tubitle.pricing.ankiExport']()}</li>
                     <li>{m['tubitle.pricing.proPodcast']()}</li>
+                    <li>
+                      {m['tubitle.pricing.podcastLimit']({
+                        count: MONTHLY_PODCAST_LIMITS.pro,
+                      })}
+                    </li>
                   </ul>
                   <Button
                     disabled={!member.checkoutAvailable || checkout.isPending}

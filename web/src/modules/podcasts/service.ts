@@ -5,6 +5,7 @@ import {
   eq,
   gt,
   inArray,
+  isNotNull,
   isNull,
   lt,
   lte,
@@ -12,7 +13,7 @@ import {
 } from 'drizzle-orm';
 
 import { affectedRows, db } from '@/core/db';
-import { atomic, guard } from '@/core/db/atomic';
+import { atomic, AtomicGuardError, guard } from '@/core/db/atomic';
 import {
   podcastEpisode as episode,
   learningRecord,
@@ -20,9 +21,18 @@ import {
   podcastSource as source,
   user,
 } from '@/config/db/schema';
+import { MEMBERSHIP_CREDIT_COSTS } from '@/config/learning-plans';
 import { getUuid } from '@/lib/hash';
 import { planFor } from '@/lib/learning-plan';
 import {
+  getMembershipCredits,
+  getPodcastQuota,
+  MembershipCreditsError,
+  PodcastMonthlyLimitError,
+  withMembershipCharge,
+} from '@/lib/membership-credits';
+import {
+  MAX_PODCAST_SOURCES,
   normalizePodcastLanguage,
   PODCAST_INTERVAL_MS,
   PodcastError,
@@ -31,14 +41,16 @@ import {
   type AudioSegment,
   type PodcastScript,
 } from '@/lib/podcast';
-import { sqlTime } from '@/lib/podcast-db';
+import { podcastFingerprint, sqlTime } from '@/lib/podcast-db';
 
 function defaultPodcastLanguage(...candidates: (string | null | undefined)[]) {
   for (const candidate of candidates) {
     const code = candidate?.trim().toLowerCase();
     if (!code) continue;
     if (code === 'zh-tw' || code.startsWith('zh-hant')) return 'zh-TW';
-    const language = podcastLanguages.find((item) => item === code.split('-')[0]);
+    const language = podcastLanguages.find(
+      (item) => item === code.split('-')[0]
+    );
     if (language) return language;
   }
   return 'en';
@@ -62,7 +74,9 @@ export async function preference(userId: string) {
   else
     await insert.onDuplicateKeyUpdate({ set: { userId: sql`${pref.userId}` } });
   // Repair older empty preferences without overwriting a concurrent language choice.
-  await db().update(pref).set({ language })
+  await db()
+    .update(pref)
+    .set({ language })
     .where(and(eq(pref.userId, userId), eq(pref.language, '')));
   return (await db().select().from(pref).where(eq(pref.userId, userId)))[0];
 }
@@ -95,73 +109,161 @@ export async function setPreference(
   ]);
   return preference(userId);
 }
-export async function selectSources(userId: string) {
-  const records = await db()
-    .select()
+const sourceOwned = (userId: string) =>
+  and(
+    eq(learningRecord.userId, userId),
+    isNull(learningRecord.deletedAt),
+    isNotNull(learningRecord.sourceLanguage)
+  );
+
+const supportedLanguage = (language: string) =>
+  podcastLanguages.some(
+    (item) =>
+      item.toLowerCase().split('-')[0] === language.toLowerCase().split('-')[0]
+  );
+
+export async function manualMaterials(
+  userId: string,
+  page: number,
+  kind?: 'word' | 'sentence'
+) {
+  const rows = await db()
+    .select({
+      id: learningRecord.id,
+      kind: learningRecord.kind,
+      text: learningRecord.text,
+      sourceLanguage: learningRecord.sourceLanguage,
+    })
     .from(learningRecord)
     .where(
-      and(
-        eq(learningRecord.userId, userId),
-        isNull(learningRecord.deletedAt),
-        inArray(learningRecord.status, ['new', 'learning']),
-        gt(learningRecord.createdAt, new Date(Date.now() - 30 * 86400000))
-      )
+      and(sourceOwned(userId), kind ? eq(learningRecord.kind, kind) : undefined)
     )
-    .orderBy(desc(learningRecord.createdAt))
-    .limit(500);
-  const groups = new Map<string, any[]>();
-  const seen = new Set<string>();
+    .orderBy(desc(learningRecord.createdAt), desc(learningRecord.id))
+    .limit(21)
+    .offset((page - 1) * 20);
+  return { rows: rows.slice(0, 20), hasMore: rows.length > 20 };
+}
+
+async function selectedMaterials(userId: string, ids: string[]) {
+  const records: (typeof learningRecord.$inferSelect)[] = await db()
+    .select()
+    .from(learningRecord)
+    .where(and(sourceOwned(userId), inArray(learningRecord.id, ids)));
+  const ordered = new Map(records.map((row) => [row.id, row]));
+  const language = records[0]?.sourceLanguage;
+  if (
+    !ids.length ||
+    ids.length > MAX_PODCAST_SOURCES ||
+    new Set(ids).size !== ids.length ||
+    records.length !== ids.length ||
+    !language ||
+    records.some(
+      (row) =>
+        row.sourceLanguage !== language ||
+        !['word', 'sentence'].includes(row.kind)
+    ) ||
+    new Set(records.map(podcastFingerprint)).size !== records.length
+  ) {
+    throw new PodcastError('INVALID_PODCAST_SELECTION', 400);
+  }
+  return { language, rows: ids.map((id) => ordered.get(id)!) };
+}
+
+export async function selectSources(userId: string, now = new Date()) {
+  const [records, used] = await Promise.all([
+    db()
+      .select()
+      .from(learningRecord)
+      .where(
+        and(
+          sourceOwned(userId),
+          isNull(learningRecord.lastPodcastAt),
+          inArray(learningRecord.status, ['new', 'learning']),
+          gt(learningRecord.createdAt, new Date(now.getTime() - RETENTION_MS))
+        )
+      )
+      .orderBy(desc(learningRecord.createdAt))
+      .limit(500),
+    db()
+      .select({
+        fingerprint: learningRecord.podcastFingerprint,
+        text: learningRecord.text,
+        sourceLanguage: learningRecord.sourceLanguage,
+      })
+      .from(learningRecord)
+      .where(
+        and(
+          eq(learningRecord.userId, userId),
+          isNotNull(learningRecord.lastPodcastAt)
+        )
+      ),
+  ]);
+  const seen = new Set<string>(
+    used
+      .filter(
+        (row: { fingerprint: string | null; text: string }) =>
+          row.fingerprint || row.text.trim()
+      )
+      .map(
+        (row: {
+          fingerprint: string | null;
+          text: string;
+          sourceLanguage: string | null;
+        }) => row.fingerprint || podcastFingerprint(row)
+      )
+  );
+  const groups = new Map<string, (typeof learningRecord.$inferSelect)[]>();
   for (const row of records) {
-    if (!row.sourceLanguage) continue;
-    const key = `${row.sourceLanguage}:${row.text.normalize('NFKC').toLowerCase().trim()}`;
+    if (!row.sourceLanguage || !supportedLanguage(row.sourceLanguage)) continue;
+    const key = podcastFingerprint(row);
     if (seen.has(key)) continue;
     seen.add(key);
-    const list = groups.get(row.sourceLanguage) || [];
+    const list = groups.get(row.sourceLanguage) ?? [];
     list.push(row);
     groups.set(row.sourceLanguage, list);
   }
-  const candidates = [...groups.entries()]
+  const selected = [...groups.entries()]
     .filter(([, rows]) => rows.length >= 5)
-    .map(([language, rows]) => ({
-      language,
-      rows,
-      uncovered: rows.filter((r) => !r.lastPodcastAt),
-      last: Math.max(...rows.map((r) => r.lastPodcastAt?.getTime() || 0)),
-    }))
-    .filter((g) => g.last === 0 || g.uncovered.length >= 3)
-    .sort((a, b) => a.last - b.last || b.uncovered.length - a.uncovered.length);
-  const selected = candidates[0];
+    .sort(([, a], [, b]) => b.length - a.length)[0];
   if (!selected) throw new PodcastError('NOT_ENOUGH_MATERIAL');
-  const fresh = selected.uncovered.slice(0, 6);
-  const old = selected.rows
-    .filter((r) => r.lastPodcastAt)
-    .sort((a, b) => a.lastPodcastAt - b.lastPodcastAt)
-    .slice(0, 2);
-  const rows = [...fresh, ...old].slice(0, 8);
-  if (rows.length < 5) throw new PodcastError('NOT_ENOUGH_MATERIAL');
-  return { language: selected.language, rows };
+  return {
+    language: selected[0],
+    rows: selected[1].slice(0, MAX_PODCAST_SOURCES),
+  };
 }
-export async function createEpisode(userId: string, now = new Date()) {
+
+async function checkPodcastQuota(userId: string, now = new Date()) {
+  const membership = await getMembershipCredits(userId, now);
+  if (!(await getPodcastQuota(userId, membership)).remaining)
+    throw new PodcastError('PODCAST_MONTHLY_LIMIT', 403);
+  if (membership.balance < MEMBERSHIP_CREDIT_COSTS.podcast)
+    throw new PodcastError('INSUFFICIENT_CREDITS', 403);
+  return membership;
+}
+
+export async function createEpisode(
+  userId: string,
+  now = new Date(),
+  selection?: { recordIds: string[] } | { automatic: true }
+) {
   const p = await preference(userId);
+  const manual = selection && 'recordIds' in selection;
   if (p.activeEpisodeId) {
     const prior = await ownedEpisode(userId, p.activeEpisodeId, now);
-    if (prior) return prior;
+    if (prior) {
+      if (!manual) return prior;
+      throw new PodcastError('PODCAST_ALREADY_RESERVED');
+    }
   }
-  const plan = await planFor(userId, now);
-  if (plan === 'free' && p.trialConsumedAt)
-    throw new PodcastError('TRIAL_USED', 403);
-  if (p.nextDueAt && p.nextDueAt > now)
+  if (selection && 'automatic' in selection && !p.enabled)
+    throw new PodcastError('PODCAST_AUTO_DISABLED');
+  const { plan } = await checkPodcastQuota(userId, now);
+  if (!manual && p.nextDueAt && p.nextDueAt > now)
     throw new PodcastError('PODCAST_NOT_DUE');
-  const selected = await selectSources(userId);
-  if (
-    ![p.language, selected.language].every((language) =>
-      podcastLanguages.some(
-        (supported) =>
-          supported.toLowerCase().split('-')[0] ===
-          language.toLowerCase().split('-')[0]
-      )
-    )
-  )
+  const selected = manual
+    ? await selectedMaterials(userId, selection.recordIds)
+    : await selectSources(userId, now);
+  if (![p.language, selected.language].every(supportedLanguage))
     throw new PodcastError('TTS_LANGUAGE_UNSUPPORTED');
   const id = getUuid();
   await atomic((q) => [
@@ -169,22 +271,35 @@ export async function createEpisode(userId: string, now = new Date()) {
       table: pref,
       column: 'userId',
       where: eq(pref.userId, userId),
-      require: sql`${pref.activeEpisodeId} is null and (${pref.nextDueAt} is null or ${pref.nextDueAt} <= ${sqlTime(now)}) and ${pref.language} = ${p.language} ${plan === 'free' ? sql`and ${pref.trialConsumedAt} is null` : sql``}`,
+      require: sql`${pref.activeEpisodeId} is null and ${pref.language} = ${p.language}
+        ${manual ? sql`` : sql`and (${pref.nextDueAt} is null or ${pref.nextDueAt} <= ${sqlTime(now)})`}
+        ${selection && 'automatic' in selection ? sql`and ${pref.enabled} = 1` : sql``}`,
       message: 'PODCAST_ALREADY_RESERVED',
     }),
-    q
-      .insert(episode)
-      .values({
-        id,
-        userId,
-        kind: plan === 'pro' ? 'pro' : 'trial',
-        sourceLanguage: selected.language,
-        translationLanguage: p.language,
-        title: '',
-        status: 'queued',
-        createdAt: now,
-        expiresAt: new Date(now.getTime() + RETENTION_MS),
-      }),
+    ...selected.rows.map((row) =>
+      guard({
+        table: learningRecord,
+        column: 'id',
+        where: eq(learningRecord.id, row.id),
+        require: and(
+          sourceOwned(userId),
+          eq(learningRecord.sourceLanguage, selected.language),
+          manual ? undefined : isNull(learningRecord.lastPodcastAt)
+        )!,
+        message: 'INVALID_PODCAST_SELECTION',
+      })
+    ),
+    q.insert(episode).values({
+      id,
+      userId,
+      kind: plan,
+      sourceLanguage: selected.language,
+      translationLanguage: p.language,
+      title: '',
+      status: 'queued',
+      createdAt: now,
+      expiresAt: new Date(now.getTime() + RETENTION_MS),
+    }),
     ...selected.rows.map((row) =>
       q
         .insert(source)
@@ -194,7 +309,9 @@ export async function createEpisode(userId: string, now = new Date()) {
       .update(pref)
       .set({
         activeEpisodeId: id,
-        nextDueAt: new Date(now.getTime() + PODCAST_INTERVAL_MS),
+        ...(!manual
+          ? { nextDueAt: new Date(now.getTime() + PODCAST_INTERVAL_MS) }
+          : {}),
       })
       .where(eq(pref.userId, userId)),
   ]);
@@ -392,51 +509,70 @@ export async function publish(
     throw new PodcastError('SOURCE_DELETED');
   if (row.kind === 'pro' && (await planFor(row.userId, now)) !== 'pro')
     throw new PodcastError('PRO_EXPIRED');
-  await atomic((q) => [
-    guard({
-      table: episode,
-      column: 'id',
-      where: eq(episode.id, row.id),
-      require: sql`${episode.leaseToken} = ${row.leaseToken} and ${episode.status} = 'working' and ${episode.expiresAt} > ${sqlTime(now)}`,
-      message: 'LEASE_LOST',
-    }),
-    ...records.map((s: any) =>
-      guard({
-        table: learningRecord,
-        column: 'id',
-        where: eq(learningRecord.id, s.record.id),
-        require: sql`${learningRecord.deletedAt} is null`,
-        message: 'SOURCE_DELETED',
-      })
-    ),
-    q
-      .update(episode)
-      .set({
-        status: 'ready',
-        title: script.title,
-        manifest: JSON.stringify(manifest),
-        durationMs: manifest.reduce((s, r) => s + r.durationMs, 0),
-        publishedAt: now,
-        leaseToken: null,
-        leaseUntil: null,
-        errorCode: null,
-      })
-      .where(eq(episode.id, row.id)),
-    q
-      .update(pref)
-      .set({
-        activeEpisodeId: null,
-        nextDueAt: new Date(now.getTime() + PODCAST_INTERVAL_MS),
-        ...(row.kind === 'trial' ? { trialConsumedAt: now } : {}),
-      })
-      .where(eq(pref.userId, row.userId)),
-    ...records.map((s: any) =>
-      q
-        .update(learningRecord)
-        .set({ lastPodcastAt: now })
-        .where(eq(learningRecord.id, s.record.id))
-    ),
-  ]);
+  try {
+    await withMembershipCharge({
+      userId: row.userId,
+      action: 'podcast',
+      requestId: row.id,
+      now,
+      steps: (q) => [
+        guard({
+          table: episode,
+          column: 'id',
+          where: eq(episode.id, row.id),
+          require: sql`${episode.leaseToken} = ${row.leaseToken} and ${episode.status} = 'working' and ${episode.expiresAt} > ${sqlTime(now)}`,
+          message: 'LEASE_LOST',
+        }),
+        ...records.map((s: any) =>
+          guard({
+            table: learningRecord,
+            column: 'id',
+            where: eq(learningRecord.id, s.record.id),
+            require: sql`${learningRecord.deletedAt} is null`,
+            message: 'SOURCE_DELETED',
+          })
+        ),
+        q
+          .update(episode)
+          .set({
+            status: 'ready',
+            title: script.title,
+            manifest: JSON.stringify(manifest),
+            durationMs: manifest.reduce((s, r) => s + r.durationMs, 0),
+            publishedAt: now,
+            leaseToken: null,
+            leaseUntil: null,
+            errorCode: null,
+          })
+          .where(eq(episode.id, row.id)),
+        q
+          .update(pref)
+          .set({
+            activeEpisodeId: null,
+            nextDueAt: new Date(now.getTime() + PODCAST_INTERVAL_MS),
+            ...(row.kind === 'trial' ? { trialConsumedAt: now } : {}),
+          })
+          .where(eq(pref.userId, row.userId)),
+        ...records.map((s: any) =>
+          q
+            .update(learningRecord)
+            .set({
+              lastPodcastAt: now,
+              podcastFingerprint: podcastFingerprint(s.record),
+            })
+            .where(eq(learningRecord.id, s.record.id))
+        ),
+      ],
+    });
+  } catch (error) {
+    if (error instanceof PodcastMonthlyLimitError)
+      throw new PodcastError(error.message, 403);
+    if (error instanceof MembershipCreditsError)
+      throw new PodcastError('INSUFFICIENT_CREDITS', 403);
+    if (error instanceof AtomicGuardError && error.message === 'LEASE_LOST')
+      throw new PodcastError('LEASE_LOST');
+    throw error;
+  }
 }
 export async function pendingIds(limit = 25) {
   return db()
@@ -469,7 +605,8 @@ export async function schedule(limit = 25) {
     .limit(limit);
   for (const p of due) {
     try {
-      if ((await planFor(p.userId)) === 'pro') await createEpisode(p.userId);
+      if ((await planFor(p.userId)) === 'pro')
+        await createEpisode(p.userId, new Date(), { automatic: true });
     } catch (error) {
       if (
         !(error instanceof PodcastError) &&
@@ -492,6 +629,7 @@ export async function retryEpisode(userId: string, id: string) {
     !['failed', 'blocked'].includes(row.status)
   )
     throw new PodcastError('NOT_RETRYABLE');
+  await checkPodcastQuota(userId);
   await db()
     .update(episode)
     .set({

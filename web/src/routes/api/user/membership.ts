@@ -7,7 +7,7 @@ import {
   LEARNING_FREE_LIMITS,
 } from '@/config/learning-plans';
 import { getAllConfigs } from '@/modules/config/service';
-import { activeProSubscription } from '@/lib/learning-plan';
+import { getMembershipCredits } from '@/lib/membership-credits';
 import { respData, respErr } from '@/lib/resp';
 
 export const Route = createFileRoute('/api/user/membership')({
@@ -18,18 +18,19 @@ export const Route = createFileRoute('/api/user/membership')({
           headers: request.headers,
         });
         if (!session?.user) return respErr('Unauthorized', { status: 401 });
-        const [subscription, configs] = await Promise.all([
-          activeProSubscription(session.user.id),
+        const [membership, configs] = await Promise.all([
+          getMembershipCredits(session.user.id),
           getAllConfigs(),
         ]);
-        const plan = subscription ? 'pro' : 'free';
+        const { plan, balance, allowance, resetsAt, subscription } = membership;
         return respData(
           {
             plan,
             analysisDaily: ANALYSIS_DAILY_LIMITS[plan],
             libraryDaily: subscription ? null : LEARNING_FREE_LIMITS.daily,
             libraryTotal: subscription ? null : LEARNING_FREE_LIMITS.total,
-            pdfEnabled: !!subscription,
+            pdfEnabled: true,
+            credits: { balance, allowance, resetsAt },
             checkoutAvailable: waffoConfigured(configs),
             subscription: subscription
               ? {

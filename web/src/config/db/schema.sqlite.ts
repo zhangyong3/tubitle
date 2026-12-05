@@ -840,6 +840,7 @@ export const learningRecord = table(
     sourceLanguage: text('source_language'),
     targetLanguage: text('target_language'),
     lastPodcastAt: integer('last_podcast_at', { mode: 'timestamp_ms' }),
+    podcastFingerprint: text('podcast_fingerprint'),
     context: text('context').notNull(),
     translation: text('translation').notNull(),
     note: text('note').notNull(),
@@ -851,6 +852,8 @@ export const learningRecord = table(
     status: text('status').notNull().default('new'),
     createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
     updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull(),
+    reviewedAt: integer('reviewed_at', { mode: 'timestamp_ms' }),
+    reviewDueAt: integer('review_due_at', { mode: 'timestamp_ms' }),
     deletedAt: integer('deleted_at', { mode: 'timestamp_ms' }),
   },
   (t) => [
