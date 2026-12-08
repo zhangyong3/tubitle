@@ -1,0 +1,4 @@
+packages:
+  - extension
+allowBuilds:
+  esbuild: set this to true or false
