@@ -1737,5 +1737,7 @@
   "admin.settings.tips.podcast_enabled": "Enable after configuring the script model and Google Cloud credentials. The background worker must also be running.",
   "admin.settings.tips.podcast_model": "Use a text model ID available at the OpenAI-compatible endpoint configured below, not a TTS model.",
   "admin.settings.tips.podcast_google_credentials": "Paste the entire downloaded service-account JSON, including project_id, client_email and private_key. An API key or OAuth client secret is not sufficient.",
-  "admin.settings.tips.podcast_storage": "Use Local files for development and a private R2 bucket in production."
+  "admin.settings.tips.podcast_storage": "Use Local files for development and a private R2 bucket in production.",
+  "tubitle.extension.install": "Install Chrome extension",
+  "tubitle.extension.installed": "Installed"
 }

@@ -9,6 +9,7 @@ import {
 import { getPricingProduct, PRO_MONTHLY_PRODUCT_ID } from '@/config/pricing';
 import { m } from '@/paraglide/messages.js';
 import { getLocale } from '@/paraglide/runtime.js';
+import { ChromeInstallButton } from '@/components/chrome-install-button';
 
 export function Pricing() {
   const usd = new Intl.NumberFormat(getLocale(), {
@@ -86,15 +87,17 @@ export function Pricing() {
                 </li>
               ))}
             </ul>
-            <Link
-              href={
-                i ? '/settings/membership' : '/sign-up?callbackUrl=%2Fsettings'
-              }
-              className={i ? 'tt-button tt-button-secondary' : 'tt-button'}
-            >
-              {plan.cta}
-              <ArrowRight size={17} />
-            </Link>
+            {i === 0 ? (
+              <ChromeInstallButton />
+            ) : (
+              <Link
+                href="/settings/membership"
+                className="tt-button tt-button-secondary"
+              >
+                {plan.cta}
+                <ArrowRight size={17} />
+              </Link>
+            )}
           </article>
         ))}
       </div>

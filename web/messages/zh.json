@@ -1737,5 +1737,7 @@
   "admin.settings.tips.podcast_enabled": "配置好脚本模型和 Google 凭据后开启；本地还需运行 pnpm podcast:worker。",
   "admin.settings.tips.podcast_model": "填写下方 OpenAI 兼容服务可用的文本模型 ID，用于写脚本；不要填写语音模型名称。",
   "admin.settings.tips.podcast_google_credentials": "粘贴下载的完整服务账户 JSON 内容，包含 project_id、client_email 和 private_key；不是普通 API Key，也不是登录用的 OAuth 客户端密钥。",
-  "admin.settings.tips.podcast_storage": "本地测试选择 Local files；上线后使用私有 R2 桶，不能公开音频。"
+  "admin.settings.tips.podcast_storage": "本地测试选择 Local files；上线后使用私有 R2 桶，不能公开音频。",
+  "tubitle.extension.install": "安装 Chrome 扩展",
+  "tubitle.extension.installed": "已安装"
 }

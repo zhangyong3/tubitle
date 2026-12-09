@@ -175,5 +175,7 @@
   "tubitle.showcase.interest1": "ポッドキャストと会話|自然な会話で出てくる表現を聞き、気になった単語を調べてもう一度聞いてみましょう。",
   "tubitle.showcase.interest2": "講義と解説|興味のあるテーマを選び、専門用語や難しい英文は字幕や AI 解説で確かめましょう。",
   "tubitle.showcase.interest3": "暮らしと趣味|旅行、食、自然。つい続きを見たくなる動画から、英語を聞く習慣を作りましょう。",
-  "tubitle.dictionaryGuide.nav": "オフライン辞書の使い方"
+  "tubitle.dictionaryGuide.nav": "オフライン辞書の使い方",
+  "tubitle.extension.install": "Chrome 拡張機能をインストール",
+  "tubitle.extension.installed": "インストール済み"
 }

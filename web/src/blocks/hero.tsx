@@ -1,7 +1,7 @@
-import { ArrowDown, ArrowRight, Captions, Check, History, ScanText, Search } from 'lucide-react';
+import { Captions, Check, History, ScanText, Search } from 'lucide-react';
 
-import { Link } from '@/core/i18n/navigation';
 import { m } from '@/paraglide/messages.js';
+import { ChromeInstallButton } from '@/components/chrome-install-button';
 
 export function Hero() {
   return (
@@ -17,14 +17,7 @@ export function Hero() {
         </div>
         <div className="tt-home-intro">
           <p className="tt-lead">{m['tubitle.hero.description']()}</p>
-          <Link href="/settings" className="tt-button">
-            {m['tubitle.hero.cta']()}
-            <ArrowRight size={18} />
-          </Link>
-          <a href="#product-tour" className="tt-text-link">
-            {m['tubitle.showcase.explore']()}
-            <ArrowDown size={16} />
-          </a>
+          <ChromeInstallButton />
           <p className="tt-fine">
             <Check size={14} />
             {m['tubitle.showcase.browser']()}
