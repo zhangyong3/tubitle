@@ -8,6 +8,7 @@ import { getLocalPosts, mergePosts } from '@/content/posts';
 const STATIC_PATHS = [
   '',
   '/pricing',
+  '/offline-dictionary',
   '/blog',
   '/privacy-policy',
   '/terms-of-service',
