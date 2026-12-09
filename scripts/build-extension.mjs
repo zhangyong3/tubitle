@@ -21,6 +21,12 @@ const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
 const translation = new URL(release ? productionOrigin : process.env.TUBITLE_TRANSLATION_URL || 'http://127.0.0.1:18081');
 if ((translation.protocol !== 'https:' && !(translation.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(translation.hostname))) || translation.username || translation.password || translation.pathname !== '/' || translation.search || translation.hash) throw new Error('TUBITLE_TRANSLATION_URL must be an HTTPS origin (loopback HTTP allowed)');
 manifest.host_permissions = [...new Set([...manifest.host_permissions, `${site.origin}/*`, `${translation.origin}/*`])];
+if (release && manifest.externally_connectable?.matches) {
+  // Local pages may connect to the extension only in development builds.
+  manifest.externally_connectable.matches = manifest.externally_connectable.matches.filter(
+    (pattern) => pattern === "https://tubitle.com/*" || pattern === "https://www.tubitle.com/*"
+  );
+}
 await writeFile(manifestPath, JSON.stringify(manifest, null, 2) + '\n');
 
 await copyPdfFontAssets(app, resolve(outdir, "pdf-fonts"));
