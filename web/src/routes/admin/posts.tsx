@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useForm } from '@tanstack/react-form';
 import {
   keepPreviousData,
@@ -101,6 +101,9 @@ function PostsPage() {
   const [createOpen, setCreateOpen] = useState(false);
   const [editingPost, setEditingPost] = useState<Post | null>(null);
   const [deletingPost, setDeletingPost] = useState<Post | null>(null);
+  const editContentRequest = useRef<AbortController | null>(null);
+
+  useEffect(() => () => editContentRequest.current?.abort(), []);
 
   useEffect(() => {
     const timer = setTimeout(() => setDebouncedSearch(search), 300);
@@ -166,7 +169,7 @@ function PostsPage() {
       apiPut('/api/admin/posts', body),
     onSuccess: () => {
       toast.success(m['admin.posts.updated']());
-      setEditingPost(null);
+      closeEdit();
       editForm.reset();
       queryClient.invalidateQueries({ queryKey: ['admin-posts'] });
     },
@@ -183,20 +186,44 @@ function PostsPage() {
     onError: (e: Error) => toast.error(e.message),
   });
 
+  function closeEdit() {
+    editContentRequest.current?.abort();
+    setEditingPost(null);
+  }
+
   function openEdit(p: Post) {
-    editForm.reset({
-      slug: p.slug,
-      title: p.title,
-      description: p.description || '',
-      content: '',
-      categories: p.categories || '',
-      authorName: p.authorName || '',
-      status: p.status,
-    });
+    editContentRequest.current?.abort();
+    const controller = new AbortController();
+    editContentRequest.current = controller;
+    editForm.reset(
+      {
+        slug: p.slug,
+        title: p.title,
+        description: p.description || '',
+        content: '',
+        categories: p.categories || '',
+        authorName: p.authorName || '',
+        status: p.status,
+      },
+      // Keep the defaults passed to useForm in sync across the next render.
+      { keepDefaultValues: true }
+    );
     setEditingPost(p);
     // list endpoint omits content — load it for the editor
-    apiGet<Post & { content: string | null }>(`/api/admin/posts?id=${p.id}`)
-      .then((post) => editForm.setFieldValue('content', post.content || ''))
+    apiGet<Post & { content: string | null }>(`/api/admin/posts?id=${p.id}`, {
+      signal: controller.signal,
+    })
+      .then((post) => {
+        if (
+          controller.signal.aborted ||
+          editForm.getFieldMeta('content')?.isDirty
+        ) {
+          return;
+        }
+        editForm.setFieldValue('content', post.content || '', {
+          dontUpdateMeta: true,
+        });
+      })
       .catch(() => {});
   }
 
@@ -440,7 +467,7 @@ function PostsPage() {
 
       <Dialog
         open={!!editingPost}
-        onOpenChange={(v) => !v && setEditingPost(null)}
+        onOpenChange={(v) => !v && closeEdit()}
       >
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
           <DialogHeader>
@@ -461,7 +488,7 @@ function PostsPage() {
               <Button
                 type="button"
                 variant="outline"
-                onClick={() => setEditingPost(null)}
+                onClick={closeEdit}
               >
                 {m['admin.posts.cancel']()}
               </Button>
