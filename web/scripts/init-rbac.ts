@@ -15,6 +15,7 @@ import { v4 as uuidv4 } from 'uuid';
 
 import * as schema from '../src/config/db/schema';
 import { adminScopes } from '../src/lib/admin-operations';
+import { RESOURCE_PERMISSIONS } from '../src/lib/resources';
 
 // ─── Create DB connection based on provider ─────────────────────────────────
 async function createScriptDb() {
@@ -334,7 +335,7 @@ const defaultPermissions = [
 ];
 
 // Keep every exported management capability selectable in the RBAC editor.
-for (const code of adminScopes) {
+for (const code of [...adminScopes, ...Object.values(RESOURCE_PERMISSIONS)]) {
   if (defaultPermissions.some((permission) => permission.code === code))
     continue;
   const [, resource, action] = code.split('.');
@@ -368,6 +369,7 @@ const defaultRoles = [
       'admin.usage.read',
       'admin.podcasts.read',
       'admin.posts.*',
+      'admin.resources.*',
       // Explicit: guest-posts.reject refunds, like payments.refund.
       'admin.guest-posts.read',
       'admin.guest-posts.review',

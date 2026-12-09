@@ -2,7 +2,9 @@ import { createFileRoute } from '@tanstack/react-router';
 
 import { envConfigs } from '@/config';
 import { applicationLocales } from '@/config/locale';
+import { RESOURCE_HOME } from '@/lib/resources';
 import { baseLocale, locales, localizeUrl } from '@/paraglide/runtime.js';
+import { resourceChannelLocales } from '@/components/resources/seo';
 import { getLocalPosts, mergePosts } from '@/content/posts';
 
 const STATIC_PATHS = [
@@ -19,6 +21,7 @@ type Entry = {
   lastModified?: string;
   changeFrequency: string;
   priority: number;
+  resourceLocales?: readonly (typeof locales)[number][];
 };
 
 function urlFor(path: string, locale: (typeof locales)[number]): string {
@@ -26,7 +29,8 @@ function urlFor(path: string, locale: (typeof locales)[number]): string {
 }
 
 function entryXml(e: Entry, locale: (typeof locales)[number]): string {
-  const availableLocales = e.path === '' ? locales : applicationLocales;
+  const availableLocales =
+    e.resourceLocales ?? (e.path === '' ? locales : applicationLocales);
   const alternates = availableLocales
     .map(
       (loc) =>
@@ -92,13 +96,48 @@ export const Route = createFileRoute('/sitemap.xml')({
           }
         }
 
+        try {
+          const { listPublicResources } =
+            await import('@/modules/resources/service');
+          const { channels, videos } = await listPublicResources();
+          for (const path of [
+            ...(channels.length
+              ? [RESOURCE_HOME, `${RESOURCE_HOME}/channels`]
+              : []),
+            ...(videos.length ? [`${RESOURCE_HOME}/videos`] : []),
+          ]) {
+            entries.push({
+              path,
+              changeFrequency: 'weekly',
+              priority: 0.8,
+              resourceLocales: applicationLocales,
+            });
+          }
+          for (const channel of channels) {
+            const resourceLocales = resourceChannelLocales(channel);
+            if (!resourceLocales.length) continue;
+            entries.push({
+              path: `${RESOURCE_HOME}/channels/${channel.slug}`,
+              changeFrequency: 'monthly',
+              priority: 0.6,
+              resourceLocales,
+            });
+          }
+        } catch (error) {
+          console.warn(
+            'Unable to include the resource catalog in the sitemap',
+            error
+          );
+        }
+
         const xml = [
           '<?xml version="1.0" encoding="UTF-8"?>',
           '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">',
           ...entries.flatMap((entry) =>
-            (entry.path === '' ? locales : ([baseLocale] as const)).map(
-              (locale) => entryXml(entry, locale)
-            )
+            (
+              entry.resourceLocales ??
+              (entry.path === '' ? locales : ([baseLocale] as const))
+            ).map((locale) => entryXml(entry, locale))
           ),
           '</urlset>',
           '',

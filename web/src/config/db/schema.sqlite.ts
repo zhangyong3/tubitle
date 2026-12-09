@@ -989,3 +989,5 @@ export const memberUsageDay = table(
     index('idx_usage_day').on(t.day),
   ]
 );
+
+export { learningResource } from './resources.sqlite';

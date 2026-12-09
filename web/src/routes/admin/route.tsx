@@ -9,8 +9,12 @@ import {
   Shield,
 } from 'lucide-react';
 
+import { useSession } from '@/core/auth/client';
+import { matchPermission } from '@/core/auth/rbac';
 import { envConfigs } from '@/config';
+import { RESOURCE_PERMISSIONS } from '@/lib/resources';
 import { m } from '@/paraglide/messages.js';
+import { useUserPermissions } from '@/hooks/use-user-permissions';
 import { AppLayout } from '@/components/app-layout';
 
 export const Route = createFileRoute('/admin')({
@@ -18,6 +22,12 @@ export const Route = createFileRoute('/admin')({
 });
 
 function AdminLayout() {
+  const { data: session } = useSession();
+  const { data } = useUserPermissions(!!session?.user);
+  const canReadResources = matchPermission(
+    RESOURCE_PERMISSIONS.read,
+    data?.permissions ?? []
+  );
   const group = m['common.systems.admin']();
   const navItems = [
     {
@@ -57,6 +67,9 @@ function AdminLayout() {
       items: [
         { href: '/admin/categories', label: m['admin.nav.categories']() },
         { href: '/admin/posts', label: m['admin.nav.posts']() },
+        ...(canReadResources
+          ? [{ href: '/admin/resources', label: m['resources.nav']() }]
+          : []),
         { href: '/admin/guest-posts', label: m['admin.nav.guest_posts']() },
         { href: '/admin/tickets', label: m['admin.nav.tickets']() },
       ],

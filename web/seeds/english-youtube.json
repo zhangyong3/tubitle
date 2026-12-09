@@ -1,0 +1,1687 @@
+[
+  {
+    "kind": "channel",
+    "slug": "bbc-learning-english",
+    "id": "UCHaHD477h-FeBbVh9Sh7syA",
+    "title": "BBC Learning English",
+    "description": "Short BBC lessons combine English language instruction with discussions of everyday life, culture and current affairs.",
+    "descriptionZh": "BBC 的短课把英语语言教学融入日常生活、文化与时事讨论，可按主题挑选短节目进行集中练习。",
+    "practice": "Start with a 6 Minute English episode. Write a one-sentence answer to its opening question, then replay the discussion and use two expressions in a short spoken summary.",
+    "practiceZh": "先挑一集《六分钟英语》，用一句话试答开头的问题。听完讨论后回放关键片段，选两个表达，口头总结这一集讲了什么。",
+    "levels": [
+      "A2",
+      "B1",
+      "B2"
+    ],
+    "topics": [
+      "everyday",
+      "news",
+      "culture"
+    ],
+    "skills": [
+      "listening",
+      "vocabulary",
+      "grammar",
+      "pronunciation"
+    ],
+    "accent": "british",
+    "sourceUrl": "https://www.youtube.com/channel/UCHaHD477h-FeBbVh9Sh7syA",
+    "checkedOn": "2026-12-09",
+    "sort": 10,
+    "featured": true
+  },
+  {
+    "kind": "channel",
+    "slug": "voa-learning-english",
+    "id": "UCKyTokYo0nK2OA-az-sDijA",
+    "title": "VOA Learning English",
+    "description": "VOA combines a beginner video course set in Washington, DC, with stories and news for learners of American English.",
+    "descriptionZh": "美国之音把初学者课程设在华盛顿，也有面向美式英语学习者的新闻与故事，可以从生活对话过渡到新闻听力。",
+    "practice": "Start with a scene from Let’s Learn English Level 1. Listen for names and places, then pause and take one character’s part out loud before checking the original.",
+    "practiceZh": "从《Let’s Learn English》第一册的一个场景开始。先听人名和地点，再暂停并大声扮演其中一个角色，最后听原声核对。",
+    "levels": [
+      "A1",
+      "A2",
+      "B1"
+    ],
+    "topics": [
+      "everyday",
+      "news",
+      "culture"
+    ],
+    "skills": [
+      "listening",
+      "speaking",
+      "vocabulary"
+    ],
+    "accent": "american",
+    "sourceUrl": "https://www.youtube.com/channel/UCKyTokYo0nK2OA-az-sDijA",
+    "checkedOn": "2026-12-09",
+    "sort": 20,
+    "featured": true
+  },
+  {
+    "kind": "channel",
+    "slug": "british-council-english",
+    "id": "UCOtnu-KKoAbN47IuYMeDPOg",
+    "title": "British Council | English",
+    "description": "The British Council’s English channel includes communication tips, examples of social interaction and IELTS preparation material.",
+    "descriptionZh": "英国文化教育协会的英语频道提供沟通技巧、社交场景示例和雅思备考材料，适合按实际会话需求找练习。",
+    "practice": "Choose a speaking lesson about a conversation you expect to have. Write two opening lines and a follow-up, then rehearse the exchange aloud with a different topic.",
+    "practiceZh": "找一条与你近期会遇到的对话有关的口语课。写两句开场白和一个追问，然后换一个话题，把整段对话大声练一遍。",
+    "levels": [
+      "A2",
+      "B1",
+      "B2"
+    ],
+    "topics": [
+      "everyday",
+      "work",
+      "exams"
+    ],
+    "skills": [
+      "listening",
+      "speaking",
+      "vocabulary"
+    ],
+    "accent": null,
+    "sourceUrl": "https://www.youtube.com/channel/UCOtnu-KKoAbN47IuYMeDPOg",
+    "checkedOn": "2026-12-09",
+    "sort": 30,
+    "featured": true
+  },
+  {
+    "kind": "channel",
+    "slug": "rachels-english",
+    "id": "UCvn_XCl_mgQmt3sD753zdJA",
+    "title": "Rachel’s English",
+    "description": "Rachel demonstrates how American English sounds in connected speech, with close attention to articulation, rhythm and stress.",
+    "descriptionZh": "Rachel 用具体示范讲解美式英语连贯语流中的发音，适合集中观察口型、节奏、重音以及句子里音与音的衔接。",
+    "practice": "Take one phrase from a pronunciation lesson. Say it slowly once, then again at conversational speed. Compare your stress and timing with the model before moving on.",
+    "practiceZh": "从发音课里选一句短语，先慢速念一次，再以日常说话的速度念一次。对照示范检查重音和节奏，再换下一句练习。",
+    "levels": [
+      "B1",
+      "B2",
+      "C1"
+    ],
+    "topics": [
+      "everyday"
+    ],
+    "skills": [
+      "listening",
+      "speaking",
+      "pronunciation"
+    ],
+    "accent": "american",
+    "sourceUrl": "https://www.youtube.com/channel/UCvn_XCl_mgQmt3sD753zdJA",
+    "checkedOn": "2026-12-09",
+    "sort": 40,
+    "featured": true
+  },
+  {
+    "kind": "channel",
+    "slug": "english-with-lucy",
+    "id": "UCz4tgANd4yy8Oe0iXCdSWfA",
+    "title": "English with Lucy",
+    "description": "Lucy teaches British English pronunciation, vocabulary and usage through explanations and short model examples.",
+    "descriptionZh": "Lucy 通过讲解和短例句教授英式发音、词汇与用法，适合想用自己的例句巩固课堂知识的学习者。",
+    "practice": "Pick a lesson with a sound or phrase you want to use. Repeat two of the model examples, then record a sentence of your own that uses the same pattern.",
+    "practiceZh": "挑一节你想应用的发音或词汇课。跟读两个示范例句，再按相同模式造一个自己的句子并录下来，回听是否自然流畅。",
+    "levels": [
+      "B1",
+      "B2",
+      "C1"
+    ],
+    "topics": [
+      "everyday",
+      "work"
+    ],
+    "skills": [
+      "speaking",
+      "vocabulary",
+      "pronunciation",
+      "grammar"
+    ],
+    "accent": "british",
+    "sourceUrl": "https://www.youtube.com/channel/UCz4tgANd4yy8Oe0iXCdSWfA",
+    "checkedOn": "2026-12-09",
+    "sort": 50,
+    "featured": true
+  },
+  {
+    "kind": "channel",
+    "slug": "bob-the-canadian",
+    "id": "UCZJJTxA36ZPNTJ1WFIByaeA",
+    "title": "Learn English with Bob the Canadian",
+    "description": "Bob teaches Canadian English through familiar places and everyday activities, including visits to stores, parks and rooms around the home.",
+    "descriptionZh": "Bob 在商店、公园和家里等熟悉的场景中讲解加拿大英语，可借助画面理解日常物品和活动的表达方式。",
+    "practice": "Pick a location you know well. Pause when Bob names an object or action, then describe what you would see or do at a similar place near you.",
+    "practiceZh": "选一个自己熟悉的场所。听到 Bob 说出物品或动作时暂停，然后用同样的表达描述你家附近类似地点能看到什么、可以做什么。",
+    "levels": [
+      "A2",
+      "B1",
+      "B2"
+    ],
+    "topics": [
+      "everyday",
+      "travel"
+    ],
+    "skills": [
+      "listening",
+      "speaking",
+      "vocabulary"
+    ],
+    "accent": "canadian",
+    "sourceUrl": "https://www.youtube.com/channel/UCZJJTxA36ZPNTJ1WFIByaeA",
+    "checkedOn": "2026-12-09",
+    "sort": 60,
+    "featured": true
+  },
+  {
+    "kind": "channel",
+    "slug": "ted-ed",
+    "id": "UCsooa4yRKGN_zEE8iknghZA",
+    "title": "TED-Ed",
+    "description": "TED-Ed’s animated lessons offer authentic English explanations of science, history and ideas, with visuals that help carry the story.",
+    "descriptionZh": "TED-Ed 用动画解释科学、历史和观念，适合借助画面理解原生英语叙述，并练习抓住复杂内容的主线。",
+    "practice": "Use the title to predict the explanation. After watching, outline the main idea and two supporting details, then explain the topic again in simpler English.",
+    "practiceZh": "先根据标题推测视频会怎样解释主题。看完后写下一个主旨和两个细节，再尝试用更简单的英语把这个主题讲给另一个人听。",
+    "levels": [
+      "B2",
+      "C1",
+      "C2"
+    ],
+    "topics": [
+      "science",
+      "culture"
+    ],
+    "skills": [
+      "listening",
+      "vocabulary"
+    ],
+    "accent": "varied",
+    "sourceUrl": "https://www.youtube.com/channel/UCsooa4yRKGN_zEE8iknghZA",
+    "checkedOn": "2026-12-09",
+    "sort": 70,
+    "featured": false
+  },
+  {
+    "kind": "channel",
+    "slug": "easy-english",
+    "id": "UCTRHegh7UqWuKRymXoqzbzA",
+    "title": "Easy English",
+    "description": "The Easy Languages project’s English channel uses quick exchanges and street interviews to show how people respond to everyday questions.",
+    "descriptionZh": "Easy Languages 项目的英语频道通过短对话和街头采访，呈现不同人如何回答日常问题，适合观察真实交流中的表达变化。",
+    "practice": "Select one interview question. Listen to three answers and compare how they begin, then record your own reply using a beginning you heard.",
+    "practiceZh": "挑一个街访问题，听三个人的回答并比较他们如何开头。借用听到的一种开场方式，录一段属于自己的回答。",
+    "levels": [
+      "A2",
+      "B1",
+      "B2"
+    ],
+    "topics": [
+      "everyday",
+      "culture",
+      "travel"
+    ],
+    "skills": [
+      "listening",
+      "speaking",
+      "vocabulary"
+    ],
+    "accent": "british",
+    "sourceUrl": "https://www.youtube.com/channel/UCTRHegh7UqWuKRymXoqzbzA",
+    "checkedOn": "2026-12-09",
+    "sort": 80,
+    "featured": false
+  },
+  {
+    "kind": "channel",
+    "slug": "speak-english-with-vanessa",
+    "id": "UCxJGMJbjokfnr2-s4_RXPxQ",
+    "title": "Speak English With Vanessa",
+    "description": "Vanessa teaches phrases for everyday American English, with conversation demonstrations and opportunities to answer aloud.",
+    "descriptionZh": "Vanessa 以美式日常英语表达为主，结合会话示例和口头回答练习，适合训练把认识的词用在真实场景里。",
+    "practice": "Choose a conversation lesson and pause before the modeled answer. Say your version first, then listen for one expression you can reuse without changing your meaning.",
+    "practiceZh": "选一节会话课，在示范答案出现前暂停，先说出自己的版本，再找一个能保持原意、又可以借用到下次会话里的表达。",
+    "levels": [
+      "A2",
+      "B1",
+      "B2"
+    ],
+    "topics": [
+      "everyday",
+      "culture"
+    ],
+    "skills": [
+      "listening",
+      "speaking",
+      "vocabulary"
+    ],
+    "accent": "american",
+    "sourceUrl": "https://www.youtube.com/channel/UCxJGMJbjokfnr2-s4_RXPxQ",
+    "checkedOn": "2026-12-09",
+    "sort": 90,
+    "featured": false
+  },
+  {
+    "kind": "channel",
+    "slug": "oxford-online-english",
+    "id": "UCNbeSPp8RYKmHUliYBUDizg",
+    "title": "Oxford Online English",
+    "description": "Oxford Online English publishes structured lessons on spoken English, grammar and exam tasks, often organized around examples.",
+    "descriptionZh": "Oxford Online English 有结构清晰的口语、语法和备考视频，以实例讲解表达，适合带着明确的会话任务学习。",
+    "practice": "Find a lesson that matches an upcoming task, such as introducing yourself. Copy the structure of one sample response and fill it with details from your own life.",
+    "practiceZh": "根据近期任务选课，比如做自我介绍。借用一个示例回答的结构，把细节全部换成自己的经历，再完整说出这个回答。",
+    "levels": [
+      "A2",
+      "B1",
+      "B2",
+      "C1"
+    ],
+    "topics": [
+      "everyday",
+      "work",
+      "exams"
+    ],
+    "skills": [
+      "speaking",
+      "listening",
+      "grammar"
+    ],
+    "accent": "varied",
+    "sourceUrl": "https://www.youtube.com/channel/UCNbeSPp8RYKmHUliYBUDizg",
+    "checkedOn": "2026-12-09",
+    "sort": 100,
+    "featured": false
+  },
+  {
+    "kind": "channel",
+    "slug": "english-with-jennifer",
+    "id": "UCEKXieT70wByfvZwP1CxdPQ",
+    "title": "English with Jennifer",
+    "description": "Jennifer Lebedev explains American English grammar and usage, with lessons for improving clarity in conversation.",
+    "descriptionZh": "Jennifer Lebedev 讲解美式英语语法和表达，适合从例句中观察语言形式，并练习在交谈中把意思说得更清楚。",
+    "practice": "Work through one grammar explanation at a time. Write two versions of a personal example, change the tense or structure, and check what happens to the meaning.",
+    "practiceZh": "每次只学一段语法讲解。用自身经历写出两个版本的例句，改变时态或句型，检查这个改动怎样影响你想表达的意思。",
+    "levels": [
+      "B1",
+      "B2",
+      "C1"
+    ],
+    "topics": [
+      "everyday",
+      "work"
+    ],
+    "skills": [
+      "grammar",
+      "speaking",
+      "pronunciation"
+    ],
+    "accent": "american",
+    "sourceUrl": "https://www.youtube.com/channel/UCEKXieT70wByfvZwP1CxdPQ",
+    "checkedOn": "2026-12-09",
+    "sort": 110,
+    "featured": false
+  },
+  {
+    "kind": "channel",
+    "slug": "english-with-emma",
+    "id": "UCVBErcpqaokOf4fI5j73K_w",
+    "title": "English with Emma · engVid",
+    "description": "Emma’s engVid lessons use simple examples to explain English grammar, practical vocabulary and typical speaking situations.",
+    "descriptionZh": "Emma 的 engVid 课程用简单例句讲解语法、实用词汇和常见会话场景，便于把某一个反复出错的点单独拿出来练。",
+    "practice": "Pick a question you often get wrong, such as when to use the present perfect. Pause before each example is explained and justify your choice aloud.",
+    "practiceZh": "挑一个自己常错的问题，例如什么时候用现在完成时。在老师讲解每个例子前暂停，先说出答案，再大声解释选择理由。",
+    "levels": [
+      "A2",
+      "B1",
+      "B2"
+    ],
+    "topics": [
+      "everyday",
+      "work",
+      "exams"
+    ],
+    "skills": [
+      "grammar",
+      "speaking",
+      "vocabulary"
+    ],
+    "accent": null,
+    "sourceUrl": "https://www.youtube.com/channel/UCVBErcpqaokOf4fI5j73K_w",
+    "checkedOn": "2026-12-09",
+    "sort": 120,
+    "featured": false
+  },
+  {
+    "kind": "channel",
+    "slug": "mmmenglish",
+    "id": "UCrRiVfHqBIIvSgKmgnSY66g",
+    "title": "mmmEnglish",
+    "description": "Emma’s mmmEnglish lessons cover conversational expressions, pronunciation and ways to sound more at ease in everyday situations.",
+    "descriptionZh": "Emma 的 mmmEnglish 视频涉及会话表达、发音和日常交流，适合想提高口语清晰度和表达自然度的学习者。",
+    "practice": "Pick a dialogue or imitation lesson. Repeat a short turn while matching the speaker’s rhythm, then change one detail and repeat it as your own response.",
+    "practiceZh": "找一节对话或模仿课。跟读一小段话，尽量贴近说话人的节奏，再换掉一个细节，把它作为自己的回答说一遍。",
+    "levels": [
+      "B1",
+      "B2",
+      "C1"
+    ],
+    "topics": [
+      "everyday",
+      "work"
+    ],
+    "skills": [
+      "speaking",
+      "pronunciation",
+      "vocabulary"
+    ],
+    "accent": "australian",
+    "sourceUrl": "https://www.youtube.com/channel/UCrRiVfHqBIIvSgKmgnSY66g",
+    "checkedOn": "2026-12-09",
+    "sort": 130,
+    "featured": false
+  },
+  {
+    "kind": "channel",
+    "slug": "learn-english-with-tv-series",
+    "id": "UCKgpamMlm872zkGDcBJHYDg",
+    "title": "Learn English With TV Series",
+    "description": "Lessons use scenes from entertainment to explain phrases, delivery and cultural references that learners may miss on a first viewing.",
+    "descriptionZh": "频道利用影视片段讲解措辞、人物语气和文化背景，适合练习从快速对白中分辨熟悉的表达并理解人物意图。",
+    "practice": "Choose a scene with only a few turns. First infer what each person wants, then replay and note how the speakers signal agreement, doubt or surprise.",
+    "practiceZh": "选一个只有几轮对白的场景。先猜每个人的意图，再回放，标出人物是如何通过措辞或语调表达同意、怀疑或惊讶的。",
+    "levels": [
+      "B1",
+      "B2",
+      "C1"
+    ],
+    "topics": [
+      "culture",
+      "everyday"
+    ],
+    "skills": [
+      "listening",
+      "vocabulary",
+      "pronunciation"
+    ],
+    "accent": "varied",
+    "sourceUrl": "https://www.youtube.com/channel/UCKgpamMlm872zkGDcBJHYDg",
+    "checkedOn": "2026-12-09",
+    "sort": 140,
+    "featured": false
+  },
+  {
+    "kind": "channel",
+    "slug": "english-with-cambridge",
+    "id": "UCnXqRankqlC47qzXcYMazKA",
+    "title": "English with Cambridge",
+    "description": "Cambridge’s channel has short examples of English in everyday situations alongside material about teaching and assessment.",
+    "descriptionZh": "剑桥英语频道既有日常情境的短视频，也有教学与测评资料。想练听说的学习者可以先挑贴近生活的场景。",
+    "practice": "Choose one everyday scene. Listen for the speaker’s purpose and a detail that changes the outcome, then answer the prompt in a complete sentence.",
+    "practiceZh": "挑一个日常情境，先听出说话人的目的，再留意一个影响结果的细节。最后用完整的英文句子回答视频或自己提出的问题。",
+    "levels": [
+      "A2",
+      "B1",
+      "B2"
+    ],
+    "topics": [
+      "everyday",
+      "exams"
+    ],
+    "skills": [
+      "listening",
+      "speaking",
+      "vocabulary"
+    ],
+    "accent": null,
+    "sourceUrl": "https://www.youtube.com/channel/UCnXqRankqlC47qzXcYMazKA",
+    "checkedOn": "2026-12-09",
+    "sort": 150,
+    "featured": false
+  },
+  {
+    "kind": "channel",
+    "slug": "ielts-official",
+    "id": "UCcZJFoCjX0S9N4Gcn5tD3SA",
+    "title": "IELTS Official",
+    "description": "IELTS Official provides material about exam preparation and the kinds of tasks IELTS candidates encounter.",
+    "descriptionZh": "IELTS Official 提供雅思准备资料和有关考试任务的介绍，可用于熟悉提问方式，并为正式计时练习做准备。",
+    "practice": "Pick one speaking prompt from an official preparation video. Time your response, then replay your recording to find where an example or clearer explanation would help.",
+    "practiceZh": "从官方备考视频里挑一个口语问题，计时作答。回听自己的录音，找出可以补上具体例子或把解释说得更清楚的地方。",
+    "levels": [
+      "B1",
+      "B2",
+      "C1"
+    ],
+    "topics": [
+      "exams"
+    ],
+    "skills": [
+      "listening",
+      "speaking"
+    ],
+    "accent": null,
+    "sourceUrl": "https://www.youtube.com/channel/UCcZJFoCjX0S9N4Gcn5tD3SA",
+    "checkedOn": "2026-12-09",
+    "sort": 160,
+    "featured": false
+  },
+  {
+    "kind": "channel",
+    "slug": "business-english-pod",
+    "id": "UCIiFsAO2Gh_vu8OStpjl16A",
+    "title": "Business English Pod",
+    "description": "Business English Pod focuses on professional communication, with language for meetings, discussions and other workplace exchanges.",
+    "descriptionZh": "Business English Pod 聚焦职场沟通，包含会议、讨论等交流场景中的语言，适合按手头的工作任务选择练习。",
+    "practice": "Choose a workplace situation you expect to face. Note two phrases with different levels of formality and rehearse when you would use each with a colleague.",
+    "practiceZh": "选一个近期可能遇到的职场情境，记下两句正式程度不同的表达，再用同事之间的对话练习什么时候使用各自的说法。",
+    "levels": [
+      "B1",
+      "B2",
+      "C1"
+    ],
+    "topics": [
+      "work"
+    ],
+    "skills": [
+      "listening",
+      "speaking",
+      "vocabulary"
+    ],
+    "accent": "varied",
+    "sourceUrl": "https://www.youtube.com/channel/UCIiFsAO2Gh_vu8OStpjl16A",
+    "checkedOn": "2026-12-09",
+    "sort": 170,
+    "featured": false
+  },
+  {
+    "kind": "channel",
+    "slug": "canguro-english",
+    "id": "UCr2TgqpOrU3kUTkVy5XoLow",
+    "title": "Canguro English",
+    "description": "Canguro English discusses language, communication and the experience of learning English, providing longer stretches of spoken input.",
+    "descriptionZh": "Canguro English 讨论语言、沟通和学习英语的经历，可作为较长的口语输入，帮助练习提炼观点和区分论点与例子。",
+    "practice": "Select a short stretch of a longer discussion and paraphrase the claim without pausing. Replay it and add the evidence or example the speaker used.",
+    "practiceZh": "从较长的讨论中选一小段连续听完，先复述说话人的观点，再回放这一段，补上说话人用来支持观点的证据或例子。",
+    "levels": [
+      "B2",
+      "C1"
+    ],
+    "topics": [
+      "culture",
+      "everyday"
+    ],
+    "skills": [
+      "listening",
+      "speaking",
+      "vocabulary"
+    ],
+    "accent": null,
+    "sourceUrl": "https://www.youtube.com/channel/UCr2TgqpOrU3kUTkVy5XoLow",
+    "checkedOn": "2026-12-09",
+    "sort": 180,
+    "featured": false
+  },
+  {
+    "kind": "channel",
+    "slug": "papa-teach-me",
+    "id": "UCwk6ifONlkvqnoMF2uyA05g",
+    "title": "Learn English with Papa Teach Me",
+    "description": "Papa Teach Me explores informal British English, pronunciation and expressions that come up in social situations.",
+    "descriptionZh": "Papa Teach Me 讲解非正式英式英语、发音和社交场景中的表达，适合练习判断一句话放在什么语境里最自然。",
+    "practice": "Choose one slang or pronunciation lesson. Make a two-line exchange for a friend, then rewrite it as a message to someone you have just met.",
+    "practiceZh": "选一节俚语或发音课，写两句朋友之间的对话，然后把意思相同的话改写成给刚认识的人发的消息，留意用语差别。",
+    "levels": [
+      "B1",
+      "B2"
+    ],
+    "topics": [
+      "everyday",
+      "culture",
+      "travel"
+    ],
+    "skills": [
+      "vocabulary",
+      "pronunciation",
+      "speaking"
+    ],
+    "accent": "british",
+    "sourceUrl": "https://www.youtube.com/channel/UCwk6ifONlkvqnoMF2uyA05g",
+    "checkedOn": "2026-12-09",
+    "sort": 190,
+    "featured": false
+  },
+  {
+    "kind": "channel",
+    "slug": "english-jade",
+    "id": "UCy-dvmsfmvYXBmt_huqqo1A",
+    "title": "English Jade · Learn English with engVid",
+    "description": "Jade’s engVid lessons cover English pronunciation, vocabulary and usage, with opportunities to hear details of British English.",
+    "descriptionZh": "Jade 的 engVid 课程涉及发音、词汇和用法，适合挑一个容易听混的英式发音或日常表达，集中练习分辨和使用。",
+    "practice": "Pick one pronunciation feature. Find two examples in the lesson and read a sentence containing each, then check the sound in the original examples.",
+    "practiceZh": "只挑一个想练的发音特点，从课里找两个例子，各写一个短句并念出来，再回到示范例句里核对发音是否接近。",
+    "levels": [
+      "B1",
+      "B2",
+      "C1"
+    ],
+    "topics": [
+      "everyday",
+      "culture"
+    ],
+    "skills": [
+      "pronunciation",
+      "vocabulary",
+      "listening"
+    ],
+    "accent": "british",
+    "sourceUrl": "https://www.youtube.com/channel/UCy-dvmsfmvYXBmt_huqqo1A",
+    "checkedOn": "2026-12-09",
+    "sort": 200,
+    "featured": false
+  },
+  {
+    "kind": "channel",
+    "slug": "englishclass101",
+    "id": "UCeTVoczn9NOZA9blls3YgUg",
+    "title": "Learn English with EnglishClass101.com",
+    "description": "EnglishClass101 offers short vocabulary and speaking drills alongside longer guided practice sessions for English learners.",
+    "descriptionZh": "EnglishClass101 提供词汇与口语短练习，也有较长的引导式练习，方便初中级学习者按常见生活话题挑选材料。",
+    "practice": "Pick a short lesson about a situation you will use soon. Pause each prompt, answer out loud, and revisit the expressions you could not retrieve the next day.",
+    "practiceZh": "找一条与你近期生活场景有关的短课。每次出现提示就暂停并大声回答，第二天再练一遍当时没能想起来的表达。",
+    "levels": [
+      "A1",
+      "A2",
+      "B1"
+    ],
+    "topics": [
+      "everyday",
+      "travel"
+    ],
+    "skills": [
+      "listening",
+      "speaking",
+      "vocabulary"
+    ],
+    "accent": null,
+    "sourceUrl": "https://www.youtube.com/channel/UCeTVoczn9NOZA9blls3YgUg",
+    "checkedOn": "2026-12-09",
+    "sort": 210,
+    "featured": false
+  },
+  {
+    "kind": "channel",
+    "slug": "reallife-english",
+    "id": "UC9d2mNoH8coSqtnotE81Tww",
+    "title": "RealLife English",
+    "description": "RealLife English uses conversations and learner-focused discussions to demonstrate vocabulary and how people use it in context.",
+    "descriptionZh": "RealLife English 用会话和面向学习者的讨论来示范词汇及其语境，适合把听到的表达转用到自己的日常话题里。",
+    "practice": "Choose one conversational segment. Note a way the speaker clarifies a point, then use the same pattern to explain an unrelated idea in your own words.",
+    "practiceZh": "挑一段会话，记录说话人是怎样把某个观点解释得更清楚的。接着用同样的句型，试着解释一个完全不同的观点。",
+    "levels": [
+      "B1",
+      "B2",
+      "C1"
+    ],
+    "topics": [
+      "everyday",
+      "culture"
+    ],
+    "skills": [
+      "listening",
+      "speaking",
+      "vocabulary"
+    ],
+    "accent": "varied",
+    "sourceUrl": "https://www.youtube.com/channel/UC9d2mNoH8coSqtnotE81Tww",
+    "checkedOn": "2026-12-09",
+    "sort": 220,
+    "featured": false
+  },
+  {
+    "kind": "video",
+    "id": "we4KiShNjlA",
+    "channelId": "UCHaHD477h-FeBbVh9Sh7syA",
+    "slug": "bbc-improving-your-memory",
+    "title": "Improving your memory | 6 Minute English",
+    "description": "A BBC discussion about remembering information and habits learners can try.",
+    "descriptionZh": "BBC 讨论记忆信息的方法和可以尝试的习惯。",
+    "practice": "List two techniques you heard. Explain when you would use one of them.",
+    "practiceZh": "记下听到的两种方法，选一种说明自己会在什么时候使用。",
+    "levels": [
+      "B1",
+      "B2"
+    ],
+    "topics": [
+      "science",
+      "everyday"
+    ],
+    "skills": [
+      "listening",
+      "vocabulary"
+    ],
+    "accent": "british",
+    "sourceUrl": "https://www.youtube.com/watch?v=we4KiShNjlA",
+    "checkedOn": "2026-12-09",
+    "sort": 10,
+    "featured": true
+  },
+  {
+    "kind": "video",
+    "id": "5R3WdBE1-JM",
+    "channelId": "UCHaHD477h-FeBbVh9Sh7syA",
+    "slug": "bbc-smell-of-coffee",
+    "title": "The smell of coffee | 6 Minute English",
+    "description": "A discussion about coffee that provides practice listening for sensory descriptions.",
+    "descriptionZh": "以咖啡为话题，练习听懂描述气味和感受的表达。",
+    "practice": "Listen for how the hosts describe the smell. Use two expressions to describe a different drink.",
+    "practiceZh": "留意主持人如何描述气味，再借用两个表达描述另一种饮品。",
+    "levels": [
+      "B1",
+      "B2"
+    ],
+    "topics": [
+      "science",
+      "everyday"
+    ],
+    "skills": [
+      "listening",
+      "vocabulary"
+    ],
+    "accent": "british",
+    "sourceUrl": "https://www.youtube.com/watch?v=5R3WdBE1-JM",
+    "checkedOn": "2026-12-09",
+    "sort": 20,
+    "featured": false
+  },
+  {
+    "kind": "video",
+    "id": "I0EGFlffmcY",
+    "channelId": "UCHaHD477h-FeBbVh9Sh7syA",
+    "slug": "bbc-schwa-class",
+    "title": "Schwa: Improve your fluency with the most common sound in English",
+    "description": "Georgie explores the schwa in a recorded BBC live class.",
+    "descriptionZh": "Georgie 在 BBC 直播课录像中讲解弱读音 /ə/。",
+    "practice": "Choose three examples and mark the stressed syllables before imitating the unstressed ones.",
+    "practiceZh": "选三个例子，先标出重读音节，再模仿非重读部分。",
+    "levels": [
+      "B1",
+      "B2"
+    ],
+    "topics": [
+      "everyday"
+    ],
+    "skills": [
+      "pronunciation",
+      "listening"
+    ],
+    "accent": "british",
+    "sourceUrl": "https://www.youtube.com/watch?v=I0EGFlffmcY",
+    "checkedOn": "2026-12-09",
+    "sort": 30,
+    "featured": false
+  },
+  {
+    "kind": "video",
+    "id": "pvoqkQHb3lo",
+    "channelId": "UCHaHD477h-FeBbVh9Sh7syA",
+    "slug": "bbc-present-perfect-contrast",
+    "title": "Present perfect simple or continuous? | Ask BBC Learning English",
+    "description": "A short explanation of two forms of the present perfect.",
+    "descriptionZh": "简要讲解现在完成时的两种形式。",
+    "practice": "Describe a recent completed task and an activity you have been doing. Compare which details each form emphasizes.",
+    "practiceZh": "描述一件最近做完的事和一件持续在做的事，比较两种形式各强调什么。",
+    "levels": [
+      "B1",
+      "B2"
+    ],
+    "topics": [
+      "everyday"
+    ],
+    "skills": [
+      "grammar",
+      "listening"
+    ],
+    "accent": "british",
+    "sourceUrl": "https://www.youtube.com/watch?v=pvoqkQHb3lo",
+    "checkedOn": "2026-12-09",
+    "sort": 40,
+    "featured": false
+  },
+  {
+    "kind": "video",
+    "id": "HqiiZdzFCE0",
+    "channelId": "UCHaHD477h-FeBbVh9Sh7syA",
+    "slug": "bbc-necessary-evil",
+    "title": "A necessary evil | The English We Speak",
+    "description": "A short episode explaining a phrase for something unpleasant that serves a purpose.",
+    "descriptionZh": "通过一集短课了解如何表达虽令人不快但有其必要性的事情。",
+    "practice": "Write an example from your own work or routine and explain the trade-off in one sentence.",
+    "practiceZh": "从工作或日常生活中找一个例子，用一句话说清楚取舍。",
+    "levels": [
+      "B2",
+      "C1"
+    ],
+    "topics": [
+      "everyday",
+      "work"
+    ],
+    "skills": [
+      "vocabulary",
+      "listening"
+    ],
+    "accent": "british",
+    "sourceUrl": "https://www.youtube.com/watch?v=HqiiZdzFCE0",
+    "checkedOn": "2026-12-09",
+    "sort": 50,
+    "featured": false
+  },
+  {
+    "kind": "video",
+    "id": "j2PdEQpu5js",
+    "channelId": "UCHaHD477h-FeBbVh9Sh7syA",
+    "slug": "bbc-good-nights-sleep",
+    "title": "Why you need a good night's sleep | 6 Minute English",
+    "description": "An episode about sleep that gives learners practice following an explanation about an everyday habit.",
+    "descriptionZh": "以睡眠为主题，练习跟上有关日常习惯的英语解释。",
+    "practice": "Before listening, predict one benefit of sleep. Afterwards, compare your prediction with a point from the episode.",
+    "practiceZh": "听前猜一个睡眠的益处，听后把自己的猜测和节目中提到的一点比较。",
+    "levels": [
+      "B1",
+      "B2"
+    ],
+    "topics": [
+      "science",
+      "everyday"
+    ],
+    "skills": [
+      "listening",
+      "vocabulary"
+    ],
+    "accent": "british",
+    "sourceUrl": "https://www.youtube.com/watch?v=j2PdEQpu5js",
+    "checkedOn": "2026-12-09",
+    "sort": 60,
+    "featured": false
+  },
+  {
+    "kind": "video",
+    "id": "heycg7D5VZw",
+    "channelId": "UCKyTokYo0nK2OA-az-sDijA",
+    "slug": "voa-lesson-1",
+    "title": "Lesson 1: Welcome!",
+    "description": "The opening lesson in VOA’s beginner series introduces its main character, Anna.",
+    "descriptionZh": "VOA 初学者系列的开篇介绍了主要人物 Anna。",
+    "practice": "Say your own greeting and introduction after listening for Anna’s name.",
+    "practiceZh": "听出 Anna 的名字后，练习打招呼并介绍自己。",
+    "levels": [
+      "A1"
+    ],
+    "topics": [
+      "everyday"
+    ],
+    "skills": [
+      "listening",
+      "speaking"
+    ],
+    "accent": "american",
+    "sourceUrl": "https://www.youtube.com/watch?v=heycg7D5VZw",
+    "checkedOn": "2026-12-09",
+    "sort": 70,
+    "featured": true
+  },
+  {
+    "kind": "video",
+    "id": "mjlLO28FlSY",
+    "channelId": "UCKyTokYo0nK2OA-az-sDijA",
+    "slug": "voa-lesson-2",
+    "title": "Lesson 2: Hello, I'm Anna!",
+    "description": "A beginner dialogue with short introductions.",
+    "descriptionZh": "适合初学者的简短自我介绍对话。",
+    "practice": "Pause before an introduction and give your name aloud, then repeat the greeting you hear.",
+    "practiceZh": "在介绍出现前暂停，说出自己的名字，再跟读听到的问候。",
+    "levels": [
+      "A1"
+    ],
+    "topics": [
+      "everyday"
+    ],
+    "skills": [
+      "speaking",
+      "listening"
+    ],
+    "accent": "american",
+    "sourceUrl": "https://www.youtube.com/watch?v=mjlLO28FlSY",
+    "checkedOn": "2026-12-09",
+    "sort": 80,
+    "featured": false
+  },
+  {
+    "kind": "video",
+    "id": "uMw7H6Ec7vo",
+    "channelId": "UCKyTokYo0nK2OA-az-sDijA",
+    "slug": "voa-lesson-3",
+    "title": "Lesson 3: I'm Here!",
+    "description": "A beginner scene for practicing simple expressions about where you are.",
+    "descriptionZh": "借入门对话练习说自己在哪里。",
+    "practice": "Put yourself in Anna’s place and give a short answer about where you are right now.",
+    "practiceZh": "假设自己是 Anna，用一句简短的英语回答现在在哪里。",
+    "levels": [
+      "A1"
+    ],
+    "topics": [
+      "everyday",
+      "travel"
+    ],
+    "skills": [
+      "listening",
+      "speaking"
+    ],
+    "accent": "american",
+    "sourceUrl": "https://www.youtube.com/watch?v=uMw7H6Ec7vo",
+    "checkedOn": "2026-12-09",
+    "sort": 90,
+    "featured": false
+  },
+  {
+    "kind": "video",
+    "id": "Z5PF-vJdUdc",
+    "channelId": "UCKyTokYo0nK2OA-az-sDijA",
+    "slug": "voa-lesson-4",
+    "title": "Let's Learn English Lesson 4: What is it?",
+    "description": "Anna and her friends talk while getting together for coffee, using objects from a bag.",
+    "descriptionZh": "Anna 和朋友约喝咖啡，借包里的物品练习问答。",
+    "practice": "Choose three objects around you and practice asking and answering what each one is.",
+    "practiceZh": "选身边三件物品，对每件物品练习问它是什么并回答。",
+    "levels": [
+      "A1"
+    ],
+    "topics": [
+      "everyday"
+    ],
+    "skills": [
+      "vocabulary",
+      "speaking"
+    ],
+    "accent": "american",
+    "sourceUrl": "https://www.youtube.com/watch?v=Z5PF-vJdUdc",
+    "checkedOn": "2026-12-09",
+    "sort": 100,
+    "featured": false
+  },
+  {
+    "kind": "video",
+    "id": "lDaZB5BBw7M",
+    "channelId": "UCKyTokYo0nK2OA-az-sDijA",
+    "slug": "voa-lesson-5",
+    "title": "Let's Learn English Lesson 5: Where Are You?",
+    "description": "A scene from the beginner series for listening to language about locations.",
+    "descriptionZh": "VOA 入门系列的场景，适合练习听懂位置表达。",
+    "practice": "Describe where someone in the scene is, then replace the location with somewhere you know.",
+    "practiceZh": "先描述场景中一个人物的位置，再把地点换成自己熟悉的地方。",
+    "levels": [
+      "A1",
+      "A2"
+    ],
+    "topics": [
+      "everyday",
+      "travel"
+    ],
+    "skills": [
+      "listening",
+      "speaking"
+    ],
+    "accent": "american",
+    "sourceUrl": "https://www.youtube.com/watch?v=lDaZB5BBw7M",
+    "checkedOn": "2026-12-09",
+    "sort": 110,
+    "featured": false
+  },
+  {
+    "kind": "video",
+    "id": "BB7PJl3souA",
+    "channelId": "UCOtnu-KKoAbN47IuYMeDPOg",
+    "slug": "british-council-keep-a-conversation-going",
+    "title": "How to keep a conversation going in English",
+    "description": "The British Council gives strategies for continuing a social conversation.",
+    "descriptionZh": "英国文化教育协会讲解怎样让社交对话继续下去。",
+    "practice": "Write three follow-up questions for a short answer someone might give you at a first meeting.",
+    "practiceZh": "假设初次见面时对方只给了一个简短回答，为它设计三句追问。",
+    "levels": [
+      "A2",
+      "B1",
+      "B2"
+    ],
+    "topics": [
+      "everyday",
+      "work"
+    ],
+    "skills": [
+      "speaking",
+      "listening"
+    ],
+    "accent": null,
+    "sourceUrl": "https://www.youtube.com/watch?v=BB7PJl3souA",
+    "checkedOn": "2026-12-09",
+    "sort": 120,
+    "featured": true
+  },
+  {
+    "kind": "video",
+    "id": "f0mNQyzTzX8",
+    "channelId": "UCOtnu-KKoAbN47IuYMeDPOg",
+    "slug": "british-council-meeting-face-to-face",
+    "title": "Meeting face-to-face in English",
+    "description": "A lesson on what to say when meeting somebody in person for the first time.",
+    "descriptionZh": "练习第一次和别人见面时可以怎样开口。",
+    "practice": "Practice an opening and a closing for a meeting with a new colleague.",
+    "practiceZh": "练习和一位新同事见面时的开场和结束语。",
+    "levels": [
+      "A2",
+      "B1"
+    ],
+    "topics": [
+      "everyday",
+      "work"
+    ],
+    "skills": [
+      "speaking",
+      "listening"
+    ],
+    "accent": null,
+    "sourceUrl": "https://www.youtube.com/watch?v=f0mNQyzTzX8",
+    "checkedOn": "2026-12-09",
+    "sort": 130,
+    "featured": false
+  },
+  {
+    "kind": "video",
+    "id": "Y7FUneS1mBs",
+    "channelId": "UCvn_XCl_mgQmt3sD753zdJA",
+    "slug": "rachel-flap-t",
+    "title": "How to Practice the Flap T",
+    "description": "Rachel models a pronunciation feature frequently heard in conversational American English.",
+    "descriptionZh": "Rachel 示范美式日常会话中常见的闪音 T。",
+    "practice": "Choose two of the modeled words. Record them in short phrases and listen to the sound between the vowels.",
+    "practiceZh": "选两个示范词，放到短语里录音，再听元音之间的 T。",
+    "levels": [
+      "B1",
+      "B2"
+    ],
+    "topics": [
+      "everyday"
+    ],
+    "skills": [
+      "pronunciation",
+      "speaking"
+    ],
+    "accent": "american",
+    "sourceUrl": "https://rachelsenglish.com/practice-flap-t/",
+    "checkedOn": "2026-12-09",
+    "sort": 140,
+    "featured": true
+  },
+  {
+    "kind": "video",
+    "id": "3KaYtW-MjPQ",
+    "channelId": "UCvn_XCl_mgQmt3sD753zdJA",
+    "slug": "rachel-th-sound",
+    "title": "English TH: Accent Training",
+    "description": "A guided look at producing English TH in words and connected speech.",
+    "descriptionZh": "讲解单词和连贯语流中的 TH 发音。",
+    "practice": "Compare a voiced and a voiceless example before practicing each in a short phrase.",
+    "practiceZh": "先比较一个浊音和一个清音示例，再分别放进短语练习。",
+    "levels": [
+      "B1",
+      "B2"
+    ],
+    "topics": [
+      "everyday"
+    ],
+    "skills": [
+      "pronunciation",
+      "speaking"
+    ],
+    "accent": "american",
+    "sourceUrl": "https://rachelsenglish.com/the-th-sound/",
+    "checkedOn": "2026-12-09",
+    "sort": 150,
+    "featured": false
+  },
+  {
+    "kind": "video",
+    "id": "eplsfyMZwXk",
+    "channelId": "UCvn_XCl_mgQmt3sD753zdJA",
+    "slug": "rachel-th-after-n-z",
+    "title": "How to Pronounce TH after N or Z",
+    "description": "A focused demonstration of linking TH after an N or Z sound.",
+    "descriptionZh": "专门示范 N 或 Z 后接 TH 时的发音衔接。",
+    "practice": "Slow down one example to feel the transition, then gradually repeat it at normal speed.",
+    "practiceZh": "放慢一个例句体会发音衔接，再逐步恢复到正常速度跟读。",
+    "levels": [
+      "B2",
+      "C1"
+    ],
+    "topics": [
+      "everyday"
+    ],
+    "skills": [
+      "pronunciation",
+      "listening"
+    ],
+    "accent": "american",
+    "sourceUrl": "https://rachelsenglish.com/how-to-pronounce-th-after-n-or-z/",
+    "checkedOn": "2026-12-09",
+    "sort": 160,
+    "featured": false
+  },
+  {
+    "kind": "video",
+    "id": "AC0SFULHGQQ",
+    "channelId": "UCvn_XCl_mgQmt3sD753zdJA",
+    "slug": "rachel-word-comparisons",
+    "title": "Word Comparisons for Chinese Students",
+    "description": "Rachel compares English words that can be difficult to distinguish for Chinese-speaking learners.",
+    "descriptionZh": "Rachel 对比讲中文的学习者可能听混的一些英语词。",
+    "practice": "Select one pair. Alternate the two words, then place each in the same sentence frame to hear the difference.",
+    "practiceZh": "选一组词交替跟读，再把它们分别放进同一个句型听区别。",
+    "levels": [
+      "B1",
+      "B2"
+    ],
+    "topics": [
+      "everyday"
+    ],
+    "skills": [
+      "pronunciation",
+      "listening"
+    ],
+    "accent": "american",
+    "sourceUrl": "https://rachelsenglish.com/word-comparisons-for-chinese-students/",
+    "checkedOn": "2026-12-09",
+    "sort": 170,
+    "featured": false
+  },
+  {
+    "kind": "video",
+    "id": "Fmlo1SDFN_0",
+    "channelId": "UCz4tgANd4yy8Oe0iXCdSWfA",
+    "slug": "lucy-three-british-pronunciation-features",
+    "title": "3 Ways to Sound More British | Pronunciation Lesson",
+    "description": "Lucy compares examples of three sound patterns in her British English model.",
+    "descriptionZh": "Lucy 对比示范她所用英式英语中的三种发音特点。",
+    "practice": "Choose only one sound and replay the same example until you can keep its timing in a full phrase.",
+    "practiceZh": "只选一个音，反复听同一个示例，尝试在整个短语里保持示范的节奏。",
+    "levels": [
+      "B1",
+      "B2",
+      "C1"
+    ],
+    "topics": [
+      "everyday"
+    ],
+    "skills": [
+      "pronunciation",
+      "speaking"
+    ],
+    "accent": "british",
+    "sourceUrl": "https://www.youtube.com/watch?v=Fmlo1SDFN_0",
+    "checkedOn": "2026-12-09",
+    "sort": 180,
+    "featured": true
+  },
+  {
+    "kind": "video",
+    "id": "jrwglP9EQOU",
+    "channelId": "UCz4tgANd4yy8Oe0iXCdSWfA",
+    "slug": "lucy-clear-pronunciation",
+    "title": "Pronunciation Training: 3 Ways to Speak English More Clearly",
+    "description": "A British English pronunciation lesson about making speech easier to follow.",
+    "descriptionZh": "一节关于如何让表达更清楚的英式发音课。",
+    "practice": "Record a short sentence before and after trying one tip. Compare what you can now hear more clearly.",
+    "practiceZh": "应用一条建议前后各录一次同一个句子，比较哪里变得更清楚。",
+    "levels": [
+      "B1",
+      "B2"
+    ],
+    "topics": [
+      "everyday"
+    ],
+    "skills": [
+      "pronunciation",
+      "speaking"
+    ],
+    "accent": "british",
+    "sourceUrl": "https://www.youtube.com/watch?v=jrwglP9EQOU",
+    "checkedOn": "2026-12-09",
+    "sort": 190,
+    "featured": false
+  },
+  {
+    "kind": "video",
+    "id": "peYCYyBPF7w",
+    "channelId": "UCz4tgANd4yy8Oe0iXCdSWfA",
+    "slug": "lucy-unspoken-letters",
+    "title": "Do NOT say THESE LETTERS if you want to speak British English",
+    "description": "A lesson for comparing written spellings with the sounds Lucy actually says.",
+    "descriptionZh": "这节课适合对照拼写和 Lucy 实际念出的音。",
+    "practice": "Cover the spelling and repeat a few words from sound alone, then mark the letters you did not hear.",
+    "practiceZh": "遮住拼写，只根据声音跟读几个词，再圈出没有听到对应发音的字母。",
+    "levels": [
+      "B1",
+      "B2"
+    ],
+    "topics": [
+      "everyday"
+    ],
+    "skills": [
+      "pronunciation",
+      "listening"
+    ],
+    "accent": "british",
+    "sourceUrl": "https://www.youtube.com/watch?v=peYCYyBPF7w",
+    "checkedOn": "2026-12-09",
+    "sort": 200,
+    "featured": false
+  },
+  {
+    "kind": "video",
+    "id": "NG-de6quWkE",
+    "channelId": "UCZJJTxA36ZPNTJ1WFIByaeA",
+    "slug": "bob-grocery-store",
+    "title": "Let’s Learn English at the Grocery Store (Supermarket)",
+    "description": "Bob teaches shopping vocabulary on location at a grocery store.",
+    "descriptionZh": "Bob 在超市实地讲解购物词汇。",
+    "practice": "Make a five-item shopping list and practice asking where to find two of the items.",
+    "practiceZh": "写一份有五样东西的购物单，练习询问其中两样东西放在哪里。",
+    "levels": [
+      "A2",
+      "B1"
+    ],
+    "topics": [
+      "everyday",
+      "travel"
+    ],
+    "skills": [
+      "listening",
+      "vocabulary"
+    ],
+    "accent": "canadian",
+    "sourceUrl": "https://www.youtube.com/watch?v=NG-de6quWkE",
+    "checkedOn": "2026-12-09",
+    "sort": 210,
+    "featured": true
+  },
+  {
+    "kind": "video",
+    "id": "WHYMGNbPv2U",
+    "channelId": "UCZJJTxA36ZPNTJ1WFIByaeA",
+    "slug": "bob-house-and-home",
+    "title": "Let’s Learn English Around the House and Home",
+    "description": "A tour organized around rooms and common things at home.",
+    "descriptionZh": "围绕家里的房间和常见物品展开的导览课。",
+    "practice": "Pick a room and describe what you keep there, using one new word from the lesson.",
+    "practiceZh": "选一个房间，描述那里放了什么，并用上这节课的一个新词。",
+    "levels": [
+      "A2",
+      "B1"
+    ],
+    "topics": [
+      "everyday"
+    ],
+    "skills": [
+      "listening",
+      "vocabulary"
+    ],
+    "accent": "canadian",
+    "sourceUrl": "https://www.youtube.com/watch?v=WHYMGNbPv2U",
+    "checkedOn": "2026-12-09",
+    "sort": 220,
+    "featured": false
+  },
+  {
+    "kind": "video",
+    "id": "7p-e0CBrhxA",
+    "channelId": "UCZJJTxA36ZPNTJ1WFIByaeA",
+    "slug": "bob-weather",
+    "title": "An English Lesson about the Weather and Natural Disasters",
+    "description": "An English lesson about talking through different kinds of weather.",
+    "descriptionZh": "学习如何用英语聊不同的天气和自然现象。",
+    "practice": "Give a short weather report for your city using two expressions you heard.",
+    "practiceZh": "用听到的两个表达，为你所在的城市做一段简短天气播报。",
+    "levels": [
+      "B1",
+      "B2"
+    ],
+    "topics": [
+      "everyday",
+      "science"
+    ],
+    "skills": [
+      "listening",
+      "vocabulary"
+    ],
+    "accent": "canadian",
+    "sourceUrl": "https://www.youtube.com/watch?v=7p-e0CBrhxA",
+    "checkedOn": "2026-12-09",
+    "sort": 230,
+    "featured": false
+  },
+  {
+    "kind": "video",
+    "id": "kRCbSdpscYY",
+    "channelId": "UCZJJTxA36ZPNTJ1WFIByaeA",
+    "slug": "bob-kitchen",
+    "title": "Let’s Learn English! Topic: The Kitchen (Lesson Only)",
+    "description": "Kitchen vocabulary and expressions used around cooking and utensils.",
+    "descriptionZh": "练习厨房里与做饭和用具相关的词汇与表达。",
+    "practice": "Describe how to prepare something simple and name three utensils or appliances as you go.",
+    "practiceZh": "描述一道简单食物的做法，过程中说出三种用具或电器。",
+    "levels": [
+      "A2",
+      "B1"
+    ],
+    "topics": [
+      "everyday"
+    ],
+    "skills": [
+      "listening",
+      "vocabulary"
+    ],
+    "accent": "canadian",
+    "sourceUrl": "https://www.youtube.com/watch?v=kRCbSdpscYY",
+    "checkedOn": "2026-12-09",
+    "sort": 240,
+    "featured": false
+  },
+  {
+    "kind": "video",
+    "id": "gxMIeHmm3Rg",
+    "channelId": "UCZJJTxA36ZPNTJ1WFIByaeA",
+    "slug": "bob-park",
+    "title": "Let’s Learn English at the Park! (A New and Improved Lesson!)",
+    "description": "Bob teaches English terms for things people see and do in parks.",
+    "descriptionZh": "Bob 介绍在公园里常见的事物和活动的英语表达。",
+    "practice": "Imagine inviting a friend to a park. Describe two things you could do together there.",
+    "practiceZh": "想象邀请朋友去公园，说两件你们到了那里可以一起做的事。",
+    "levels": [
+      "A2",
+      "B1"
+    ],
+    "topics": [
+      "everyday",
+      "travel"
+    ],
+    "skills": [
+      "listening",
+      "vocabulary"
+    ],
+    "accent": "canadian",
+    "sourceUrl": "https://www.youtube.com/watch?v=gxMIeHmm3Rg",
+    "checkedOn": "2026-12-09",
+    "sort": 250,
+    "featured": false
+  },
+  {
+    "kind": "video",
+    "id": "R0JKCYZ8hng",
+    "channelId": "UCsooa4yRKGN_zEE8iknghZA",
+    "slug": "ted-ed-playing-an-instrument",
+    "title": "How playing an instrument benefits your brain",
+    "description": "Anita Collins explains what happens in the brain when people play music.",
+    "descriptionZh": "Anita Collins 讲解演奏音乐时大脑里会发生什么。",
+    "practice": "Listen for a contrast between listening to music and playing it, then explain it in two sentences.",
+    "practiceZh": "听出欣赏音乐和演奏音乐的一个区别，再用两句话解释。",
+    "levels": [
+      "B2",
+      "C1"
+    ],
+    "topics": [
+      "science",
+      "culture"
+    ],
+    "skills": [
+      "listening",
+      "vocabulary"
+    ],
+    "accent": null,
+    "sourceUrl": "https://ed.ted.com/lessons/how-playing-an-instrument-benefits-your-brain-anita-collins",
+    "checkedOn": "2026-12-09",
+    "sort": 260,
+    "featured": true
+  },
+  {
+    "kind": "video",
+    "id": "WuyPuH9ojCE",
+    "channelId": "UCsooa4yRKGN_zEE8iknghZA",
+    "slug": "ted-ed-stress-and-brain",
+    "title": "How stress affects your brain",
+    "description": "Madhumita Murgia explains some effects of chronic stress on the brain.",
+    "descriptionZh": "Madhumita Murgia 解释长期压力对大脑的一些影响。",
+    "practice": "Draw a short cause-and-effect chain using three points you heard, then say the chain out loud.",
+    "practiceZh": "用听到的三点画一条简短因果链，再用英语把过程说出来。",
+    "levels": [
+      "B2",
+      "C1"
+    ],
+    "topics": [
+      "science"
+    ],
+    "skills": [
+      "listening",
+      "vocabulary"
+    ],
+    "accent": null,
+    "sourceUrl": "https://www.youtube.com/watch?v=WuyPuH9ojCE",
+    "checkedOn": "2026-12-09",
+    "sort": 270,
+    "featured": false
+  },
+  {
+    "kind": "video",
+    "id": "idrbwnWLJ7w",
+    "channelId": "UCsooa4yRKGN_zEE8iknghZA",
+    "slug": "ted-ed-all-nighter",
+    "title": "What staying up all night does to your brain",
+    "description": "Anna Rothschild explores how missing a night of sleep affects the way you think.",
+    "descriptionZh": "Anna Rothschild 讲一晚没睡可能怎样影响思考。",
+    "practice": "Listen for two consequences of staying awake, then retell the explanation without its technical vocabulary.",
+    "practiceZh": "听出两个熬夜的后果，再试着不用术语复述解释。",
+    "levels": [
+      "B2",
+      "C1"
+    ],
+    "topics": [
+      "science",
+      "everyday"
+    ],
+    "skills": [
+      "listening",
+      "vocabulary"
+    ],
+    "accent": null,
+    "sourceUrl": "https://www.youtube.com/watch?v=idrbwnWLJ7w",
+    "checkedOn": "2026-12-09",
+    "sort": 280,
+    "featured": false
+  },
+  {
+    "kind": "video",
+    "id": "rb7TVW77ZCs",
+    "channelId": "UCsooa4yRKGN_zEE8iknghZA",
+    "slug": "ted-ed-vaccines",
+    "title": "How do vaccines work?",
+    "description": "An animated explanation from Kelwalin Dhanasarnsombut, useful for following a scientific process in English.",
+    "descriptionZh": "Kelwalin Dhanasarnsombut 的说明动画，可用于练习听懂用英语讲解的科学过程。",
+    "practice": "Write three keywords in the order you hear them and use them to outline the speaker’s explanation.",
+    "practiceZh": "按听到的顺序记下三个关键词，再用这些词概述讲解的过程。",
+    "levels": [
+      "B2",
+      "C1"
+    ],
+    "topics": [
+      "science"
+    ],
+    "skills": [
+      "listening",
+      "vocabulary"
+    ],
+    "accent": null,
+    "sourceUrl": "https://www.youtube.com/watch?v=rb7TVW77ZCs",
+    "checkedOn": "2026-12-09",
+    "sort": 290,
+    "featured": false
+  },
+  {
+    "kind": "video",
+    "id": "p4VHMsIuPmk",
+    "channelId": "UCsooa4yRKGN_zEE8iknghZA",
+    "slug": "ted-ed-airplanes",
+    "title": "How do airplanes actually fly?",
+    "description": "Raymond Adkins discusses the physics behind airplane flight.",
+    "descriptionZh": "Raymond Adkins 讲解飞机飞行背后的物理原理。",
+    "practice": "Listen for a cause and its effect. Sketch them and explain your drawing aloud in plain English.",
+    "practiceZh": "听出一组因果关系，画个简图，再用简单英语口头解释。",
+    "levels": [
+      "B2",
+      "C1"
+    ],
+    "topics": [
+      "science",
+      "travel"
+    ],
+    "skills": [
+      "listening",
+      "vocabulary"
+    ],
+    "accent": null,
+    "sourceUrl": "https://www.youtube.com/watch?v=p4VHMsIuPmk",
+    "checkedOn": "2026-12-09",
+    "sort": 300,
+    "featured": false
+  },
+  {
+    "kind": "video",
+    "id": "nnDVoc5GwSc",
+    "channelId": "UCxJGMJbjokfnr2-s4_RXPxQ",
+    "slug": "vanessa-daily-routine",
+    "title": "Think and Speak in English: Your Daily Routine",
+    "description": "Vanessa prompts learners to talk through common parts of a normal day.",
+    "descriptionZh": "Vanessa 引导学习者用英语说一天中的常见活动。",
+    "practice": "Describe what you do in the first hour after waking up using three complete sentences.",
+    "practiceZh": "用三个完整的英语句子描述起床后的第一个小时你通常做什么。",
+    "levels": [
+      "A2",
+      "B1"
+    ],
+    "topics": [
+      "everyday"
+    ],
+    "skills": [
+      "speaking",
+      "vocabulary"
+    ],
+    "accent": "american",
+    "sourceUrl": "https://www.youtube.com/watch?v=nnDVoc5GwSc",
+    "checkedOn": "2026-12-09",
+    "sort": 310,
+    "featured": false
+  },
+  {
+    "kind": "video",
+    "id": "EsVaXsNNASc",
+    "channelId": "UCxJGMJbjokfnr2-s4_RXPxQ",
+    "slug": "vanessa-vocabulary-daily-life",
+    "title": "Real English Conversation: Vocabulary for Daily Life",
+    "description": "A conversation lesson focused on words and phrases for ordinary situations.",
+    "descriptionZh": "通过会话学习日常场景中的词和短语。",
+    "practice": "Choose two phrases and build a new conversation that uses both in context.",
+    "practiceZh": "选两个短语，编一段新对话，把它们自然地用进去。",
+    "levels": [
+      "B1",
+      "B2"
+    ],
+    "topics": [
+      "everyday"
+    ],
+    "skills": [
+      "listening",
+      "vocabulary"
+    ],
+    "accent": "american",
+    "sourceUrl": "https://www.youtube.com/watch?v=EsVaXsNNASc",
+    "checkedOn": "2026-12-09",
+    "sort": 320,
+    "featured": false
+  },
+  {
+    "kind": "video",
+    "id": "sp3xU5WvRjA",
+    "channelId": "UCNbeSPp8RYKmHUliYBUDizg",
+    "slug": "oxford-greetings",
+    "title": "English Greetings and Introductions",
+    "description": "A structured spoken-English lesson about starting a conversation and introducing yourself.",
+    "descriptionZh": "一节围绕开启会话和自我介绍展开的结构化口语课。",
+    "practice": "Make two introductions, one at a work meeting and one at an informal gathering.",
+    "practiceZh": "做两次自我介绍，一次用于工作会议，另一次用于朋友聚会。",
+    "levels": [
+      "A2",
+      "B1"
+    ],
+    "topics": [
+      "everyday",
+      "work"
+    ],
+    "skills": [
+      "speaking",
+      "listening"
+    ],
+    "accent": null,
+    "sourceUrl": "https://www.youtube.com/watch?v=sp3xU5WvRjA",
+    "checkedOn": "2026-12-09",
+    "sort": 330,
+    "featured": false
+  },
+  {
+    "kind": "video",
+    "id": "rc-M4PtgYug",
+    "channelId": "UCNbeSPp8RYKmHUliYBUDizg",
+    "slug": "oxford-tell-me-about-yourself",
+    "title": "How to Answer “Tell Me About Yourself”",
+    "description": "The lesson works through ways to answer a common opening question in spoken English.",
+    "descriptionZh": "课程讲解口语中怎样回答一个常见的开场问题。",
+    "practice": "Give a 30-second answer including one personal detail and one related example.",
+    "practiceZh": "给出一个 30 秒的回答，包含一个自身细节和一个相关例子。",
+    "levels": [
+      "B1",
+      "B2"
+    ],
+    "topics": [
+      "work",
+      "exams"
+    ],
+    "skills": [
+      "speaking",
+      "listening"
+    ],
+    "accent": null,
+    "sourceUrl": "https://www.youtube.com/watch?v=rc-M4PtgYug",
+    "checkedOn": "2026-12-09",
+    "sort": 340,
+    "featured": false
+  },
+  {
+    "kind": "video",
+    "id": "YUrz-Bkfw4E",
+    "channelId": "UCEKXieT70wByfvZwP1CxdPQ",
+    "slug": "jennifer-grammar-masterclass",
+    "title": "Ultimate Grammar Masterclass | Build Better English!",
+    "description": "A long-form grammar review from Jennifer Lebedev that can be studied in segments.",
+    "descriptionZh": "Jennifer Lebedev 的长篇语法复习课，可以分段学习。",
+    "practice": "Study one section. Write a sentence using its pattern, then change the subject or tense and compare the result.",
+    "practiceZh": "只学其中一段，按句型造一个句子，再换主语或时态比较两个版本。",
+    "levels": [
+      "B1",
+      "B2",
+      "C1"
+    ],
+    "topics": [
+      "everyday"
+    ],
+    "skills": [
+      "grammar",
+      "listening"
+    ],
+    "accent": "american",
+    "sourceUrl": "https://www.youtube.com/watch?v=YUrz-Bkfw4E",
+    "checkedOn": "2026-12-09",
+    "sort": 350,
+    "featured": false
+  },
+  {
+    "kind": "video",
+    "id": "CEa8IZy7hLk",
+    "channelId": "UCVBErcpqaokOf4fI5j73K_w",
+    "slug": "emma-present-perfect",
+    "title": "Practice the Present Perfect Tense in English!",
+    "description": "Emma presents situations where the present perfect can be used.",
+    "descriptionZh": "Emma 用实例说明什么时候可以用现在完成时。",
+    "practice": "Compare a sentence about a life experience with one about a specific day last year.",
+    "practiceZh": "对比一句讲人生经历的话和一句讲去年某天发生的事的话。",
+    "levels": [
+      "A2",
+      "B1",
+      "B2"
+    ],
+    "topics": [
+      "everyday"
+    ],
+    "skills": [
+      "grammar",
+      "speaking"
+    ],
+    "accent": null,
+    "sourceUrl": "https://www.youtube.com/watch?v=CEa8IZy7hLk",
+    "checkedOn": "2026-12-09",
+    "sort": 360,
+    "featured": false
+  },
+  {
+    "kind": "video",
+    "id": "sf-7js2_kL0",
+    "channelId": "UCVBErcpqaokOf4fI5j73K_w",
+    "slug": "emma-what-do-you-do",
+    "title": "Easy English Conversation: “What do you do?”",
+    "description": "Emma demonstrates how to talk about what you do, including articles before job titles.",
+    "descriptionZh": "Emma 示范如何说自己的职业，包括职业名称前的不定冠词。",
+    "practice": "Practice answering as yourself, then make up two answers for different occupations.",
+    "practiceZh": "先以自己的真实身份回答，再为两种不同的职业各编一句回答。",
+    "levels": [
+      "A1",
+      "A2"
+    ],
+    "topics": [
+      "everyday",
+      "work"
+    ],
+    "skills": [
+      "speaking",
+      "vocabulary"
+    ],
+    "accent": null,
+    "sourceUrl": "https://www.youtube.com/watch?v=sf-7js2_kL0",
+    "checkedOn": "2026-12-09",
+    "sort": 370,
+    "featured": false
+  },
+  {
+    "kind": "video",
+    "id": "M-nKDx6bwYc",
+    "channelId": "UCnXqRankqlC47qzXcYMazKA",
+    "slug": "cambridge-cafe-listening",
+    "title": "Practise your English listening skills with this video",
+    "description": "A Cambridge listening task built around a café order.",
+    "descriptionZh": "一条围绕咖啡馆点单展开的剑桥听力练习。",
+    "practice": "Listen for the order, then rehearse a request you would make in the same café.",
+    "practiceZh": "先听出顾客点了什么，再练习自己在同一家咖啡馆会怎样点单。",
+    "levels": [
+      "A2",
+      "B1"
+    ],
+    "topics": [
+      "everyday",
+      "travel"
+    ],
+    "skills": [
+      "listening",
+      "vocabulary"
+    ],
+    "accent": null,
+    "sourceUrl": "https://www.youtube.com/watch?v=M-nKDx6bwYc",
+    "checkedOn": "2026-12-09",
+    "sort": 380,
+    "featured": false
+  }
+]
