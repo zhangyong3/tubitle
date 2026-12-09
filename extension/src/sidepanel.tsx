@@ -34,6 +34,7 @@ import { loadDictionaryCss } from "./shared/dictionary-presentation";
 import { prepareDictionaryAudio } from "./shared/dictionary-audio";
 import {
   ANALYSIS_QUERY_KEY,
+  analysisQueryForPanel,
   streamSentenceAnalysis,
   type AnalysisQuery
 } from "./shared/analysis-stream";
@@ -60,9 +61,11 @@ import { buildTranscriptNotes, formatCaptionTime } from "./shared/transcript-not
 
 type SidebarTab = TranscriptPanelTab;
 
-const EMBEDDED_MODE = new URLSearchParams(location.search).get("embedded");
+const PANEL_PARAMS = new URLSearchParams(location.search);
+const EMBEDDED_MODE = PANEL_PARAMS.get("embedded");
 const EMBEDDED = EMBEDDED_MODE !== null;
 const LOOKUP_POPUP = EMBEDDED_MODE === "lookup";
+const ANALYSIS_PANEL_ID = PANEL_PARAMS.get("panelId") || undefined;
 const YOUTUBE_ORIGIN = "https://www.youtube.com";
 
 interface LookupResult {
@@ -461,6 +464,22 @@ function App() {
   useEffect(() => () => stopAnalysisStream(), []);
 
   useEffect(() => {
+    let handledLiveAnalysis = false;
+    let lastAnalysisRequestId: string | undefined;
+    const canReceiveAnalysis = !LOOKUP_POPUP && (!EMBEDDED || Boolean(ANALYSIS_PANEL_ID));
+    function receiveAnalysis(value: unknown, savedHistory?: ReturnType<typeof parseSidebarHistory>, targetLanguage?: string) {
+      if (!canReceiveAnalysis) return false;
+      const query = analysisQueryForPanel(value as AnalysisQuery | undefined, ANALYSIS_PANEL_ID);
+      if (!query || query.requestId === lastAnalysisRequestId) return false;
+      lastAnalysisRequestId = query.requestId;
+      const saved = savedHistory?.find((entry): entry is AnalysisHistoryEntry =>
+        entry.type === "analysis" && entry.requestId === query.requestId
+      );
+      if (saved) openSavedAnalysis(saved);
+      else analyze({ ...query, targetLanguage: query.targetLanguage || targetLanguage });
+      return true;
+    }
+
     void Promise.all([
       chrome.storage.local.get([ANALYSIS_QUERY_KEY, SIDEBAR_HISTORY_KEY]),
       getSettings()
@@ -476,22 +495,13 @@ function App() {
       const savedHistory = parseSidebarHistory(stored[SIDEBAR_HISTORY_KEY]);
       setHistory(savedHistory);
       if (LOOKUP_POPUP) setHostReady(true);
-      if (EMBEDDED) return;
-      const analysisQuery = stored[ANALYSIS_QUERY_KEY] as AnalysisQuery | undefined;
-      if (analysisQuery?.sentence) {
-        const saved = savedHistory.find((entry): entry is AnalysisHistoryEntry =>
-          entry.type === "analysis" && entry.requestId === analysisQuery.requestId
-        );
-        if (saved) openSavedAnalysis(saved);
-        else analyze({ ...analysisQuery, targetLanguage: analysisQuery.targetLanguage || settings.targetLanguage });
-      }
+      if (!handledLiveAnalysis) receiveAnalysis(stored[ANALYSIS_QUERY_KEY], savedHistory, settings.targetLanguage);
     }).catch(() => {
       if (LOOKUP_POPUP) setHostReady(true);
     });
     const listener = (changes: Record<string, chrome.storage.StorageChange>, area: string) => {
       if (area !== "local") return;
-      const analysisQuery = changes[ANALYSIS_QUERY_KEY]?.newValue as AnalysisQuery | undefined;
-      if (!LOOKUP_POPUP && analysisQuery?.sentence) analyze(analysisQuery);
+      if (receiveAnalysis(changes[ANALYSIS_QUERY_KEY]?.newValue)) handledLiveAnalysis = true;
       if (changes[SIDEBAR_HISTORY_KEY]) setHistory(parseSidebarHistory(changes[SIDEBAR_HISTORY_KEY].newValue));
       if (changes.settings) {
         const previous = changes.settings.oldValue as ExtensionSettings | undefined;

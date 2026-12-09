@@ -39,6 +39,7 @@ function launcherIcon(pathData: string): SVGSVGElement {
 }
 
 export class PageLearningPanel {
+  readonly analysisPanelId = crypto.randomUUID();
   private readonly host = document.createElement("div");
   private readonly frame = document.createElement("iframe");
   private readonly launcher = document.createElement("button");
@@ -62,7 +63,10 @@ export class PageLearningPanel {
     this.frame.id = "tubitle-learning-panel";
     this.frame.allow = "translator; clipboard-write";
     this.extensionOrigin = chrome.runtime.getURL("").slice(0, -1);
-    this.frame.src = chrome.runtime.getURL("sidepanel.html?embedded=1");
+    const frameUrl = new URL(chrome.runtime.getURL("sidepanel.html"));
+    frameUrl.searchParams.set("embedded", "1");
+    frameUrl.searchParams.set("panelId", this.analysisPanelId);
+    this.frame.src = frameUrl.href;
 
     this.launcher.className = "launcher";
     this.launcher.type = "button";

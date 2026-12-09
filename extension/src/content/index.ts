@@ -465,6 +465,7 @@ async function analyzeCurrentSentence(): Promise<void> {
     await chrome.storage.local.set({
       [ANALYSIS_QUERY_KEY]: {
         sentence: sentence.text,
+        panelId: learningPanel.analysisPanelId,
         sourceLanguage: sourceLanguage(sentence.text, captionLanguage) || undefined,
         targetLanguage: settings.targetLanguage,
         videoId: new URL(location.href).searchParams.get("v") ?? undefined,

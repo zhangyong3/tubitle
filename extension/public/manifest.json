@@ -15,6 +15,9 @@
     "https://en-word.net/*"
   ],
   "optional_host_permissions": ["https://*/*", "http://*/*"],
+  "externally_connectable": {
+    "matches": ["https://tubitle.com/*", "https://www.tubitle.com/*", "http://localhost/*", "http://127.0.0.1/*"]
+  },
   "background": {
     "service_worker": "background.js"
   },

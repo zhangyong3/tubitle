@@ -2,6 +2,7 @@ export const ANALYSIS_QUERY_KEY = "sentenceAnalysisQuery";
 
 export interface AnalysisQuery {
   sentence: string;
+  panelId?: string;
   sourceLanguage?: string;
   targetLanguage?: string;
   requestId: string;
@@ -9,6 +10,13 @@ export interface AnalysisQuery {
   videoId?: string;
   videoTitle?: string;
   startMs?: number;
+}
+
+export function analysisQueryForPanel(
+  query: AnalysisQuery | undefined,
+  panelId: string | undefined
+): AnalysisQuery | undefined {
+  return query?.sentence && query.panelId === panelId ? query : undefined;
 }
 
 export type AnalysisStreamRequest = Pick<AnalysisQuery, "sentence" | "requestId" | "targetLanguage">;

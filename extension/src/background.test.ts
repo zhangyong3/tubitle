@@ -66,6 +66,7 @@ describe("subtitle translation from the extension background", () => {
       runtime: {
         id: "qa-extension", getURL: (path: string) => `chrome-extension://qa-extension/${path}`,
         onStartup: { addListener() {} },
+        onMessageExternal: { addListener() {} },
         onInstalled: { addListener(handler: typeof onInstalled) { onInstalled = handler; } },
         onMessage: {
           addListener: (handler: (message: ExtensionMessage, sender: unknown, reply: (response: MessageResponse) => void) => void) => {

@@ -1,4 +1,5 @@
 import { readAnalysisResponse } from "./shared/read-analysis";
+import { handleInstallStatus } from "./shared/install-status";
 import { requestSentenceAnalysis } from "./analysis-provider";
 import { chargeTranscriptPdf, requireTranscriptPdfAccess, AnalysisAccessError, recordLearningActivity, syncLearningActivity, enqueueLearning, flushLearning, syncStatus, getAccountTranslationSelection, requestAccountTranslation, type AccountTranslationSelection } from "./learning-sync";
 import { pruneSidebarHistory } from "./shared/sidebar-history";
@@ -15,6 +16,8 @@ import { tubitleConnection } from "./shared/tubitle-connection";
 import { MAX_ANALYSIS_TEXT_LENGTH } from "../../web/src/lib/analysis-prompt";
 
 const learningTabs = new Set<number>();
+
+chrome.runtime.onMessageExternal.addListener(handleInstallStatus);
 
 interface TranslationJob {
   key?: string; text: string; provider: TranslationProvider;
