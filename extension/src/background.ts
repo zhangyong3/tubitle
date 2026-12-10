@@ -1,3 +1,4 @@
+import { requestAccountAiSubtitles } from "./learning-sync";
 import { readAnalysisResponse } from "./shared/read-analysis";
 import { handleInstallStatus } from "./shared/install-status";
 import { requestSentenceAnalysis } from "./analysis-provider";
@@ -301,9 +302,10 @@ chrome.runtime.onMessage.addListener((message: ExtensionMessage, _sender, sendRe
 
       }
       switch (message.type) {
+        case "AI_SUBTITLES": sendResponse({ ok: true, data: await requestAccountAiSubtitles(message.request) }); break;
         case "LEARNING_ACTIVITY": if (_sender.tab?.id !== undefined) learningTabs.add(_sender.tab.id); await recordLearningActivity(message.activity); if (message.synchronize) await syncLearningActivity(true); sendResponse({ ok: true, data: null }); break;
         case "CHECK_TRANSCRIPT_PDF_ACCESS": sendResponse({ ok: true, data: await requireTranscriptPdfAccess() }); break;
-        case "CHARGE_TRANSCRIPT_PDF": await chargeTranscriptPdf(message.userId, message.requestId); sendResponse({ ok: true, data: null }); break;
+        case "CHARGE_TRANSCRIPT_PDF": await chargeTranscriptPdf(message.userId, message.requestId, message.videoId ? { videoId: message.videoId, videoTitle: message.videoTitle || "" } : undefined); sendResponse({ ok: true, data: null }); break;
         case "LEARNING_SYNC_STATUS": sendResponse({ ok: true, data: await syncStatus(message.cached) }); break;
         case "LEARNING_SYNC_ENQUEUE": await enqueueLearning(message.record); sendResponse({ ok: true, data: null }); break;
         case "GET_SETTINGS": sendResponse({ ok: true, data: await getSettings() }); break;
@@ -332,7 +334,10 @@ chrome.runtime.onMessage.addListener((message: ExtensionMessage, _sender, sendRe
           break;
         }
       }
-    } catch (error) { sendResponse({ ok: false, error: errorMessage(error) }); }
+    } catch (error) {
+      const failure = error as Error & { status?: number; retryAfterMs?: number; definitive?: boolean };
+      sendResponse({ ok: false, error: errorMessage(error), ...(message.type === "AI_SUBTITLES" ? { status: failure.status, retryAfterMs: failure.retryAfterMs, definitive: failure.definitive } : {}) });
+    }
   })();
   return true;
 });
@@ -383,7 +388,7 @@ async function streamAnalysis(request: AnalysisStreamRequest, signal: AbortSigna
   const settings = await getSettings();
   const response = await requestSentenceAnalysis(request.sentence, request.requestId || crypto.randomUUID(), {
     ...settings, targetLanguage: request.targetLanguage || settings.targetLanguage
-  }, signal);
+  }, signal, request.videoId ? { videoId: request.videoId, videoTitle: request.videoTitle || "" } : undefined);
   await readAnalysisResponse(response, (delta) => emit({ delta }), signal);
   emit({ done: true });
 }

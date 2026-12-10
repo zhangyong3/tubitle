@@ -1,0 +1,94 @@
+import { and, eq } from 'drizzle-orm';
+
+import {
+  subtitleModel,
+  translateSubtitleChunk,
+} from '@/core/ai/subtitle-translation';
+import { db } from '@/core/db';
+import { subtitleTranslation as jobs } from '@/config/db/schema';
+import { getAllConfigs } from '@/modules/config/service';
+import {
+  claim,
+  pendingIds,
+  reconcile,
+  settlePending,
+} from '@/modules/subtitle-ai/service';
+import {
+  subtitleChunk,
+  subtitleTargetMismatch,
+  type AiSubtitleInput,
+} from '@/lib/subtitle-ai';
+
+export async function runChunk(id: string) {
+  const job = await claim(id);
+  if (!job) return;
+  const fence = and(
+    eq(jobs.id, id),
+    eq(jobs.status, 'running'),
+    eq(jobs.leaseToken, job.leaseToken!)
+  );
+  try {
+    if (job.attempts > 3) throw new Error('AI_RETRY_EXHAUSTED');
+    const config = await getAllConfigs();
+    if (subtitleModel(config) !== job.model)
+      throw new Error('AI_MODEL_CHANGED');
+    const input = JSON.parse(job.input) as AiSubtitleInput;
+    const previous = JSON.parse(job.result) as string[];
+    const repair = subtitleTargetMismatch(previous, input.target);
+    const start = repair ? 0 : job.progress;
+    const end = subtitleChunk(input.cues, start);
+    const output = await translateSubtitleChunk(input, start, end, config);
+    const combined = [...(repair ? [] : previous), ...output];
+    if (
+      combined.length !== end ||
+      Buffer.byteLength(JSON.stringify(combined), 'utf8') > 700_000
+    )
+      throw new Error('AI_ALIGNMENT_FAILED');
+    await db()
+      .update(jobs)
+      .set({
+        result: JSON.stringify(combined),
+        progress: end,
+        status: end === input.cues.length ? 'completed' : 'queued',
+        attempts: 0,
+        leaseToken: null,
+        leaseUntil: null,
+        retryAt: new Date(),
+        updatedAt: new Date(),
+      })
+      .where(fence);
+  } catch (error) {
+    const terminal =
+      job.attempts >= 3 ||
+      (error instanceof Error &&
+        ['AI_NOT_CONFIGURED', 'AI_MODEL_CHANGED'].includes(error.message));
+    console.warn('[subtitle-ai] chunk failed', {
+      id,
+      progress: job.progress,
+      terminal,
+      code:
+        error instanceof Error && /^AI_[A-Z_0-9]+$/.test(error.message)
+          ? error.message
+          : 'AI_REQUEST_FAILED',
+    });
+    await db()
+      .update(jobs)
+      .set({
+        status: terminal ? 'failed' : 'queued',
+        attempts: job.attempts,
+        retryAt: new Date(Date.now() + 30_000),
+        updatedAt: new Date(),
+        leaseToken: null,
+        leaseUntil: null,
+      })
+      .where(fence);
+  }
+  await reconcile(id);
+}
+export async function tick() {
+  await settlePending();
+  await processPending();
+}
+export async function processPending() {
+  for (const id of await pendingIds()) await runChunk(id);
+}

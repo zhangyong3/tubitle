@@ -5,6 +5,7 @@ import { affectedRows, db } from '@/core/db';
 import { atomic, AtomicGuardError, guard } from '@/core/db/atomic';
 import { analysisUsage, user } from '@/config/db/schema';
 import { ANALYSIS_DAILY_LIMITS } from '@/config/learning-plans';
+import type { CreditVideo } from '@/lib/credit-video';
 import { getUuid } from '@/lib/hash';
 import {
   getMembershipCredits,
@@ -89,7 +90,8 @@ export async function reserve(
   requestId: string,
   sentence: string,
   now = new Date(),
-  targetLanguage = 'zh'
+  targetLanguage = 'zh',
+  videos?: CreditVideo[]
 ) {
   const currentQuota = await quota(userId, now);
   const { day, limit } = currentQuota;
@@ -139,6 +141,7 @@ export async function reserve(
     await withMembershipCharge({
       userId,
       action: 'analysis',
+      videos,
       requestId: id,
       now,
       steps: (q) => [
@@ -158,19 +161,17 @@ export async function reserve(
             require: sql`(select count(*) from ${analysisUsage} where ${dailyUses(userId, day)}) < ${limit}`,
             message: 'QUOTA_EXHAUSTED',
           }),
-        q
-          .insert(analysisUsage)
-          .values({
-            id,
-            userId,
-            requestId,
-            sentenceHash,
-            day,
-            slot: null,
-            status: 'pending',
-            createdAt: now,
-            updatedAt: now,
-          }),
+        q.insert(analysisUsage).values({
+          id,
+          userId,
+          requestId,
+          sentenceHash,
+          day,
+          slot: null,
+          status: 'pending',
+          createdAt: now,
+          updatedAt: now,
+        }),
       ],
     });
   } catch (error) {

@@ -10,6 +10,8 @@ const fixture = vi.hoisted(() => ({
   storageListeners: [] as Array<(changes: Record<string, { oldValue?: unknown; newValue?: unknown }>, area: string) => void>,
   showTranslationError: vi.fn(),
   setPanelVisible: vi.fn(),
+  aiNotice: vi.fn(),
+  onAiSubtitles: undefined as (() => void) | undefined,
   panelSeek: undefined as ((index: number) => void) | undefined,
   panelShortcut: undefined as ((shortcut: string) => void) | undefined,
   setOverlayEnabled: vi.fn(),
@@ -31,6 +33,12 @@ const fixture = vi.hoisted(() => ({
   ]
 }));
 
+vi.mock("./player-notice", () => ({
+  PlayerNotice: class {
+    show = fixture.aiNotice;
+    clear() {} attachTo() {} updateVideoBounds() {} localize() {} destroy() {}
+  }
+}));
 vi.mock("./overlay", () => ({
   SubtitleOverlay: class {
     setCaptionsVisible = fixture.setCaptionsVisible;
@@ -66,11 +74,13 @@ vi.mock("./auto-pause", async (importOriginal) => ({
 }));
 vi.mock("./learning-panel", () => ({
   PageLearningPanel: class {
-    constructor(handlers: { onPrefetch: (indexes: number[]) => void; onSeek: (index: number) => void; onShortcut?: (shortcut: string) => void }) {
+    constructor(handlers: { onPrefetch: (indexes: number[]) => void; onSeek: (index: number) => void; onShortcut?: (shortcut: string) => void; onAiSubtitles?: () => void }) {
+      fixture.onAiSubtitles = handlers.onAiSubtitles;
       fixture.prefetchVisible = handlers.onPrefetch;
       fixture.panelSeek = handlers.onSeek;
       fixture.panelShortcut = handlers.onShortcut;
     }
+    aiSubtitleNotice = fixture.aiNotice;
     setVisible = fixture.setPanelVisible;
     setPlaybackActive = fixture.setPlaybackActive;
     setSnapshot = fixture.setSnapshot;
@@ -118,7 +128,7 @@ async function openFixture(url = "https://www.youtube.com/watch?v=test") {
   let nextFrame: FrameRequestCallback;
   const tick = (timestamp = 250) => nextFrame(timestamp);
   const scheduleFrame = vi.fn((callback: FrameRequestCallback) => { nextFrame = callback; });
-  const runtime = { id: "test-extension" as string | undefined, sendMessage: vi.fn(async () => ({ ok: true })) };
+  const runtime = { id: "test-extension" as string | undefined, sendMessage: vi.fn(async (): Promise<{ ok: boolean; data?: unknown }> => ({ ok: true, data: { task: null, credits: 2 } })) };
   fixture.sendTranslation.mockImplementation(() => new Promise(() => {}));
   vi.stubGlobal("document", document);
   vi.stubGlobal("window", Object.assign(new EventTarget(), { setTimeout, clearTimeout }));
@@ -164,6 +174,7 @@ it("drops the old UI, listeners, and frame loop after the extension is reloaded"
   runtime.id = undefined;
   scheduleFrame.mockClear();
   fixture.fetchCaptions.mockClear();
+  runtime.sendMessage.mockClear();
   tick();
   publishTracks();
   window.dispatchEvent(new Event("pagehide"));
@@ -558,4 +569,53 @@ it("shows only source text without translations, then resumes when bilingual is 
   ]) }));
   await setDisplay({ hideSubtitles: false, showChinese: true });
   expect(fixture.sendTranslation).toHaveBeenCalled();
+});
+
+it("applies complete AI subtitles without changing timestamps or letting late machine translations overwrite them", async () => {
+  const { tick, setPressed, runtime } = await openFixture("https://www.youtube.com/watch?v=abcdefghijk");
+  let finishMachine!: (text: string) => void;
+  fixture.sendTranslation.mockImplementation(() => new Promise<string>(resolve => { finishMachine = resolve; }));
+  runtime.sendMessage.mockImplementation(async (message?: unknown) => {
+    const request = (message as { request?: { action?: string } })?.request;
+    return request?.action === 'start'
+      ? { ok: true, data: { id: 'task', status: 'completed', progress: 2, total: 2, credits: 2, translations: ['第一句。', '下一句。'] } }
+      : { ok: true, data: { task: null, credits: 2 } };
+  });
+  setPressed("true");
+  tick();
+  await vi.waitFor(() => expect(finishMachine).toBeTypeOf('function'));
+  fixture.onAiSubtitles?.();
+  await vi.waitFor(() => expect(fixture.setSnapshot).toHaveBeenLastCalledWith(expect.objectContaining({
+    aiTranslation: expect.objectContaining({ status: 'completed', enabled: true }),
+    sentences: [
+      expect.objectContaining({ id: 'one', startMs: 0, endMs: 1000, text: 'This is the first sentence.', translation: '第一句。' }),
+      expect.objectContaining({ id: 'two', startMs: 1000, endMs: 2000, translation: '下一句。' })
+    ]
+  })));
+  finishMachine('Late machine translation');
+  await vi.waitFor(() => expect(fixture.setTranslation).toHaveBeenCalledWith('one', '第一句。'));
+  expect(fixture.setTranslation).not.toHaveBeenCalledWith('one', 'Late machine translation');
+  expect(fixture.aiNotice).toHaveBeenCalledWith('已应用 AI 智能翻译', undefined);
+  runtime.id = undefined;
+  tick();
+});
+
+it('uses Japanese from the settings when starting AI translation and displays the Japanese result', async () => {
+  const { tick, runtime, setDisplay } = await openFixture('https://www.youtube.com/watch?v=abcdefghijk');
+  let target = '';
+  runtime.sendMessage.mockImplementation(async (message?: unknown) => {
+    const request = (message as { request?: { action?: string; input?: { target: string } } })?.request;
+    if (request?.action !== 'start') return { ok: true, data: { task: null, credits: 2 } };
+    target = request.input!.target;
+    return { ok: true, data: { id: 'japanese-task', target, status: 'completed', progress: 2, total: 2, credits: 2, translations: ['これは最初の文です。', 'これは次の文です。'] } };
+  });
+  await setDisplay({ targetLanguage: 'ja' });
+  await vi.waitFor(() => expect(runtime.sendMessage).toHaveBeenCalledWith(expect.objectContaining({ request: expect.objectContaining({ action: 'lookup', input: expect.objectContaining({ target: 'ja' }) }) })));
+  fixture.onAiSubtitles?.();
+  await vi.waitFor(() => expect(target).toBe('ja'));
+  await vi.waitFor(() => expect(fixture.setSnapshot).toHaveBeenLastCalledWith(expect.objectContaining({
+    sentences: [expect.objectContaining({ translation: 'これは最初の文です。' }), expect.objectContaining({ translation: 'これは次の文です。' })],
+  })));
+  runtime.id = undefined;
+  tick();
 });

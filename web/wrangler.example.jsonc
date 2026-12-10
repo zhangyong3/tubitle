@@ -14,6 +14,9 @@
   "observability": {
     "enabled": true,
   },
+  "queues": {
+    "producers": [{ "binding": "SUBTITLE_QUEUE", "queue": "tubitle-subtitles" }]
+  },
   "vars": {
     "DATABASE_PROVIDER": "d1",
     // Server-side runtime fallbacks for the build-time VITE_* values — keep in

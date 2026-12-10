@@ -1,0 +1,406 @@
+import { createHash } from 'node:crypto';
+import { and, count, eq, inArray, lte, or, sql } from 'drizzle-orm';
+
+import { affectedRows, db } from '@/core/db';
+import { atomic, AtomicGuardError, guard } from '@/core/db/atomic';
+import {
+  subtitleTranslationAccess as access,
+  subtitleTranslation as jobs,
+  user,
+} from '@/config/db/schema';
+import { getUuid } from '@/lib/hash';
+import {
+  getMembershipCredits,
+  MembershipCreditsError,
+  planMembershipRevoke,
+  withMembershipCharge,
+} from '@/lib/membership-credits';
+import {
+  SUBTITLE_AI_VERSION,
+  subtitleCredits,
+  subtitleTargetMismatch,
+  type AiSubtitleInput,
+  type AiSubtitleResult,
+} from '@/lib/subtitle-ai';
+import { pruneSubtitleApiRates } from '@/lib/subtitle-ai-rate-limit';
+
+export class SubtitleAiError extends Error {
+  constructor(
+    message: string,
+    public status = 409
+  ) {
+    super(message);
+  }
+}
+const digest = (parts: unknown[]) =>
+  createHash('sha256').update(JSON.stringify(parts)).digest('hex');
+export const translationIdentity = (input: AiSubtitleInput, model: string) =>
+  digest([
+    SUBTITLE_AI_VERSION,
+    model,
+    {
+      videoId: input.videoId,
+      source: input.source,
+      target: input.target,
+      cues: input.cues,
+    },
+  ]);
+const accessId = (userId: string, id: string) => digest([userId, id]);
+export async function readJob(id: string) {
+  return (await db().select().from(jobs).where(eq(jobs.id, id)).limit(1))[0];
+}
+async function readAccess(userId: string, id: string) {
+  return (
+    await db()
+      .select()
+      .from(access)
+      .where(eq(access.id, accessId(userId, id)))
+      .limit(1)
+  )[0];
+}
+// Both pollers and maintenance can repair a crash between job settlement and ledger settlement.
+export async function reconcile(id: string) {
+  await db()
+    .update(jobs)
+    .set({
+      status: 'failed',
+      leaseToken: null,
+      leaseUntil: null,
+      updatedAt: new Date(),
+    })
+    .where(
+      and(
+        eq(jobs.id, id),
+        inArray(jobs.status, ['queued', 'running']),
+        lte(jobs.createdAt, new Date(Date.now() - 2 * 3600_000))
+      )
+    );
+  const job = await readJob(id);
+  if (!job || !['completed', 'failed'].includes(job.status)) return;
+  if (job.status === 'completed') {
+    const input = JSON.parse(job.input) as AiSubtitleInput;
+    if (subtitleTargetMismatch(JSON.parse(job.result), input.target)) {
+      // Repair the shared result in place. Existing paid access keeps its
+      // original charge, so correcting a bad translation never charges again.
+      try {
+        const now = new Date();
+        await atomic((q) => [
+          guard({
+            table: jobs,
+            column: 'status',
+            where: eq(jobs.id, id),
+            require: and(
+              eq(jobs.status, 'completed'),
+              eq(jobs.result, job.result)
+            )!,
+            message: 'SUBTITLE_CACHE_CHANGED',
+          }),
+          q
+            .update(jobs)
+            .set({
+              status: 'queued',
+              progress: 0,
+              result: '[]',
+              attempts: 0,
+              leaseToken: null,
+              leaseUntil: null,
+              retryAt: now,
+              createdAt: now,
+              updatedAt: now,
+            })
+            .where(eq(jobs.id, id)),
+          q
+            .update(access)
+            .set({ status: 'pending' })
+            .where(
+              and(eq(access.translationId, id), eq(access.status, 'completed'))
+            ),
+        ]);
+      } catch (error) {
+        if (
+          !(error instanceof AtomicGuardError) ||
+          error.message !== 'SUBTITLE_CACHE_CHANGED'
+        )
+          throw error;
+      }
+      return;
+    }
+    await db()
+      .update(access)
+      .set({ status: 'completed' })
+      .where(and(eq(access.translationId, id), eq(access.status, 'pending')));
+    return;
+  }
+  const pending = await db()
+    .select()
+    .from(access)
+    .where(and(eq(access.translationId, id), eq(access.status, 'pending')));
+  for (const row of pending) {
+    const where = and(
+      eq(access.id, row.id),
+      eq(access.chargeId, row.chargeId),
+      eq(access.status, 'pending')
+    );
+    const revoke = await planMembershipRevoke(
+      row.userId,
+      'subtitle',
+      row.chargeId
+    );
+    try {
+      await atomic((q) => [
+        guard({
+          table: user,
+          column: 'id',
+          where: eq(user.id, row.userId),
+          require: sql`exists(select 1 from ${access} where ${where}) and exists(select 1 from ${jobs} where ${jobs.id} = ${id} and ${jobs.status} = 'failed')`,
+          message: 'SUBTITLE_ALREADY_SETTLED',
+        }),
+        q.update(access).set({ status: 'refunded' }).where(where),
+        ...revoke(q),
+      ]);
+    } catch (error) {
+      if (
+        !(error instanceof AtomicGuardError) ||
+        error.message !== 'SUBTITLE_ALREADY_SETTLED'
+      )
+        throw error;
+    }
+  }
+}
+export async function result(
+  userId: string,
+  id: string
+): Promise<AiSubtitleResult | null> {
+  // Never expose shared results without this account's own paid entitlement.
+  if (!(await readAccess(userId, id))) return null;
+  await reconcile(id);
+  const [job, owner] = await Promise.all([readJob(id), readAccess(userId, id)]);
+  if (!job || !owner) return null;
+  const input = JSON.parse(job.input) as AiSubtitleInput;
+  return {
+    id,
+    target: input.target,
+    status:
+      owner.status === 'refunded'
+        ? 'failed'
+        : (job.status as AiSubtitleResult['status']),
+    progress: job.progress,
+    total: input.cues.length,
+    credits: owner.credits,
+    ...(owner.status !== 'refunded' && job.status === 'completed'
+      ? { translations: JSON.parse(job.result) }
+      : {}),
+  };
+}
+export async function submit(
+  userId: string,
+  input: AiSubtitleInput,
+  model: string
+) {
+  const id = translationIdentity(input, model);
+  await reconcile(id);
+  let owner = await readAccess(userId, id);
+  if (owner && owner.status !== 'refunded')
+    return { task: (await result(userId, id))!, accepted: false };
+  if (
+    (await getMembershipCredits(userId)).balance < subtitleCredits(input.cues)
+  )
+    throw new MembershipCreditsError();
+  const [pending] = await db()
+    .select({ used: count() })
+    .from(access)
+    .where(and(eq(access.userId, userId), eq(access.status, 'pending')));
+  if (Number(pending.used) >= 3)
+    throw new SubtitleAiError('最多同时翻译 3 个视频，请等待任务完成');
+  const now = new Date();
+  let job = await readJob(id);
+  if (!job) {
+    const insert = db()
+      .insert(jobs)
+      .values({
+        id,
+        status: 'queued',
+        input: JSON.stringify(input),
+        model,
+        result: '[]',
+        retryAt: now,
+        createdAt: now,
+        updatedAt: now,
+      });
+    if (typeof insert.onConflictDoNothing === 'function')
+      await insert.onConflictDoNothing();
+    else await insert.onDuplicateKeyUpdate({ set: { id: sql`${jobs.id}` } });
+    job = await readJob(id);
+  }
+  if (job?.status === 'failed') {
+    // Old reservations must all be refunded before a new generation can begin.
+    await db()
+      .update(jobs)
+      .set({
+        status: 'queued',
+        attempts: 0,
+        progress: 0,
+        result: '[]',
+        retryAt: now,
+        createdAt: now,
+        updatedAt: now,
+        leaseToken: null,
+        leaseUntil: null,
+      })
+      .where(
+        and(
+          eq(jobs.id, id),
+          eq(jobs.status, 'failed'),
+          sql`not exists(select 1 from ${access} where ${access.translationId} = ${id} and ${access.status} = 'pending')`
+        )
+      );
+  }
+  const chargeId = getUuid(),
+    aid = accessId(userId, id),
+    credits = subtitleCredits(input.cues);
+  const priorCharge = owner?.chargeId;
+  let accepted = false;
+  try {
+    await withMembershipCharge({
+      userId,
+      action: 'subtitle',
+      videos: [{ videoId: input.videoId, videoTitle: input.videoTitle || '' }],
+      requestId: chargeId,
+      credits,
+      steps: (q) => [
+        guard({
+          table: user,
+          column: 'id',
+          where: eq(user.id, userId),
+          require: sql`1 = 1`,
+          message: 'SUBTITLE_BUSY',
+        }),
+        guard({
+          table: user,
+          column: 'name',
+          where: eq(user.id, userId),
+          require: sql`(select count(*) from ${access} where ${access.userId} = ${userId} and ${access.status} = 'pending') < 3`,
+          message: '最多同时翻译 3 个视频，请等待任务完成',
+        }),
+        guard({
+          table: user,
+          column: 'email',
+          where: eq(user.id, userId),
+          require: sql`exists(select 1 from ${jobs} where ${jobs.id} = ${id} and ${jobs.status} <> 'failed')`,
+          message: '翻译任务暂不可用，请重试',
+        }),
+        ...(priorCharge
+          ? [
+              guard({
+                table: user,
+                column: 'id',
+                where: eq(user.id, userId),
+                require: sql`exists(select 1 from ${access} where ${access.id} = ${aid} and ${access.chargeId} = ${priorCharge} and ${access.status} = 'refunded')`,
+                message: 'SUBTITLE_ALREADY_STARTED',
+              }),
+              q
+                .update(access)
+                .set({ status: 'pending', chargeId, credits, createdAt: now })
+                .where(eq(access.id, aid)),
+            ]
+          : [
+              q.insert(access).values({
+                id: aid,
+                userId,
+                translationId: id,
+                chargeId,
+                credits,
+                status: 'pending',
+                createdAt: now,
+              }),
+            ]),
+      ],
+    });
+    accepted = true;
+  } catch (error) {
+    owner = await readAccess(userId, id);
+    if (!owner || owner.status === 'refunded') throw error;
+  }
+  return { task: (await result(userId, id))!, accepted };
+}
+export async function start(
+  userId: string,
+  input: AiSubtitleInput,
+  model: string
+) {
+  return (await submit(userId, input, model)).task;
+}
+// A lease with a fencing token prevents duplicate queue delivery or late responses overwriting progress.
+export async function claim(id: string, now = new Date()) {
+  const token = getUuid();
+  const changed = await db()
+    .update(jobs)
+    .set({
+      status: 'running',
+      attempts: sql`${jobs.attempts} + 1`,
+      leaseToken: token,
+      leaseUntil: new Date(+now + 150_000),
+      updatedAt: now,
+    })
+    .where(
+      and(
+        eq(jobs.id, id),
+        lte(jobs.retryAt, now),
+        or(
+          eq(jobs.status, 'queued'),
+          and(eq(jobs.status, 'running'), lte(jobs.leaseUntil, now))
+        ),
+        sql`exists(select 1 from ${access} where ${access.translationId} = ${id} and ${access.status} = 'pending')`
+      )
+    );
+  if (affectedRows(changed) !== 1) return null;
+  const job = await readJob(id);
+  return job?.leaseToken === token && job.status === 'running' ? job : null;
+}
+export async function pendingIds(limit = 25) {
+  const now = new Date();
+  const rows = await db()
+    .select({ id: jobs.id })
+    .from(jobs)
+    .where(
+      and(
+        lte(jobs.retryAt, now),
+        or(
+          eq(jobs.status, 'queued'),
+          and(eq(jobs.status, 'running'), lte(jobs.leaseUntil, now))
+        ),
+        sql`exists(select 1 from ${access} where ${access.translationId} = ${jobs.id} and ${access.status} = 'pending')`
+      )
+    )
+    .limit(limit);
+  return rows.map((row: { id: string }) => row.id);
+}
+export async function settlePending() {
+  await pruneSubtitleApiRates();
+  await db()
+    .update(jobs)
+    .set({
+      status: 'failed',
+      leaseToken: null,
+      leaseUntil: null,
+      updatedAt: new Date(),
+    })
+    .where(
+      and(
+        inArray(jobs.status, ['queued', 'running']),
+        lte(jobs.createdAt, new Date(Date.now() - 2 * 3600_000))
+      )
+    );
+  const rows = await db()
+    .select({ id: jobs.id })
+    .from(jobs)
+    .innerJoin(access, eq(access.translationId, jobs.id))
+    .where(
+      and(
+        inArray(jobs.status, ['failed', 'completed']),
+        eq(access.status, 'pending')
+      )
+    )
+    .limit(100);
+  for (const row of rows) await reconcile(row.id);
+}

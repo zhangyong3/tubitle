@@ -17,6 +17,7 @@
   "settings.credits.renewed": "月間クレジットがリセットされました。今月の付与は {count} クレジットです。",
   "settings.credits.dismissNotice": "閉じる",
   "settings.credits.scene_podcast": "パーソナライズされたポッドキャスト",
+  "settings.credits.scene_subtitle": "AI 字幕翻訳",
   "settings.credits.scene_pdf": "PDF ダウンロード",
   "settings.credits.scene_analysis": "AI 文解析",
   "settings.credits.scene_membership_month": "月間メンバーシップクレジット",

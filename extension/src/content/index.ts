@@ -1,3 +1,5 @@
+import { PlayerNotice } from "./player-notice";
+import { AiSubtitleSession, subtitleCredits, subtitleCharacters, MAX_SUBTITLE_CHARACTERS } from "../shared/ai-subtitles";
 import { subtitleDisplayMode, subtitleDisplayPatch, subtitleTranslationEnabled } from "../shared/subtitle-display";
 import { requestChromeTranslation } from "../shared/chrome-translator";
 import { SYNC_STATE_KEY } from "../shared/learning-sync";
@@ -58,6 +60,36 @@ let autoPauseControl: AutoPauseControl | undefined;
 let positionPending = false;
 const translations = new Map<string, string>();
 const officialTranslations = new Map<string, string>();
+const playerNotice = new PlayerNotice();
+const aiCueIndexes = new Map<string, number>();
+let aiCredits = 0;
+let aiAvailable = false;
+const aiSubtitles = new AiSubtitleSession(() => {
+  translationErrors.clear();
+  publishTranscriptSnapshot();
+  const sentence = sentences[activeIndex];
+  if (sentence && captionSession) void translateSentence(sentence);
+}, (text, error) => {
+  const video = videoElement();
+  if (!video) return;
+  const fullscreen = document.fullscreenElement;
+  playerNotice.attachTo(fullscreen?.contains(video) ? fullscreen : document.documentElement);
+  playerNotice.show(text, error);
+  playerNotice.updateVideoBounds(video.getBoundingClientRect());
+});
+function aiSubtitleInput() {
+  return { videoId: captionVideoId || '', videoTitle: currentVideoTitle(), source: captionLanguage, target: settings.targetLanguage,
+    cues: sentences.map(({ text, startMs, endMs }) => ({ text, startMs, endMs })) };
+}
+function aiSentenceTranslation(sentence: CaptionSentence): string | undefined {
+  if (!aiSubtitles.state.enabled || aiSubtitles.targetLanguage !== settings.targetLanguage) return undefined;
+  const index = aiCueIndexes.get(sentence.id) ?? -1;
+  return index >= 0 ? aiSubtitles.translations[index] : undefined;
+}
+function restoreAiSubtitles() {
+  if (sentences.length && captionVideoId && subtitleCharacters(sentences) <= MAX_SUBTITLE_CHARACTERS) void aiSubtitles.restore(aiSubtitleInput());
+}
+
 const translationErrors = new Map<string, string>();
 const pendingTranslations = new Map<string, Promise<string>>();
 const prefetchStateByProvider = new Map<ExtensionSettings["provider"], PrefetchBatchState>();
@@ -119,6 +151,7 @@ function currentVideoTitle(): string {
 
 function transcriptSnapshot(video = videoElement()): TranscriptPanelSnapshot {
   return {
+    aiTranslation: { ...aiSubtitles.state, credits: aiCredits, available: aiAvailable },
     videoId: captionVideoId ?? "",
     videoTitle: currentVideoTitle(),
     sourceLanguage: captionLanguage,
@@ -126,7 +159,7 @@ function transcriptSnapshot(video = videoElement()): TranscriptPanelSnapshot {
     sentences: settings.hideSubtitles ? [] : sentences.map((sentence) => ({
       ...sentence,
       translationSkipped: !subtitleTranslationEnabled(settings) || skipSentenceTranslation(sentence),
-      translation: subtitleTranslationEnabled(settings) ? officialTranslations.get(sentence.id) || translations.get(translationKey(sentence, settings.provider)) : undefined,
+      translation: subtitleTranslationEnabled(settings) ? aiSentenceTranslation(sentence) || officialTranslations.get(sentence.id) || translations.get(translationKey(sentence, settings.provider)) : undefined,
       translationError: subtitleTranslationEnabled(settings) ? translationErrors.get(sentence.id) : undefined
     })),
     activeIndex,
@@ -182,6 +215,7 @@ const learningPanel = new PageLearningPanel({
   onSeek: (index) => seekTo(index),
   onShortcut: runPlaybackShortcut,
   onStudy: (videoId, id) => void studySentenceTranslation(videoId, id),
+  onAiSubtitles: () => { if (sentences.length && captionVideoId) void aiSubtitles.toggle(aiSubtitleInput()); },
   onSubtitleMode: (mode) => savePageSettings(subtitleDisplayPatch(mode)),
   onPrefetch: (indexes) => prefetchCaptionIndexes(indexes)
 });
@@ -234,6 +268,11 @@ function requestTranscript(videoId: string, languageCode?: string): Promise<Tran
 }
 
 function resetCaptionData(): void {
+  playerNotice.clear();
+  aiSubtitles.reset();
+  aiCueIndexes.clear();
+  aiCredits = 0;
+  aiAvailable = false;
   autoPause.reset();
   ++loadVersion;
   captionLanguage = "";
@@ -306,11 +345,15 @@ async function loadTracks(tracks: CaptionTrack[], pageUrl = location.href): Prom
     if (!isCurrentCaptionLoad(version)) return;
     captionLanguage = loaded.sourceLanguage ?? "";
     sentences = loaded.sentences;
+    sentences.forEach((cue, index) => aiCueIndexes.set(cue.id, index));
+    aiCredits = subtitleCredits(sentences);
+    aiAvailable = Boolean(sentences.length && sentences.length <= 5000 && subtitleCharacters(sentences) <= MAX_SUBTITLE_CHARACTERS);
     for (const [id, translation] of loaded.officialTranslations) {
       const sentence = sentences.find((item) => item.id === id);
       if (sentence && !shouldSkipTranslation(sourceLanguage(sentence.text, captionLanguage), settings)) officialTranslations.set(id, translation);
     }
     transcriptLoading = false;
+    restoreAiSubtitles();
     applySettings();
     overlay.clearStatus();
     // Publish the loaded transcript at its current position, rather than briefly
@@ -356,6 +399,8 @@ async function getSentenceTranslation(
   if (!subtitleTranslationEnabled(settings) || !signal || (!userRequested && positionPending) || captionVideoId !== watchVideoId() || skipSentenceTranslation(sentence)) return "";
   const version = loadVersion;
   const target = settings.targetLanguage;
+  const ai = aiSentenceTranslation(sentence);
+  if (ai) return ai;
   const official = officialTranslations.get(sentence.id);
   if (official) return official;
   const key = translationKey(sentence, provider);
@@ -375,8 +420,9 @@ async function getSentenceTranslation(
     translation = decodeTextEntities(translation);
     translations.set(key, translation);
     translationErrors.delete(sentence.id);
-    learningPanel.setTranslation(sentence.id, translation);
-    return translation;
+    const displayed = aiSentenceTranslation(sentence) || translation;
+    learningPanel.setTranslation(sentence.id, displayed);
+    return displayed;
   }).finally(() => {
     if (pendingTranslations.get(key) === request) pendingTranslations.delete(key);
   });
@@ -398,9 +444,10 @@ async function translateSentence(sentence: CaptionSentence): Promise<void> {
     const translation = await getSentenceTranslation(sentence, provider);
     if (signal.aborted || !isCurrentCaptionLoad(version) || target !== settings.targetLanguage) return;
     translationErrors.delete(sentence.id);
-    learningPanel.setTranslation(sentence.id, translation);
+    const displayed = aiSentenceTranslation(sentence) || translation;
+    learningPanel.setTranslation(sentence.id, displayed);
     if (settings.showChinese && (provider === settings.provider || officialTranslations.has(sentence.id))) {
-      overlay.showTranslation(sentence.id, translation);
+      overlay.showTranslation(sentence.id, aiSentenceTranslation(sentence) || translation);
     }
   } catch (error) {
     if (stopIfExtensionDisconnected(error) || signal.aborted || !isCurrentCaptionLoad(version) || target !== settings.targetLanguage) return;
@@ -492,7 +539,7 @@ function openDictionary(value: string, sentence: CaptionSentence, offset: number
     startMs: captionWordStart(sentence, offset),
     context: sentence.text,
     translation: subtitleTranslationEnabled(settings)
-      ? officialTranslations.get(sentence.id) || translations.get(translationKey(sentence, settings.provider))
+      ? aiSentenceTranslation(sentence) || officialTranslations.get(sentence.id) || translations.get(translationKey(sentence, settings.provider))
       : undefined
   });
 }
@@ -604,6 +651,7 @@ function stopCaptionSession(): void {
 function stopIfExtensionDisconnected(error?: unknown): boolean {
   if (pageSession.signal.aborted) return true;
   if (chrome.runtime?.id && !isExtensionContextInvalidated(error)) return false;
+  aiSubtitles.reset();
   pageSession.abort();
   comments.destroy();
   captionButtonObserver?.disconnect();
@@ -613,6 +661,7 @@ function stopIfExtensionDisconnected(error?: unknown): boolean {
   resetCaptionData();
   nativeCaptionStyle.remove();
   overlay.destroy();
+  playerNotice.destroy();
   learningPanel.destroy();
   unsubscribeUiLanguage?.();
   return true;
@@ -711,7 +760,9 @@ function tick(timestamp: number): void {
       if (timestamp - lastLayoutUpdate >= 200) {
         const fullscreenParent = document.fullscreenElement;
         overlay.attachTo(fullscreenParent?.contains(video) ? fullscreenParent : document.documentElement);
+        playerNotice.attachTo(fullscreenParent?.contains(video) ? fullscreenParent : document.documentElement);
         const bounds = video.getBoundingClientRect();
+        playerNotice.updateVideoBounds(bounds);
         overlay.updateVideoBounds(bounds);
         const player = document.querySelector("#movie_player");
         if (captionSession && player) {
@@ -778,6 +829,11 @@ chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== "local" || !settings || stopIfExtensionDisconnected()) return;
   const accountChange = changes[SYNC_STATE_KEY];
   if (accountChange?.oldValue?.account?.userId !== accountChange?.newValue?.account?.userId) {
+    aiSubtitles.reset();
+    restoreAiSubtitles();
+    publishTranscriptSnapshot();
+    const currentSentence = sentences[activeIndex];
+    if (currentSentence && captionSession) void translateSentence(currentSentence);
     comments.sync(watchVideoId(), settings, settings.serviceMode === "tubitle", settings.analysisServiceMode === "tubitle");
   }
   if (settings?.serviceMode === "tubitle" && accountChange?.oldValue?.account?.userId !== accountChange?.newValue?.account?.userId) {
@@ -852,6 +908,7 @@ chrome.storage.onChanged.addListener((changes, area) => {
 initializeI18n();
 unsubscribeUiLanguage = subscribeUiLanguage(() => {
   overlay.localize();
+  playerNotice.localize();
   autoPauseControl?.localize();
   learningPanel.localize();
   comments.localize();

@@ -128,8 +128,8 @@ export async function requireTranscriptPdfAccess(): Promise<string> {
   if (!account) throw new Error('请先登录 Tubitle 后下载旁批 PDF');
   return account.userId;
 }
-export async function chargeTranscriptPdf(userId: string, requestId: string): Promise<void> {
-  const data = { requestId };
+export async function chargeTranscriptPdf(userId: string, requestId: string, video?: import("../../web/src/lib/credit-video").CreditVideo): Promise<void> {
+  const data = { requestId, ...(video ? { videos: [video] } : {}) };
   const response = await request('credits', data, userId).catch(() => request('credits', data, userId));
   if (response.status === 401) throw new Error('请先登录 Tubitle 后下载旁批 PDF');
   const payload = await response.json() as { code?: number; data?: { reason?: string } };
@@ -178,14 +178,14 @@ export async function requestAccountTranslation(text: string, source: string, ta
   signal?.throwIfAborted();
   return payload.data.translation;
 }
-export async function requestAccountAnalysis(sentence: string, requestId: string, signal: AbortSignal, targetLanguage?: string): Promise<Response> {
+export async function requestAccountAnalysis(sentence: string, requestId: string, signal: AbortSignal, targetLanguage?: string, video?: import("../../web/src/lib/credit-video").CreditVideo): Promise<Response> {
   signal.throwIfAborted();
   // The analysis endpoint checks the current cookie against this owner before
   // invoking the provider. A known owner doesn't need a separate network lookup.
   const account = (await read()).account ?? await refreshAccount();
   signal.throwIfAborted();
   if (!account) throw new AnalysisAccessError('请先登录 Tubitle 后使用 AI 解析', 'LOGIN_REQUIRED', `${TUBITLE_SITE_URL}/zh/sign-in`);
-  const response = await request('analysis', { sentence, requestId, targetLanguage }, account.userId, signal);
+  const response = await request('analysis', { sentence, requestId, targetLanguage, ...(video || {}) }, account.userId, signal);
   if (response.ok && response.headers.get('content-type')?.includes('text/event-stream') && response.body) {
     try {
       signal.throwIfAborted();
@@ -276,4 +276,16 @@ async function uploadLearningActivity(): Promise<void> {
       }
     });
   } catch { /* Retain durable totals for the next interval or browser startup. */ }
+}
+
+export async function requestAccountAiSubtitles(data: import('./shared/ai-subtitles').AiSubtitleRequest): Promise<import('./shared/ai-subtitles').AiSubtitleReply> {
+  const account = await refreshAccount();
+  if (!account) throw Object.assign(new Error('请先登录 Tubitle 后使用 AI 字幕翻译'), { status: 401, definitive: true });
+  const response = data.action === 'status'
+    ? await request(`subtitle-ai?id=${encodeURIComponent(data.id)}`, undefined, account.userId)
+    : await request('subtitle-ai', data, account.userId);
+  const payload = await response.json();
+  if ((await read()).account?.userId !== account.userId) throw Object.assign(new Error('账户已切换，请重新发起翻译'), { status: 401, definitive: true });
+  if (!response.ok || payload.code !== 0) throw Object.assign(new Error(payload.message || 'AI 字幕翻译暂不可用，请稍后重试'), { status: response.status, definitive: (response.status >= 400 && response.status < 500) || payload.data?.reason === 'NOT_CONFIGURED', retryAfterMs: Number(response.headers.get('retry-after') || 0) * 1000 });
+  return payload.data;
 }

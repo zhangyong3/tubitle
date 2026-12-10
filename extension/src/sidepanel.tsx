@@ -369,7 +369,7 @@ function App() {
     const controller = new AbortController();
     analysisController.current = controller;
     void streamSentenceAnalysis(
-      { sentence: query.sentence, requestId: query.requestId, targetLanguage: analysisTargetLanguage },
+      { sentence: query.sentence, requestId: query.requestId, targetLanguage: analysisTargetLanguage, videoId: query.videoId, videoTitle: query.videoTitle },
       (delta) => {
         if (controller.signal.aborted || analysisController.current !== controller) return;
         setAnalysisText((current) => current + delta);
@@ -815,7 +815,7 @@ function TranscriptPage({ snapshot, autoFollow, onAutoFollowChange, studyFeedbac
       const requestId = crypto.randomUUID();
       const [{ downloadTranscriptPdf }, history] = await Promise.all([import("./shared/transcript-pdf"), getSidebarHistory()]);
       await downloadTranscriptPdf(snapshot.videoTitle, buildTranscriptNotes(snapshot, history),
-        () => sendMessage({ type: "CHARGE_TRANSCRIPT_PDF", userId, requestId }));
+        () => sendMessage({ type: "CHARGE_TRANSCRIPT_PDF", userId, requestId, videoId: snapshot.videoId, videoTitle: snapshot.videoTitle }));
     } catch (error) {
       setExportError(t("无法下载字幕 PDF：{0}", t(error instanceof Error ? error.message : String(error))));
     } finally {
@@ -887,6 +887,8 @@ function TranscriptPage({ snapshot, autoFollow, onAutoFollowChange, studyFeedbac
           <h1 title={snapshot?.videoTitle || t("双语字幕")}>{snapshot?.videoTitle || t("双语字幕")}</h1>
         </div>
         <SubtitleToolbar
+          ai={snapshot?.aiTranslation}
+          onAiTranslation={() => postToHost({ source: "tubitle-panel", type: "TOGGLE_AI_SUBTITLES" })}
           mode={snapshot?.displayMode ?? "bilingual"}
           onModeChange={mode => postToHost({ source: "tubitle-panel", type: "SET_SUBTITLE_MODE", mode })}
           autoFollow={autoFollow} onAutoFollowChange={onAutoFollowChange}

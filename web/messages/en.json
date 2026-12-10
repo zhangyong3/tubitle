@@ -17,6 +17,7 @@
   "settings.credits.renewed": "Your monthly credits have reset. This cycle includes {count} credits.",
   "settings.credits.dismissNotice": "Dismiss",
   "settings.credits.scene_podcast": "Personalized podcast",
+  "settings.credits.scene_subtitle": "AI subtitle translation",
   "settings.credits.scene_pdf": "PDF download",
   "settings.credits.scene_analysis": "AI sentence analysis",
   "settings.credits.scene_membership_month": "Monthly membership credits",

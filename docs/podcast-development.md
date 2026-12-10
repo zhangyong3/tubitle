@@ -4,7 +4,7 @@
 
 ## 本地启动
 
-推荐在 `web` 目录执行 `pnpm dev:podcasts`，同时启动网页（127.0.0.1:3100）与本地播客执行器；Ctrl+C 会停止两者。如果网页已经运行，只需另开终端执行 `pnpm podcast:worker`。仅运行 `pnpm dev` 时任务会停留在 Queued，直到执行器启动。两者均按 Vite 的 `.env.local` → `.env.development` → `.env` 顺序读取配置。
+推荐在 `web` 目录执行 `pnpm dev`，同时启动网页（127.0.0.1:3100）与共享后台（字幕 AI 翻译和播客）；Ctrl+C 停止两者。网页已经运行时只需 `pnpm background:worker`。原来的 `dev:podcasts`、`podcast:worker` 为兼容入口；不要同时另开 `subtitle:worker`，两者已指向同一个后台。只启动网页可用 `pnpm dev:web`。配置读取顺序仍与 Vite 相同。详见 `docs/background-worker.md`。
 
 
 在 `web` 目录安装依赖，按 `.env.example` 配置独立的开发数据库和认证密钥，运行 `pnpm db:push`、`pnpm rbac:init`，然后启动：
@@ -55,13 +55,13 @@ pnpm exec wrangler r2 bucket lifecycle add tubitle-private-podcasts podcast-rete
 
 复制 `web/wrangler.podcasts.example.jsonc` 为 gitignored 的 `wrangler.podcasts.jsonc`。使用 Web 的 D1 database ID，绑定私有 R2 桶，创建 `tubitle-podcasts` 和 `tubitle-podcasts-dead` 队列。播客 Worker 使用与 Web 相同的 `CONFIG_ENCRYPTION_KEY` 读取加密的供应商配置。为 Web 添加同一个 `PODCAST_BUCKET` 绑定用于播放，添加 `PODCAST_QUEUE` 绑定后，用户手动创建的任务会立即入队。
 
-Cron 每小时扫描账户，数据库先保留任务再投递。队列每次处理一段，失败退避且有租约与检查点；重复消息不会重复发布或核销体验。无法对供应商网络中断后的计费承诺 exactly-once。队列死信需报警与处理；下一次扫描会重新发现未完成任务及过期清理。
+字幕和播客已合并到一个后台 Worker：字幕维护 Cron 每分钟执行，播客 Cron 仍每小时扫描账户，数据库先保留任务再投递。队列每次处理一段，失败退避且有租约与检查点；重复消息不会重复发布或核销体验。无法对供应商网络中断后的计费承诺 exactly-once。队列死信需报警与处理；下一次扫描会重新发现未完成任务及过期清理。
 
 ```sh
 pnpm exec wrangler deploy --config wrangler.podcasts.jsonc --dry-run
 ```
 
-已提供的独立 Worker 模板以 D1 为目标，未声称完成实际云账号联调。非 D1 的现有 Node 部署可运行同一 `podcast:worker`；SQLite 文件不可让远端 Worker 直接访问。
+共享后台模板以 D1 为目标；统一部署命令 `pnpm cf:deploy` 同时更新后台和网站，单独部署后台使用 `pnpm cf:deploy:background`。非 D1 的 Node 部署运行 `pnpm background:worker`；SQLite 文件不可让远端 Worker 直接访问。完整升级步骤见 `docs/background-worker.md`。
 
 ## 验证
 

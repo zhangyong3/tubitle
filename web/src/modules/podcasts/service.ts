@@ -513,6 +513,10 @@ export async function publish(
     await withMembershipCharge({
       userId: row.userId,
       action: 'podcast',
+      videos: records.map((entry: any) => ({
+        videoId: entry.record.videoId,
+        videoTitle: entry.record.videoTitle,
+      })),
       requestId: row.id,
       now,
       steps: (q) => [

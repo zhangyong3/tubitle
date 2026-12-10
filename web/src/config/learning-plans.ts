@@ -5,6 +5,7 @@ export const MEMBERSHIP_CREDIT_COSTS = {
   analysis: 1,
   pdf: 1,
   podcast: 15,
+  subtitle: 2,
 } as const;
 export const PRO_PRODUCT_IDS = ['tubitle-pro-monthly', 'tubitle-pro-yearly'];
 export function analysisDay(now = new Date()) {

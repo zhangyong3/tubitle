@@ -101,6 +101,7 @@ export interface TranscriptPanelSentence extends CaptionSentence {
 }
 
 export interface TranscriptPanelSnapshot {
+  aiTranslation?: import("./ai-subtitles").AiSubtitleState & { credits: number; available: boolean };
   displayMode?: import("./subtitle-display").SubtitleDisplayMode;
   sourceLanguage?: string;
   videoId: string;
@@ -135,6 +136,7 @@ export type TranscriptPanelHostMessage =
   | { source: "tubitle-host"; type: "LOOKUP_WORD"; word: string; subtitle?: SubtitleLookupSource };
 
 export type TranscriptPanelFrameMessage =
+  | { source: "tubitle-panel"; type: "TOGGLE_AI_SUBTITLES" }
   | { source: "tubitle-panel"; type: "PANEL_READY" }
   | { source: "tubitle-panel"; type: "SET_SUBTITLE_MODE"; mode: import("./subtitle-display").SubtitleDisplayMode }
   | { source: "tubitle-panel"; type: "SEEK_HISTORY"; videoId: string; startMs: number }
@@ -153,10 +155,11 @@ export interface SentenceAnalysis {
 }
 
 export type ExtensionMessage =
+  | { type: "AI_SUBTITLES"; request: import("./ai-subtitles").AiSubtitleRequest }
   | { type: "LEARNING_ACTIVITY"; activity: import("./learning-activity").LearningActivity; synchronize?: boolean }
   | { type: "LEARNING_SYNC_STATUS"; cached?: boolean }
   | { type: "CHECK_TRANSCRIPT_PDF_ACCESS" }
-  | { type: "CHARGE_TRANSCRIPT_PDF"; userId: string; requestId: string }
+  | { type: "CHARGE_TRANSCRIPT_PDF"; userId: string; requestId: string; videoId?: string; videoTitle?: string }
   | { type: "LEARNING_SYNC_ENQUEUE"; record: import("./learning-sync").SyncRecord }
   | { type: "GET_SETTINGS" }
   | { type: "UPDATE_SETTINGS"; settings: Partial<ExtensionSettings> }
@@ -166,4 +169,4 @@ export type ExtensionMessage =
 
 export type MessageResponse<T = unknown> =
   | { ok: true; data: T }
-  | { ok: false; error: string; status?: number; retryAfterMs?: number };
+  | { ok: false; error: string; status?: number; retryAfterMs?: number; definitive?: boolean };

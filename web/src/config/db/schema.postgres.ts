@@ -920,3 +920,38 @@ export const memberUsageDay = table(
     index('idx_usage_day').on(t.day),
   ]
 );
+
+export const subtitleTranslation = table(
+  'subtitle_translation',
+  {
+    id: text('id').primaryKey(),
+    status: text('status').notNull(),
+    input: text('input').notNull(),
+    model: text('model').notNull(),
+    result: text('result').notNull().default('[]'),
+    progress: integer('progress').notNull().default(0),
+    attempts: integer('attempts').notNull().default(0),
+    leaseToken: text('lease_token'),
+    leaseUntil: timestamp('lease_until'),
+    retryAt: timestamp('retry_at').notNull(),
+    createdAt: timestamp('created_at').notNull(),
+    updatedAt: timestamp('updated_at').notNull(),
+  },
+  (t) => [index('idx_subtitle_translation_pending').on(t.status, t.retryAt)]
+);
+
+export const subtitleTranslationAccess = table(
+  'subtitle_translation_access',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    translationId: text('translation_id').notNull(),
+    chargeId: text('charge_id').notNull(),
+    status: text('status').notNull(),
+    credits: integer('credits').notNull(),
+    createdAt: timestamp('created_at').notNull(),
+  },
+  (t) => [index('idx_subtitle_access_job').on(t.translationId, t.status)]
+);

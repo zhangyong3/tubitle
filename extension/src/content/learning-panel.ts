@@ -8,6 +8,7 @@ import type {
 } from "../shared/types";
 
 interface LearningPanelHandlers {
+  onAiSubtitles?: () => void;
   onHistorySeek: (videoId: string, startMs: number) => void;
   onSeek: (index: number) => void;
   onShortcut: (shortcut: string) => void;
@@ -187,6 +188,8 @@ export class PageLearningPanel {
         this.post(this.pendingLookup);
         this.pendingLookup = undefined;
       }
+    } else if (message.type === "TOGGLE_AI_SUBTITLES") {
+      this.handlers.onAiSubtitles?.();
     } else if (message.type === "SET_SUBTITLE_MODE" && ["hidden", "bilingual", "source"].includes(message.mode)) {
       this.handlers.onSubtitleMode?.(message.mode);
     } else if (message.type === "SEEK_HISTORY") {

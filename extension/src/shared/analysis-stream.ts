@@ -19,7 +19,7 @@ export function analysisQueryForPanel(
   return query?.sentence && query.panelId === panelId ? query : undefined;
 }
 
-export type AnalysisStreamRequest = Pick<AnalysisQuery, "sentence" | "requestId" | "targetLanguage">;
+export type AnalysisStreamRequest = Pick<AnalysisQuery, "sentence" | "requestId" | "targetLanguage" | "videoId" | "videoTitle">;
 
 export async function streamSentenceAnalysis(
   request: AnalysisStreamRequest,

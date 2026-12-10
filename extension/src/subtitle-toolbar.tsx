@@ -1,8 +1,10 @@
+import { isAiSubtitleBusy } from "./shared/ai-subtitles";
 import { useEffect, useRef, useState } from 'react';
 import { t } from './shared/i18n';
 import { nextSubtitleDisplayMode, type SubtitleDisplayMode } from './shared/subtitle-display';
 
-export function SubtitleToolbar({ mode, onModeChange, autoFollow, onAutoFollowChange, canExport, exporting, onExport }: {
+export function SubtitleToolbar({ mode, onModeChange, autoFollow, onAutoFollowChange, canExport, exporting, onExport, ai, onAiTranslation }: {
+  ai?: import("./shared/types").TranscriptPanelSnapshot["aiTranslation"]; onAiTranslation?: () => void;
   mode: SubtitleDisplayMode; onModeChange: (mode: SubtitleDisplayMode) => void;
   autoFollow: boolean; onAutoFollowChange: (value: boolean) => void;
   canExport: boolean; exporting: boolean; onExport: () => void;
@@ -26,7 +28,17 @@ export function SubtitleToolbar({ mode, onModeChange, autoFollow, onAutoFollowCh
   const modeLabel = t('当前：{0}；点击切换为：{1}', names[mode], names[nextSubtitleDisplayMode(mode)]);
   const exportLabel = exporting ? t('生成中…') : t('下载 PDF（1 积分）');
   const followLabel = autoFollow ? t('关闭自动跟随') : t('开启自动跟随');
+  const aiBusy = Boolean(ai && isAiSubtitleBusy(ai.status));
+  const aiLabel = aiBusy ? t('AI 翻译中（{0}/{1}）', ai?.progress ?? 0, ai?.total ?? 0)
+    : ai?.status === 'completed' ? t(ai.enabled ? '已应用 AI 翻译；点击切换为机器翻译' : '应用已生成的 AI 翻译（免费）')
+    : t('AI 智能翻译（{0} 积分）', ai?.credits ?? 0);
   return <div className="transcript-actions">
+    <span className="subtitle-tool" data-tooltip={ai?.available ? aiLabel : t('AI 翻译需要字幕，最多支持 10 万有效字符')}>
+      <button type="button" className="subtitle-icon ai-translate" aria-label={aiLabel} title={aiLabel}
+        disabled={!ai?.available || aiBusy} aria-busy={aiBusy} aria-pressed={ai?.enabled ?? false} onClick={onAiTranslation}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5L12 3ZM20 2v4m-2-2h4" /></svg>
+      </button>
+    </span>
     <span className="subtitle-tool" data-tooltip={modeLabel} data-tooltip-state={modeTooltip} onPointerEnter={reopenModeTooltip}>
       <button type="button" className={`subtitle-icon mode-${mode}`} aria-label={modeLabel} onFocus={reopenModeTooltip} onClick={switchMode}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3" />

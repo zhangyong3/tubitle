@@ -17,6 +17,7 @@
   "settings.credits.renewed": "新一期积分已到账，本期赠送 {count} 积分。",
   "settings.credits.dismissNotice": "知道了",
   "settings.credits.scene_podcast": "个性化播客",
+  "settings.credits.scene_subtitle": "AI 字幕翻译",
   "settings.credits.scene_pdf": "PDF 下载",
   "settings.credits.scene_analysis": "AI 语句分析",
   "settings.credits.scene_membership_month": "每月会员赠送",

@@ -396,7 +396,7 @@ export class YouTubeComments {
     this.renderAnalysis(row);
     let frame: number | undefined;
     try {
-      await streamSentenceAnalysis({ sentence: row.text, targetLanguage, requestId: crypto.randomUUID() },
+      await streamSentenceAnalysis({ sentence: row.text, targetLanguage, requestId: crypto.randomUUID(), videoId: this.videoId || undefined, videoTitle: document.title.replace(/ - YouTube$/, '') },
         (delta) => {
           if (request.signal.aborted || row.analysisRequest !== request) return;
           row.analyzed = (row.analyzed ?? "") + delta;

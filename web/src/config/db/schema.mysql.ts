@@ -843,3 +843,38 @@ export const memberUsageDay = table(
     index('idx_usage_day').on(t.day),
   ]
 );
+
+export const subtitleTranslation = table(
+  'subtitle_translation',
+  {
+    id: varchar191('id').primaryKey(),
+    status: varchar191('status').notNull(),
+    input: longtext('input').notNull(),
+    model: longtext('model').notNull(),
+    result: longtext('result').notNull(),
+    progress: int('progress').notNull().default(0),
+    attempts: int('attempts').notNull().default(0),
+    leaseToken: varchar191('lease_token'),
+    leaseUntil: timestamp('lease_until', { mode: 'date', fsp: 3 }),
+    retryAt: timestamp('retry_at', { mode: 'date', fsp: 3 }).notNull(),
+    createdAt: timestamp('created_at', { mode: 'date', fsp: 3 }).notNull(),
+    updatedAt: timestamp('updated_at', { mode: 'date', fsp: 3 }).notNull(),
+  },
+  (t) => [index('idx_subtitle_translation_pending').on(t.status, t.retryAt)]
+);
+
+export const subtitleTranslationAccess = table(
+  'subtitle_translation_access',
+  {
+    id: varchar191('id').primaryKey(),
+    userId: varchar191('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    translationId: varchar191('translation_id').notNull(),
+    chargeId: varchar191('charge_id').notNull(),
+    status: varchar191('status').notNull(),
+    credits: int('credits').notNull(),
+    createdAt: timestamp('created_at', { mode: 'date', fsp: 3 }).notNull(),
+  },
+  (t) => [index('idx_subtitle_access_job').on(t.translationId, t.status)]
+);

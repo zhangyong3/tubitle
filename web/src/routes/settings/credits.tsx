@@ -6,9 +6,11 @@ import { Coins } from 'lucide-react';
 import { tDynamic } from '@/core/i18n/dynamic';
 import { Link } from '@/core/i18n/navigation';
 import { apiGet, type PageResult } from '@/lib/api-client';
+import type { CreditVideo } from '@/lib/credit-video';
 import { cn } from '@/lib/utils';
 import { m } from '@/paraglide/messages.js';
 import { getLocale } from '@/paraglide/runtime.js';
+import { CreditVideoLinks } from '@/components/credit-video-links';
 import { DataTable, type Column } from '@/components/data-table';
 import { Badge } from '@/components/ui/badge';
 import { buttonVariants } from '@/components/ui/button';
@@ -22,6 +24,7 @@ type CreditRow = {
   credits: number;
   remainingCredits: number;
   description?: string | null;
+  videos?: CreditVideo[];
   status: string;
   expiresAt?: string | null;
   createdAt: string;
@@ -81,18 +84,23 @@ function CreditsPage() {
     {
       header: m['settings.credits.description_col'](),
       cell: (r) => (
-        <span>
-          {['membership_month', 'analysis', 'pdf', 'podcast'].includes(
-            r.transactionScene || ''
-          )
+        <div className="max-w-sm min-w-48 whitespace-normal">
+          {[
+            'membership_month',
+            'analysis',
+            'pdf',
+            'podcast',
+            'subtitle',
+          ].includes(r.transactionScene || '')
             ? tDynamic(`settings.credits.scene_${r.transactionScene}`)
             : r.description || '—'}
+          <CreditVideoLinks videos={r.videos} />
           {r.status === 'deleted' && r.transactionType === 'consume' && (
             <Badge variant="outline" className="ml-2">
               {m['settings.credits.revoked']()}
             </Badge>
           )}
-        </span>
+        </div>
       ),
     },
     {

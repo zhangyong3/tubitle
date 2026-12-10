@@ -3,6 +3,7 @@ import { useMutation } from '@tanstack/react-query';
 import { Download } from 'lucide-react';
 
 import { ApiError, apiGet, apiPost } from '@/lib/api-client';
+import { normalizeCreditVideos } from '@/lib/credit-video';
 import type { LearningItem } from '@/lib/learning';
 import { m } from '@/paraglide/messages.js';
 import { getLocale } from '@/paraglide/runtime.js';
@@ -79,7 +80,10 @@ export function LearningExportDialog() {
           end,
           getLocale(),
           async () => {
-            await apiPost('/api/credits', { requestId });
+            await apiPost('/api/credits', {
+              requestId,
+              videos: normalizeCreditVideos(records),
+            });
           }
         );
       }

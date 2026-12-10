@@ -4,9 +4,10 @@ import { and, count, desc, eq, isNull, like, or, type SQL } from 'drizzle-orm';
 import { getAuth } from '@/core/auth';
 import { db } from '@/core/db';
 import { credit } from '@/config/db/schema';
+import { readCreditVideos } from '@/lib/credit-video';
 import { respErr, respPage } from '@/lib/resp';
 
-async function GET({ request }: { request: Request }) {
+export async function GET({ request }: { request: Request }) {
   try {
     const auth = getAuth();
     const session = await auth.api.getSession({ headers: request.headers });
@@ -33,7 +34,8 @@ async function GET({ request }: { request: Request }) {
       conditions.push(
         or(
           like(credit.transactionNo, `%${search}%`),
-          like(credit.description, `%${search}%`)
+          like(credit.description, `%${search}%`),
+          like(credit.metadata, `%${search}%`)
         )!
       );
     }
@@ -54,6 +56,7 @@ async function GET({ request }: { request: Request }) {
         credits: credit.credits,
         remainingCredits: credit.remainingCredits,
         description: credit.description,
+        metadata: credit.metadata,
         status: credit.status,
         expiresAt: credit.expiresAt,
         createdAt: credit.createdAt,
@@ -64,7 +67,13 @@ async function GET({ request }: { request: Request }) {
       .limit(pageSize)
       .offset(offset);
 
-    return respPage(rows, totalResult.count);
+    return respPage(
+      rows.map(({ metadata, ...row }: (typeof rows)[number]) => ({
+        ...row,
+        videos: readCreditVideos(metadata),
+      })),
+      totalResult.count
+    );
   } catch (error: any) {
     return respErr(error.message || 'Internal error');
   }

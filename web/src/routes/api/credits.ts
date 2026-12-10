@@ -15,7 +15,22 @@ import { enforceMinIntervalRateLimit } from '@/lib/rate-limit';
 import { respData, respErr, respJson } from '@/lib/resp';
 
 const headers = { 'cache-control': 'private, no-store' };
-const pdfInput = z.object({ requestId: z.string().uuid() }).strict();
+const pdfInput = z
+  .object({
+    requestId: z.string().uuid(),
+    videos: z
+      .array(
+        z
+          .object({
+            videoId: z.string().regex(/^[\w-]{11}$/),
+            videoTitle: z.string().trim().max(500),
+          })
+          .strict()
+      )
+      .max(8)
+      .optional(),
+  })
+  .strict();
 
 async function GET({ request }: { request: Request }) {
   const session = await getAuth().api.getSession({ headers: request.headers });
@@ -72,6 +87,7 @@ export async function chargePdfDownload(request: Request) {
     await withMembershipCharge({
       userId: access.userId!,
       action: 'pdf',
+      videos: input.videos,
       requestId: input.requestId,
     });
     return respData({ charged: true }, { headers });

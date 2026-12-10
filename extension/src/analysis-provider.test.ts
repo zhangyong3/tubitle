@@ -29,3 +29,9 @@ it('can keep Tubitle analysis while subtitles use a keyless provider', async () 
   expect(account).toHaveBeenCalledOnce();
   expect(fetchMock).not.toHaveBeenCalled();
 });
+it('forwards the YouTube title to the platform for the credit history', async () => {
+  const signal = new AbortController().signal;
+  const video = { videoId: 'abcdefghijk', videoTitle: 'The video being analyzed' };
+  await requestSentenceAnalysis('Hello.', 'title-request', DEFAULT_SETTINGS, signal, video);
+  expect(account).toHaveBeenCalledWith('Hello.', 'title-request', signal, DEFAULT_SETTINGS.targetLanguage, video);
+});

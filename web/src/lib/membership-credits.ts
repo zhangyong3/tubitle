@@ -21,6 +21,7 @@ import {
   planConsume,
   planRevoke,
 } from '@/modules/credits/service';
+import { creditVideoMetadata, type CreditVideo } from '@/lib/credit-video';
 import { activeProSubscription } from '@/lib/learning-plan';
 import { membershipCreditPeriod } from '@/lib/membership-credit-period';
 import { normalizeQuotaTimeZone } from '@/lib/quota-timezone';
@@ -197,6 +198,8 @@ export async function withMembershipCharge(params: {
   action: MembershipAction;
   requestId: string;
   now?: Date;
+  credits?: number;
+  videos?: CreditVideo[];
   steps?: (q: any) => AtomicStep[];
 }) {
   const { userId, action, requestId } = params;
@@ -212,6 +215,7 @@ export async function withMembershipCharge(params: {
     analysis: 'AI sentence analysis',
     pdf: 'PDF download',
     podcast: 'Personalized podcast',
+    subtitle: 'AI subtitle translation',
   };
   for (let attempt = 0; attempt < 8; attempt++) {
     if (await wasCharged()) return;
@@ -219,9 +223,13 @@ export async function withMembershipCharge(params: {
     const membership = await getMembershipCredits(userId, now);
     const spend = await planConsume({
       userId,
-      credits: MEMBERSHIP_CREDIT_COSTS[action],
+      credits:
+        action === 'subtitle'
+          ? (params.credits ?? MEMBERSHIP_CREDIT_COSTS.subtitle)
+          : MEMBERSHIP_CREDIT_COSTS[action],
       scene: action,
       description: descriptions[action],
+      metadata: creditVideoMetadata(params.videos),
       grantId: membership.grantId,
       consumeId: id,
       now,
