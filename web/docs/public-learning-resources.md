@@ -12,7 +12,19 @@ node --import tsx scripts/seed-resources.ts > /tmp/tubitle-resource-seed.sql
 pnpm exec wrangler d1 execute DB --local --file /tmp/tubitle-resource-seed.sql
 ```
 
-Use the same local Wrangler configuration and persistence path as the application. For a SQLite development database, apply both SQL files with `sqlite3` against its file. On a fresh SQLite database, `pnpm db:push` creates the table and the standard RBAC initialization seeds its grants. The migration also grants these permissions to the existing `admin` role. A production release needs the reviewed migration before enabling the new routes. The seed inserts 22 channels and 38 videos by immutable YouTube ID, and rerunning it preserves existing records, including removals.
+Use the same local Wrangler configuration and persistence path as the application. For the default existing SQLite development database, run the following from `web`. If the development server uses a custom `DATABASE_URL`, use that local SQLite file in place of `data/local.db`.
+
+```sh
+node --import tsx scripts/seed-resources.ts > /tmp/tubitle-resource-seed.sql &&
+  sqlite3 -bail -cmd '.timeout 5000' data/local.db \
+    'PRAGMA foreign_keys = ON;' \
+    'BEGIN IMMEDIATE;' \
+    '.read migrations/sqlite/20261209_public_learning_resources.sql' \
+    '.read /tmp/tubitle-resource-seed.sql' \
+    'COMMIT;'
+```
+
+On a fresh SQLite database, `pnpm db:push` creates the table and the standard RBAC initialization seeds its grants. The migration also grants these permissions to the existing `admin` role. A production release needs the reviewed migration before enabling the new routes. The seed inserts 22 channels and 38 videos by immutable YouTube ID, and rerunning it preserves existing records, including removals.
 
 ## Editing and review
 
