@@ -93,7 +93,8 @@ export async function runEpisode(
       )
         throw new Error('AUDIO_TOO_LONG');
       // Each claim writes a unique prefix, so an expired lease never overwrites the winning audio.
-      const key = `podcasts/${id}/${getUuid()}/${index}.mp3`;
+      const extension = String.fromCharCode(...audio.subarray(0, 4)) === 'RIFF' ? 'wav' : 'mp3';
+      const key = `podcasts/${id}/${getUuid()}/${index}.${extension}`;
       const latest = await service.ownedEpisode(row.userId, id);
       if (latest?.leaseToken !== row.leaseToken) throw new Error('LEASE_LOST');
       await providers.write(key, audio, config);

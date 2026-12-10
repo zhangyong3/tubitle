@@ -1,5 +1,9 @@
-import { getAllConfigs } from '../src/modules/config/service';
-import { cleanup, tick } from '../src/server/podcasts/runner';
+import { loadEnvFiles } from '../src/lib/env';
+
+// Use exactly the same env-file order as Vite, before database/config imports.
+loadEnvFiles();
+const { getAllConfigs } = await import('../src/modules/config/service');
+const { cleanup, tick } = await import('../src/server/podcasts/runner');
 
 let stopping = false;
 process.on('SIGINT', () => {

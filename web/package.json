@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite dev --host 127.0.0.1 --port 3100",
+    "dev:podcasts": "node scripts/dev-with-podcasts.mjs",
     "prebuild": "node scripts/db-setup.mjs",
     "build": "vite build",
     "start": "node .output/server/index.mjs",
@@ -35,9 +36,9 @@
     "test:admin-entry": "node --import tsx --test tests/admin-entry.test.ts",
     "test:analysis": "node --import tsx --test tests/analysis.test.ts",
     "test:translation": "node --import tsx --test tests/translation.test.ts",
-    "podcast:worker": "tsx scripts/with-env.ts tsx scripts/podcast-worker.ts worker",
-    "podcast:tick": "tsx scripts/with-env.ts tsx scripts/podcast-worker.ts tick",
-    "podcast:cleanup": "tsx scripts/with-env.ts tsx scripts/podcast-worker.ts cleanup",
+    "podcast:worker": "node --import tsx scripts/podcast-worker.ts worker",
+    "podcast:tick": "node --import tsx scripts/podcast-worker.ts tick",
+    "podcast:cleanup": "node --import tsx scripts/podcast-worker.ts cleanup",
     "test:podcasts": "node --import tsx --test tests/podcasts.test.ts tests/podcast-migration.test.ts"
   },
   "lint-staged": {

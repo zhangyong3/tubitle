@@ -99,8 +99,24 @@ Use exactly one sourceRecordIds ID per segment. All segments for a record must b
   );
   if (!response.ok) throw new Error('SCRIPT_PROVIDER_FAILED');
   const content = await readScriptCompletion(response);
+  const script = validateScript(JSON.parse(content), sources, source, target);
+  const records = new Map(sources.map((record) => [record.id, record]));
+  const seen = new Set<string>();
+  // Original quotations are stored data, not generated text. Assemble them
+  // deterministically so model paraphrasing cannot alter the saved source.
+  const segments = script.segments.map((segment) => {
+    const id = segment.sourceRecordIds[0];
+    const record = records.get(id);
+    if (seen.has(id) || !record || segment.sourceRecordIds.length !== 1)
+      return segment;
+    seen.add(id);
+    const original = record.kind === 'word'
+      ? record.context?.trim() || record.text
+      : record.text;
+    return { ...segment, spokenText: original };
+  });
   return validateTeachingOrder(
-    validateScript(JSON.parse(content), sources, source, target),
+    validateScript({ ...script, segments }, sources, source, target),
     source,
     target,
     sources
@@ -291,12 +307,46 @@ export function mp3Duration(bytes: Uint8Array): number {
   if (total < 100) throw new Error('INVALID_MP3');
   return Math.round(total);
 }
+// Gemini 3.8 unary responses contain a complete 16-bit PCM WAV file.
+export function wavDuration(bytes: Uint8Array): number {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const tag = (at: number) => String.fromCharCode(...bytes.subarray(at, at + 4));
+  if (bytes.length < 12 || tag(0) !== 'RIFF' || tag(8) !== 'WAVE' ||
+      view.getUint32(4, true) + 8 !== bytes.length)
+    throw new Error('INVALID_WAV');
+  let byteRate = 0, blockAlign = 0, dataSize = 0;
+  for (let at = 12; at + 8 <= bytes.length;) {
+    const size = view.getUint32(at + 4, true);
+    const start = at + 8;
+    if (start + size > bytes.length) throw new Error('INVALID_WAV');
+    if (tag(at) === 'fmt ') {
+      if (size < 16 || view.getUint16(start, true) !== 1 ||
+          view.getUint16(start + 14, true) !== 16)
+        throw new Error('INVALID_WAV');
+      const channels = view.getUint16(start + 2, true);
+      const sampleRate = view.getUint32(start + 4, true);
+      byteRate = view.getUint32(start + 8, true);
+      blockAlign = view.getUint16(start + 12, true);
+      if (!channels || !sampleRate || blockAlign !== channels * 2 ||
+          byteRate !== sampleRate * blockAlign)
+        throw new Error('INVALID_WAV');
+    }
+    if (tag(at) === 'data') dataSize += size;
+    at = start + size + (size % 2);
+  }
+  const duration = dataSize / byteRate * 1000;
+  if (!byteRate || !dataSize || dataSize % blockAlign ||
+      !Number.isFinite(duration) || duration < 100)
+    throw new Error('INVALID_WAV');
+  return Math.round(duration);
+}
+export const PODCAST_TTS_MODEL = 'gemini-3.8-flash-lite-tts';
 export async function synthesize(
   text: string,
   language: string,
   config: Config,
   options: {
-    model?: 'gemini-2.5-flash-tts' | 'gemini-2.5-pro-tts';
+    model?: 'gemini-3.8-flash-lite-tts' | 'gemini-3.8-flash-tts';
     voice?: 'Kore' | 'Puck' | 'Aoede';
     prompt?: string;
     literal?: boolean;
@@ -304,9 +354,14 @@ export async function synthesize(
 ) {
   if (new TextEncoder().encode(text).length > 3900)
     throw new Error('TTS_TEXT_LIMIT');
+  const account = JSON.parse(config.podcast_google_credentials || '{}');
+  if (!account.project_id || !/^[a-z][a-z0-9-]{4,61}[a-z0-9]$/.test(account.project_id))
+    throw new Error('TTS_NOT_CONFIGURED');
   const token = await googleToken(config);
   const response = await fetch(
-    'https://texttospeech.googleapis.com/v1/text:synthesize',
+    options.literal
+      ? 'https://texttospeech.googleapis.com/v1/text:synthesize'
+      : `https://aiplatform.googleapis.com/v1/projects/${account.project_id}/locations/global/publishers/google/models/${options.model ?? PODCAST_TTS_MODEL}:generateContent`,
     {
       method: 'POST',
       redirect: 'manual',
@@ -318,32 +373,39 @@ export async function synthesize(
           JSON.parse(config.podcast_google_credentials || '{}').project_id ||
           '',
       },
-      body: JSON.stringify({
-        input: options.literal
-          ? { text }
-          : { text, prompt: options.prompt ?? PODCAST_SPEECH_PROMPT },
-        voice: options.literal
-          ? {
-              languageCode: ttsLanguage(language),
-              name: `${ttsLanguage(language)}-Chirp3-HD-${options.voice ?? 'Puck'}`,
-            }
-          : {
-              languageCode: ttsLanguage(language),
-              name: options.voice ?? 'Puck',
-              modelName: options.model ?? 'gemini-2.5-flash-tts',
-            },
+      body: JSON.stringify(options.literal ? {
+        input: { text },
+        voice: {
+          languageCode: ttsLanguage(language),
+          name: `${ttsLanguage(language)}-Chirp3-HD-${options.voice ?? 'Puck'}`,
+        },
         audioConfig: { audioEncoding: 'MP3' },
+      } : {
+        contents: [{
+          role: 'user',
+          parts: [{ text, speechMetadata: { style: options.prompt ?? PODCAST_SPEECH_PROMPT } }],
+        }],
+        generationConfig: {
+          responseModalities: ['AUDIO'],
+          speechConfig: {
+            languageCode: ttsLanguage(language),
+            voiceConfig: { voice: options.voice ?? 'Puck' },
+          },
+        },
       }),
     }
   );
   if (!response.ok) throw new Error('TTS_PROVIDER_FAILED');
   const result = (await response.json()) as any;
-  if (
-    typeof result.audioContent !== 'string' ||
-    result.audioContent.length > 16000000
-  )
+  const candidate = result.candidates?.[0];
+  const part = candidate?.content?.parts?.find((part: any) => part.inlineData);
+  if (!options.literal && (candidate?.finishReason !== 'STOP' ||
+      !['audio/wav', 'audio/x-wav', 'audio/wave'].includes(part?.inlineData?.mimeType)))
     throw new Error('TTS_OUTPUT_INVALID');
-  const audio = new Uint8Array(Buffer.from(result.audioContent, 'base64'));
-  const durationMs = mp3Duration(audio);
+  const content = options.literal ? result.audioContent : part?.inlineData?.data;
+  if (typeof content !== 'string' || !content.length || content.length > 16000000)
+    throw new Error('TTS_OUTPUT_INVALID');
+  const audio = new Uint8Array(Buffer.from(content, 'base64'));
+  const durationMs = options.literal ? mp3Duration(audio) : wavDuration(audio);
   return { audio, durationMs };
 }

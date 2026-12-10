@@ -42,3 +42,20 @@ test('additive SQLite/D1 migration preserves existing users and learning records
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test('legacy source language backfill labels only missing values and is idempotent', async () => {
+  const client = createClient({ url: ':memory:' });
+  try {
+    await client.executeMultiple(`
+      CREATE TABLE learning_record (id text PRIMARY KEY, source_language text, text text);
+      INSERT INTO learning_record VALUES ('null', NULL, 'old word'), ('empty', '', 'old sentence'), ('blank', '  ', 'old phrase'), ('known', 'ja', 'known language');
+    `);
+    const migration = await readFile(new URL('../migrations/sqlite/20261210_legacy_source_language.sql', import.meta.url), 'utf8');
+    await client.executeMultiple(migration);
+    await client.executeMultiple(migration);
+    assert.deepEqual((await client.execute('SELECT id, source_language FROM learning_record ORDER BY id')).rows.map(row => [row.id, row.source_language]), [
+      ['blank', 'en'], ['empty', 'en'], ['known', 'ja'], ['null', 'en'],
+    ]);
+    assert.equal((await client.execute("SELECT text FROM learning_record WHERE id = 'null'")).rows[0].text, 'old word');
+  } finally { client.close(); }
+});

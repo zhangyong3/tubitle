@@ -19,7 +19,7 @@ import {
 import { respData, respErr } from '@/lib/resp';
 
 import { ttsLanguage } from './provider';
-import { readAudio } from './storage';
+import { audioContentType, readAudio } from './storage';
 
 const headers = { 'cache-control': 'private, no-store' };
 export function publicEpisode(row: any) {
@@ -51,7 +51,7 @@ export async function audioResponse(
     return respErr('Not found', { status: 404, headers });
   const h = new Headers({
     ...headers,
-    'content-type': 'audio/mpeg',
+    'content-type': audioContentType(manifest[index].key),
     'accept-ranges': 'bytes',
     'x-content-type-options': 'nosniff',
   });

@@ -1,3 +1,21 @@
+## 2026-12-10: Preserve podcast original sentences
+
+The script provider now copies each record's original utterance directly from saved context/text before validation, so model paraphrases no longer fail with `SCRIPT_ORIGINAL_SENTENCE`. Examples and explanations remain model-generated; structural, byte-limit and coverage validation still apply. Restart the podcast worker and retry an affected failed episode using its existing Retry action. No database migration or extra episode is needed.
+
+## 2026-12-10: Retire legacy source-language confirmation
+
+Apply `migrations/<dialect>/20261210_legacy_source_language.sql` before deploying this change. It labels only NULL/blank historical `learning_record.source_language` values as `en`, preserving known languages. The backfill is idempotent. The local development database has been updated; production databases still require the migration. The podcast legacy confirmation panel and PATCH materials handler have been removed; GET materials now only lists normal selectable podcast materials. No schema change is required.
+
+## 2026-12-10: Local podcast queue startup
+
+Use `pnpm dev:podcasts` from `web` to start Vite and the podcast worker together, or keep `pnpm dev` and run `pnpm podcast:worker` separately. A queued episode cannot advance without the worker. Podcast CLI commands now use Node's tsx import hook and load env files in the same order as Vite before importing database/config code. No database migration is required.
+
+## 2026-12-10: Gemini 3.8 podcast speech migration
+
+Podcast narration now uses `gemini-3.8-flash-lite-tts` through the global Gemini Enterprise `generateContent` endpoint. The model is set in `src/server/podcasts/provider.ts` (`PODCAST_TTS_MODEL`), separately from the admin podcast script model. Enable `aiplatform.googleapis.com` in the project named by the existing podcast service-account JSON and grant that service account `roles/aiplatform.user` (or a custom role with `aiplatform.endpoints.predict`). Keep Cloud Text-to-Speech enabled for the existing Chirp3-HD retry fallback. No credential replacement or database migration is required.
+
+Deploy the web service and rebuild/redeploy the podcast queue worker from the same source. New Gemini segments use WAV with duration read from the PCM header; existing MP3 segments and Chirp3-HD fallback remain supported, including mixed-format episodes. WAV uses more storage and bandwidth than MP3 (24 kHz mono 16-bit PCM is about 2.9 MB/minute). Existing objects do not need conversion. Verify a new episode and a fallback episode against the actual Google project after deployment.
+
 ## 2026-12-03: YouTube comment analysis
 
 Deploy the updated web API with the extension to support platform analysis of comments over 2,000 characters. The endpoint accepts up to 20,000 UTF-16 code units and uses the existing analysis quota. No database migration is required.

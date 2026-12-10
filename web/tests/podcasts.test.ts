@@ -365,30 +365,6 @@ test('admin usage and podcast content each require dedicated permissions', async
   assert.equal(res.status, 200);
 });
 
-test('confirming legacy source language is owner-scoped and never relabels known records', async () => {
-  await seed('legacy');
-  await db()
-    .update(schema.learningRecord)
-    .set({ sourceLanguage: null })
-    .where(eq(schema.learningRecord.id, 'legacy-0'));
-  await service.confirmMaterialLanguage('other', ['legacy-0'], 'fr');
-  assert.equal((await service.unknownMaterials('legacy')).length, 1);
-  await service.confirmMaterialLanguage(
-    'legacy',
-    ['legacy-0', 'legacy-1'],
-    'fr'
-  );
-  const [unknown] = await db()
-    .select()
-    .from(schema.learningRecord)
-    .where(eq(schema.learningRecord.id, 'legacy-0'));
-  const [known] = await db()
-    .select()
-    .from(schema.learningRecord)
-    .where(eq(schema.learningRecord.id, 'legacy-1'));
-  assert.equal(unknown.sourceLanguage, 'fr');
-  assert.equal(known.sourceLanguage, 'ja');
-});
 test('playback retries do not double count and seeking to the end cannot mark an episode complete', async () => {
   await seed('progress');
   const row = await service.createEpisode('progress');
@@ -624,9 +600,7 @@ test('script provider uses the supported completion-token parameter', async () =
                   sourceRecordIds: [row.id],
                   spokenText:
                     i === 0
-                      ? row.kind === 'word'
-                        ? row.context
-                        : row.text
+                      ? 'A rewritten or truncated original.'
                       : 'A teaching segment.',
                 }))
               ),
@@ -644,6 +618,10 @@ test('script provider uses the supported completion-token parameter', async () =
         openai_base_url: base,
       });
       assert.equal(script.segments.length, 30);
+      sources.forEach((row, index) => {
+        assert.equal(script.segments[index * 6].spokenText, row.kind === 'word' ? row.context : row.text);
+        assert.equal(script.segments[index * 6 + 2].spokenText, 'A teaching segment.');
+      });
     }
   } finally {
     globalThis.fetch = originalFetch;
@@ -920,6 +898,54 @@ test('whole-episode timeline maps global seeks and transcript jumps across bound
   assert.equal(podcastClock(podcastTimeAt(parts, 2, 0)), '0:20');
 });
 
+function testWav() {
+  const wav = Buffer.alloc(44 + 4800);
+  wav.write('RIFF', 0);
+  wav.writeUInt32LE(wav.length - 8, 4);
+  wav.write('WAVEfmt ', 8);
+  wav.writeUInt32LE(16, 16);
+  wav.writeUInt16LE(1, 20);
+  wav.writeUInt16LE(1, 22);
+  wav.writeUInt32LE(24000, 24);
+  wav.writeUInt32LE(48000, 28);
+  wav.writeUInt16LE(2, 32);
+  wav.writeUInt16LE(16, 34);
+  wav.write('data', 36);
+  wav.writeUInt32LE(4800, 40);
+  return wav;
+}
+
+test('Gemini WAV duration validates PCM and storage supports both formats', async () => {
+  const { wavDuration } = await import('../src/server/podcasts/provider');
+  const { audioContentType, writeAudio, readAudio } = await import('../src/server/podcasts/storage');
+  const wav = testWav();
+  assert.equal(wavDuration(wav), 100);
+  assert.throws(() => wavDuration(wav.subarray(0, 40)), /INVALID_WAV/);
+  const invalid = Buffer.from(wav);
+  invalid.writeUInt32LE(1, 28);
+  assert.throws(() => wavDuration(invalid), /INVALID_WAV/);
+  invalid.writeUInt32LE(48000, 28);
+  invalid.writeUInt32LE(4801, 40);
+  assert.throws(() => wavDuration(invalid), /INVALID_WAV/);
+  const prefix = 'podcasts/00000000-0000-0000-0000-000000000000/00000000-0000-0000-0000-000000000000';
+  assert.equal(audioContentType(`${prefix}/0.wav`), 'audio/wav');
+  assert.equal(audioContentType(`${prefix}/1.mp3`), 'audio/mpeg');
+  assert.throws(() => audioContentType(`${prefix}/../0.wav`), /INVALID_AUDIO_KEY/);
+  const originalEnv = (globalThis as any).__CF_ENV__;
+  const stored = new Map<string, Uint8Array>();
+  (globalThis as any).__CF_ENV__ = { PODCAST_BUCKET: {
+    put: async (key: string, bytes: Uint8Array, options: any) => {
+      assert.equal(options.httpMetadata.contentType, audioContentType(key));
+      stored.set(key, bytes);
+    },
+    get: async (key: string) => ({ arrayBuffer: async () => stored.get(key)! }),
+  } };
+  try {
+    await writeAudio(`${prefix}/0.wav`, wav, {});
+    assert.deepEqual(await readAudio(`${prefix}/0.wav`, {}), new Uint8Array(wav));
+  } finally { (globalThis as any).__CF_ENV__ = originalEnv; }
+});
+
 test('synthesis returns valid audio without a speech transcription request', async () => {
   const { synthesize } = await import('../src/server/podcasts/provider');
   const originalFetch = globalThis.fetch;
@@ -953,7 +979,8 @@ test('synthesis returns valid audio without a speech transcription request', asy
       return Response.json({ access_token: 'test-only-token' });
     const body = JSON.parse(String(init?.body));
     if (String(url).includes('texttospeech.googleapis.com')) {
-      assert.equal(body.voice.name, literal ? 'cmn-CN-Chirp3-HD-Puck' : 'Puck');
+      assert.equal(literal, true);
+      assert.equal(body.voice.name, 'cmn-CN-Chirp3-HD-Puck');
       assert.equal(body.input.text, '这是自由清单。');
       if (literal) assert.equal('prompt' in body.input, false);
       else assert.equal(body.input.prompt.includes('host'), false);
@@ -961,11 +988,24 @@ test('synthesis returns valid audio without a speech transcription request', asy
         audioContent: Buffer.from(mp3).toString('base64'),
       });
     }
+    if (String(url).includes('aiplatform.googleapis.com')) {
+      assert.equal(literal, false);
+      assert.equal(String(url), 'https://aiplatform.googleapis.com/v1/projects/test-project/locations/global/publishers/google/models/gemini-3.8-flash-lite-tts:generateContent');
+      assert.equal(body.contents[0].parts[0].text, '这是自由清单。');
+      assert.ok(body.contents[0].parts[0].speechMetadata.style);
+      assert.deepEqual(body.generationConfig, {
+        responseModalities: ['AUDIO'],
+        speechConfig: { languageCode: 'cmn-CN', voiceConfig: { voice: 'Puck' } },
+      });
+      return Response.json({ candidates: [{ finishReason: 'STOP', content: {
+        parts: [{ inlineData: { mimeType: 'audio/wav', data: testWav().toString('base64') } }],
+      } }] });
+    }
     throw new Error('Unexpected transcription request');
   };
   try {
     assert.ok(
-      (await synthesize('这是自由清单。', 'zh', config)).durationMs > 100
+      (await synthesize('这是自由清单。', 'zh', config)).durationMs === 100
     );
     literal = true;
     assert.ok(
@@ -973,7 +1013,7 @@ test('synthesis returns valid audio without a speech transcription request', asy
         .durationMs > 100
     );
     assert.equal(requests.length, 4);
-    assert.ok(requests.every(url => url.includes('oauth2.googleapis.com') || url.includes('texttospeech.googleapis.com')));
+    assert.ok(requests.every(url => url.includes('oauth2.googleapis.com') || url.includes('texttospeech.googleapis.com') || url.includes('aiplatform.googleapis.com')));
 
   } finally {
     globalThis.fetch = originalFetch;

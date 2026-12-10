@@ -336,7 +336,6 @@ export function PodcastLibrary() {
           </div>
         </>
       )}
-      <PodcastMaterialLanguages />
       {selected && <PodcastDetail key={selected} id={selected} />}
     </div>
   );
@@ -364,7 +363,7 @@ function ManualPodcastMaterials({
     queryKey: ['manual-podcast-materials', page, kind],
     queryFn: () =>
       apiGet<{ rows: ManualMaterial[]; hasMore: boolean }>(
-        `/api/podcasts/materials?mode=manual&page=${page}${kind === 'all' ? '' : `&kind=${kind}`}`
+        `/api/podcasts/materials?page=${page}${kind === 'all' ? '' : `&kind=${kind}`}`
       ),
   });
   const sourceLanguage = picked[0]?.sourceLanguage;
@@ -904,106 +903,6 @@ export function PodcastDetail({
         {dialog}
       </CardContent>
     </Card>
-  );
-}
-
-function PodcastMaterialLanguages() {
-  const [page, setPage] = useState(1);
-  const [selected, setSelected] = useState<string[]>([]);
-  const [language, setLanguage] = useState('en');
-  const client = useQueryClient();
-  const query = useQuery({
-    queryKey: ['podcast-materials', page],
-    queryFn: () =>
-      apiGet<{ id: string; text: string; context: string }[]>(
-        `/api/podcasts/materials?page=${page}`
-      ),
-  });
-  const save = useMutation({
-    mutationFn: () =>
-      apiPatch('/api/podcasts/materials', { ids: selected, language }),
-    onSuccess: () => {
-      setSelected([]);
-      client.invalidateQueries({ queryKey: ['podcast-materials'] });
-    },
-    onError: showError,
-  });
-  if (!query.data?.length && page === 1) return null;
-  return (
-    <details className="bg-card rounded-lg border p-4">
-      <summary className="cursor-pointer font-medium">
-        {m['podcast.materials']()}
-      </summary>
-      <div className="mt-4 space-y-3">
-        <p className="text-muted-foreground text-sm">
-          {m['podcast.materialsHint']()}
-        </p>
-        <select
-          aria-label={m['podcast.sourceLanguage']()}
-          value={language}
-          onChange={(e) => setLanguage(e.target.value)}
-          className="bg-background rounded border p-2"
-        >
-          {podcastLanguages.map((l) => (
-            <option key={l} value={l}>
-              {label(l)}
-            </option>
-          ))}
-        </select>
-        {query.data?.map((record) => (
-          <label
-            key={record.id}
-            className="flex items-start gap-3 rounded border p-3 text-sm"
-          >
-            <input
-              type="checkbox"
-              checked={selected.includes(record.id)}
-              onChange={(e) =>
-                setSelected((s) =>
-                  e.target.checked
-                    ? [...s, record.id]
-                    : s.filter((id) => id !== record.id)
-                )
-              }
-            />
-            <span>
-              {record.text}
-              <span className="text-muted-foreground mt-1 block">
-                {record.context}
-              </span>
-            </span>
-          </label>
-        ))}
-        <div className="flex flex-wrap gap-2">
-          <Button
-            disabled={!selected.length || save.isPending}
-            onClick={() => save.mutate()}
-          >
-            {m['podcast.confirmLanguage']()}
-          </Button>
-          <Button
-            variant="ghost"
-            disabled={page === 1}
-            onClick={() => {
-              setSelected([]);
-              setPage((p) => p - 1);
-            }}
-          >
-            {m['podcast.previous']()}
-          </Button>
-          <Button
-            variant="ghost"
-            disabled={(query.data?.length || 0) < 20}
-            onClick={() => {
-              setSelected([]);
-              setPage((p) => p + 1);
-            }}
-          >
-            {m['podcast.next']()}
-          </Button>
-        </div>
-      </div>
-    </details>
   );
 }
 

@@ -3,9 +3,13 @@ import { AwsClient } from 'aws4fetch';
 import { isCloudflareWorker } from '@/core/db/runtime';
 
 function safeKey(key: string) {
-  if (!/^podcasts\/[a-f0-9-]{36}\/[a-f0-9-]{36}\/\d{1,2}\.mp3$/.test(key))
+  if (!/^podcasts\/[a-f0-9-]{36}\/[a-f0-9-]{36}\/\d{1,2}\.(?:mp3|wav)$/.test(key))
     throw new Error('INVALID_AUDIO_KEY');
   return key;
+}
+export function audioContentType(key: string) {
+  safeKey(key);
+  return key.endsWith('.wav') ? 'audio/wav' : 'audio/mpeg';
 }
 function bucket(): any {
   return (globalThis as any).__CF_ENV__?.PODCAST_BUCKET;
@@ -51,7 +55,7 @@ async function remote(
   const response = await client.fetch(url, {
     method,
     body: body as any,
-    headers: { 'content-type': 'audio/mpeg' },
+    headers: { 'content-type': audioContentType(key) },
     redirect: 'manual',
   });
   if (!response.ok && !(method === 'DELETE' && response.status === 404))
@@ -66,7 +70,7 @@ export async function writeAudio(
   safeKey(key);
   if (bucket()) {
     await bucket().put(key, data, {
-      httpMetadata: { contentType: 'audio/mpeg' },
+      httpMetadata: { contentType: audioContentType(key) },
     });
     return;
   }
