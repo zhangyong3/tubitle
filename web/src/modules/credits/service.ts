@@ -216,6 +216,7 @@ export async function planConsume(params: {
 
   const consumedCredit: NewCredit = {
     id: params.consumeId ?? getUuid(),
+    createdAt: params.now ?? new Date(),
     userId,
     userEmail: userEmail || '',
     transactionNo: getSnowId(),

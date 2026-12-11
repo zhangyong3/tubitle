@@ -26,7 +26,10 @@ export function FAQ({ billingOnly = false }: { billingOnly?: boolean }) {
     }),
   };
   const items = billingOnly
-    ? [creditQuestion]
+    ? [
+        creditQuestion,
+        { q: m['tubitle.faq.subtitle.q'](), a: m['tubitle.faq.subtitle.a']() },
+      ]
     : [
         { q: m['tubitle.faq.4.q'](), a: m['tubitle.faq.4.a']() },
         { q: m['tubitle.faq.5.q'](), a: m['tubitle.faq.5.a']() },
@@ -35,8 +38,8 @@ export function FAQ({ billingOnly = false }: { billingOnly?: boolean }) {
         { q: m['tubitle.faq.2.q'](), a: m['tubitle.faq.2.a']() },
         { q: m['tubitle.faq.6.q'](), a: m['tubitle.faq.6.a']() },
         creditQuestion,
+        { q: m['tubitle.faq.subtitle.q'](), a: m['tubitle.faq.subtitle.a']() },
         { q: m['tubitle.faq.8.q'](), a: m['tubitle.faq.8.a']() },
-        { q: m['tubitle.faq.3.q'](), a: m['tubitle.faq.3.a']() },
       ];
   return (
     <section className="tt-section tt-container tt-faq">

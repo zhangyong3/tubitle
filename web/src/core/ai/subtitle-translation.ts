@@ -55,6 +55,10 @@ export async function translateSubtitleChunk(
             input.cues.map((cue, id) => ({ id, text: cue.text }))
           ),
         },
+        {
+          role: 'user',
+          content: `Translate only the following requested cues. The previous transcript is context, not the output scope. Return exactly ${end - start} objects with these IDs, including short fragments and repeated lines. Do not omit any cue. Target language: ${targetLanguage}.\n${JSON.stringify(input.cues.slice(start, end).map((cue, i) => ({ id: start + i, text: cue.text })))}`,
+        },
       ],
     }),
   });
@@ -86,7 +90,12 @@ export async function translateSubtitleChunk(
     typeof choice?.message?.content !== 'string'
   )
     throw new Error('AI_INCOMPLETE');
-  const translations = parseSubtitleOutput(choice.message.content, start, end);
+  let translations: string[];
+  try {
+    translations = parseSubtitleOutput(choice.message.content, start, end);
+  } catch {
+    throw new Error('AI_ALIGNMENT_FAILED');
+  }
   if (subtitleTargetMismatch(translations, input.target))
     throw new Error('AI_TARGET_LANGUAGE_MISMATCH');
   return translations;

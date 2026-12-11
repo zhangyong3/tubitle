@@ -130,6 +130,11 @@ function MembershipPage() {
                 <p>{m['tubitle.pricing.creditCosts']()}</p>
                 <ul className="list-disc space-y-2 pl-5">
                   <li>
+                    {member.plan === 'pro'
+                      ? m['tubitle.pricing.proSubtitle']()
+                      : m['tubitle.pricing.freeSubtitle']()}
+                  </li>
+                  <li>
                     {member.analysisDaily === null
                       ? m['tubitle.pricing.pro1']()
                       : m['tubitle.membership.analysis']({
@@ -182,6 +187,7 @@ function MembershipPage() {
                 <CardContent className="space-y-4">
                   <p>{m['tubitle.membership.recurring']()}</p>
                   <ul className="list-disc space-y-2 pl-5">
+                    <li>{m['tubitle.pricing.proSubtitle']()}</li>
                     <li>
                       {m['tubitle.pricing.monthlyCredits']({
                         count: MONTHLY_MEMBERSHIP_CREDITS.pro,

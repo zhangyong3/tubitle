@@ -27,11 +27,20 @@ execFileSync(
   { stdio: 'pipe', env: process.env }
 );
 const { db } = await import('../src/core/db');
-const { user, subtitleTranslation: jobs } =
-  await import('../src/config/db/schema');
+const {
+  user,
+  subscription,
+  subtitleTranslation: jobs,
+} = await import('../src/config/db/schema');
 const service = await import('../src/modules/subtitle-ai/service');
 const { runChunk } = await import('../src/server/subtitle-ai/runner');
-const { getMembershipCredits } = await import('../src/lib/membership-credits');
+const {
+  getMembershipCredits,
+  withMembershipCharge,
+  planMembershipRevoke,
+  SubtitleDailyLimitError,
+} = await import('../src/lib/membership-credits');
+const { atomic } = await import('../src/core/db/atomic');
 const { saveConfigs } = await import('../src/modules/config/service');
 const { subtitleCredits, subtitleCharacters, parseSubtitleOutput } =
   await import('../src/lib/subtitle-ai');
@@ -86,6 +95,68 @@ function mockProvider(onRequest?: (body: any) => void) {
     });
   };
 }
+test('omitted cues shrink the retry group and preserve completed progress on a long video', async () => {
+  await db().insert(user).values({
+    id: 'adaptive',
+    name: 'Adaptive',
+    email: 'adaptive@example.test',
+  });
+  const source = input(645, 'adaptive001');
+  const task = await service.start('adaptive', source, model);
+  const previous = Array.from({ length: 153 }, (_, i) => `已完成 ${i}`);
+  await db()
+    .update(jobs)
+    .set({ progress: 153, result: JSON.stringify(previous) })
+    .where(eq(jobs.id, task.id));
+  const sizes: number[] = [];
+  mockProvider((body) => {
+    const [start, end] = body.messages[0].content
+      .match(/cue IDs (\d+) through (\d+)/)
+      .slice(1)
+      .map(Number);
+    sizes.push(end - start + 1);
+    assert.equal(JSON.parse(body.messages[1].content).length, 645);
+    assert.match(
+      body.messages[2].content,
+      new RegExp(`Return exactly ${end - start + 1} objects`)
+    );
+  });
+  const success = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    const response = await success(url, init);
+    const body = await response.json();
+    const rows = JSON.parse(body.choices[0].message.content);
+    if (rows.length > 20) rows.pop();
+    body.choices[0].message.content = JSON.stringify(rows);
+    return Response.json(body);
+  };
+  await runChunk(task.id);
+  let job = await service.readJob(task.id);
+  assert.equal(job?.progress, 153);
+  assert.equal(job?.status, 'queued');
+  await db()
+    .update(jobs)
+    .set({ retryAt: new Date(0) })
+    .where(eq(jobs.id, task.id));
+  await runChunk(task.id);
+  job = await service.readJob(task.id);
+  assert.deepEqual(sizes, [40, 20]);
+  assert.equal(job?.progress, 173);
+  assert.equal(job?.attempts, 0);
+  assert.deepEqual(JSON.parse(job!.result).slice(0, 153), previous);
+  // Settle the fixture so later pending-job tests remain isolated.
+  await db().update(jobs).set({ status: 'failed' }).where(eq(jobs.id, task.id));
+  await service.reconcile(task.id);
+  const resumed = await service.start('adaptive', source, model);
+  assert.equal(resumed.progress, 173);
+  assert.deepEqual(
+    JSON.parse((await service.readJob(task.id))!.result).slice(0, 153),
+    previous
+  );
+  await db().update(jobs).set({ status: 'failed' }).where(eq(jobs.id, task.id));
+  await service.reconcile(task.id);
+});
+
 test('billing uses Unicode characters without whitespace and rounds each 1000 up', () => {
   assert.equal(subtitleCharacters([{ text: ' A\n中 😀\t' }]), 3);
   assert.equal(subtitleCredits([{ text: 'a'.repeat(1000) }]), 2);
@@ -209,13 +280,25 @@ test('malformed output retries and refunds everyone exactly once on final failur
   assert.equal((await getMembershipCredits('failure')).balance, 98);
 });
 test('up to three pending tasks and automatic recovery/refund of abandoned tasks', async () => {
+  await db()
+    .insert(subscription)
+    .values({
+      id: 'limit-pro',
+      userId: 'limit',
+      subscriptionNo: 'limit-pro',
+      subscriptionId: 'limit-pro',
+      paymentProvider: 'test',
+      status: 'active',
+      productId: 'tubitle-pro-monthly',
+      currentPeriodEnd: new Date(Date.now() + 86400000),
+    });
   for (let i = 0; i < 3; i++)
     await service.start('limit', input(2, `pending000${i}a`), model);
   await assert.rejects(
     service.start('limit', input(2, 'pending999a'), model),
     /最多同时翻译/
   );
-  assert.equal((await getMembershipCredits('limit')).balance, 94);
+  assert.equal((await getMembershipCredits('limit')).balance, 1494);
   const task = await service.start('recovery', input(2, 'recovery001'), model);
   await db()
     .update(jobs)
@@ -329,6 +412,14 @@ test('API requires login, prevents unpaid cache access and client-supplied price
   assert.equal(start.status, 200);
   assert.equal((await start.json()).data.status, 'completed');
   assert.equal((await getMembershipCredits(login.userId)).balance, 96);
+  const blocked = await send({
+    action: 'start',
+    input: input(2, 'dailyblock1'),
+  });
+  assert.equal(blocked.status, 403);
+  assert.equal((await blocked.json()).data.reason, 'SUBTITLE_DAILY_LIMIT');
+  assert.equal((await getMembershipCredits(login.userId)).balance, 96);
+  assert.equal((await send({ action: 'start', input: input(85) })).status, 200);
 });
 test('generated SQLite migration creates only new tables and can be applied to an existing database', async () => {
   const { createClient } = await import('@libsql/client');
@@ -526,13 +617,11 @@ test('a paid Japanese task cached with Chinese output is requeued without chargi
 });
 
 test('Japanese jobs discard wrong-language partial checkpoints before resuming', async () => {
-  await db()
-    .insert(user)
-    .values({
-      id: 'language-partial',
-      name: 'Partial',
-      email: 'language-partial@example.test',
-    });
+  await db().insert(user).values({
+    id: 'language-partial',
+    name: 'Partial',
+    email: 'language-partial@example.test',
+  });
   const source = { ...input(45, 'japartial01'), target: 'ja' };
   const task = await service.start('language-partial', source, model);
   const wrong =
@@ -574,4 +663,65 @@ test('Japanese jobs discard wrong-language partial checkpoints before resuming',
     completed?.translations?.every((value) => value === '日本語の字幕です。')
   );
   assert.equal((await getMembershipCredits('language-partial')).balance, 98);
+});
+
+test('free accounts accept one new subtitle per day even under concurrent requests; reopening is free', async () => {
+  await db()
+    .insert(user)
+    .values({ id: 'daily-free', name: 'Daily', email: 'daily@example.test' });
+  const results = await Promise.allSettled(
+    Array.from({ length: 6 }, (_, i) =>
+      service.submit('daily-free', input(2, `daily00000${i}`), model)
+    )
+  );
+  const accepted = results.filter((r) => r.status === 'fulfilled');
+  assert.equal(accepted.length, 1);
+  for (const r of results)
+    if (r.status === 'rejected')
+      assert.ok(r.reason instanceof SubtitleDailyLimitError);
+  const winner = results.findIndex((r) => r.status === 'fulfilled');
+  const repeat = await service.submit(
+    'daily-free',
+    input(2, `daily00000${winner}`),
+    model
+  );
+  assert.equal(repeat.accepted, false);
+  assert.equal((await getMembershipCredits('daily-free')).balance, 98);
+});
+
+test('subtitle daily allowance resets at registration-timezone midnight and refunds release it', async () => {
+  await db()
+    .insert(user)
+    .values({
+      id: 'daily-zone',
+      name: 'Zone',
+      email: 'zone@example.test',
+      registrationTimeZone: 'Asia/Tokyo',
+      createdAt: new Date('2026-12-01T00:00:00Z'),
+    });
+  const charge = (requestId: string, iso: string) =>
+    withMembershipCharge({
+      userId: 'daily-zone',
+      action: 'subtitle',
+      requestId,
+      credits: 2,
+      now: new Date(iso),
+    });
+  await charge('first', '2026-12-10T14:59:59Z');
+  await assert.rejects(
+    charge('blocked', '2026-12-10T14:59:59Z'),
+    SubtitleDailyLimitError
+  );
+  await charge('next-day', '2026-12-10T15:00:00Z');
+  const revoke = await planMembershipRevoke(
+    'daily-zone',
+    'subtitle',
+    'next-day'
+  );
+  await atomic(revoke);
+  await charge('retry', '2026-12-10T15:00:01Z');
+  await assert.rejects(
+    charge('blocked-again', '2026-12-10T15:00:02Z'),
+    SubtitleDailyLimitError
+  );
 });

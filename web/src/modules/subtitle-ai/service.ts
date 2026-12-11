@@ -239,8 +239,9 @@ export async function submit(
       .set({
         status: 'queued',
         attempts: 0,
-        progress: 0,
-        result: '[]',
+        // This identity has exactly the same source, target and model. Keep the
+        // validated prefix on an explicit retry; the runner repairs bad-language
+        // legacy checkpoints before using them.
         retryAt: now,
         createdAt: now,
         updatedAt: now,

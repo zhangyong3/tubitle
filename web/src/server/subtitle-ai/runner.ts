@@ -36,7 +36,13 @@ export async function runChunk(id: string) {
     const previous = JSON.parse(job.result) as string[];
     const repair = subtitleTargetMismatch(previous, input.target);
     const start = repair ? 0 : job.progress;
-    const end = subtitleChunk(input.cues, start);
+    const normalEnd = subtitleChunk(input.cues, start);
+    // Retrying the identical large group can reproduce omissions indefinitely.
+    // Shrink the requested output while retaining full transcript context and
+    // the already validated checkpoint. Each attempt still makes one model call.
+    const end =
+      start +
+      Math.max(1, Math.ceil((normalEnd - start) / 2 ** (job.attempts - 1)));
     const output = await translateSubtitleChunk(input, start, end, config);
     const combined = [...(repair ? [] : previous), ...output];
     if (

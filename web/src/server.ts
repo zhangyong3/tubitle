@@ -2,6 +2,7 @@ import handler from '@tanstack/react-start/server-entry';
 
 import { envConfigs } from './config';
 import { runWithDbScope } from './core/db/request-scope';
+import { accountLocaleRedirect } from './lib/account-locale-redirect';
 import {
   getCookieFromHeader,
   REFERRER_COOKIE,
@@ -103,6 +104,8 @@ export default {
 };
 
 async function handleRequest(req: Request): Promise<Response> {
+  const localeRedirect = accountLocaleRedirect(req);
+  if (localeRedirect) return localeRedirect;
   const response = withPoweredBy(
     await paraglideMiddleware(req, () => handler.fetch(req))
   );

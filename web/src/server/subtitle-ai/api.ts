@@ -7,7 +7,10 @@ import { AtomicGuardError } from '@/core/db/atomic';
 import { getAllConfigs } from '@/modules/config/service';
 import * as service from '@/modules/subtitle-ai/service';
 import { isAnalysisLanguage } from '@/lib/analysis-prompt';
-import { MembershipCreditsError } from '@/lib/membership-credits';
+import {
+  MembershipCreditsError,
+  SubtitleDailyLimitError,
+} from '@/lib/membership-credits';
 import { enforceMinIntervalRateLimit } from '@/lib/rate-limit';
 import { respData, respJson } from '@/lib/resp';
 import {
@@ -113,6 +116,13 @@ export async function handleSubtitleAi(request: Request) {
       await queue.send({ id: task.id }).catch(() => undefined);
     return respData(task, { headers });
   } catch (error) {
+    if (error instanceof SubtitleDailyLimitError)
+      return respJson(
+        -1,
+        '免费用户每天仅可使用一次 AI 智能翻译，请明天再试或升级 Pro。',
+        { reason: 'SUBTITLE_DAILY_LIMIT' },
+        { status: 403, headers }
+      );
     if (error instanceof SubtitleAiRateError)
       return respJson(
         -1,

@@ -12,7 +12,7 @@ export function learningDuration(durationMs = 0): string {
 interface IndicatorProps { loginNotice?: string }
 
 export function LearningSyncStatusView({ status, loginNotice }: IndicatorProps & { status?: SyncStatus }) {
-  const base = `${TUBITLE_SITE_URL}/${getUiLanguage().startsWith('zh') ? 'zh' : 'en'}`;
+  const base = `${TUBITLE_SITE_URL}${getUiLanguage().startsWith('zh') ? '/zh' : ''}`;
   return <div className={`learning-sync-indicator${status?.connected ? ' connected' : loginNotice ? ' login-required' : ''}`} role={!status?.connected && loginNotice ? 'alert' : 'status'}>
     <div className="learning-sync-content">
       {status?.connected ? <>

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { and, count, eq, like, sql } from 'drizzle-orm';
+import { and, count, eq, gte, like, lt, sql } from 'drizzle-orm';
 
 import { db } from '@/core/db';
 import {
@@ -24,7 +24,13 @@ import {
 import { creditVideoMetadata, type CreditVideo } from '@/lib/credit-video';
 import { activeProSubscription } from '@/lib/learning-plan';
 import { membershipCreditPeriod } from '@/lib/membership-credit-period';
-import { normalizeQuotaTimeZone } from '@/lib/quota-timezone';
+import { normalizeQuotaTimeZone, quotaDayWindow } from '@/lib/quota-timezone';
+
+export class SubtitleDailyLimitError extends Error {
+  constructor() {
+    super('SUBTITLE_DAILY_LIMIT');
+  }
+}
 
 type MembershipAction = keyof typeof MEMBERSHIP_CREDIT_COSTS;
 
@@ -163,6 +169,7 @@ export async function getMembershipCredits(userId: string, now = new Date()) {
   }
   return {
     plan,
+    timeZone: normalizeQuotaTimeZone(account.timeZone),
     grantId,
     allowance,
     resetsAt: expiresAt.toISOString(),
@@ -221,6 +228,20 @@ export async function withMembershipCharge(params: {
     if (await wasCharged()) return;
     const now = params.now ?? new Date();
     const membership = await getMembershipCredits(userId, now);
+    const subtitleDay =
+      action === 'subtitle' && membership.plan === 'free'
+        ? quotaDayWindow(now, membership.timeZone)
+        : null;
+    const subtitleCharges =
+      subtitleDay &&
+      and(
+        eq(credit.userId, userId),
+        eq(credit.transactionType, CreditTransactionType.CONSUME),
+        eq(credit.transactionScene, 'subtitle'),
+        eq(credit.status, CreditStatus.ACTIVE),
+        gte(credit.createdAt, subtitleDay.start),
+        lt(credit.createdAt, subtitleDay.end)
+      );
     const spend = await planConsume({
       userId,
       credits:
@@ -240,6 +261,22 @@ export async function withMembershipCharge(params: {
     }
     try {
       await atomic((q) => [
+        !!subtitleDay &&
+          guard({
+            table: user,
+            column: 'id',
+            where: eq(user.id, userId),
+            require: sql`1 = 1`,
+            message: 'SUBTITLE_DAILY_LIMIT',
+          }),
+        !!subtitleDay &&
+          guard({
+            table: user,
+            column: 'name',
+            where: eq(user.id, userId),
+            require: sql`(select count(*) from ${credit} where ${subtitleCharges}) < 1`,
+            message: 'SUBTITLE_DAILY_LIMIT',
+          }),
         // Acquire the account lock before counting so concurrent publishers see
         // prior commits on transactional databases. D1 serializes the batch.
         action === 'podcast' &&
@@ -264,6 +301,11 @@ export async function withMembershipCharge(params: {
       return;
     } catch (error) {
       if (await wasCharged()) return;
+      if (
+        error instanceof AtomicGuardError &&
+        error.message === 'SUBTITLE_DAILY_LIMIT'
+      )
+        throw new SubtitleDailyLimitError();
       if (
         error instanceof AtomicGuardError &&
         error.message === 'PODCAST_MONTHLY_LIMIT'

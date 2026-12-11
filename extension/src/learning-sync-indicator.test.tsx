@@ -21,3 +21,11 @@ it('shows the account name and real current-day totals after login', () => {
   expect(html).not.toContain('请先登录');
   expect(learningDuration(0)).toBe('00:00:00');
 });
+
+it.each(['en', 'ja', 'fr', 'de'])('uses unprefixed account pages for %s', (language) => {
+  setUiLanguage(language);
+  const account = renderToStaticMarkup(<LearningSyncStatusView status={{ connected: true, name: 'Mike', pending: 0 }} />);
+  const login = renderToStaticMarkup(<LearningSyncStatusView status={{ connected: false, pending: 0 }} />);
+  expect(account).toMatch(/href="https?:\/\/[^/]+\/settings"/);
+  expect(login).toMatch(/href="https?:\/\/[^/]+\/sign-in"/);
+});
