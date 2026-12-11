@@ -80,7 +80,7 @@ function mockProvider(onRequest?: (body: any) => void) {
   globalThis.fetch = async (_url, init) => {
     const body = JSON.parse(String(init?.body));
     onRequest?.(body);
-    const [start, end] = body.messages[0].content
+    const [start, end] = body.messages[2].content
       .match(/cue IDs (\d+) through (\d+)/)
       .slice(1)
       .map(Number);
@@ -106,16 +106,26 @@ test('omitted cues shrink the retry group and preserve completed progress on a l
   const previous = Array.from({ length: 153 }, (_, i) => `已完成 ${i}`);
   await db()
     .update(jobs)
-    .set({ progress: 153, result: JSON.stringify(previous) })
+    .set({
+      progress: 153,
+      result: JSON.stringify(previous),
+      input: JSON.stringify({
+        ...source,
+        translationContext: 'Test translation brief',
+      }),
+    })
     .where(eq(jobs.id, task.id));
   const sizes: number[] = [];
   mockProvider((body) => {
-    const [start, end] = body.messages[0].content
+    const [start, end] = body.messages[2].content
       .match(/cue IDs (\d+) through (\d+)/)
       .slice(1)
       .map(Number);
     sizes.push(end - start + 1);
-    assert.equal(JSON.parse(body.messages[1].content).length, 645);
+    assert.equal(
+      JSON.parse(body.messages[2].content.split('\n')[1]).length < 645,
+      true
+    );
     assert.match(
       body.messages[2].content,
       new RegExp(`Return exactly ${end - start + 1} objects`)
@@ -153,6 +163,77 @@ test('omitted cues shrink the retry group and preserve completed progress on a l
     JSON.parse((await service.readJob(task.id))!.result).slice(0, 153),
     previous
   );
+  await db().update(jobs).set({ status: 'failed' }).where(eq(jobs.id, task.id));
+  await service.reconcile(task.id);
+});
+
+test('long-video brief is persisted once and reused across workers, including failed-response usage', async () => {
+  await db()
+    .insert(user)
+    .values({
+      id: 'context-worker',
+      name: 'Context',
+      email: 'context-worker@example.test',
+    });
+  const source = {
+    ...input(200, 'context0001'),
+    cues: input(200).cues.map((c) => ({
+      ...c,
+      text: c.text + ' extra context'.repeat(10),
+    })),
+  };
+  const task = await service.start('context-worker', source, model);
+  let summaries = 0,
+    translations = 0;
+  globalThis.fetch = async (_url, init) => {
+    const body = JSON.parse(String(init?.body));
+    let content: string;
+    if (
+      body.messages[0].content.startsWith(
+        'Read the full video transcript once.'
+      )
+    ) {
+      summaries++;
+      content = 'A compact glossary and whole-video background.';
+    } else {
+      translations++;
+      const [start, end] = body.messages[2].content
+        .match(/cue IDs (\d+) through (\d+)/)
+        .slice(1)
+        .map(Number);
+      content = JSON.stringify(
+        Array.from({ length: end - start + 1 }, (_, i) => ({
+          id: start + i,
+          translation: '译文',
+        }))
+      );
+      if (translations === 1) content = '[]';
+    }
+    return Response.json({
+      usage: { prompt_tokens: 100, completion_tokens: 20 },
+      choices: [{ finish_reason: 'stop', message: { content } }],
+    });
+  };
+  await runChunk(task.id);
+  let saved = await service.readJob(task.id);
+  assert.equal(saved?.progress, 0);
+  assert.equal(
+    JSON.parse(saved!.input).translationContext,
+    'A compact glossary and whole-video background.'
+  );
+  await runChunk(task.id);
+  saved = await service.readJob(task.id);
+  assert.equal(JSON.parse(saved!.input).tokenUsage.calls, 2);
+  await db()
+    .update(jobs)
+    .set({ retryAt: new Date(0) })
+    .where(eq(jobs.id, task.id));
+  await runChunk(task.id);
+  saved = await service.readJob(task.id);
+  assert.ok(saved!.progress > 0);
+  assert.equal(summaries, 1);
+  assert.equal(translations, 2);
+  assert.equal(JSON.parse(saved!.input).tokenUsage.input, 300);
   await db().update(jobs).set({ status: 'failed' }).where(eq(jobs.id, task.id));
   await service.reconcile(task.id);
 });
@@ -228,7 +309,10 @@ test('concurrent clicks charge once per account; different users share a single 
   let calls = 0;
   mockProvider((body) => {
     calls++;
-    assert.equal(JSON.parse(body.messages[1].content).length, 85);
+    assert.equal(
+      JSON.parse(body.messages[2].content.split('\n')[1]).length,
+      85
+    );
     assert.equal(body.model, config.openai_model);
   });
   const source = input(85);
@@ -632,7 +716,7 @@ test('Japanese jobs discard wrong-language partial checkpoints before resuming',
     .where(eq(jobs.id, task.id));
   const starts: number[] = [];
   globalThis.fetch = async (_url, init) => {
-    const prompt = JSON.parse(String(init?.body)).messages[0].content;
+    const prompt = JSON.parse(String(init?.body)).messages[2].content;
     const [start, end] = prompt
       .match(/cue IDs (\d+) through (\d+)/)
       .slice(1)

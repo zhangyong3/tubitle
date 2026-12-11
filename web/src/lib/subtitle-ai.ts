@@ -51,7 +51,7 @@ export function subtitleCharacters(
 export function subtitleCredits(cues: Pick<AiSubtitleCue, 'text'>[]): number {
   return Math.ceil(subtitleCharacters(cues) / 1000) * 2;
 }
-// Small output groups, with the full source supplied as context in every request.
+// Small output groups; long videos use a persisted brief and nearby source cues.
 export function subtitleChunk(cues: AiSubtitleCue[], start: number): number {
   let end = start,
     chars = 0;

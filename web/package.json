@@ -45,7 +45,7 @@
     "subtitle:worker": "node --import tsx scripts/background-worker.ts",
     "subtitle:deploy": "pnpm cf:deploy:background",
     "test:credit-video": "node --import tsx --test tests/credit-video.test.ts",
-    "test:subtitle-ai": "node --import tsx --test tests/subtitle-ai.test.ts tests/subtitle-target-language.test.ts",
+    "test:subtitle-ai": "node --import tsx --test tests/subtitle-ai.test.ts tests/subtitle-target-language.test.ts tests/subtitle-context.test.ts",
     "podcast:worker": "node --import tsx scripts/background-worker.ts",
     "podcast:tick": "node --import tsx scripts/podcast-worker.ts tick",
     "podcast:cleanup": "node --import tsx scripts/podcast-worker.ts cleanup",

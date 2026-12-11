@@ -77,8 +77,8 @@ test('real local worker entry and merged queue handler resume a paid task in a d
     globalThis.fetch = async (url,init) => {
       if(String(url)!=='https://local-background-smoke.invalid/v1/chat/completions') throw new Error('Unexpected endpoint');
       const body=JSON.parse(init.body);
-      const [start,end]=body.messages[0].content.match(/cue IDs (\\d+) through (\\d+)/).slice(1).map(Number);
-      appendFileSync(${JSON.stringify(callsFile)},JSON.stringify({model:body.model,context:JSON.parse(body.messages[1].content).length,start,end})+'\\n');
+      const [start,end]=body.messages[2].content.match(/cue IDs (\\d+) through (\\d+)/).slice(1).map(Number);
+      appendFileSync(${JSON.stringify(callsFile)},JSON.stringify({model:body.model,context:JSON.parse(body.messages[2].content.split('\\n')[1]).length,start,end})+'\\n');
       return Response.json({choices:[{finish_reason:'stop',message:{content:JSON.stringify(Array.from({length:end-start+1},(_,i)=>({id:start+i,translation:'Translation '+(start+i)})))}}]});
     };`
   );
@@ -126,7 +126,7 @@ test('real local worker entry and merged queue handler resume a paid task in a d
   globalThis.fetch = async (_url, init) => {
     providerCalls++;
     assert.equal(
-      JSON.parse(JSON.parse(String(init?.body)).messages[1].content).length,
+      JSON.parse(JSON.parse(String(init?.body)).messages[2].content.split('\n')[1]).length,
       45
     );
     return Response.json({
