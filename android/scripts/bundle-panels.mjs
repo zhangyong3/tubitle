@@ -1,10 +1,12 @@
 import { build } from "esbuild";
 import { fileURLToPath } from "node:url";
-import { copyFile } from "node:fs/promises";
+import { copyFile, mkdir } from "node:fs/promises";
+import { copyPdfFontAssets } from "../../scripts/pdf-font-assets.mjs";
 
 const assetRoot = process.argv[2];
 if (!assetRoot)
   throw new Error("Provide the generated Android assets directory");
+await mkdir(assetRoot, { recursive: true });
 await build({
   entryPoints: [fileURLToPath(new URL("./shared-panel.ts", import.meta.url))],
   outfile: assetRoot + "/shared-panel.js",
@@ -45,3 +47,28 @@ await build({
   target: "chrome100",
   legalComments: "inline",
 });
+
+await Promise.all([
+  build({
+    entryPoints: [fileURLToPath(new URL("./watch-tools.ts", import.meta.url))],
+    outfile: assetRoot + "/watch-tools.js",
+    bundle: true,
+    format: "iife",
+    globalName: "TubitleWatchTools",
+    target: "chrome100",
+  }),
+  build({
+    stdin: {
+      contents: 'export { createTranscriptPdf } from "../../extension/src/shared/transcript-pdf";',
+      resolveDir: fileURLToPath(new URL(".", import.meta.url)),
+    },
+    outfile: assetRoot + "/transcript-pdf.js",
+    bundle: true,
+    minify: true,
+    format: "iife",
+    globalName: "TubitleTranscriptPdf",
+    target: "chrome100",
+  }),
+  copyPdfFontAssets(fileURLToPath(new URL("../../", import.meta.url)), assetRoot + "/pdf-fonts",
+    fileURLToPath(new URL("../../extension/public/icons/icon-128.png", import.meta.url))),
+]);

@@ -7,7 +7,7 @@ export function normalizeQuotaTimeZone(value: unknown): string {
   catch { return LEGACY_QUOTA_TIME_ZONE; }
 }
 const formatters = new Map<string, Intl.DateTimeFormat>();
-function dateKey(date: Date, timeZone: string): string {
+export function quotaDateKey(date: Date, timeZone: string): string {
   let formatter = formatters.get(timeZone);
   if (!formatter) {
     formatter = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' });
@@ -17,17 +17,19 @@ function dateKey(date: Date, timeZone: string): string {
   const parts = formatter.formatToParts(date);
   return ['year', 'month', 'day'].map(type => parts.find(part => part.type === type)!.value).join('-');
 }
-export function quotaDayWindow(now = new Date(), zone: string = LEGACY_QUOTA_TIME_ZONE) {
+export function quotaDayWindow(now = new Date(), zone: string = LEGACY_QUOTA_TIME_ZONE, dayOffset = 0) {
   const timeZone = normalizeQuotaTimeZone(zone);
-  const day = dateKey(now, timeZone);
-  const nextDay = new Date(Date.parse(`${day}T00:00:00Z`) + 86400000).toISOString().slice(0, 10);
+  const baseDay = quotaDateKey(now, timeZone);
+  const base = Date.parse(`${baseDay}T00:00:00Z`);
+  const day = new Date(base + dayOffset * 86400000).toISOString().slice(0, 10);
+  const nextDay = new Date(base + (dayOffset + 1) * 86400000).toISOString().slice(0, 10);
   function boundary(key: string) {
     const utc = Date.parse(`${key}T00:00:00Z`);
     let low = utc - 48 * 3600000, high = utc + 48 * 3600000;
     // Find the first instant of the local date, including 23/25-hour DST days.
     while (low < high) {
       const middle = Math.floor((low + high) / 2);
-      if (dateKey(new Date(middle), timeZone) < key) low = middle + 1;
+      if (quotaDateKey(new Date(middle), timeZone) < key) low = middle + 1;
       else high = middle;
     }
     return new Date(low);

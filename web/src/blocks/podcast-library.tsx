@@ -208,7 +208,7 @@ export function PodcastLibrary() {
     onError: showError,
   });
   return (
-    <div className="mx-auto w-full max-w-5xl space-y-6 p-4 md:p-8">
+    <div className="space-y-6 p-6">
       <header className="space-y-2">
         <div className="text-primary flex items-center gap-2">
           <Headphones className="size-5" />

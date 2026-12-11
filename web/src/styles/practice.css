@@ -1,0 +1,650 @@
+/* Practice workspace from the approved web prototype. */
+.tt-practice {
+  --soft: color-mix(in srgb, var(--primary) 10%, var(--card));
+  --bar: color-mix(in srgb, var(--primary) 32%, var(--card));
+  --good: #277253;
+  --wrong: #a54755;
+  --radius: 10px;
+  min-height: 100%;
+  color: var(--foreground);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.dark .tt-practice {
+  --good: #82cba9;
+  --wrong: #f093a2;
+}
+.dark:not([data-theme]) .tt-practice {
+  --card: #1d1a21;
+  --foreground: #f3eff7;
+  --muted-foreground: #b4aabb;
+  --border: #39333f;
+}
+.tt-practice svg {
+  width: 17px;
+  height: 17px;
+  flex: none;
+  vertical-align: middle;
+}
+.tt-practice button:focus-visible,
+.tt-practice a:focus-visible,
+.tt-practice summary:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 3px;
+}
+.tt-practice button:not(:disabled),
+.tt-practice summary {
+  cursor: pointer;
+}
+.tt-practice .muted {
+  color: var(--muted-foreground);
+}
+.tt-practice .small {
+  font-size: 12px;
+}
+.tt-practice .numeric {
+  font-variant-numeric: tabular-nums;
+}
+.tt-practice .top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+}
+.tt-practice .top h1 {
+  font-size: 26px;
+  line-height: 1.25;
+  font-weight: 650;
+  letter-spacing: -0.035em;
+}
+.tt-practice .top p {
+  margin-top: 6px;
+}
+.tt-practice .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 37px;
+  padding: 7px 13px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 550;
+}
+.tt-practice .btn:hover {
+  background: var(--soft);
+}
+.tt-practice .btn.primary {
+  background: var(--primary);
+  color: var(--primary-foreground);
+  border-color: transparent;
+}
+.tt-practice .btn.primary:hover {
+  filter: brightness(0.94);
+}
+.tt-practice .btn.icon {
+  padding: 0;
+  width: 34px;
+  min-height: 34px;
+}
+.tt-practice .btn.ghost {
+  border-color: transparent;
+  background: transparent;
+  color: var(--primary);
+}
+.tt-practice .btn.ghost:hover {
+  background: var(--soft);
+}
+.tt-practice .btn svg {
+  width: 15px;
+  height: 15px;
+}
+.tt-practice .tabs {
+  display: flex;
+  gap: 23px;
+  border-bottom: 1px solid var(--border);
+  margin: 15px 0 22px;
+}
+.tt-practice .tabs button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 42px;
+  background: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  padding: 0 2px;
+  color: var(--muted-foreground);
+  font-size: 13px;
+}
+.tt-practice .tabs button[aria-selected='true'] {
+  color: var(--primary);
+  border-bottom-color: var(--primary);
+  font-weight: 650;
+}
+.tt-practice .box {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.tt-practice .today {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 22px;
+  padding: 19px 22px;
+  background: var(--soft);
+  border-color: color-mix(in srgb, var(--primary) 22%, var(--border));
+}
+.tt-practice .title-icon {
+  display: inline-block;
+  color: var(--primary);
+  margin-right: 6px;
+}
+.tt-practice .today h2,
+.tt-practice .section-title {
+  font-size: 16px;
+  font-weight: 650;
+}
+.tt-practice .today p {
+  margin: 6px 0 10px;
+  font-size: 13px;
+}
+.tt-practice .progress {
+  height: 5px;
+  background: var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.tt-practice .progress > span {
+  display: block;
+  height: 100%;
+  background: var(--primary);
+  border-radius: inherit;
+}
+.tt-practice .today .progress {
+  max-width: 330px;
+}
+.tt-practice .today .btn {
+  padding-inline: 17px;
+}
+.tt-practice .metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 13px;
+  margin: 15px 0;
+}
+.tt-practice .metric {
+  padding: 14px 17px;
+}
+.tt-practice .metric .label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  color: var(--muted-foreground);
+  font-size: 12px;
+}
+.tt-practice .metric .label svg {
+  color: var(--primary);
+  width: 15px;
+}
+.tt-practice .metric strong {
+  display: block;
+  font-size: 29px;
+  margin: 3px 0;
+  line-height: 1.25;
+  font-weight: 550;
+}
+.tt-practice .metric small {
+  color: var(--muted-foreground);
+  font-size: 11px;
+}
+.tt-practice .details-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(240px, 1fr);
+  gap: 15px;
+}
+.tt-practice .detail {
+  padding: 17px 19px;
+}
+.tt-practice .section-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.tt-practice .section-head p {
+  margin-top: 3px;
+}
+.tt-practice .chart {
+  display: grid;
+  grid-template-columns: 25px minmax(0, 1fr);
+  margin-top: 17px;
+}
+.tt-practice .ticks {
+  height: 132px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  color: var(--muted-foreground);
+  font-size: 10px;
+}
+.tt-practice .chart-area {
+  position: relative;
+  min-width: 0;
+  height: 132px;
+}
+.tt-practice .gridlines {
+  position: absolute;
+  inset: 6px 0 5px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+.tt-practice .gridlines i {
+  border-top: 1px dashed var(--border);
+}
+.tt-practice .bars {
+  position: absolute;
+  inset: 6px 0 5px;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  align-items: end;
+}
+.tt-practice .bar {
+  width: min(46%, 35px);
+  min-height: 2px;
+  background: var(--bar);
+  border-radius: 5px 5px 1px 1px;
+  margin: 0 auto;
+}
+.tt-practice .bar.latest {
+  background: var(--primary);
+}
+.tt-practice .dates {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  margin: 1px 0 0 25px;
+  text-align: center;
+  color: var(--muted-foreground);
+  font-size: 10px;
+}
+.tt-practice .dates b {
+  color: var(--primary);
+  font-weight: 650;
+}
+.tt-practice .wordlist {
+  margin-top: 9px;
+}
+.tt-practice .wordrow {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  justify-content: space-between;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--border);
+}
+.tt-practice .wordrow:last-child {
+  border: 0;
+}
+.tt-practice .wordrow strong {
+  overflow-wrap: anywhere;
+  font: 600 17px var(--font-serif-display);
+}
+.tt-practice .wordrow p {
+  font-size: 11px;
+  color: var(--muted-foreground);
+}
+.tt-practice .wordrow .btn {
+  min-height: 30px;
+  padding: 3px 8px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.tt-practice .exercise {
+  max-width: 756px;
+}
+.tt-practice .exercise-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+.tt-practice .exercise-head h2 {
+  font-size: 17px;
+  font-weight: 650;
+}
+.tt-practice .exercise-head p {
+  font-size: 12px;
+  color: var(--muted-foreground);
+  margin-top: 3px;
+}
+.tt-practice .count {
+  color: var(--primary);
+  font-weight: 650;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.tt-practice .exercise > .progress {
+  margin-bottom: 14px;
+}
+.tt-practice .flash-card {
+  min-height: 306px;
+  padding: 22px 24px;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+.tt-practice .meta {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--muted-foreground);
+  font-size: 12px;
+}
+.tt-practice .meta svg {
+  color: var(--primary);
+  width: 15px;
+}
+.tt-practice .face {
+  text-align: center;
+  margin: auto;
+  padding: 18px 0 15px;
+  width: 100%;
+}
+.tt-practice .face h3 {
+  font: 500 clamp(38px, 7vw, 61px)/1.08 var(--font-serif-display);
+  overflow-wrap: anywhere;
+  letter-spacing: -0.035em;
+}
+.tt-practice .face .quote {
+  overflow-wrap: anywhere;
+  margin: 14px auto 0;
+  max-width: 540px;
+  color: var(--muted-foreground);
+  font: 19px/1.5 var(--font-serif-display);
+}
+.tt-practice .quote b {
+  color: var(--foreground);
+  font-weight: 650;
+}
+.tt-practice .meaning {
+  overflow-wrap: anywhere;
+  max-width: 480px;
+  margin: 20px auto 0;
+  border-top: 1px solid var(--border);
+  padding-top: 15px;
+}
+.tt-practice .meaning strong {
+  font-size: 24px;
+  font-weight: 600;
+}
+.tt-practice .meaning p {
+  margin-top: 4px;
+}
+.tt-practice .source {
+  text-align: center;
+}
+.tt-practice .flash-workspace {
+  container-type: inline-size;
+}
+.tt-practice .flash-columns {
+  display: grid;
+  gap: 18px;
+  align-items: start;
+}
+.tt-practice .flash-columns > .exercise,
+.tt-practice .source-video {
+  min-width: 0;
+  max-width: none;
+}
+@container (min-width: 840px) {
+  .tt-practice .flash-columns {
+    grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr);
+  }
+}
+.tt-practice .source-video .tt-study-player {
+  height: auto;
+  min-height: 200px;
+  aspect-ratio: 16 / 9;
+}
+.tt-practice .source-video p {
+  margin-top: 5px;
+  overflow-wrap: anywhere;
+}
+.tt-practice .actions {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 15px;
+}
+.tt-practice .actions .primary {
+  min-width: 146px;
+}
+.tt-practice .actions.rate .btn {
+  flex: 1;
+  max-width: 180px;
+}
+.tt-practice .keyhint {
+  text-align: center;
+  margin-top: 10px;
+}
+.tt-practice .keyhint kbd {
+  font-size: 10px;
+  padding: 2px 4px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  margin-right: 4px;
+  background: var(--card);
+}
+.tt-practice .match-box {
+  padding: 17px 20px;
+}
+.tt-practice .match-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: auto repeat(4, minmax(52px, auto));
+  gap: 8px 18px;
+}
+.tt-practice .match-col {
+  display: grid;
+  grid-row: 1 / span 5;
+  grid-template-rows: subgrid;
+  min-width: 0;
+}
+.tt-practice .match-col h3 {
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--muted-foreground);
+  margin-bottom: 1px;
+}
+.tt-practice .choice {
+  overflow-wrap: anywhere;
+  padding: 8px 12px;
+  min-height: 52px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 5px;
+  text-align: left;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.tt-practice .choice.expression {
+  font: 500 19px var(--font-serif-display);
+}
+.tt-practice .choice:hover:not(:disabled) {
+  border-color: var(--primary);
+  background: var(--soft);
+}
+.tt-practice .choice[aria-pressed='true'] {
+  border-color: var(--primary);
+  background: var(--soft);
+  color: var(--primary);
+}
+.tt-practice .choice.correct {
+  background: color-mix(in srgb, var(--good) 7%, var(--card));
+  color: var(--good);
+  border-color: color-mix(in srgb, var(--good) 28%, var(--border));
+}
+.tt-practice .choice.incorrect {
+  background: color-mix(in srgb, var(--wrong) 8%, var(--card));
+  color: var(--wrong);
+  border-color: var(--wrong);
+}
+.tt-practice .feedback {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 36px;
+  margin-top: 12px;
+  color: var(--muted-foreground);
+  font-size: 12px;
+}
+.tt-practice .feedback.wrong {
+  color: var(--wrong);
+}
+.tt-practice .feedback.good {
+  color: var(--good);
+}
+.tt-practice .outcome {
+  padding: 40px 18px;
+  text-align: center;
+}
+.tt-practice .outcome > svg {
+  color: var(--primary);
+  height: 30px;
+  width: 30px;
+}
+.tt-practice .outcome h3 {
+  font-size: 21px;
+  margin: 10px 0 6px;
+}
+.tt-practice .outcome .actions {
+  flex-wrap: wrap;
+}
+@media (max-width: 1020px) {
+  .tt-practice .details-grid {
+    grid-template-columns: minmax(0, 1.2fr) minmax(216px, 1fr);
+  }
+}
+@media (max-width: 760px) {
+  .tt-practice .tabs {
+    margin-bottom: 15px;
+  }
+  .tt-practice .details-grid {
+    grid-template-columns: 1fr;
+  }
+  .tt-practice .detail {
+    padding: 14px 16px;
+  }
+  .tt-practice .today {
+    padding: 13px;
+    gap: 10px;
+  }
+  .tt-practice .metric {
+    padding: 9px;
+  }
+  .tt-practice .metric .label {
+    font-size: 11px;
+    gap: 4px;
+  }
+  .tt-practice .metric .label svg {
+    display: none;
+  }
+  .tt-practice .metric small {
+    font-size: 10px;
+  }
+  .tt-practice .metrics {
+    gap: 7px;
+  }
+  .tt-practice .match-box {
+    padding: 12px;
+  }
+  .tt-practice .match-grid {
+    gap: 9px;
+  }
+  .tt-practice .choice {
+    overflow-wrap: anywhere;
+    padding: 7px 9px;
+  }
+  .tt-practice .actions.rate {
+    gap: 6px;
+  }
+  .tt-practice .actions.rate .btn {
+    padding: 6px;
+  }
+  .tt-practice .flash-card {
+    padding: 15px;
+    min-height: 280px;
+  }
+}
+@media (max-width: 380px) {
+  .tt-practice .today {
+    grid-template-columns: 1fr;
+  }
+  .tt-practice .today .btn {
+    justify-self: start;
+  }
+}
+.tt-practice .tab-panel:focus {
+  outline: none;
+}
+.tt-practice .exercise-head p {
+  max-width: 64ch;
+}
+.tt-practice .feedback .btn {
+  flex-shrink: 0;
+}
+.tt-practice .save-error {
+  margin-top: 12px;
+  text-align: center;
+  color: var(--wrong);
+}
+.tt-practice .empty {
+  min-height: 170px;
+}
+.tt-practice .empty .btn {
+  margin-top: 14px;
+}
+.tt-practice .wordrow strong.sentence {
+  font-size: 14px;
+}
+.tt-practice .face h3.sentence {
+  max-width: 34ch;
+  margin: 0 auto;
+  font-size: clamp(24px, 4.5vw, 37px);
+  line-height: 1.35;
+}
+.tt-practice .meaning strong {
+  font-size: clamp(18px, 2.7vw, 24px);
+}
+.tt-practice .choice:disabled {
+  cursor: default;
+}
+.tt-practice .no-activity {
+  font-size: 12px;
+  color: var(--muted-foreground);
+  margin: 20px 0;
+}
+.tt-practice .loading {
+  padding: 20px;
+  text-align: center;
+}
+.tt-practice .today p .muted {
+  margin-inline-start: 16px;
+}
+.tt-practice .btn:disabled {
+  opacity: 0.55;
+}
+.tt-practice .meaning a {
+  text-decoration: underline;
+}
+.tt-practice .choice > span {
+  min-width: 0;
+}

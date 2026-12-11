@@ -505,3 +505,70 @@ test('flashcard sync is account scoped and ignores duplicate or older reviews', 
   await learning.remove(owner.userId, record.id);
   assert.equal((await handleFlashcards(request(owner.cookie, review))).status, 404);
 });
+
+test('practice groups saved expressions, shares the review schedule, and counts retries once', async () => {
+  const { randomUUID } = await import('node:crypto');
+  const { eq } = await import('drizzle-orm');
+  const { practiceAttempt } = await import('../src/config/db/schema');
+  const { loadPractice, submitPractice } = await import('../src/modules/practice/service');
+  const { handlePractice } = await import('../src/routes/api/learning/practice');
+  const account = 'practice-test';
+  const now = new Date('2026-12-11T16:10:00.000Z');
+  await db().insert(user).values({
+    id: account,
+    name: 'Practice Test',
+    email: 'practice@example.test',
+    registrationTimeZone: 'Asia/Shanghai',
+  });
+  const fixtures = [
+    ['put-off', 'put off', '推迟'],
+    ['put-off-duplicate', 'Put off', '推迟'],
+    ['put-off-other-meaning', 'put off', '使反感'],
+    ['come-across', 'come across', '偶然遇见'],
+    ['take-for-granted', 'take for granted', '视为理所当然'],
+    ['figure-out', 'figure out', '弄明白'],
+    ['without-answer', 'bring up', ''],
+  ];
+  for (const [id, text, translation] of fixtures) {
+    await db().insert(learningRecord).values({
+      ...input, id, kind: 'word', userId: account, clientRecordId: id, text, translation,
+      sourceLanguage: 'en', targetLanguage: 'zh-CN', context: 'They had to put off the meeting.',
+      note: '语境译文：他们不得不推迟会议。', videoTitle: 'Example', createdAt: new Date(now.getTime() - 86400000), updatedAt: now,
+    });
+  }
+
+  const before = await loadPractice(account, now);
+  assert.equal(before.due, 5);
+  assert.equal(before.recall, null);
+  assert.equal(before.match.length, 4);
+  assert.equal(new Set(before.match.map(card => card.text.toLowerCase())).size, 4);
+  assert.equal(before.days.at(-1)?.day, '2026-12-12');
+
+  const record = before.queue.find(card => card.meaning === '推迟')!;
+  const first = { id: randomUUID(), recordId: record.id, result: 'again' as const };
+  assert.equal(await submitPractice('bob', first, now), false);
+  assert.deepEqual(await Promise.all([submitPractice(account, first, now), submitPractice(account, first, now)]), [true, true]);
+  const attempts = await db().select().from(practiceAttempt).where(eq(practiceAttempt.userId, account));
+  assert.equal(attempts.length, 1);
+  const savedState = await db().select().from(learningRecord).where(eq(learningRecord.id, record.id));
+  assert.equal(savedState[0].status, 'learning');
+  assert.equal(savedState[0].reviewDueAt?.getTime(), now.getTime() + 600000);
+
+  const later = new Date(now.getTime() + 60_000);
+  await submitPractice(account, { ...first, id: randomUUID() }, later);
+  const matched = before.match.find(card => card.text === 'come across')!;
+  await submitPractice(account, { id: randomUUID(), recordId: matched.id, result: 'matched' }, later);
+  const stats = await loadPractice(account, later);
+  assert.equal(stats.due, 4);
+  assert.equal(stats.completed, 1);
+  assert.equal(stats.practiced, 2);
+  assert.equal(stats.recall, 0);
+  assert.equal(stats.difficult[0].forgotten, 2);
+  assert.equal(stats.days.at(-1)?.count, 2);
+  const laterStats = await loadPractice(account, new Date(now.getTime() + 11 * 60_000));
+  assert.equal(laterStats.due, 5);
+
+  await learning.remove(account, record.id);
+  assert.equal(await submitPractice(account, { ...first, id: randomUUID() }, later), false);
+  assert.equal((await handlePractice(new Request('http://localhost:3000/api/learning/practice'))).status, 401);
+});

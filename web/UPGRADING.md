@@ -1,3 +1,7 @@
+## 2026-12-11: Web learning practice
+
+Apply `migrations/<dialect>/20261211_practice_attempt.sql` before deploying the Web practice page. Use the SQLite migration for D1 and Turso. It adds the practice history table and two indexes. Flashcards use the existing Android review timestamps on learning records. The table starts empty, and eligible existing learning records appear in the practice queue automatically.
+
 ## 2026-12-10: Preserve podcast original sentences
 
 The script provider now copies each record's original utterance directly from saved context/text before validation, so model paraphrases no longer fail with `SCRIPT_ORIGINAL_SENTENCE`. Examples and explanations remain model-generated; structural, byte-limit and coverage validation still apply. Restart the podcast worker and retry an affected failed episode using its existing Retry action. No database migration or extra episode is needed.

@@ -4,7 +4,7 @@
 export function accountLocaleRedirect(request: Request): Response | null {
   if (request.method !== 'GET' && request.method !== 'HEAD') return null;
   const url = new URL(request.url);
-  const match = /^\/([a-z]{2}(?:-[a-z0-9]{2,8})*)\/(settings(?:\/.*)?|sign-in\/?|sign-up\/?)$/i.exec(url.pathname);
+  const match = /^\/([a-z]{2}(?:-[a-z0-9]{2,8})*)\/(settings(?:\/.*)?|learning-library\/?|sign-in\/?|sign-up\/?)$/i.exec(url.pathname);
   if (!match || match[1] === 'zh') return null;
   return new Response(null, {
     status: 302,

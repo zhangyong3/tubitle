@@ -77,10 +77,37 @@ final class YouTubeDataApi {
         return result;
     }
 
+    JSONObject comments(Uri uri) throws Exception {
+        String id = parameter(uri, "video", 11);
+        if (!id.matches(VIDEO_ID)) throw new Failure(400, "视频 ID 无效");
+        String parent = uri.getQueryParameter("parent");
+        boolean replies = parent != null;
+        if (replies && !parent.matches("[A-Za-z0-9_-]{1,180}"))
+            throw new Failure(400, "评论 ID 无效");
+        JSONObject listing = get(replies ? "comments" : "commentThreads", "part", "snippet",
+                replies ? "parentId" : "videoId", replies ? parent : id,
+                "order", replies ? "" : "relevance", "textFormat", "plainText",
+                "maxResults", "20", "pageToken", pageToken(uri));
+        JSONArray result = new JSONArray();
+        JSONArray entries = items(listing);
+        for (int index = 0; index < entries.length(); index++) {
+            JSONObject entry = entries.getJSONObject(index);
+            JSONObject thread = entry.getJSONObject("snippet");
+            JSONObject comment = replies ? entry : thread.getJSONObject("topLevelComment");
+            JSONObject info = comment.getJSONObject("snippet");
+            result.put(new JSONObject().put("id", comment.getString("id"))
+                    .put("author", info.optString("authorDisplayName")).put("text", info.optString("textDisplay"))
+                    .put("avatar", imageUrl(info.optString("authorProfileImageUrl")))
+                    .put("published", info.optString("publishedAt")).put("likes", info.optLong("likeCount"))
+                    .put("replies", replies ? 0 : thread.optInt("totalReplyCount")));
+        }
+        return new JSONObject().put("items", result).put("nextPage", listing.optString("nextPageToken"));
+    }
+
     private JSONArray videos(java.util.List<String> ids) throws Exception {
         JSONArray result = new JSONArray();
         if (ids.isEmpty()) return result;
-        JSONArray data = items(get("videos", "part", "snippet,contentDetails,status", "id", TextUtils.join(",", ids)));
+        JSONArray data = items(get("videos", "part", "snippet,contentDetails,status,statistics", "id", TextUtils.join(",", ids)));
         Map<String, JSONObject> byId = new LinkedHashMap<>();
         for (int index = 0; index < data.length(); index++) {
             JSONObject item = data.getJSONObject(index);
@@ -88,9 +115,13 @@ final class YouTubeDataApi {
             JSONObject status = item.getJSONObject("status");
             if (!"public".equals(status.optString("privacyStatus"))) continue;
             String id = item.getString("id");
+            JSONObject statistics = item.optJSONObject("statistics");
             byId.put(id, new JSONObject().put("id", id).put("title", snippet.getString("title"))
                     .put("channel", snippet.optString("channelTitle")).put("channelId", snippet.optString("channelId"))
                     .put("published", snippet.optString("publishedAt")).put("thumbnail", thumbnail(snippet))
+                    .put("description", snippet.optString("description"))
+                    .put("views", statistics == null ? "" : statistics.optString("viewCount"))
+                    .put("likes", statistics == null ? "" : statistics.optString("likeCount"))
                     .put("duration", item.getJSONObject("contentDetails").optString("duration")));
         }
         for (String id : ids) {
@@ -110,12 +141,18 @@ final class YouTubeDataApi {
         for (String size : new String[] { "high", "medium", "default" }) {
             JSONObject image = images.optJSONObject(size);
             if (image == null) continue;
-            Uri uri = Uri.parse(image.optString("url"));
-            String host = uri.getHost();
-            if ("https".equals(uri.getScheme()) && host != null &&
-                    (host.equals("i.ytimg.com") || host.equals("yt3.ggpht.com")
-                    || host.equals("yt3.googleusercontent.com"))) return uri.toString();
+            String url = imageUrl(image.optString("url"));
+            if (!url.isEmpty()) return url;
         }
+        return "";
+    }
+
+    private String imageUrl(String value) {
+        Uri uri = Uri.parse(value);
+        String host = uri.getHost();
+        if ("https".equals(uri.getScheme()) && host != null &&
+                (host.equals("i.ytimg.com") || host.equals("yt3.ggpht.com")
+                || host.equals("yt3.googleusercontent.com"))) return uri.toString();
         return "";
     }
 
@@ -130,6 +167,8 @@ final class YouTubeDataApi {
         headers.put("X-Android-Package", context.getPackageName());
         headers.put("X-Android-Cert", certificateFingerprint());
         MainActivity.Remote response = MainActivity.request(url.build().toString(), null, 1_048_576, headers);
+        if ("commentThreads".equals(endpoint) && response.status == 403 && response.body.contains("\"commentsDisabled\""))
+            throw new Failure(403, "该视频已关闭评论");
         if (response.status == 403 || response.status == 429)
             throw new Failure(503, "YouTube API 拒绝请求，请检查密钥限制和当日配额");
         if (response.status != 200) throw new Failure(502, "YouTube 暂时无法返回结果");

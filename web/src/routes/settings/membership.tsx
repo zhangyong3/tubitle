@@ -26,7 +26,6 @@ import {
 type Membership = {
   plan: 'free' | 'pro';
   analysisDaily: number | null;
-  credits: { balance: number; allowance: number; resetsAt: string };
   libraryDaily: number | null;
   libraryTotal: number | null;
   checkoutAvailable: boolean;
@@ -77,7 +76,7 @@ function MembershipPage() {
     currency: 'USD',
   }).format(getPricingProduct(PRO_MONTHLY_PRODUCT_ID)!.priceInCents / 100);
   return (
-    <div className="mx-auto w-full max-w-4xl space-y-6 p-6 md:p-8">
+    <div className="w-full max-w-4xl space-y-6 p-6">
       <h1 className="text-2xl font-semibold">
         {m['tubitle.membership.title']()}
       </h1>
@@ -110,24 +109,6 @@ function MembershipPage() {
                     }).format(new Date(member.subscription.currentPeriodEnd))}
                   </p>
                 )}
-                <p className="text-xl font-semibold">
-                  {m['settings.credits.balancePeriod']({
-                    balance: member.credits.balance,
-                    allowance: member.credits.allowance,
-                  })}
-                </p>
-                <p className="text-muted-foreground text-sm">
-                  {m['settings.credits.resetsAt']({
-                    date: new Intl.DateTimeFormat(getLocale(), {
-                      dateStyle: 'medium',
-                      timeStyle: 'short',
-                    }).format(new Date(member.credits.resetsAt)),
-                  })}
-                </p>
-                <Link href="/settings/credits" className="underline">
-                  {m['settings.nav.credits']()}
-                </Link>
-                <p>{m['tubitle.pricing.creditCosts']()}</p>
                 <ul className="list-disc space-y-2 pl-5">
                   {member.plan !== 'pro' && <li>{m['tubitle.pricing.freeSubtitle']()}</li>}
                   <li>

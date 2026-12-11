@@ -15,7 +15,7 @@ cd android
 
 频道搜索、视频搜索和频道更新使用 YouTube Data API v3。频道可通过名称搜索、频道 ID、`@handle` 或频道链接查找。视频列表读取频道的 uploads 播放列表。关注保存在 Tubitle 设备端，学习数据登录后同步。
 
-在 Google Cloud 启用 YouTube Data API v3，通过环境变量 `TUBITLE_YOUTUBE_API_KEY` 或本机 Gradle 属性 `tubitleYouTubeKey` 提供 Android 专用密钥。限制此密钥仅用于 YouTube Data API v3 并绑定 `com.tubitle.android` 和实际 APK 签名证书的 SHA-1。Gradle 构建的证书可通过 `./gradlew :app:signingReport` 查看。密钥会进入 APK，请使用为该应用准备的受限密钥。未配置密钥时仍可通过粘贴或分享视频链接进入学习页。
+在 Google Cloud 启用 YouTube Data API v3，通过 Gradle 属性 `tubitleYouTubeKey`、环境变量 `TUBITLE_YOUTUBE_API_KEY` 或忽略提交的 `android/local.properties` 中的 `tubitleYouTubeKey` 提供 Android 专用密钥，优先级按此顺序。限制此密钥仅用于 YouTube Data API v3 并绑定 `com.tubitle.android` 和实际 APK 签名证书的 SHA-1。Gradle 构建的证书可通过 `./gradlew :app:signingReport` 查看。密钥会进入 APK，请使用为该应用准备的受限密钥。未配置密钥时仍可通过粘贴或分享视频链接进入学习页。
 
 ## 服务端接入
 

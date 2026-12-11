@@ -19,7 +19,7 @@ export function Footer() {
         {
           title: m['tubitle.footer.account'](),
           links: [
-            { label: m['tubitle.nav.library'](), href: '/settings' },
+            { label: m['tubitle.nav.library'](), href: '/learning-library' },
             { label: m['common.sign.sign_in_title'](), href: '/sign-in' },
           ],
         },

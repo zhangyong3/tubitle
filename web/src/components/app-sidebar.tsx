@@ -34,6 +34,7 @@ export interface NavItem {
   icon: LucideIcon;
   group?: string;
   newTab?: boolean;
+  exact?: boolean;
   /** Sub-items render as a collapsible group under this item. */
   items?: NavSubItem[];
 }
@@ -84,8 +85,8 @@ export function AppSidebar({
 
   // The first nav item (dashboard root, e.g. /admin) matches exactly; everything
   // else matches by path prefix so sub-routes light up their entry.
-  const isActiveHref = (href: string) =>
-    href === navItems[0]?.href
+  const isActiveHref = (href: string, exact = false) =>
+    exact || href === navItems[0]?.href
       ? pathname === href
       : pathname === href || pathname.startsWith(href + '/');
 
@@ -244,7 +245,7 @@ export function AppSidebar({
                       <Link href={item.href}>
                         <SidebarMenuButton
                           tooltip={item.label}
-                          isActive={isActiveHref(item.href)}
+                          isActive={isActiveHref(item.href, item.exact)}
                         >
                           <Icon />
                           <span>{item.label}</span>

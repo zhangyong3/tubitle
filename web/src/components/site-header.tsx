@@ -75,7 +75,7 @@ export function SiteHeader({ navLinks }: { navLinks?: NavLink[] }) {
           ) : isPending ? (
             <span className="size-9 shrink-0" aria-hidden="true" />
           ) : (
-            <Link href="/settings" className={cn(buttonVariants(), 'gap-1.5')}>
+            <Link href="/learning-library" className={cn(buttonVariants(), 'gap-1.5')}>
               {m['common.nav.get_started']()}
               <ArrowRight className="size-4" />
             </Link>
@@ -138,7 +138,7 @@ export function SiteHeader({ navLinks }: { navLinks?: NavLink[] }) {
               <span className="size-9 shrink-0" aria-hidden="true" />
             ) : (
               <Link
-                href="/settings"
+                href="/learning-library"
                 className={cn(buttonVariants(), 'gap-1.5')}
                 onClick={() => setMobileOpen(false)}
               >

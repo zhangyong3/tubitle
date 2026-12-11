@@ -7,7 +7,7 @@ export function Header() {
       navLinks={[
         { href: '/#features', label: m['tubitle.nav.features']() },
         { href: '/pricing', label: m['tubitle.nav.pricing']() },
-        { href: '/settings', label: m['tubitle.nav.library']() },
+        { href: '/learning-library', label: m['tubitle.nav.library']() },
       ]}
     />
   );

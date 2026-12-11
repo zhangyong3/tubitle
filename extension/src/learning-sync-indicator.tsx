@@ -16,7 +16,7 @@ export function LearningSyncStatusView({ status, loginNotice }: IndicatorProps &
   return <div className={`learning-sync-indicator${status?.connected ? ' connected' : loginNotice ? ' login-required' : ''}`} role={!status?.connected && loginNotice ? 'alert' : 'status'}>
     <div className="learning-sync-content">
       {status?.connected ? <>
-        <a className="learning-account" href={`${base}/settings`} target="_blank" rel="noreferrer">{status.name || 'Tubitle'}</a>
+        <a className="learning-account" href={`${base}/learning-library`} target="_blank" rel="noreferrer">{status.name || 'Tubitle'}</a>
         <span className="learning-today">{t('今日 {0} 句', status.today?.sentences ?? 0)}</span>
         <span className="learning-duration">{t('时长 {0}', learningDuration(status.today?.durationMs))}</span>
         {(status.error || status.pending > 0) && <span className="learning-sync-detail">{status.error ? t(status.error) : t('学习库：{0} 条待上传', status.pending)}</span>}

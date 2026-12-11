@@ -28,7 +28,7 @@ function loadPlayerApi() {
   return apiPromise;
 }
 export interface LearningPlayerHandle { toggle(): void; changeRate(direction: -1 | 0 | 1): void }
-export function LearningPlayer({ videoId, seconds, playRequest, ref, onPlayingChange, onRateChange }: { videoId: string; seconds: number; playRequest: number; ref?: Ref<LearningPlayerHandle>; onPlayingChange: (playing: boolean) => void; onRateChange: (rate: number) => void }) {
+export function LearningPlayer({ videoId, seconds, playRequest, idleMessage, ref, onPlayingChange, onRateChange }: { videoId: string; seconds: number; playRequest: number; idleMessage?: string; ref?: Ref<LearningPlayerHandle>; onPlayingChange?: (playing: boolean) => void; onRateChange?: (rate: number) => void }) {
   const host = useRef<HTMLDivElement>(null);
   const playback = useRef<StudyPlayback | null>(null);
   useImperativeHandle(ref, () => ({ toggle: () => playback.current?.toggle(), changeRate: direction => playback.current?.changeRate(direction) }), []);
@@ -47,8 +47,8 @@ export function LearningPlayer({ videoId, seconds, playRequest, ref, onPlayingCh
     let cancelled = false;
     let player: StudyPlayer | undefined;
     setError(false); setReady(false);
-    playingChange.current(false);
-    rateChange.current(1);
+    playingChange.current?.(false);
+    rateChange.current?.(1);
     const element = document.createElement('div');
     host.current?.append(element);
     void loadPlayerApi().then(api => {
@@ -60,18 +60,18 @@ export function LearningPlayer({ videoId, seconds, playRequest, ref, onPlayingCh
           onReady: (event: { target: StudyPlayer }) => {
             if (cancelled) return;
             playback.current = new StudyPlayback(event.target);
-            rateChange.current(event.target.getPlaybackRate());
+            rateChange.current?.(event.target.getPlaybackRate());
             const current = latest.current;
             playback.current.select(current.videoId, current.seconds, current.playRequest > 0);
             setReady(true);
           },
           onStateChange: (event: { data: number }) => {
-            if (!cancelled) playingChange.current(event.data === 1 || event.data === 3);
+            if (!cancelled) playingChange.current?.(event.data === 1 || event.data === 3);
           },
           onPlaybackRateChange: (event: { data: number }) => {
-            if (!cancelled) rateChange.current(event.data);
+            if (!cancelled) rateChange.current?.(event.data);
           },
-          onError: () => { if (!cancelled) { setError(true); playingChange.current(false); } },
+          onError: () => { if (!cancelled) { setError(true); playingChange.current?.(false); } },
         },
       });
     }).catch(() => { if (!cancelled) setError(true); });
@@ -87,7 +87,7 @@ export function LearningPlayer({ videoId, seconds, playRequest, ref, onPlayingCh
     <div ref={host} className="tt-player-host" hidden={!videoId || error} />
     {(!videoId || error || !ready) && <div className="tt-player-placeholder" role="status">
       <PlayCircle size={40} strokeWidth={1.2} />
-      <p>{error ? m['tubitle.library.playerError']() : videoId ? m['tubitle.library.playerLoading']() : m['tubitle.library.selectRecord']()}</p>
+      <p>{error ? m['tubitle.library.playerError']() : videoId ? m['tubitle.library.playerLoading']() : idleMessage ?? m['tubitle.library.selectRecord']()}</p>
       {error && <button type="button" onClick={() => setAttempt(value => value + 1)}>{m['tubitle.library.retry']()}</button>}
     </div>}
   </div>;

@@ -1,18 +1,12 @@
-import { createFileRoute } from '@tanstack/react-router';
-
-import { m } from '@/paraglide/messages.js';
-import { getLocale } from '@/paraglide/runtime.js';
-import { LearningLibrary } from '@/blocks/learning-library';
+import { createFileRoute, redirect } from '@tanstack/react-router';
 
 export const Route = createFileRoute('/settings/')({
-  loader: () => ({
-    title: m['tubitle.library.title']({}, { locale: getLocale() }),
-  }),
-  head: ({ loaderData }) => ({
-    meta: [
-      { title: loaderData?.title },
-      { name: 'robots', content: 'noindex' },
-    ],
-  }),
-  component: LearningLibrary,
+  beforeLoad: ({ location }) => {
+    throw redirect({
+      to: '/learning-library',
+      search: true,
+      hash: location.hash,
+      replace: true,
+    });
+  },
 });

@@ -714,6 +714,25 @@ export const learningRecord = table(
   ]
 );
 
+export const practiceAttempt = table(
+  'practice_attempt',
+  {
+    id: varchar191('id').primaryKey(),
+    userId: varchar191('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    recordId: varchar191('record_id')
+      .notNull()
+      .references(() => learningRecord.id, { onDelete: 'cascade' }),
+    result: varchar191('result').notNull(),
+    createdAt: timestamp('created_at', { fsp: 3 }).notNull(),
+  },
+  (t) => [
+    index('idx_practice_attempt_user_created').on(t.userId, t.createdAt),
+    index('idx_practice_attempt_record').on(t.recordId),
+  ]
+);
+
 export type LearningRecord = typeof learningRecord.$inferSelect;
 export type NewLearningRecord = typeof learningRecord.$inferInsert;
 

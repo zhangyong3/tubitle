@@ -21,6 +21,6 @@ export function FeatureGate({
 }) {
   const features = useUserFeatures();
   if (!features.loaded) return null;
-  if (!features[feature]) return <Navigate to="/settings" replace />;
+  if (!features[feature]) return <Navigate to="/learning-library" replace />;
   return children;
 }

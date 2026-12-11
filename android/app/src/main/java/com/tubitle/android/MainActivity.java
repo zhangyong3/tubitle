@@ -44,6 +44,7 @@ public final class MainActivity extends Activity {
     private final CaptionTranslator translator = new CaptionTranslator();
     private WebView web;
     private YouTubeCaptions youtubeCaptions;
+    private TranscriptDownload transcriptDownload;
     private FrameLayout content;
     private View fullscreen;
     private WebChromeClient.CustomViewCallback fullscreenCallback;
@@ -56,6 +57,7 @@ public final class MainActivity extends Activity {
     public void onCreate(Bundle savedState) {
         super.onCreate(savedState);
         web = new WebView(this);
+        transcriptDownload = new TranscriptDownload(this, web, workers);
         web.setBackgroundColor(Color.rgb(252, 251, 254));
         web.getSettings().setJavaScriptEnabled(true);
         web.getSettings().setDomStorageEnabled(true);
@@ -246,6 +248,7 @@ public final class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if (transcriptDownload.onActivityResult(request, result, data)) return;
         if (request != PICK_FILE || fileCallback == null) return;
         ValueCallback<Uri[]> callback = fileCallback;
         fileCallback = null;
@@ -282,7 +285,8 @@ public final class MainActivity extends Activity {
             if (!"https".equals(uri.getScheme()) || !Uri.parse(SITE).getHost().equals(uri.getHost())
                     || path == null || !path.startsWith(PREFIX)) return null;
             String name = path.substring(PREFIX.length());
-            if (Arrays.asList("index.html", "app.js", "app.css", "shared-panel.js").contains(name)) return asset(name);
+            if (Arrays.asList("index.html", "app.js", "app.css", "shared-panel.js", "watch-tools.js", "transcript-pdf.js").contains(name)
+                    || name.matches("pdf-fonts/[a-zA-Z0-9_.-]+")) return asset(name);
             boolean appRequest = false;
             for (java.util.Map.Entry<String, String> header : request.getRequestHeaders().entrySet()) {
                 if ("origin".equalsIgnoreCase(header.getKey()) && !SITE.equals(header.getValue()))
@@ -296,8 +300,16 @@ public final class MainActivity extends Activity {
             if (!"GET".equals(request.getMethod())) return json(405, "{\"message\":\"Method not allowed\"}");
             try {
                 return switch (name) {
-                    case "youtube-channel", "youtube-search", "youtube-video" -> youtubeRequest(name, uri);
+                    case "youtube-channel", "youtube-search", "youtube-video", "youtube-comments" -> youtubeRequest(name, uri);
                     case "youtube-captions" -> requestYouTubeCaptions(uri);
+                    case "save-transcript" -> {
+                        String token = uri.getQueryParameter("token");
+                        String title = uri.getQueryParameter("title");
+                        if (token == null || !token.matches("[a-f0-9-]{36}") || title == null || title.length() > 120)
+                            yield json(400, "{}");
+                        runOnUiThread(() -> transcriptDownload.save(token, title));
+                        yield json(200, "{}");
+                    }
                     case "dictionary" -> dictionary(uri);
                     case "translate" -> translate(uri);
                     case "capabilities" -> json(200, new JSONObject().put("localTranslation", translator.available()).toString());
@@ -310,7 +322,9 @@ public final class MainActivity extends Activity {
     }
 
     private WebResourceResponse asset(String name) {
-        String mime = name.endsWith(".html") ? "text/html" : name.endsWith(".js") ? "text/javascript" : "text/css";
+        String mime = name.endsWith(".html") ? "text/html" : name.endsWith(".js") ? "text/javascript"
+                : name.endsWith(".css") ? "text/css" : name.endsWith(".json") ? "application/json"
+                : name.endsWith(".png") ? "image/png" : "application/octet-stream";
         try {
             return new WebResourceResponse(mime, "UTF-8", getAssets().open(name));
         } catch (IOException exception) {
@@ -351,6 +365,7 @@ public final class MainActivity extends Activity {
                 case "youtube-channel" -> api.channel(uri);
                 case "youtube-search" -> api.search(uri);
                 case "youtube-video" -> api.video(uri);
+                case "youtube-comments" -> api.comments(uri);
                 default -> throw new IllegalArgumentException();
             };
             return json(200, response.toString());
@@ -429,8 +444,10 @@ public final class MainActivity extends Activity {
             }
             int status = connection.getResponseCode();
             String cookie = connection.getHeaderField("Set-Cookie");
-            if (status < 200 || status >= 300) return new Remote(status, "", null);
-            try (InputStream stream = connection.getInputStream(); ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+            boolean successful = status >= 200 && status < 300;
+            InputStream response = successful ? connection.getInputStream() : connection.getErrorStream();
+            if (response == null) return new Remote(status, "", null);
+            try (InputStream stream = response; ByteArrayOutputStream output = new ByteArrayOutputStream()) {
                 byte[] buffer = new byte[8192];
                 int size;
                 while ((size = stream.read(buffer)) != -1) {

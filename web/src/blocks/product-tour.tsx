@@ -118,7 +118,7 @@ export function ProductTour() {
                   <selected.icon size={20} />
                   <p>{selected.detail}</p>
                 </div>
-                <Link href="/settings" className="tt-text-link">
+                <Link href="/learning-library" className="tt-text-link">
                   {m['tubitle.showcase.try']()}
                   <ArrowRight size={17} />
                 </Link>

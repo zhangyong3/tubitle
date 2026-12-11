@@ -9,7 +9,7 @@ export function CTA() {
       <p className="tt-eyebrow">{m['tubitle.cta.eyebrow']()}</p>
       <h2>{m['landing.cta.headline']()}</h2>
       <p>{m['landing.cta.subheadline']()}</p>
-      <Link href="/settings" className="tt-button">
+      <Link href="/learning-library" className="tt-button">
         {m['landing.cta.button']()}
         <ArrowRight size={18} />
       </Link>

@@ -11,6 +11,7 @@ export const Route = createFileRoute('/robots.txt')({
           'Allow: /',
           'Disallow: /admin',
           'Disallow: /settings',
+          'Disallow: /learning-library',
           'Disallow: /api/',
           'Disallow: /*?*',
           '',

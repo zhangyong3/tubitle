@@ -3,6 +3,14 @@ plugins {
 }
 
 def localTranslation = providers.gradleProperty('withMlKit').orElse('true').get().toBoolean()
+def localProperties = new Properties()
+def localPropertiesFile = rootProject.file('local.properties')
+if (localPropertiesFile.isFile()) {
+    localPropertiesFile.withInputStream { localProperties.load(it) }
+}
+def youtubeKey = providers.gradleProperty('tubitleYouTubeKey')
+    .orElse(providers.environmentVariable('TUBITLE_YOUTUBE_API_KEY'))
+    .orElse(localProperties.getProperty('tubitleYouTubeKey', ''))
 
 android {
     namespace 'com.tubitle.android'
@@ -12,11 +20,11 @@ android {
         applicationId 'com.tubitle.android'
         minSdk 23
         targetSdk 35
-        versionCode 3
-        versionName '0.1.2'
+        versionCode 4
+        versionName '0.1.3'
         buildConfigField 'String', 'SITE_ORIGIN', '"https://tubitle.com"'
         buildConfigField 'String', 'YOUTUBE_API_KEY', '"' +
-            providers.gradleProperty('tubitleYouTubeKey').orElse(providers.environmentVariable('TUBITLE_YOUTUBE_API_KEY')).orElse('').get().replaceAll('[^A-Za-z0-9_-]', '') + '"'
+            youtubeKey.get().replaceAll('[^A-Za-z0-9_-]', '') + '"'
     }
     buildFeatures { buildConfig true }
     compileOptions {
@@ -33,7 +41,7 @@ dependencies {
 def generatedAssets = layout.buildDirectory.dir('generated/panelAssets')
 def bundlePanels = tasks.register('bundlePanels', Exec) {
     workingDir rootProject.projectDir
-    inputs.files(fileTree('../scripts'), fileTree('../../extension/src/shared'), file('../../extension/src/content/captions.ts'), fileTree('../../extension/vendor/mdict-browser'))
+    inputs.files(fileTree('../scripts'), fileTree('../../extension/src/shared'), file('../../extension/src/content/captions.ts'), fileTree('../../extension/vendor/mdict-browser'), fileTree('../../web/src/lib') { include 'notes-pdf*.ts', 'subtitle-ai.ts', 'wordnet.ts' }, file('../../web/scripts/pdf-font-assets.mjs'), file('../../package-lock.json'))
     outputs.dir(generatedAssets)
     commandLine 'node', 'scripts/bundle-panels.mjs', generatedAssets.get().asFile.absolutePath
 }

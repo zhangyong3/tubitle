@@ -27,7 +27,7 @@ export function AppLayout({
   headerExtra,
   profileHref,
   requirePermission,
-  unauthorizedRedirect = '/settings',
+  unauthorizedRedirect = '/learning-library',
 }: {
   children: React.ReactNode;
   navItems: NavItem[];

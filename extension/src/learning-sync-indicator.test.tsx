@@ -26,6 +26,6 @@ it.each(['en', 'ja', 'fr', 'de'])('uses unprefixed account pages for %s', (langu
   setUiLanguage(language);
   const account = renderToStaticMarkup(<LearningSyncStatusView status={{ connected: true, name: 'Mike', pending: 0 }} />);
   const login = renderToStaticMarkup(<LearningSyncStatusView status={{ connected: false, pending: 0 }} />);
-  expect(account).toMatch(/href="https?:\/\/[^/]+\/settings"/);
+  expect(account).toMatch(/href="https?:\/\/[^/]+\/learning-library"/);
   expect(login).toMatch(/href="https?:\/\/[^/]+\/sign-in"/);
 });
