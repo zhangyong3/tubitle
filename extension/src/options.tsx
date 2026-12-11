@@ -21,7 +21,7 @@ import {
 import type { ExtensionSettings, ShortcutSettings, TranslationProvider } from "./shared/types";
 import { selectDictionaryDirectoryFiles } from "./shared/dictionary-directory";
 import { sendMessage } from "./shared/messaging";
-import { KEYLESS_PROVIDERS, isKeylessProvider } from "./shared/service-mode";
+import { DEFAULT_TRANSLATION_PROVIDER, KEYLESS_PROVIDERS, isKeylessProvider } from "./shared/service-mode";
 import { findShortcutConflict, shortcutFromEvent } from "./content/shortcuts";
 
 const categories = [
@@ -61,7 +61,8 @@ const shortcutNames = Object.keys(shortcutLabels) as Array<keyof ShortcutSetting
 const dictionaryLanguages = {
   bing: "主要支持英语和中文",
   youdao: "支持英语、中文、日语、韩语和法语",
-  wordnet: "仅支持英语"
+  wordnet: "仅支持英语",
+  "free-dictionary": "支持多种语言"
 };
 
 export function App({ initialCategory = "general", languageSetup = false, extensionVersion }: {
@@ -100,7 +101,7 @@ export function App({ initialCategory = "general", languageSetup = false, extens
   async function requestApiPermissions(settings: ExtensionSettings, forProvider?: TranslationProvider | "llm"): Promise<boolean> {
     const origins = [
       (forProvider === undefined || forProvider === "microsoft") && settings.serviceMode === "custom" && settings.provider === "microsoft" && settings.microsoftTranslatorKey.trim() && settings.microsoftTranslatorEndpoint,
-      (forProvider === undefined || forProvider === settings.provider) && settings.serviceMode === "custom" && isKeylessProvider(settings.provider) && settings.provider !== "chrome-local" && keylessRequest(settings.provider, "Test", "en", "zh").url,
+      (forProvider === undefined || forProvider === settings.provider) && settings.serviceMode === "custom" && isKeylessProvider(settings.provider) && settings.provider !== "chrome-local" && settings.provider !== DEFAULT_TRANSLATION_PROVIDER && keylessRequest(settings.provider, "Test", "en", "zh").url,
       (forProvider === undefined || forProvider === "llm") && settings.analysisServiceMode === "custom" && settings.llmApiKey.trim() && settings.llmBaseUrl
     ].filter((value): value is string => typeof value === "string" && !!value).map((value) => {
       const url = new URL(value);
@@ -292,7 +293,7 @@ export function App({ initialCategory = "general", languageSetup = false, extens
               <option value="google">Google Cloud Translation</option></optgroup>
             </select>
           </div>
-          <p className="hint">{t("默认使用 Chrome Translator，无需填写 API Key。自备 API 的密钥仅保存在本机浏览器，不会上传到 Tubitle。")}</p>
+          <p className="hint">{t("默认使用 Microsoft Edge 翻译，无需填写 API Key。自备 API 的密钥仅保存在本机浏览器，不会上传到 Tubitle。")}</p>
           {form.provider === "hy-mt-local" ? <p className="hint">{t("由 Tubitle 提供字幕翻译，受账号套餐额度限制。")}</p> : isKeylessProvider(form.provider) ? <>
           <p className="hint">{form.provider === "chrome-local" ? t("翻译在本机运行。需桌面 Chrome 138 或更新版本；首次使用需要点击测试并下载语言包，视频页面也可能需要点击播放以完成初始化。") : t("无需填写 Key，字幕会发送到所选服务。服务可能限流或变更；不可用时请切换引擎。点击测试可授予该服务域名的访问权限。")}</p>
           <div className="actions"><button className="secondary" type="button" onClick={() => void testProvider(form.provider)}>{t("测试翻译引擎")}</button></div>
@@ -517,7 +518,7 @@ export function App({ initialCategory = "general", languageSetup = false, extens
 if (typeof document !== "undefined") {
   initializeI18n(true);
   createRoot(document.getElementById("root")!).render(
-    <App initialCategory={location.hash === "#dictionary" ? "dictionary" : "general"}
+    <App initialCategory={location.hash === "#services" ? "services" : location.hash === "#dictionary" ? "dictionary" : "general"}
       languageSetup={location.hash === "#language"} extensionVersion={chrome.runtime.getManifest().version} />
   );
 }

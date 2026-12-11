@@ -47,7 +47,7 @@ it('fails explicitly instead of showing the wrong language when translation fail
 it('uses the selected Chrome Translator with the exact target from settings', async () => {
   const translate = vi.fn(async () => '学ぶ');
   const availability = vi.fn(async () => 'available');
-  vi.stubGlobal('chrome', { storage: { local: { get: async () => ({ settings: { ...DEFAULT_SETTINGS, targetLanguage: 'ja' } }) } } });
+  vi.stubGlobal('chrome', { storage: { local: { get: async () => ({ settings: { ...DEFAULT_SETTINGS, provider: 'chrome-local', targetLanguage: 'ja' } }) } } });
   vi.stubGlobal('Translator', { availability, create: async () => ({ translate }) });
   expect(await translateDictionaryText('学习', 'zh', 'ja', signal())).toBe('学ぶ');
   expect(availability).toHaveBeenCalledWith({ sourceLanguage: 'zh', targetLanguage: 'ja' });

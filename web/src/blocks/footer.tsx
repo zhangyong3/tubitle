@@ -14,6 +14,10 @@ export function Footer() {
               label: m['tubitle.dictionaryGuide.nav'](),
               href: '/offline-dictionary',
             },
+            {
+              label: 'FreeDictionaryAPI.com',
+              href: 'https://freedictionaryapi.com/',
+            },
           ],
         },
         {

@@ -296,8 +296,11 @@ window.navigateBack = navigateBack;
 function openSheet(title, kind, action) {
   lookupEpoch++;
   sheet.dataset.kind = kind;
+  sheet.setAttribute("aria-label", title);
   const heading = node("header");
-  const close = iconButton("close", "关闭", closeSheet);
+  const close = kind === "comments"
+    ? iconButton("back", "返回播放页", closeSheet)
+    : iconButton("close", "关闭", closeSheet);
   heading.append(close, node("h1", title));
   if (action) heading.append(action);
   const body = node("div", null, "result");
@@ -307,6 +310,7 @@ function openSheet(title, kind, action) {
 }
 
 function closeSheet() {
+  const returnFromComments = sheet.open && sheet.dataset.kind === "comments";
   lookupEpoch++;
   analysisController?.abort();
   analysisController = null;
@@ -315,6 +319,7 @@ function closeSheet() {
   for (const url of audioUrls) URL.revokeObjectURL(url);
   audioUrls = [];
   if (sheet.open) sheet.close();
+  if (returnFromComments && screen === "watch") followActiveCue();
 }
 
 sheet.addEventListener("cancel", (event) => {
@@ -562,13 +567,25 @@ function watch(id, title, channel = "", details = {}) {
   };
   video = lesson;
   navigate("watch");
-  if (!title) {
-    void discoveryRequest("video", { id }).then((entry) => {
+  void loadWatchMetadata(lesson, Boolean(title));
+}
+
+async function loadWatchMetadata(lesson, hasTitle) {
+  try {
+    if (!hasTitle) {
+      const entry = await discoveryRequest("video", { id: lesson.id });
       if (screen !== "watch" || video !== lesson) return;
       Object.assign(lesson, entry);
       lesson.paintMetadata();
-    }).catch(() => {});
-  }
+    }
+    if (!channelCode.test(lesson.channelId || "")) return;
+    const savedChannel = channels.find((channel) => channel.id === lesson.channelId);
+    const logo = savedChannel?.avatar || (await discoveryRequest("channel", {
+      channel: lesson.channelId,
+      view: "summary",
+    })).avatar;
+    if (screen === "watch" && video === lesson && logo) lesson.paintChannelLogo(logo);
+  } catch { /* Keep the available video details when discovery fails. */ }
 }
 
 window.receiveSharedVideo = (text) => {
@@ -966,24 +983,31 @@ function renderWatch() {
   $("bar").replaceChildren();
   main.append(mountPlayer(lesson.id));
   const details = node("section", null, "watch-details");
-  const heading = node("div", null, "watch-heading");
-  const title = node("h1");
+  const title = node("h1", null, "watch-title");
+  const logo = node("img", null, "watch-channel-logo");
+  logo.alt = "";
+  logo.hidden = true;
+  logo.addEventListener("load", () => { logo.hidden = false; });
+  logo.addEventListener("error", () => { logo.hidden = true; });
   const metadata = node("p", null, "watch-metadata");
+  const comments = button("评论", () => {
+    const body = openSheet("评论", "comments");
+    commentList(lesson, body);
+  }, "quiet watch-action");
   const more = button("更多", () => {
     const body = openSheet(lesson.title, "video-details");
-    body.append(node("p", metadata.textContent, "muted"));
+    body.append(node("p", [lesson.channel, metadata.textContent].filter(Boolean).join(" · "), "muted"));
     if (lesson.description) body.append(node("p", lesson.description, "video-description"));
     body.append(link("在 YouTube 打开 ↗", "https://www.youtube.com/watch?v=" + lesson.id));
-  }, "quiet watch-more");
-  heading.append(iconButton("back", "返回", navigateBack), title);
-  details.append(heading, row(metadata, more));
+  }, "quiet watch-action");
+  details.append(title, row(logo, metadata, comments, more));
   main.append(details);
+  lesson.paintChannelLogo = (url) => { logo.src = url; };
   lesson.paintMetadata = () => {
     title.textContent = lesson.title;
     const format = new Intl.NumberFormat("zh-CN", { notation: "compact", maximumFractionDigits: 1 });
     const date = new Date(lesson.published);
     metadata.textContent = [
-      lesson.channel,
       lesson.views && format.format(Number(lesson.views)) + "次观看",
       lesson.likes && format.format(Number(lesson.likes)) + " 次赞",
       Number.isFinite(date.getTime()) && date.toLocaleDateString("zh-CN"),
@@ -991,43 +1015,8 @@ function renderWatch() {
   };
   lesson.paintMetadata();
 
-  const tabs = node("div", null, "watch-tabs");
-  tabs.setAttribute("role", "tablist");
-  tabs.setAttribute("aria-label", "视频内容");
   const panel = node("section", null, "pane watch-subtitles");
-  const comments = node("section", null, "watch-comments");
-  const tabItems = [
-    ["watch-transcript", "双语字幕", panel],
-    ["watch-comments", "评论", comments],
-  ];
-  function selectTab(selected) {
-    lesson.activeTab = selected;
-    for (let index = 0; index < tabItems.length; index++) {
-      const [, , region] = tabItems[index];
-      const tab = tabs.children[index];
-      region.hidden = index !== selected;
-      tab.setAttribute("aria-selected", String(index === selected));
-    }
-    if (selected === 0) {
-      startVisibleTranslations();
-      followActiveCue();
-    } else {
-      stopVisibleTranslations();
-      if (!lesson.commentsLoaded && !comments.childElementCount)
-        commentList(lesson, comments);
-    }
-  }
-  tabItems.forEach(([id, label, region], index) => {
-    const tab = button(label, () => selectTab(index));
-    tab.id = id + "-tab";
-    tab.setAttribute("role", "tab");
-    tab.setAttribute("aria-controls", id);
-    region.id = id;
-    region.setAttribute("role", "tabpanel");
-    region.setAttribute("aria-labelledby", tab.id);
-    tabs.append(tab);
-  });
-  main.append(tabs, panel, comments);
+  main.append(panel);
   lesson.ai = new TubitleWatchTools.AiSubtitleSession(
     () => {
       if (screen !== "watch" || video !== lesson) return;
@@ -1037,7 +1026,13 @@ function renderWatch() {
     (message) => { if (screen === "watch" && video === lesson) toast(message); },
     (request) => requestWatchAi(lesson, request),
   );
-  panel.append(watchToolbar(lesson));
+  const subtitleHeading = node("h2", "双语字幕");
+  subtitleHeading.id = "watch-subtitle-heading";
+  panel.setAttribute("aria-labelledby", subtitleHeading.id);
+  const { toolbar, status } = watchToolbar(lesson);
+  const subtitleHeader = node("div", null, "watch-subtitle-header");
+  subtitleHeader.append(subtitleHeading, toolbar);
+  panel.append(subtitleHeader, status);
   const options = node("details", null, "caption-options");
   options.append(
     node("summary", "字幕与播放选项"),
@@ -1061,7 +1056,6 @@ function renderWatch() {
   );
   cueList = node("ol", null, "transcript");
   panel.append(cueList, options);
-  selectTab(0);
   void requestAutomaticCaptions(lesson);
 }
 
@@ -1084,7 +1078,6 @@ function commentList(lesson, container, parent) {
         video: lesson.id, ...(parent ? { parent } : {}), ...(page ? { page } : {}),
       });
       if (screen !== "watch" || video !== lesson || !list.isConnected) return;
-      if (!parent) lesson.commentsLoaded = true;
       for (const comment of response.items) {
         if (ids.has(comment.id)) continue;
         ids.add(comment.id);
@@ -1159,7 +1152,7 @@ function watchToolbar(lesson) {
     followActiveCue();
   });
   for (const control of [ai, mode, pdf, follow]) control.classList.add("watch-tool");
-  toolbar.append(ai, mode, pdf, follow, status);
+  toolbar.append(ai, mode, pdf, follow);
   lesson.paintToolbar = () => {
     const busy = TubitleWatchTools.isAiSubtitleBusy(lesson.ai.state.status);
     const available = Boolean(lesson.aiInput);
@@ -1186,7 +1179,7 @@ function watchToolbar(lesson) {
     if (cueList?.isConnected) cueList.hidden = lesson.mode === "hidden" && Boolean(lesson.cues.length);
   };
   lesson.paintToolbar();
-  return toolbar;
+  return { toolbar, status };
 }
 
 function requireWatchAccount(message) {
@@ -1424,7 +1417,7 @@ function updateCue(seconds) {
 
 function followActiveCue() {
   const line = cueList.children[activeCue];
-  if (line && preferences.autoFollow !== false && video.activeTab === 0 && !cueList.hidden && !sheet.open) {
+  if (line && preferences.autoFollow !== false && !cueList.hidden && !sheet.open) {
     const bounds = cueList.getBoundingClientRect();
     const item = line.getBoundingClientRect();
     if (item.top < bounds.top) cueList.scrollTop += item.top - bounds.top;
@@ -1508,7 +1501,7 @@ function stopVisibleTranslations() {
 
 function startVisibleTranslations() {
   if (!("IntersectionObserver" in window) || visibleObserver || !cueList?.children.length ||
-      video.activeTab !== 0 || video.mode !== "bilingual" || !video.cues.length) return;
+      video.mode !== "bilingual" || !video.cues.length) return;
   const list = cueList;
   const visible = new Set();
   visibleObserver = new IntersectionObserver((entries) => {
@@ -1542,7 +1535,7 @@ async function translateVisibleCues(start) {
 async function translateCue(index) {
   const lesson = video;
   const cue = lesson?.cues[index];
-  if (!cue || cue.text.length > 1200 || lesson.mode !== "bilingual" || lesson.activeTab !== 0 ||
+  if (!cue || cue.text.length > 1200 || lesson.mode !== "bilingual" ||
       lesson.ai?.state.enabled) return;
   const key = translationKey(cue);
   let state = translations.get(key);

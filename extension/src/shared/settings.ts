@@ -3,7 +3,7 @@ import { normalizeOnlineDictionaries } from "./online-dictionaries";
 import { normalizeCustomDictionaries } from "./custom-dictionaries";
 import { resolveUiLanguage } from "./ui-language";
 declare const __TUBITLE_TRANSLATION_URL__: string | undefined;
-import { serviceMode, translationProvider, TUBITLE_SUBTITLE_SERVICE_ENABLED } from "./service-mode";
+import { DEFAULT_TRANSLATION_PROVIDER, serviceMode, translationProvider, TUBITLE_SUBTITLE_SERVICE_ENABLED } from "./service-mode";
 import { DEFAULT_HISTORY_RETENTION_DAYS, normalizeHistoryDays } from "./history-retention";
 import type { ExtensionSettings, ShortcutSettings } from "./types";
 
@@ -26,7 +26,7 @@ export const DEFAULT_SETTINGS: ExtensionSettings = {
   hoverPause: true,
   resumeAfterHover: true,
   autoReturnToSubtitlesSeconds: 10,
-  provider: "chrome-local",
+  provider: DEFAULT_TRANSLATION_PROVIDER,
   tubitleBaseUrl: typeof __TUBITLE_TRANSLATION_URL__ === "string" ? __TUBITLE_TRANSLATION_URL__ : "http://127.0.0.1:18081",
   tubitleApiKey: "",
   microsoftTranslatorKey: "",
@@ -132,7 +132,7 @@ export async function getSettings(): Promise<ExtensionSettings> {
     analysisServiceMode: serviceMode(saved?.analysisServiceMode ?? saved?.serviceMode),
     onlineDictionaries: normalizeOnlineDictionaries(saved?.onlineDictionaries),
     customDictionaries,
-    provider: translationProvider(subtitleMode, !TUBITLE_SUBTITLE_SERVICE_ENABLED && requestedMode === "tubitle" ? "chrome-local" : saved?.provider || DEFAULT_SETTINGS.provider),
+    provider: translationProvider(subtitleMode, !TUBITLE_SUBTITLE_SERVICE_ENABLED && requestedMode === "tubitle" ? DEFAULT_TRANSLATION_PROVIDER : saved?.provider || DEFAULT_SETTINGS.provider),
     historyRetentionDays: normalizeHistoryDays(saved?.historyRetentionDays),
     learningLanguage: normalizeLearningLanguage(saved?.learningLanguage),
     autoReturnToSubtitlesSeconds: normalizeAutoReturnSeconds(saved?.autoReturnToSubtitlesSeconds),
@@ -168,7 +168,7 @@ export async function updateSettings(
     analysisServiceMode: serviceMode(patch.analysisServiceMode ?? current.analysisServiceMode),
     onlineDictionaries: normalizeOnlineDictionaries(patch.onlineDictionaries ?? current.onlineDictionaries),
     customDictionaries: normalizeCustomDictionaries(patch.customDictionaries ?? current.customDictionaries),
-    provider: translationProvider(subtitleMode, !TUBITLE_SUBTITLE_SERVICE_ENABLED && requestedMode === "tubitle" ? "chrome-local" : patch.provider ?? current.provider),
+    provider: translationProvider(subtitleMode, !TUBITLE_SUBTITLE_SERVICE_ENABLED && requestedMode === "tubitle" ? DEFAULT_TRANSLATION_PROVIDER : patch.provider ?? current.provider),
     historyRetentionDays: normalizeHistoryDays(patch.historyRetentionDays ?? current.historyRetentionDays),
     learningLanguage: normalizeLearningLanguage(patch.learningLanguage ?? current.learningLanguage),
     autoReturnToSubtitlesSeconds: normalizeAutoReturnSeconds(patch.autoReturnToSubtitlesSeconds ?? current.autoReturnToSubtitlesSeconds),

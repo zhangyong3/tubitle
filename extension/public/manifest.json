@@ -11,6 +11,7 @@
     "https://*.googlevideo.com/*",
     "https://tmt.tencentcloudapi.com/*",
     "https://api.cognitive.microsofttranslator.com/*",
+    "https://edge.microsoft.com/*",
     "https://translation.googleapis.com/*",
     "https://en-word.net/*"
   ],

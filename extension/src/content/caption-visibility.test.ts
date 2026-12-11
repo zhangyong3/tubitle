@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { DEFAULT_SETTINGS } from "../shared/settings";
+import type { CaptionSentence } from "../shared/types";
 
 // Exercise the retained account/quota flows independently of the closed public entry.
 vi.mock('../shared/service-mode', async (importOriginal) => ({
@@ -9,6 +10,9 @@ vi.mock('../shared/service-mode', async (importOriginal) => ({
 const fixture = vi.hoisted(() => ({
   storageListeners: [] as Array<(changes: Record<string, { oldValue?: unknown; newValue?: unknown }>, area: string) => void>,
   showTranslationError: vi.fn(),
+  switchTranslation: undefined as (() => void) | undefined,
+  onLookup: undefined as ((word: string, sentence: CaptionSentence, offset: number) => void) | undefined,
+  lookupWord: vi.fn(),
   setPanelVisible: vi.fn(),
   aiNotice: vi.fn(),
   onAiSubtitles: undefined as (() => void) | undefined,
@@ -41,6 +45,10 @@ vi.mock("./player-notice", () => ({
 }));
 vi.mock("./overlay", () => ({
   SubtitleOverlay: class {
+    constructor(handlers: { onSwitchTranslation: () => void; onLookup: NonNullable<typeof fixture.onLookup> }) {
+      fixture.switchTranslation = handlers.onSwitchTranslation;
+      fixture.onLookup = handlers.onLookup;
+    }
     setCaptionsVisible = fixture.setCaptionsVisible;
     setEnabled = fixture.setOverlayEnabled;
     setChineseVisible() {}
@@ -85,6 +93,7 @@ vi.mock("./learning-panel", () => ({
     setPlaybackActive = fixture.setPlaybackActive;
     setSnapshot = fixture.setSnapshot;
     openTab = fixture.openTab;
+    lookupWord = fixture.lookupWord;
     setActive = fixture.setActive;
     setTranslation = fixture.setTranslation;
     updateLayout() {}
@@ -166,6 +175,31 @@ async function openFixture(url = "https://www.youtube.com/watch?v=test") {
   };
   return { tick, location, document, video, button, publishTracks, endPlayback, setDisplay, runtime, scheduleFrame, setPressed: (value: string) => { pressed = value; } };
 }
+
+it("speaks the caption lookup word locally before opening the dictionary", async () => {
+  const remoteVoice = { name: "Cloud English", lang: "en-US", localService: false };
+  const noveltyVoice = { name: "Albert", lang: "en-US", localService: true };
+  const legacyVoice = { name: "Eddy (English (United States))", lang: "en-US", localService: true };
+  const localVoice = { name: "Samantha", lang: "en-US", localService: true };
+  const getVoices = vi.fn(() => [remoteVoice, noveltyVoice, legacyVoice, localVoice]);
+  const speak = vi.fn();
+  vi.stubGlobal("speechSynthesis", { getVoices, speak, cancel: vi.fn() });
+  vi.stubGlobal("SpeechSynthesisUtterance", class { constructor(readonly text: string) {} });
+  const { setPressed, tick } = await openFixture();
+  setPressed("true");
+  tick();
+
+  fixture.onLookup!("NASA", fixture.sentences[0]!, 12);
+
+  expect(speak).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ text: "NASA", lang: "en-US", voice: localVoice }));
+  expect(speak).toHaveBeenCalledBefore(fixture.lookupWord);
+  expect(fixture.lookupWord).toHaveBeenCalledWith("nasa", expect.objectContaining({ sourceLanguage: "en" }));
+
+  getVoices.mockReturnValue([remoteVoice]);
+  fixture.onLookup!("Sentence", fixture.sentences[0]!, 18);
+  expect(speak).toHaveBeenCalledTimes(1);
+  expect(fixture.lookupWord).toHaveBeenLastCalledWith("sentence", expect.objectContaining({ sourceLanguage: "en" }));
+});
 
 it("drops the old UI, listeners, and frame loop after the extension is reloaded", async () => {
   const { tick, publishTracks, runtime, scheduleFrame, setPressed } = await openFixture();
@@ -486,6 +520,22 @@ it("retries a failed caption load when CC is opened and shows only the original 
   }
 });
 
+
+it("opens engine settings after a provider fails and re-translates the active caption when it changes", async () => {
+  const { runtime, setDisplay, setPressed, tick } = await openFixture();
+  await setDisplay({ serviceMode: "custom", provider: "edge-free" });
+  fixture.sendTranslation.mockRejectedValue(new Error("Failed to fetch"));
+  setPressed("true");
+  tick();
+  await vi.waitFor(() => expect(fixture.showTranslationError).toHaveBeenCalledWith("one", "Failed to fetch"));
+  fixture.switchTranslation?.();
+  expect(runtime.sendMessage).toHaveBeenCalledWith({ type: "OPEN_TRANSLATION_SETTINGS" });
+
+  fixture.sendTranslation.mockResolvedValue("新译文");
+  await setDisplay({ provider: "google-free" });
+  await vi.waitFor(() => expect(fixture.setTranslation).toHaveBeenCalledWith("one", "新译文"));
+  expect(fixture.sendTranslation).toHaveBeenCalledWith(expect.objectContaining({ provider: "google-free" }), expect.anything());
+});
 
 it("shows quota exhaustion inline without opening a dialog", async () => {
   const { tick, video, setPressed } = await openFixture();

@@ -1,4 +1,5 @@
 import { dictionaryWordAtOffset } from "../shared/dictionary-lookup";
+import { speakDictionaryWord } from "../shared/dictionary-speech";
 import { CommentDictionary } from "./comment-dictionary";
 import { analysisSections } from "../shared/analysis-layout";
 import { streamSentenceAnalysis } from "../shared/analysis-stream";
@@ -275,12 +276,15 @@ export class YouTubeComments {
     if (!caret) return;
     const node = caret.startContainer;
     if (node.nodeType !== Node.TEXT_NODE || !row.body.contains(node)) return;
-    const token = dictionaryWordAtOffset(node.textContent ?? "", caret.startOffset);
+    const text = node.textContent ?? "";
+    const token = dictionaryWordAtOffset(text, caret.startOffset);
     if (!token) return;
     const range = document.createRange();
     range.setStart(node, token.start);
     range.setEnd(node, token.end);
     if (this.disconnected(undefined)) return;
+    const language = (node.parentElement?.closest<HTMLElement>("[lang]:not(html)")?.lang || this.settings?.learningLanguage);
+    speakDictionaryWord(text.slice(token.start, token.end), language);
     this.dictionary.open(token.word, range.getBoundingClientRect());
   };
 
@@ -290,7 +294,6 @@ export class YouTubeComments {
     if (container !== this.container) {
       this.observer.disconnect();
       this.container?.removeEventListener("dblclick", this.lookupCommentWord);
-      this.dictionary.close();
       this.container = container ?? undefined;
       if (container) {
         this.observer.observe(container, { childList: true, subtree: true, characterData: true });

@@ -6,7 +6,7 @@ afterEach(()=>vi.unstubAllGlobals());
 it('preserves empty multi-selection and migrates absent settings to WordNet',()=>{
  expect(normalizeOnlineDictionaries(undefined)).toEqual(['wordnet']);
  expect(normalizeOnlineDictionaries([])).toEqual([]);
- expect(normalizeOnlineDictionaries(['youdao','bogus','bing','youdao'])).toEqual(['bing','youdao']);
+ expect(normalizeOnlineDictionaries(['youdao','bogus','bing','youdao','free-dictionary'])).toEqual(['bing','youdao','free-dictionary']);
 });
 it('uses known subtitle language rather than treating every Latin word as English',()=>{
  expect(dictionaryLanguage('bonjour','fr-FR')).toBe('fr');
@@ -82,6 +82,59 @@ it.each(LANGUAGES.map(([code]) => code))('routes the %s subtitle language to sup
   const expected = code === 'zh-TW' ? 'zh' : code;
   expect(dictionaryQueryLanguage('bing', code)).toBe(['zh', 'en'].includes(expected) ? expected : undefined);
   expect(dictionaryQueryLanguage('youdao', code)).toBe(['zh', 'en', 'ja', 'ko', 'fr'].includes(expected) ? expected : undefined);
+  expect(dictionaryQueryLanguage('free-dictionary', code)).toBe(expected);
+});
+
+it('looks up a phrase in Free Dictionary API and keeps the Wiktionary entry link', async () => {
+  const fetch = vi.fn(async () => Response.json({
+    word: 'point de vue',
+    source: { url: 'https://en.wiktionary.org/wiki/point_de_vue#French' },
+    entries: [{
+      language: { code: 'fr', name: 'French' },
+      partOfSpeech: 'noun',
+      pronunciations: [
+        { type: 'ipa', text: '/pwɛ̃ də vy/' },
+        { type: 'ipa', text: '/pwɛ̃ də vy/' },
+        { type: 'enpr', text: 'unused pronunciation' },
+      ],
+      senses: [{
+        definition: 'point of view',
+        examples: ['De mon point de vue.'],
+        quotes: [{ text: 'unused quotation' }],
+        subsenses: [{ definition: 'viewpoint' }],
+      }],
+    }],
+  }));
+  vi.stubGlobal('fetch', fetch);
+
+  const result = await lookupDictionaryWithFallback('free-dictionary', 'point de vue', 'fr-FR', new AbortController().signal);
+  expect(fetch).toHaveBeenCalledWith('https://freedictionaryapi.com/api/v1/entries/fr/point%20de%20vue',
+    expect.objectContaining({ method: 'GET', credentials: 'omit', redirect: 'error', signal: expect.any(AbortSignal) }));
+  expect(result).toEqual({
+    language: 'fr',
+    lemma: 'point de vue',
+    phonetics: ['/pwɛ̃ də vy/'],
+    senses: [
+      { partOfSpeech: 'noun', definitions: ['point of view'], examples: ['De mon point de vue.'] },
+      { partOfSpeech: 'noun', definitions: ['viewpoint'], examples: [] },
+    ],
+    sourceUrl: 'https://en.wiktionary.org/wiki/point_de_vue#French',
+    sourceLanguageName: 'French',
+  });
+});
+
+it('shows a Free Dictionary miss for empty entries or 404 and allows retry after rate limiting', async () => {
+  const fetch = vi.fn()
+    .mockResolvedValueOnce(new Response(null, { status: 429 }))
+    .mockResolvedValueOnce(Response.json({ word: 'missing-dictionary-word', entries: [] }))
+    .mockResolvedValueOnce(new Response(null, { status: 404 }));
+  vi.stubGlobal('fetch', fetch);
+  const lookup = () => lookupDictionaryWithFallback('free-dictionary', 'missing-dictionary-word', 'auto', new AbortController().signal);
+  await expect(lookup()).rejects.toThrow('词典暂不可用');
+  await expect(lookup()).resolves.toEqual({ lemma: 'missing-dictionary-word', language: 'en', senses: [] });
+  await expect(lookup()).resolves.toEqual({ lemma: 'missing-dictionary-word', language: 'en', senses: [] });
+  expect(fetch).toHaveBeenCalledTimes(3);
+  expect(dictionaryUrl('free-dictionary', 'vantage point', 'en')).toBe('https://en.wiktionary.org/wiki/vantage_point');
 });
 
 it.each([

@@ -11,6 +11,18 @@ export function languageFamily(language: string): string {
   return language.toLowerCase().split("-")[0]!;
 }
 
+export function dictionaryLanguage(word: string, track = ""): string {
+  const family = languageFamily(track);
+  if (/[\u3040-\u30ff]/u.test(word)) return "ja";
+  if (/[\uac00-\ud7af]/u.test(word)) return "ko";
+  if (/\p{Script=Cyrillic}/u.test(word)) return family === "uk" ? "uk" : "ru";
+  if (/\p{Script=Arabic}/u.test(word)) return "ar";
+  if (/\p{Script=Thai}/u.test(word)) return "th";
+  if (/\p{Script=Han}/u.test(word)) return family === "ja" ? "ja" : "zh";
+  // Latin spelling alone cannot distinguish English, French, German, etc.
+  return family || "auto";
+}
+
 // Script detection also protects transcript fallbacks and incorrectly labelled tracks.
 export function sourceLanguage(text: string, trackLanguage = ""): string {
   if (/[\u3040-\u30ff]/u.test(text)) return "ja";

@@ -37,17 +37,7 @@ export class CommentDictionary {
           this.sendLookup();
         } else if (event.data.type === "COLLAPSE_PANEL") this.close();
       }, options);
-      document.addEventListener("pointerdown", (event) => {
-        if (!event.composedPath().includes(host)) this.close();
-      }, { ...options, capture: true });
-      document.addEventListener("keydown", (event) => {
-        if (event.key === "Escape") {
-          event.stopPropagation();
-          this.close();
-        }
-      }, { ...options, capture: true });
       window.addEventListener("resize", () => this.position(), options);
-      window.addEventListener("scroll", () => this.close(), { ...options, passive: true });
       this.localize();
       document.documentElement.append(host);
     }

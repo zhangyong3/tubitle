@@ -579,47 +579,41 @@ dialog .result .dictionary-source strong { color: #56229b; background: var(--pal
 .watch-details {
   position: relative;
   flex: none;
-  padding: 11px 14px 8px;
+  padding: 5px 14px 5px;
   border-radius: 15px 15px 0 0;
   background: var(--back);
   margin-top: -1px;
 }
-.watch-heading { display: flex; align-items: start; gap: 6px; }
-.watch-heading > .icon-button { margin-left: -10px; margin-top: -8px; }
-.watch-heading h1 {
-  min-width: 0;
+.watch-title {
   font-size: 19px;
   line-height: 1.3;
   font-weight: 760;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+  white-space: nowrap;
   overflow: hidden;
-  overflow-wrap: anywhere;
+  text-overflow: ellipsis;
 }
-.watch-details > .row { flex-wrap: nowrap; gap: 6px; margin-top: 1px; }
+.watch-details > .row { flex-wrap: nowrap; gap: 8px; }
+.watch-channel-logo { flex: none; width: 22px; height: 22px; border-radius: 50%; object-fit: cover; }
 .watch-metadata { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13px; color: var(--muted); }
-.watch-more { flex: none; padding: 0 2px 0 8px; min-height: 36px; font-size: 13px; color: var(--ink); }
+.watch-action { flex: none; padding: 0 4px; min-height: 36px; font-size: 13px; color: var(--ink); }
 .video-description { margin-block: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
-.watch-tabs { display: flex; flex: none; padding-inline: 13px; gap: 7px; border-bottom: 1px solid var(--line); }
-.watch-tabs button { position: relative; flex: 1; min-height: 44px; border: 0; border-radius: 0; background: transparent; font-size: 15px; font-weight: 650; color: var(--muted); }
-.watch-tabs button[aria-selected="true"] { color: var(--brand); }
-.watch-tabs button[aria-selected="true"]::after { content: ""; position: absolute; left: 12%; right: 12%; bottom: 0; height: 3px; border-radius: 3px 3px 0 0; background: var(--brand); }
-.view-watch > .watch-subtitles { padding-top: 4px; }
+.view-watch > .watch-subtitles { padding-top: 6px; border-top: 1px solid var(--line); }
+.watch-subtitle-header { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 8px; }
+.watch-subtitle-header h2 { font-size: 20px; font-weight: 760; }
 .watch-subtitles .transcript { margin-top: 4px; }
-.watch-toolbar { display: flex; flex: none; align-items: center; gap: 7px; }
-.watch-tool { box-sizing: border-box; width: 44px; height: 44px; border-radius: 12px; border: 1px solid transparent; color: var(--muted); }
+.watch-toolbar { display: flex; flex: none; align-items: center; gap: 5px; }
+.watch-tool { width: 32px; height: 34px; min-height: 34px; border-radius: 8px; border: 1px solid transparent; color: var(--muted); }
+.watch-tool .icon { width: 17px; height: 17px; }
 .watch-tool[aria-pressed="true"], .watch-tool:first-child:not(:disabled) { background: var(--pale); color: var(--brand); }
 .watch-tool[data-mode="source"] { border-color: var(--line); color: var(--brand); }
 .watch-tool[data-mode="hidden"] { opacity: .55; }
-.watch-tool-status { font-size: 12px; overflow-wrap: anywhere; }
+.watch-tool-status { margin-top: 3px; font-size: 12px; text-align: right; overflow-wrap: anywhere; }
 .watch-tool-status:empty { display: none; }
 .watch-subtitles .cue { grid-template-columns: minmax(34px, 44px) minmax(0, 1fr) 40px; align-items: center; }
 .watch-subtitles .cue-analysis { visibility: hidden; width: 40px; height: 40px; justify-content: center !important; }
 .watch-subtitles .cue.current .cue-analysis { visibility: visible; }
 .watch-subtitles .cue-analysis .icon { width: 21px; height: 21px; }
 .source-only .cue-translation { display: none; }
-.watch-comments { flex: 1; min-height: 0; overflow-y: auto; padding: 7px 14px 18px; }
 .watch-comment { display: flex; align-items: flex-start; gap: 11px; padding: 12px 0; border-bottom: 1px solid var(--line); }
 .watch-comment .avatar { width: 36px; }
 .comment-content { min-width: 0; flex: 1; }
@@ -628,4 +622,4 @@ dialog .result .dictionary-source strong { color: #56229b; background: var(--pal
 .comment-replies .avatar { width: 29px; }
 .more-comments { margin: 12px auto 0; }
 .result a.primary { color: white; }
-.watch-tabs button, .watch-tool { -webkit-tap-highlight-color: transparent; }
+.watch-tool { -webkit-tap-highlight-color: transparent; }

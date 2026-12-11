@@ -323,12 +323,8 @@ function App() {
   }, [hostReady]);
 
   useEffect(() => {
-    if (!EMBEDDED) return;
+    if (!EMBEDDED || LOOKUP_POPUP) return;
     function forwardShortcut(event: KeyboardEvent) {
-      if (LOOKUP_POPUP) {
-        if (event.key === "Escape") postToHost({ source: "tubitle-panel", type: "COLLAPSE_PANEL" });
-        return;
-      }
       const shortcut = playbackShortcutFromEvent(event);
       if (!shortcut || !Object.values(shortcutsRef.current).some((binding) => shortcutsMatch(shortcut, binding))) return;
       event.preventDefault();
@@ -906,6 +902,14 @@ function TranscriptPage({ snapshot, autoFollow, onAutoFollowChange, studyFeedbac
           {t(exportError || studyFeedback?.text || "")}
         </div>
       )}
+      {snapshot?.displayMode === "bilingual" && snapshot.sentences.some(sentence => sentence.translationError && !sentence.translation) && (
+        <div className="transcript-feedback error" role="status">
+          {t("翻译暂时不可用")}{" "}
+          <button type="button" className="translation-settings-action" onClick={() => {
+            void sendMessage({ type: "OPEN_TRANSLATION_SETTINGS" }).catch(() => undefined);
+          }}>{t("切换翻译引擎")}</button>
+        </div>
+      )}
       {snapshot?.displayMode === "hidden" ? null : snapshot?.loading ? (
         <div className="transcript-state">{t("正在读取当前视频字幕…")}</div>
       ) : snapshot?.error ? (
@@ -948,8 +952,8 @@ const TranscriptCueRow = memo(function TranscriptCueRow({ sentence, index, activ
         <span className="timeline-node" aria-hidden="true">{active ? "▶" : ""}</span>
         <span className="transcript-copy">
           <strong>{sentence.text}</strong>
-          {!sentence.translationSkipped && <small className={sentence.translationError ? "translation-error" : ""}>
-            {sentence.translation || t(sentence.translationError || "正在翻译…")}
+          {!sentence.translationSkipped && <small className={sentence.translationError ? "translation-error" : ""} title={sentence.translationError ? t(sentence.translationError) : undefined}>
+            {sentence.translation || t(sentence.translationError ? "翻译暂时不可用" : "正在翻译…")}
           </small>}
         </span>
       </button>

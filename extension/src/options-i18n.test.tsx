@@ -72,7 +72,7 @@ it("combines subtitle services with Chrome selected and removes redundant contro
   expect(html).not.toContain('value="baidu-free"');
   expect(html).not.toContain('value="deepl-free"');
   const providers = html.match(/<select id="provider"[\s\S]*?<\/select>/)?.[0];
-  expect(providers).toContain('value="chrome-local" selected=""');
+  expect(providers).toContain('value="edge-free" selected=""');
   expect(providers).not.toContain('value="hy-mt-local"');
   expect(html).toContain('id="analysis-service-mode"');
 });

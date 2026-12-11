@@ -1,12 +1,16 @@
 import { presentDictionaryResult } from "./shared/dictionary-translation";
 import { persistDictionarySnapshot } from "./shared/dictionary-snapshots";
 import { useEffect, useState } from 'react';
+import { DictionaryPronunciation } from './dictionary-pronunciation';
 import { t } from './shared/i18n';
 import { customDictionaryUrl, parseCustomDictionaryUrl, type CustomDictionary } from './shared/custom-dictionaries';
+import { FREE_DICTIONARY_LICENSE, FREE_DICTIONARY_SITE } from './shared/free-dictionary';
+import { languageFamily } from './shared/languages';
 import { ONLINE_DICTIONARIES, dictionaryQueryLanguage, dictionaryUrl, lookupDictionaryWithFallback, type OnlineDictionary, type OnlineDictionaryResult } from './shared/online-dictionaries';
 import { saveWordNetLookup } from './shared/sidebar-history';
 import { WORDNET_NAME, WORDNET_TERMS, WORDNET_LICENSE, PRINCETON_LICENSE } from './shared/wordnet';
-interface State { result?: OnlineDictionaryResult; error?: string; language?: string; translationError?: string }
+import { lookupWiktionaryRecording, type WiktionaryRecording } from './shared/wiktionary-audio';
+interface State { result?: OnlineDictionaryResult; error?: string; language?: string; translationError?: string; recording?: WiktionaryRecording | null }
 export function OnlineDictionaries({word,language,targetLanguage,providers,customDictionaries = [],offlineConfigured,historyDays,recordId}:{word:string;language:string;targetLanguage:string;providers:OnlineDictionary[];customDictionaries?:CustomDictionary[];offlineConfigured?:boolean;historyDays:number;recordId?:string}) {
   const [states,setStates]=useState<Partial<Record<OnlineDictionary,State>>>({});
   const [retry,setRetry]=useState(0);
@@ -17,13 +21,19 @@ export function OnlineDictionaries({word,language,targetLanguage,providers,custo
       if (!dictionaryQueryLanguage(provider, language)) continue;
       void (async()=>{
         const raw=await lookupDictionaryWithFallback(provider,word,language,controller.signal);
-        const { result, translationError } = provider === "wordnet"
+        const { result, translationError } = provider === "wordnet" || provider === "free-dictionary"
           ? { result: raw, translationError: undefined }
           : await presentDictionaryResult(raw, targetLanguage, controller.signal);
         controller.signal.throwIfAborted();
         setStates(current => ({ ...current, [provider]: { result, language: raw.language, translationError } }));
+        if (provider === 'free-dictionary' && result.senses.length && result.sourceUrl && result.sourceLanguageName) {
+          const recording = await lookupWiktionaryRecording(result.sourceUrl, result.sourceLanguageName, controller.signal)
+            .catch(() => undefined);
+          controller.signal.throwIfAborted();
+          setStates(current => ({ ...current, [provider]: { ...current[provider], recording: recording ?? null } }));
+        }
         if (provider === 'wordnet' && raw.senses.length) await saveWordNetLookup(word, raw, historyDays).catch(() => undefined);
-        if (recordId && result.senses.length && !translationError && !controller.signal.aborted) {
+        if (provider !== 'free-dictionary' && recordId && result.senses.length && !translationError && !controller.signal.aborted) {
           const name = ONLINE_DICTIONARIES.find(([id]) => id === provider)![1];
           const senses = result.senses.slice(0, 6).map(sense => ({ partOfSpeech: sense.partOfSpeech, definitions: sense.definitions.slice(0, 3).map(text => text.slice(0, 300)), examples: sense.examples.slice(0, 1).map(text => text.slice(0, 300)) }));
           await persistDictionarySnapshot(word, { provider, name, language: provider === "wordnet" ? "en" : targetLanguage, lemma: result.lemma, phonetics: result.phonetics?.map(text => text.slice(0, 200)), senses }, historyDays, recordId).catch(() => undefined);
@@ -47,7 +57,7 @@ export function OnlineDictionaries({word,language,targetLanguage,providers,custo
     const name=ONLINE_DICTIONARIES.find(([id])=>id===provider)![1];
     const queryLanguage = dictionaryQueryLanguage(provider, language);
     return <section key={provider} className="dictionary-source" aria-label={t(name)}>
-      <div className="dictionary-source-heading"><h2>{t(name)}</h2>{queryLanguage && <a className="dictionary-external" href={dictionaryUrl(provider,word,state?.language || queryLanguage)} target="_blank" rel="noopener noreferrer" title={t('在词典网站查看')} aria-label={t('在词典网站查看')}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3h7v7m0-7L10 14M10 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-5"/></svg></a>}</div>
+      <div className="dictionary-source-heading"><h2>{t(name)}</h2>{queryLanguage && <a className="dictionary-external" href={result?.sourceUrl || dictionaryUrl(provider,word,state?.language || queryLanguage)} target="_blank" rel="noopener noreferrer" title={t('在词典网站查看')} aria-label={t('在词典网站查看')}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3h7v7m0-7L10 14M10 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-5"/></svg></a>}</div>
       {!queryLanguage ? <p className="status empty">{t('此词典不支持所选词条语言。')}</p>
       : state?.error ? <div className="status error" role="alert">{t(state.error)} <button type="button" onClick={()=>setRetry(value=>value+1)}>{t('重试')}</button></div>
       : !result ? <p className="status" role="status">{t('正在查询词典…')}</p>
@@ -55,7 +65,15 @@ export function OnlineDictionaries({word,language,targetLanguage,providers,custo
       : <>
         {state?.translationError && <div className="status" role="status">{t('释义翻译失败，显示原文。')} {t(state.translationError)} <button type="button" onClick={() => setRetry(value => value + 1)}>{t('重试')}</button></div>}
         {result.lemma!==word && <p className="brand">{t('按原形查到：')}<strong>{result.lemma}</strong></p>}
-        {!!result.phonetics?.length && <p className="brand">{result.phonetics.join(' · ')}</p>}
+        {provider === 'free-dictionary' && result.sourceUrl && result.sourceLanguageName && queryLanguage
+          ? <DictionaryPronunciation
+              key={JSON.stringify([word, result.sourceUrl, queryLanguage])}
+              word={word}
+              language={languageFamily(language) === queryLanguage ? language : queryLanguage}
+              recording={state?.recording}
+              phonetics={result.phonetics}
+            />
+          : !!result.phonetics?.length && <p className="brand">{result.phonetics.join(' · ')}</p>}
         <ol className="wordnet-senses">{result.senses.map((sense,index)=><li key={index}>
           {sense.partOfSpeech && <span className="wordnet-pos">{sense.partOfSpeech}</span>}
           {sense.definitions.map((text,index)=><div key={index}>{text}</div>)}
@@ -67,6 +85,12 @@ export function OnlineDictionaries({word,language,targetLanguage,providers,custo
         <a href={WORDNET_TERMS} target="_blank" rel="noopener noreferrer">{WORDNET_NAME}</a>
         {' / '}<a href={PRINCETON_LICENSE} target="_blank" rel="noopener noreferrer">Princeton WordNet</a>
         {' · '}<a href={WORDNET_LICENSE} target="_blank" rel="noopener noreferrer">CC BY 4.0</a>
+      </p>}
+      {provider === 'free-dictionary' && result?.sourceUrl && !!result.senses.length && <p className="dictionary-credit">
+        <a href={result.sourceUrl} target="_blank" rel="noopener noreferrer">Wiktionary</a>
+        {' · '}<a href={FREE_DICTIONARY_SITE} target="_blank" rel="noopener noreferrer">{name}</a>
+        {' · '}<a href={FREE_DICTIONARY_LICENSE} target="_blank" rel="noopener noreferrer">CC BY-SA 4.0</a>
+        {state?.recording && <> · <a href={state.recording.fileUrl} target="_blank" rel="noopener noreferrer">Wikimedia Commons</a></>}
       </p>}
     </section>;
   })}

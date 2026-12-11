@@ -1,28 +1,21 @@
 import { languageFamily } from './languages';
 import { lookupWordNet } from './wordnet';
+import { FREE_DICTIONARY_NAME, FREE_DICTIONARY_SITE, lookupFreeDictionary, wiktionaryEntryUrl } from './free-dictionary';
+export { dictionaryLanguage } from './languages';
 export const ONLINE_DICTIONARIES = [
   ['bing', '必应词典', 'https://www.bing.com/*'],
   ['youdao', '有道词典', 'https://dict.youdao.com/*'],
   ['wordnet', 'Open English WordNet', 'https://en-word.net/*'],
+  ['free-dictionary', FREE_DICTIONARY_NAME, `${FREE_DICTIONARY_SITE}/*`],
 ] as const;
 export type OnlineDictionary = typeof ONLINE_DICTIONARIES[number][0];
 export function normalizeOnlineDictionaries(value: unknown): OnlineDictionary[] {
   if (!Array.isArray(value)) return ['wordnet'];
   return ONLINE_DICTIONARIES.flatMap(([id]) => value.includes(id) ? [id] : []);
 }
-export function dictionaryLanguage(word: string, track = ''): string {
-  const family = languageFamily(track);
-  if (/[\u3040-\u30ff]/u.test(word)) return 'ja';
-  if (/[\uac00-\ud7af]/u.test(word)) return 'ko';
-  if (/\p{Script=Cyrillic}/u.test(word)) return family === 'uk' ? 'uk' : 'ru';
-  if (/\p{Script=Arabic}/u.test(word)) return 'ar';
-  if (/\p{Script=Thai}/u.test(word)) return 'th';
-  if (/\p{Script=Han}/u.test(word)) return family === 'ja' ? 'ja' : 'zh';
-  // Latin spelling alone cannot distinguish English, French, German, etc.
-  return family || 'auto';
-}
 export function dictionarySupports(provider: OnlineDictionary, language: string): boolean {
   language = languageFamily(language);
+  if (provider === 'free-dictionary') return /^[a-z]{2,3}$/.test(language) && language !== 'und';
   return provider === 'wordnet' ? language === 'en' : provider === 'bing' ? ['en', 'zh'].includes(language) : ['en', 'zh', 'ja', 'ko', 'fr'].includes(language);
 }
 export function dictionaryQueryLanguage(provider: OnlineDictionary, language: string): string | undefined {
@@ -32,7 +25,7 @@ export function dictionaryQueryLanguage(provider: OnlineDictionary, language: st
   return undefined;
 }
 export interface OnlineSense { partOfSpeech: string; definitions: string[]; examples: string[] }
-export interface OnlineDictionaryResult { lemma: string; senses: OnlineSense[]; phonetics?: string[] }
+export interface OnlineDictionaryResult { lemma: string; senses: OnlineSense[]; phonetics?: string[]; sourceUrl?: string; sourceLanguageName?: string }
 const array = (value: any): any[] => Array.isArray(value) ? value : value && typeof value === 'object' ? [value] : [];
 const texts = (value: unknown): string[] => typeof value === 'string' && value.trim() ? [value.trim()] : Array.isArray(value) ? value.flatMap(texts) : [];
 function limit(result: OnlineDictionaryResult): OnlineDictionaryResult {
@@ -89,6 +82,7 @@ function youdaoLanguage(language: string): string {
 export function dictionaryUrl(provider: OnlineDictionary, word: string, language: string): string {
   if(provider==='bing') return `https://www.bing.com/dict/search?${new URLSearchParams({q:word,FORM:'BDVSP6',cc:'cn'})}`;
   if(provider==='youdao') return `https://dict.youdao.com/result?${new URLSearchParams({word,lang:youdaoLanguage(language)})}`;
+  if (provider === 'free-dictionary') return wiktionaryEntryUrl(word);
   return `https://en-word.net/lemma/${encodeURIComponent(word)}`;
 }
 const cache = new Map<string,{at:number;result:OnlineDictionaryResult}>();
@@ -102,6 +96,7 @@ export async function lookupOnlineDictionary(provider: OnlineDictionary, word: s
   const deadline=AbortSignal.any([signal,AbortSignal.timeout(10000)]);
   let result:OnlineDictionaryResult;
   if(provider==='wordnet') result=await lookupWordNet(word,deadline);
+  else if (provider === 'free-dictionary') result = limit(await lookupFreeDictionary(word, language, deadline));
   else {
     // A POST from Chrome carries the extension Origin, which Youdao rejects
     // with HTTP 403 "Invalid CORS request". Its dictionary endpoint also accepts

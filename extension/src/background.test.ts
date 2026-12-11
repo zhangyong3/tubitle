@@ -105,6 +105,11 @@ describe("subtitle translation from the extension background", () => {
   const subtitle = (text: string, priority: "current" | "prefetch" = "prefetch") =>
     send({ type: "TRANSLATE", provider: "microsoft", text, sourceLanguage: "en", priority });
 
+  it("opens the extension's translation settings tab", async () => {
+    expect(await send({ type: "OPEN_TRANSLATION_SETTINGS" })).toEqual({ ok: true, data: null });
+    expect(createTab).toHaveBeenCalledWith({ url: "chrome-extension://qa-extension/options.html#services" });
+  });
+
   it("syncs playback every ten minutes and on YouTube exit, rather than on worker wake or the one-minute record timer", async () => {
     await vi.waitFor(() => expect(createAlarm).toHaveBeenCalledWith('learning-activity-sync', {periodInMinutes:10}));
     expect(platform.syncActivity).not.toHaveBeenCalled();

@@ -5,14 +5,7 @@ import { applicationLocales } from '@/config/locale';
 import { baseLocale, locales, localizeUrl } from '@/paraglide/runtime.js';
 import { getLocalPosts, mergePosts } from '@/content/posts';
 
-const STATIC_PATHS = [
-  '',
-  '/pricing',
-  '/offline-dictionary',
-  '/blog',
-  '/privacy-policy',
-  '/terms-of-service',
-];
+const STATIC_PATHS = ['', '/offline-dictionary', '/blog'];
 
 type Entry = {
   path: string;

@@ -19,9 +19,11 @@ import { AutoPauseControl, CaptionAutoPause } from "./auto-pause";
 import { playbackShortcutFromEvent, shortcutsMatch } from "./shortcuts";
 import { findSentenceIndex, navigationTargetIndex, type NavigationDirection } from "./navigation";
 import { requestSubtitleTranslation } from "../shared/subtitle-translation";
+import { sendMessage } from "../shared/messaging";
 import { getSettings, updateSettings } from "../shared/settings";
 import { ANALYSIS_QUERY_KEY } from "../shared/analysis-stream";
-import { normalizeDictionaryWord } from "../shared/dictionary-lookup";
+import { normalizeDictionaryText } from "../shared/dictionary-lookup";
+import { speakDictionaryWord } from "../shared/dictionary-speech";
 import type {
   CaptionSentence,
   CaptionTrack,
@@ -198,7 +200,10 @@ const overlay = new SubtitleOverlay({
     settings = { ...settings, subtitlePosition: position };
     savePageSettings({ subtitlePosition: position });
   },
-  onAnalyze: () => void analyzeCurrentSentence()
+  onAnalyze: () => void analyzeCurrentSentence(),
+  onSwitchTranslation: () => {
+    void sendMessage({ type: "OPEN_TRANSLATION_SETTINGS" }).catch(stopIfExtensionDisconnected);
+  }
 });
 
 const learningPanel = new PageLearningPanel({
@@ -530,9 +535,11 @@ async function analyzeCurrentSentence(): Promise<void> {
 
 function openDictionary(value: string, sentence: CaptionSentence, offset: number): void {
   if (stopIfExtensionDisconnected() || !captionSession || !captionVideoId || captionVideoId !== watchVideoId()) return;
-  const word = normalizeDictionaryWord(value);
-  if (!word) return;
-  learningPanel.lookupWord(word, {
+  const original = normalizeDictionaryText(value);
+  if (!original) return;
+  // Speak in the double-click handler while the page has user activation.
+  speakDictionaryWord(original, captionLanguage || settings.learningLanguage);
+  learningPanel.lookupWord(original.toLowerCase(), {
     videoId: captionVideoId,
     videoTitle: currentVideoTitle(),
     sourceLanguage: captionLanguage,
@@ -870,7 +877,7 @@ chrome.storage.onChanged.addListener((changes, area) => {
       settings.tencentRegion !== next.tencentRegion ||
       settings.tencentConcurrency !== next.tencentConcurrency;
     const displayChanged = subtitleDisplayMode(settings) !== subtitleDisplayMode(next);
-    if (displayChanged || languagesChanged) {
+    if (displayChanged || languagesChanged || connectionChanged) {
       const hadSession = Boolean(captionSession);
       captionSession?.abort();
       captionSession = hadSession ? new AbortController() : undefined;
@@ -880,9 +887,9 @@ chrome.storage.onChanged.addListener((changes, area) => {
       accountPrefetchRetry = undefined;
     }
     if (connectionChanged) {
-      prefetchQueue.clear();
-      prefetchStateByProvider.clear();
       translationErrors.clear();
+      const current = sentences[activeIndex];
+      if (current) overlay.showTranslation(current.id, "");
     }
     const commentTranslationChanged = connectionChanged || languagesChanged ||
       settings.serviceMode !== next.serviceMode ||
@@ -906,6 +913,7 @@ chrome.storage.onChanged.addListener((changes, area) => {
 });
 
 initializeI18n();
+globalThis.speechSynthesis?.getVoices();
 unsubscribeUiLanguage = subscribeUiLanguage(() => {
   overlay.localize();
   playerNotice.localize();

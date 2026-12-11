@@ -161,6 +161,7 @@ export type ExtensionMessage =
   | { type: "CHECK_TRANSCRIPT_PDF_ACCESS" }
   | { type: "CHARGE_TRANSCRIPT_PDF"; userId: string; requestId: string; videoId?: string; videoTitle?: string }
   | { type: "LEARNING_SYNC_ENQUEUE"; record: import("./learning-sync").SyncRecord }
+  | { type: "OPEN_TRANSLATION_SETTINGS" }
   | { type: "GET_SETTINGS" }
   | { type: "UPDATE_SETTINGS"; settings: Partial<ExtensionSettings> }
   | { type: "TRANSLATE"; text: string; sourceLanguage?: string; targetLanguage?: string; provider: TranslationProvider; priority?: "current" | "prefetch"; purpose?: "dictionary" | "comment" }
