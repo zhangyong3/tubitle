@@ -47,12 +47,12 @@ npm run package:chrome  # Chrome 应用商店 ZIP
 
 自定义 Microsoft Endpoint 与大模型 Base URL 会在保存时由浏览器请求对应的可选主机权限。
 
-## 部署 Web 到 Cloudflare
+## 部署网站和后台到 Cloudflare
 
 生产网站 `https://tubitle.com` 运行在 Cloudflare Worker `tubitle` 上。以下命令在项目根目录执行。
 
 1. 进入 `web/` 并安装依赖。首次在这台机器部署时，运行 `pnpm exec wrangler login` 登录有权部署的 Cloudflare 账号，可用 `pnpm exec wrangler whoami` 检查。
-2. 确认 `web/.env.production` 和 `web/wrangler.jsonc` 使用生产配置，可参考同目录的 `.env.example` 和 `wrangler.example.jsonc`。将 `VITE_APP_URL` 设为 `https://tubitle.com`，确认自定义域名、现有 D1 数据库和播客存储及队列绑定。密钥使用 Worker Secrets，生产配置文件留在本地。
+2. 确认 `web/.env.production` 和 `web/wrangler.jsonc` 使用生产配置，可参考同目录的 `.env.example` 和 `wrangler.example.jsonc`。将 `VITE_APP_URL` 设为 `https://tubitle.com`，确认自定义域名、现有 D1 数据库和播客存储及两条业务队列的绑定。共享后台使用 `web/wrangler.podcasts.jsonc`，可参考 `wrangler.podcasts.example.jsonc`。密钥使用 Worker Secrets，生产配置文件留在本地。
 3. 发布并检查线上响应。
 
 ```bash
@@ -63,7 +63,9 @@ curl -fsS -o /dev/null -w '首页 HTTP %{http_code}\n' https://tubitle.com/
 curl -fsS -o /dev/null -w '配置接口 HTTP %{http_code}\n' https://tubitle.com/api/config/public
 ```
 
-`cf:deploy` 会加载 `.env.production`、构建 Cloudflare 版本并发布。记录输出的 `Current Version ID`，并确认两个地址都返回 HTTP 200。若本次包含 D1 结构变更，须先审查并应用对应迁移。播客消费者是单独的 Worker，Chrome 插件也有独立打包命令。
+`cf:deploy` 会加载 `.env.production`，先更新共享后台 Worker `tubitle-podcasts`（播客和 AI 字幕翻译），再构建并发布 Web Worker `tubitle`（包括博客）。记录两次输出的 `Current Version ID`，并确认两个地址都返回 HTTP 200。只更新后台或网站时，分别运行 `pnpm run cf:deploy:background` 或 `pnpm run cf:deploy:web`。
+
+部署脚本不会自动应用 D1 迁移或创建队列。有数据库变更时，先审查生产配置的 `migrations_dir` 中待应用的 SQL，通过 `pnpm exec wrangler d1 migrations list tubitle-db --remote --config wrangler.jsonc` 确认待应用项，再运行 `pnpm exec wrangler d1 migrations apply tubitle-db --remote --config wrangler.jsonc`，然后部署。首次配置共享后台时，参考[共享后台 Worker 部署说明](docs/background-worker.md)。Chrome 插件使用独立的打包命令。
 
 ## 项目结构
 
