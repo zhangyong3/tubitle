@@ -563,6 +563,45 @@ test('scheduled cleanup enqueues deletions while immediately scrubbing expired s
   await runner.cleanupEpisode(row.id, {}, async () => {});
 });
 
+test('script provider assembles mixed materials in their input order from teaching pairs', async () => {
+  const { generateScript } = await import('../src/server/podcasts/provider');
+  const sources = [
+    { id: 'word', kind: 'word', text: 'go', context: 'It is time to go.' },
+    { id: 'sentence', kind: 'sentence', text: 'He called it a day.' },
+  ];
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => Response.json({ choices: [{
+    finish_reason: 'stop',
+    message: { content: JSON.stringify({
+      title: 'Word and sentence',
+      lessons: [
+        { recordId: 'sentence', explanation: '他决定收工。', examples: [] },
+        {
+          recordId: 'word',
+          explanation: '这里的 go 表示离开。',
+          examples: [
+            { original: 'We should go now.', explanation: '我们该走了。' },
+            { original: 'She has to go early.', explanation: '她得早些走。' },
+          ],
+        },
+      ],
+    }) },
+  }] });
+  try {
+    const script = await generateScript(sources, 'en', 'zh', {
+      openai_api_key: 'test-only-key', podcast_model: 'test-model',
+    });
+    assert.deepEqual(script.segments.map((s) => [s.sourceRecordIds[0], s.language]), [
+      ['word', 'en'], ['word', 'zh'], ['word', 'en'], ['word', 'zh'], ['word', 'en'], ['word', 'zh'],
+      ['sentence', 'en'], ['sentence', 'zh'],
+    ]);
+    assert.equal(script.segments[0].spokenText, sources[0].context);
+    assert.equal(script.segments[6].spokenText, sources[1].text);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test('script provider uses the supported completion-token parameter', async () => {
   const { generateScript } = await import('../src/server/podcasts/provider');
   const originalFetch = globalThis.fetch;
@@ -594,16 +633,14 @@ test('script provider uses the supported completion-token parameter', async () =
           message: {
             content: JSON.stringify({
               title: 'Lesson',
-              segments: sources.flatMap((row) =>
-                Array.from({ length: 6 }, (_, i) => ({
-                  language: i % 2 === 0 ? 'en' : 'zh',
-                  sourceRecordIds: [row.id],
-                  spokenText:
-                    i === 0
-                      ? 'A rewritten or truncated original.'
-                      : 'A teaching segment.',
-                }))
-              ),
+              lessons: sources.map((row) => ({
+                recordId: row.id,
+                explanation: 'A short explanation.',
+                examples: Array.from({ length: 2 }, () => ({
+                  original: 'A teaching segment.',
+                  explanation: 'A short explanation.',
+                })),
+              })),
             }),
           },
         },
@@ -1020,9 +1057,59 @@ test('synthesis returns valid audio without a speech transcription request', asy
   }
 });
 
+test('manual materials include analyzed sentences and deduplicate across pages', async () => {
+  const userId = 'manual-materials';
+  await seed(userId);
+  const [sample] = await db()
+    .select()
+    .from(schema.learningRecord)
+    .where(eq(schema.learningRecord.id, `${userId}-0`));
+  const createdAt = new Date(sample.createdAt.getTime() + 1000);
+  const material = (suffix: string, text: string) => ({
+    ...sample,
+    id: `${userId}-${suffix}`,
+    clientRecordId: `${userId}-${suffix}`,
+    text,
+    sourceLanguage: 'en',
+    createdAt,
+  });
+  const sentence = {
+    ...material('analyzed', 'The bridge has a steel structure.'),
+    kind: 'sentence',
+    sourceLanguage: 'en-US',
+    analysis: 'Saved phrase analysis',
+    createdAt: sample.createdAt,
+  };
+  await db().insert(schema.learningRecord).values([
+    ...Array.from({ length: 120 }, (_, i) =>
+      material(`duplicate-${i}`, i % 2 ? 'Structure' : 'structure.')
+    ),
+    ...Array.from({ length: 24 }, (_, i) => material(`word-${i}`, `word ${i}`)),
+    sentence,
+    { ...material('plain', 'A sentence without analysis.'), kind: 'sentence' },
+  ]);
+
+  const first = await service.manualMaterials(userId, 1);
+  const second = await service.manualMaterials(userId, 2);
+  const bothPages = [...first.rows, ...second.rows];
+  assert.equal(first.rows.length, 20);
+  assert.equal(first.hasMore, true);
+  assert.equal(second.rows.length, 11);
+  assert.equal(second.hasMore, false);
+  assert.equal(new Set(bothPages.map((row) => row.fingerprint)).size, 31);
+  assert.equal(bothPages.filter((row) => /^structure\.?$/i.test(row.text)).length, 1);
+  assert.ok(first.rows.some((row) => row.id === sentence.id));
+  const analyzed = await service.manualMaterials(userId, 1, 'sentence');
+  assert.deepEqual(analyzed.rows.map((row) => row.id), [sentence.id]);
+  assert.equal(analyzed.rows[0].sourceLanguage, 'en');
+  assert.ok(await service.createEpisode(userId, new Date(), {
+    recordIds: [sentence.id, `${userId}-word-1`],
+  }));
+});
+
 test('manual generation accepts one chosen sentence and charges 15 only at publication', async () => {
   await seed('manual-one');
-  await db().update(schema.learningRecord).set({ kind: 'sentence' })
+  await db().update(schema.learningRecord).set({ kind: 'sentence', analysis: 'Saved analysis' })
     .where(eq(schema.learningRecord.id, 'manual-one-0'));
   assert.equal((await service.preference('manual-one')).enabled, 0);
   assert.deepEqual((await service.manualMaterials('manual-one', 1, 'sentence')).rows.map((r: any) => r.id), ['manual-one-0']);

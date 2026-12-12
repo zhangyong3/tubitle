@@ -1,4 +1,5 @@
 import { normalizeDictionaryWord } from "./dictionary-lookup";
+import { FREE_DICTIONARY_LICENSE, FREE_DICTIONARY_NAME, wiktionarySourceUrl } from "./free-dictionary";
 import type { DictionaryHistoryEntry, SidebarHistoryEntry } from "./sidebar-history";
 import type { TranscriptPanelSnapshot } from "./types";
 import type { TranscriptNoteRow } from "../../../web/src/lib/notes-pdf-row";
@@ -59,8 +60,19 @@ export function buildTranscriptNotes(snapshot: TranscriptPanelSnapshot, history:
         const previous = highlights.at(-1);
         if (previous && previous.end >= start) previous.end = Math.max(previous.end, end);
         else highlights.push({ start, end });
-        if (entry.wordNet?.length && !words.has(key)) {
-          words.set(key, { word: entry.word, senses: entry.wordNet });
+        if (!words.has(key)) {
+          const freeDictionary = entry.dictionarySnapshots?.find(item => item.provider === "free-dictionary" && item.senses.length);
+          if (freeDictionary) words.set(key, {
+            word: entry.word,
+            senses: freeDictionary.senses.slice(0, 6).map(sense => ({ ...sense, examples: [] })),
+            translationLanguage: freeDictionary.translationLanguage,
+            source: {
+              name: FREE_DICTIONARY_NAME,
+              entryUrl: wiktionarySourceUrl(freeDictionary.sourceUrl, freeDictionary.lemma || entry.word),
+              licenseUrl: FREE_DICTIONARY_LICENSE,
+            },
+          });
+          else if (entry.wordNet?.length) words.set(key, { word: entry.word, senses: entry.wordNet });
         }
       }
     }

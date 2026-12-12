@@ -13,9 +13,13 @@
       html:has(.popup-dictionary-title){overscroll-behavior-y:contain}
       .dictionary-page{overflow-wrap:anywhere}
       .dictionary-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:18px}
+      .dictionary-headword{min-width:0}
+      .dictionary-headword-line{display:flex;align-items:center;gap:5px}
+      .dictionary-headword p{margin:6px 0 0}
       .dictionary-heading .word{margin:0;min-width:0;overflow-wrap:anywhere}
-      .dictionary-link,.dictionary-credit a{color:#c5b9ff;text-underline-offset:3px}
+      .dictionary-link{color:#c5b9ff;text-underline-offset:3px}
       .dictionary-link{flex:none;white-space:nowrap;font-size:13px;padding:4px 0}
+      .status .dictionary-link{font:inherit}
       .dictionary-link:active{transform:translateY(1px)}
       .dictionary-source h2{margin:0 0 10px;color:#e9eaf0;font-size:14px;line-height:1.4}
       .dictionary-source+.dictionary-source,.dictionary-source[aria-labelledby="custom-dictionary-heading"]{margin-top:18px;border-top:1px solid #292c38;padding-top:15px}
@@ -25,11 +29,13 @@
       .wordnet-senses li::marker,.wordnet-pos{color:#bdaeff}
       .wordnet-pos{display:block;font-size:12px;font-weight:650}
       .wordnet-senses blockquote{margin:3px 0 0;color:#aeb2c0}
-      .dictionary-credit{margin:8px 0 0;color:#aeb2c0;font-size:10px;line-height:1.4}
+      .dictionary-definition-translation{color:#c5c9d5}
+      .dictionary-credit{margin:8px 0 0;color:#9297a7;font-size:10px;line-height:1.4}
+      .dictionary-credit a{color:inherit;text-underline-offset:3px;text-decoration-color:#626778}
+      .dictionary-credit a:is(:hover,:focus-visible){color:#c5c9d5;text-decoration-color:currentColor}
       .dictionary-pronunciation{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin:8px 0}
       .dictionary-pronunciation:empty{display:none}
-      .dictionary-pronunciation .dictionary-speaker{border:0;background:transparent;cursor:pointer}
-      .dictionary-pronunciation .dictionary-speaker:hover{background:#2a2442}
+      .dictionary-speaker{border:0;background:transparent;cursor:pointer}
       .dictionary-setup{margin:0 0 12px;font-size:12px}
       .dictionary-source .definition{border-radius:8px}
       .embedded-shell{display:flex;flex-direction:column}.embedded-shell .panel-header,.embedded-shell .learning-sync-indicator{flex-shrink:0}.embedded-shell .transcript-page{height:auto;flex:1}
@@ -57,6 +63,9 @@
       .dictionary-source-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}.dictionary-source-heading h2{margin:0}.dictionary-external{display:grid;place-items:center;flex:none;width:28px;height:28px;border-radius:6px;color:#a999ff}.dictionary-external:hover{background:#2a2442;color:#fff}.dictionary-external:focus-visible{outline:2px solid #a999ff;outline-offset:2px}.dictionary-external svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
       .analysis-header h1{min-width:0;overflow-wrap:anywhere}
       .analysis-header button:focus-visible{outline:2px solid #a999ff;outline-offset:2px}
+      .analysis-original .analysis-header{margin-bottom:0}
+      .analysis-wand{display:inline-grid;width:1.45em;place-items:center;vertical-align:-.26em;color:#d8ceff;white-space:nowrap}
+      .analysis-wand svg{width:1.15em;height:1.15em;fill:none;stroke:currentColor;stroke-width:1.55;stroke-linecap:round;stroke-linejoin:round}
       .analysis-original p,.analysis-section p,.analysis-entries,.analysis-plain{overflow-wrap:anywhere;text-align:start}
       .analysis-section+.analysis-section{margin-block-start:14px;padding-block-start:14px;border-block-start:1px solid #2e3240}
       .analysis-section-title{margin:0 0 6px;color:#c2b4ff;font-size:13px;font-weight:700;line-height:1.45}

@@ -122,26 +122,70 @@ const supportedLanguage = (language: string) =>
       item.toLowerCase().split('-')[0] === language.toLowerCase().split('-')[0]
   );
 
+const manualSourceLanguage = (language: string | null) =>
+  language && supportedLanguage(language)
+    ? defaultPodcastLanguage(language)
+    : null;
+
 export async function manualMaterials(
   userId: string,
   page: number,
   kind?: 'word' | 'sentence'
 ) {
-  const rows = await db()
-    .select({
-      id: learningRecord.id,
-      kind: learningRecord.kind,
-      text: learningRecord.text,
-      sourceLanguage: learningRecord.sourceLanguage,
-    })
-    .from(learningRecord)
-    .where(
-      and(sourceOwned(userId), kind ? eq(learningRecord.kind, kind) : undefined)
-    )
-    .orderBy(desc(learningRecord.createdAt), desc(learningRecord.id))
-    .limit(21)
-    .offset((page - 1) * 20);
-  return { rows: rows.slice(0, 20), hasMore: rows.length > 20 };
+  const pageSize = 20;
+  const batchSize = 100;
+  const first = (page - 1) * pageSize;
+  const latestFirst = [desc(learningRecord.createdAt), desc(learningRecord.id)];
+  // Interleave the two kinds in All so a long run of lookups doesn't bury sentences.
+  const order = kind
+    ? latestFirst
+    : [
+        sql`row_number() over (partition by ${learningRecord.kind} order by ${sql.join(latestFirst, sql`, `)})`,
+        ...latestFirst,
+      ];
+  const filters = and(
+    sourceOwned(userId),
+    kind
+      ? eq(learningRecord.kind, kind)
+      : inArray(learningRecord.kind, ['word', 'sentence']),
+    sql`(${learningRecord.kind} = 'word' or length(trim(${learningRecord.analysis})) > 0)`
+  );
+  const rows: {
+    id: string;
+    kind: string;
+    text: string;
+    sourceLanguage: string;
+    fingerprint: string;
+  }[] = [];
+  const seen = new Set<string>();
+  for (let offset = 0; ; offset += batchSize) {
+    const batch: Pick<
+      typeof learningRecord.$inferSelect,
+      'id' | 'kind' | 'text' | 'sourceLanguage'
+    >[] = await db()
+      .select({
+        id: learningRecord.id,
+        kind: learningRecord.kind,
+        text: learningRecord.text,
+        sourceLanguage: learningRecord.sourceLanguage,
+      })
+      .from(learningRecord)
+      .where(filters)
+      .orderBy(...order)
+      .limit(batchSize)
+      .offset(offset);
+    for (const row of batch) {
+      const sourceLanguage = manualSourceLanguage(row.sourceLanguage);
+      if (!sourceLanguage) continue;
+      const fingerprint = podcastFingerprint(row);
+      if (seen.has(fingerprint)) continue;
+      seen.add(fingerprint);
+      if (seen.size <= first) continue;
+      if (rows.length === pageSize) return { rows, hasMore: true };
+      rows.push({ ...row, sourceLanguage, fingerprint });
+    }
+    if (batch.length < batchSize) return { rows, hasMore: false };
+  }
 }
 
 async function selectedMaterials(userId: string, ids: string[]) {
@@ -150,7 +194,7 @@ async function selectedMaterials(userId: string, ids: string[]) {
     .from(learningRecord)
     .where(and(sourceOwned(userId), inArray(learningRecord.id, ids)));
   const ordered = new Map(records.map((row) => [row.id, row]));
-  const language = records[0]?.sourceLanguage;
+  const language = manualSourceLanguage(records[0]?.sourceLanguage ?? null);
   if (
     !ids.length ||
     ids.length > MAX_PODCAST_SOURCES ||
@@ -159,7 +203,7 @@ async function selectedMaterials(userId: string, ids: string[]) {
     !language ||
     records.some(
       (row) =>
-        row.sourceLanguage !== language ||
+        manualSourceLanguage(row.sourceLanguage) !== language ||
         !['word', 'sentence'].includes(row.kind)
     ) ||
     new Set(records.map(podcastFingerprint)).size !== records.length
@@ -283,7 +327,7 @@ export async function createEpisode(
         where: eq(learningRecord.id, row.id),
         require: and(
           sourceOwned(userId),
-          eq(learningRecord.sourceLanguage, selected.language),
+          eq(learningRecord.sourceLanguage, row.sourceLanguage!),
           manual ? undefined : isNull(learningRecord.lastPodcastAt)
         )!,
         message: 'INVALID_PODCAST_SELECTION',

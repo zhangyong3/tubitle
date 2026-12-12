@@ -331,6 +331,52 @@ test('renders saved dictionary definitions as text and rejects malformed snapsho
   assert.deepEqual(readDictionarySnapshots(DICTIONARY_SNAPSHOT_PREFIX + '[{"provider":"unknown"}]'), []);
 });
 
+test('renders newly synced Free Dictionary definitions, translations, examples and credits', async () => {
+  const React = await import('react');
+  const { renderToStaticMarkup } = await import('react-dom/server');
+  const { SavedDictionaries, SavedDictionarySource } = await import('../src/blocks/saved-dictionaries');
+  const { DICTIONARY_SNAPSHOT_PREFIX, readDictionarySnapshots } = await import('../src/lib/dictionary-snapshots');
+  const { learningPdfRow } = await import('../src/lib/learning-pdf');
+  const { learningAnkiTsv } = await import('../src/lib/learning-anki');
+  const { toPracticeCard } = await import('../src/lib/practice');
+  const source = {
+    provider: 'free-dictionary', name: 'FreeDictionaryAPI.com', language: 'en', lemma: 'community',
+    translationLanguage: 'zh', sourceUrl: 'https://en.wiktionary.org/wiki/community',
+    senses: [
+      { partOfSpeech: 'noun', definitions: ['people in the same area'], examples: ['She served her community.'], definitionTranslations: ['社区居民'] },
+      { partOfSpeech: 'noun', definitions: ['people with common interests'], examples: ['A community of scientists.'], definitionTranslations: ['志趣相投的人'] },
+    ],
+  };
+  const word = {
+    ...input, clientRecordId: 'free-dictionary-community', kind: 'word' as const, text: 'community',
+    targetLanguage: 'zh', note: 'my note',
+  };
+  const initial = await learning.create('alice', word);
+  const analysis = DICTIONARY_SNAPSHOT_PREFIX + JSON.stringify([source]);
+  const saved = await learning.create('alice', { ...word, note: '', analysis });
+  assert.equal(saved.id, initial.id);
+  assert.equal(saved.note, 'my note');
+  const record = { ...saved, createdAt: saved.createdAt.toISOString(), updatedAt: saved.updatedAt.toISOString() };
+  assert.equal(readDictionarySnapshots(saved.analysis)[0]?.senses[0]?.definitionTranslations?.[0], '社区居民');
+  assert.deepEqual(toPracticeCard(saved)?.dictionaryEntry, source);
+  const html = renderToStaticMarkup(React.createElement(SavedDictionaries, { value: analysis }));
+  assert.match(html, /FreeDictionaryAPI\.com[\s\S]*people in the same area[\s\S]*lang="zh"[^>]*>社区居民[\s\S]*<blockquote>She served her community\.<\/blockquote>/);
+  assert.ok(html.includes(source.sourceUrl));
+  const matchClue = renderToStaticMarkup(React.createElement(SavedDictionarySource, {
+    source: toPracticeCard(saved)!.dictionaryEntry!, showLemma: false, showTranslations: false,
+  }));
+  assert.ok(matchClue.includes('people in the same area') && matchClue.includes('A community of scientists.'));
+  assert.ok(!matchClue.includes('社区居民') && !matchClue.includes('志趣相投的人'));
+  const paragraphs = learningPdfRow(record).notes?.flatMap(note => note.paragraphs);
+  assert.ok(paragraphs?.some(paragraph => paragraph.text === '社区居民'));
+  assert.ok(paragraphs?.some(paragraph => paragraph.href === source.sourceUrl));
+  const anki = learningAnkiTsv([record]);
+  assert.ok(anki.includes('社区居民') && anki.includes(source.sourceUrl));
+  assert.deepEqual(readDictionarySnapshots(DICTIONARY_SNAPSHOT_PREFIX + JSON.stringify([
+    { ...source, sourceUrl: 'javascript:alert(1)' },
+  ])), []);
+});
+
 test('Free admits five concurrent additions, permits retries at the cap and does not refund deleted daily additions', async () => {
   const userId = 'free-daily';
   await db().insert(user).values({ id: userId, name: userId, email: `${userId}@example.test` });
@@ -512,6 +558,8 @@ test('practice groups saved expressions, shares the review schedule, and counts 
   const { practiceAttempt } = await import('../src/config/db/schema');
   const { loadPractice, submitPractice } = await import('../src/modules/practice/service');
   const { handlePractice } = await import('../src/routes/api/learning/practice');
+  const { DICTIONARY_SNAPSHOT_PREFIX } = await import('../src/lib/dictionary-snapshots');
+  const { matchingRound } = await import('../src/lib/practice');
   const account = 'practice-test';
   const now = new Date('2026-12-11T16:10:00.000Z');
   await db().insert(user).values({
@@ -529,10 +577,25 @@ test('practice groups saved expressions, shares the review schedule, and counts 
     ['figure-out', 'figure out', '弄明白'],
     ['without-answer', 'bring up', ''],
   ];
+  const definitions: Record<string, string> = {
+    'put-off': 'To delay until a later time.',
+    'put-off-duplicate': 'To delay until a later time.',
+    'put-off-other-meaning': 'To cause someone to lose interest.',
+    'come-across': 'To find by chance.',
+    'take-for-granted': 'To assume without question.',
+    'figure-out': 'To reach an understanding.',
+  };
   for (const [id, text, translation] of fixtures) {
+    const wordnet = id === 'come-across';
+    const analysis = translation ? DICTIONARY_SNAPSHOT_PREFIX + JSON.stringify([{
+      provider: wordnet ? 'wordnet' : 'free-dictionary',
+      name: wordnet ? 'Open English WordNet' : 'FreeDictionaryAPI.com',
+      language: 'en', lemma: text.toLowerCase(),
+      senses: [{ partOfSpeech: 'verb', definitions: [definitions[id]], examples: [] }],
+    }]) : '';
     await db().insert(learningRecord).values({
-      ...input, id, kind: 'word', userId: account, clientRecordId: id, text, translation,
-      sourceLanguage: 'en', targetLanguage: 'zh-CN', context: 'They had to put off the meeting.',
+      ...input, id, kind: 'word', userId: account, clientRecordId: id, text, translation, analysis,
+      sourceLanguage: 'en', targetLanguage: id === 'figure-out' ? 'ja' : 'zh-CN', context: 'They had to put off the meeting.',
       note: '语境译文：他们不得不推迟会议。', videoTitle: 'Example', createdAt: new Date(now.getTime() - 86400000), updatedAt: now,
     });
   }
@@ -542,6 +605,9 @@ test('practice groups saved expressions, shares the review schedule, and counts 
   assert.equal(before.recall, null);
   assert.equal(before.match.length, 4);
   assert.equal(new Set(before.match.map(card => card.text.toLowerCase())).size, 4);
+  assert.equal(before.match.find(card => card.text === 'come across')?.dictionaryEntry?.provider, 'wordnet');
+  assert.equal(before.match.find(card => card.text === 'figure out')?.answerLanguage, 'ja');
+  assert.deepEqual(matchingRound(before.match.map(card => ({ ...card, dictionaryEntry: undefined }))), []);
   assert.equal(before.days.at(-1)?.day, '2026-12-12');
 
   const record = before.queue.find(card => card.meaning === '推迟')!;

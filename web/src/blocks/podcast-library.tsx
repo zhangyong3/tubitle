@@ -1,13 +1,19 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  Clock,
+  useIsMutating,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
+import {
+  Check,
+  Download,
   Headphones,
-  Languages,
   Pause,
   Play,
   Volume2,
   VolumeX,
+  X,
 } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -30,6 +36,16 @@ import { useConfirm } from '@/hooks/use-confirm';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '@/components/ui/dialog';
 
 export type PodcastRow = {
   id: string;
@@ -73,6 +89,8 @@ const label = (code: string) => {
 };
 const minutes = (ms: number) =>
   `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`;
+const episodeStatus = (status: string) =>
+  tDynamic(`podcast.${status === 'retry' ? 'retryStatus' : status}`);
 function showError(error: Error) {
   const key = `podcast.${error.message}`;
   toast.error(
@@ -91,42 +109,57 @@ function showError(error: Error) {
       : m['podcast.error']()
   );
 }
-export function PodcastLanguageSettings() {
+function PodcastSettings() {
   const query = useQuery({
     queryKey: ['podcasts', 1],
     queryFn: () => apiGet<Library>('/api/podcasts'),
   });
   const client = useQueryClient();
-  const [language, setLanguage] = useState('');
-  useEffect(() => {
-    if (query.data) setLanguage(query.data.preference.language || getLocale());
-  }, [query.data?.preference.language]);
   const save = useMutation({
-    mutationFn: () => apiPatch('/api/podcasts', { language }),
-    onSuccess: () => {
+    mutationKey: ['podcast-language'],
+    mutationFn: (language: string) =>
+      apiPatch<Library['preference']>('/api/podcasts', { language }),
+    onSuccess: (preference) => {
+      client.setQueryData<Library>(
+        ['podcasts', 1],
+        (data) => data && { ...data, preference }
+      );
       client.invalidateQueries({ queryKey: ['podcasts'] });
       toast.success(m['podcast.saved']());
     },
     onError: showError,
   });
+  const toggle = useMutation({
+    mutationFn: (enabled: boolean) => apiPatch('/api/podcasts', { enabled }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ['podcasts'] }),
+    onError: showError,
+  });
+  const autoEnabled = !!query.data?.preference.enabled;
+  const nextDueAt = query.data?.preference.nextDueAt;
+  const saving = save.isPending || toggle.isPending;
+  const language = save.isPending
+    ? save.variables
+    : query.data?.preference.language || getLocale();
+
   return (
-    <Card id="podcast-language">
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <Languages className="size-4" />
-          {m['podcast.language']()}
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-3">
-        <p className="text-muted-foreground text-sm">
-          {m['podcast.languageHint']()}
-        </p>
-        <div className="flex flex-wrap gap-3">
+    <div
+      id="podcast-language"
+      className="bg-card w-fit max-w-full space-y-2 rounded-lg border px-3 py-2"
+    >
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <label
+            htmlFor="podcast-language-select"
+            className="text-sm font-medium"
+          >
+            {m['podcast.language']()}
+          </label>
           <select
-            aria-label={m['podcast.language']()}
+            id="podcast-language-select"
             value={language}
-            onChange={(e) => setLanguage(e.target.value)}
-            className="bg-background rounded-md border p-2 text-sm"
+            disabled={!query.data || saving}
+            onChange={(e) => save.mutate(e.target.value)}
+            className="bg-background h-7 max-w-full rounded-md border px-2 text-sm"
           >
             {podcastLanguages.map((l) => (
               <option key={l} value={l}>
@@ -134,16 +167,30 @@ export function PodcastLanguageSettings() {
               </option>
             ))}
           </select>
-          <Button
-            disabled={save.isPending || !language}
-            onClick={() => save.mutate()}
-          >
-            {m['podcast.save']()}
-          </Button>
         </div>
-        {query.isError && <p role="alert">{m['podcast.loadError']()}</p>}
-      </CardContent>
-    </Card>
+        {(query.data?.plan === 'pro' || autoEnabled) && (
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={saving}
+              onClick={() => toggle.mutate(!autoEnabled)}
+            >
+              {autoEnabled ? m['podcast.pause']() : m['podcast.enable']()}
+            </Button>
+            {autoEnabled && nextDueAt && (
+              <time
+                dateTime={nextDueAt}
+                className="text-muted-foreground text-xs"
+              >
+                {new Date(nextDueAt).toLocaleString()}
+              </time>
+            )}
+          </div>
+        )}
+      </div>
+      {query.isError && <p role="alert">{m['podcast.loadError']()}</p>}
+    </div>
   );
 }
 export function PodcastRegistrationNotice() {
@@ -191,44 +238,49 @@ export function PodcastLibrary() {
   });
   const client = useQueryClient();
   const [selected, setSelected] = useState<string | null>(null);
+  const detail = useRef<HTMLDivElement>(null);
+  const episodes = query.data?.episodes ?? [];
+  const active = episodes.find((row) => row.id === selected) ?? episodes[0];
+  const activeId = active?.id;
+  useEffect(() => {
+    if (activeId && activeId !== selected) setSelected(activeId);
+  }, [activeId, selected]);
   const generate = useMutation({
     mutationFn: (recordIds: string[]) =>
       apiPost<PodcastRow>('/api/podcasts', { recordIds }),
     onSuccess: (r) => {
+      client.setQueryData<Library>(
+        ['podcasts', 1],
+        (data) =>
+          data && {
+            ...data,
+            episodes: [
+              r,
+              ...data.episodes.filter((row) => row.id !== r.id),
+            ].slice(0, 10),
+          }
+      );
       setPage(1);
       setSelected(r.id);
       client.invalidateQueries({ queryKey: ['podcasts'] });
     },
     onError: showError,
   });
-  const toggle = useMutation({
-    mutationFn: () =>
-      apiPatch('/api/podcasts', { enabled: !query.data?.preference.enabled }),
-    onSuccess: () => client.invalidateQueries({ queryKey: ['podcasts'] }),
-    onError: showError,
-  });
   return (
-    <div className="space-y-6 p-6">
-      <header className="space-y-2">
-        <div className="text-primary flex items-center gap-2">
-          <Headphones className="size-5" />
-          <span className="text-sm">{m['podcast.title']()}</span>
-        </div>
+    <div className="space-y-4 p-4 sm:p-6">
+      <header className="space-y-1">
         <h1 className="text-2xl font-semibold tracking-tight">
           {m['podcast.title']()}
         </h1>
         <p className="text-muted-foreground">{m['podcast.description']()}</p>
-        <p className="text-muted-foreground text-sm">
+        <p className="text-muted-foreground text-xs italic">
           {m['podcast.retention']()}
         </p>
-        <p className="text-muted-foreground text-xs">
-          {m['podcast.privacy']()}
-        </p>
       </header>
-      <PodcastLanguageSettings />
+      <PodcastSettings />
       {query.isPending ? (
         <p role="status">{m['tubitle.membership.loading']()}</p>
-      ) : query.isError ? (
+      ) : query.isError && !query.data ? (
         <div role="alert">
           <p>{m['podcast.loadError']()}</p>
           <Button onClick={() => query.refetch()}>
@@ -237,106 +289,135 @@ export function PodcastLibrary() {
         </div>
       ) : (
         <>
-          <div className="flex flex-wrap items-center gap-3">
-            {(query.data?.plan === 'pro' ||
-              !!query.data?.preference.enabled) && (
-              <Button
-                variant="outline"
-                disabled={toggle.isPending}
-                onClick={() => toggle.mutate()}
-              >
-                {query.data.preference.enabled
-                  ? m['podcast.pause']()
-                  : m['podcast.enable']()}
-              </Button>
-            )}
-            {!!query.data?.preference.enabled &&
-              query.data.preference.nextDueAt && (
-                <span className="text-muted-foreground text-sm">
-                  {new Date(query.data.preference.nextDueAt).toLocaleString()}
-                </span>
-              )}
-          </div>
-          {query.data?.plan === 'pro' && (
-            <p className="text-muted-foreground text-sm">
-              {m['podcast.autoHint']()}
-            </p>
-          )}
-          {query.data?.quota && (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <ManualPodcastMaterials
+              exhausted={query.data.quota.remaining === 0}
+              pending={generate.isPending}
+              onGenerate={(ids) => generate.mutateAsync(ids)}
+            />
             <p role="status" className="text-muted-foreground text-sm">
               {m['podcast.monthlyRemaining'](query.data.quota)}
               {query.data.quota.remaining === 0 &&
                 ` ${m['podcast.PODCAST_MONTHLY_LIMIT']()}`}
             </p>
-          )}
-          <ManualPodcastMaterials
-            exhausted={query.data?.quota?.remaining === 0}
-            pending={generate.isPending}
-            onGenerate={(ids) => generate.mutateAsync(ids)}
-          />
-          {!query.data?.episodes.length && (
-            <Card>
-              <CardContent className="text-muted-foreground flex min-h-48 items-center justify-center p-8 text-center">
-                {m['podcast.empty']()}
-              </CardContent>
-            </Card>
-          )}
-          <div className="grid gap-4 md:grid-cols-2">
-            {query.data?.episodes.map((row) => (
-              <Card key={row.id}>
-                <CardHeader>
-                  <div className="flex items-center justify-between gap-2">
-                    <Badge variant="secondary">
-                      {label(row.sourceLanguage)} →{' '}
-                      {label(row.translationLanguage)}
-                    </Badge>
-                    <span className="text-muted-foreground text-xs">
-                      {tDynamic(
-                        `podcast.${row.status === 'retry' ? 'retryStatus' : row.status}`
-                      )}
-                    </span>
-                  </div>
-                  <CardTitle>{row.title || m['podcast.title']()}</CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-3">
-                  <div className="text-muted-foreground flex gap-3 text-xs">
-                    <span>{new Date(row.createdAt).toLocaleDateString()}</span>
-                    <span className="flex gap-1">
-                      <Clock className="size-3" />
-                      {minutes(row.durationMs)}
-                    </span>
-                  </div>
-                  <Button
-                    variant="outline"
-                    onClick={() =>
-                      setSelected(selected === row.id ? null : row.id)
-                    }
-                  >
-                    {m['podcast.open']()}
-                  </Button>
-                </CardContent>
-              </Card>
-            ))}
           </div>
-          <div className="flex justify-end gap-2">
-            <Button
-              variant="ghost"
-              disabled={page === 1}
-              onClick={() => setPage((p) => p - 1)}
-            >
-              {m['podcast.previous']()}
-            </Button>
-            <Button
-              variant="ghost"
-              disabled={(query.data?.episodes.length || 0) < 10}
-              onClick={() => setPage((p) => p + 1)}
-            >
-              {m['podcast.next']()}
-            </Button>
+          <div className="@container max-w-6xl">
+            <div className="grid items-start gap-4 @min-[44rem]:grid-cols-[minmax(12.5rem,29%)_minmax(0,1fr)]">
+              <section
+                aria-labelledby="podcast-library-heading"
+                className="bg-card min-w-0 overflow-hidden rounded-xl border"
+              >
+                <h2
+                  id="podcast-library-heading"
+                  className="px-3.5 py-3 text-sm font-medium"
+                >
+                  {m['podcast.library']()}
+                </h2>
+                {episodes.length ? (
+                  <ul className="max-h-[min(24rem,55dvh)] divide-y overflow-y-auto border-t">
+                    {episodes.map((row) => (
+                      <li key={row.id}>
+                        <button
+                          type="button"
+                          aria-current={
+                            active?.id === row.id ? 'true' : undefined
+                          }
+                          aria-controls="podcast-current-episode"
+                          className="hover:bg-muted/50 aria-[current=true]:bg-primary/10 focus-visible:ring-ring grid w-full cursor-pointer grid-cols-[1rem_minmax(0,1fr)_auto] items-center gap-2 px-3.5 py-2.5 text-start text-sm focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset"
+                          onClick={(event) => {
+                            setSelected(row.id);
+                            const panel = detail.current;
+                            if (
+                              panel &&
+                              panel.getBoundingClientRect().top >=
+                                event.currentTarget.getBoundingClientRect()
+                                  .bottom
+                            ) {
+                              panel.scrollIntoView({ block: 'start' });
+                            }
+                          }}
+                        >
+                          {row.completedAt ? (
+                            <Check
+                              className="text-primary size-4"
+                              aria-hidden="true"
+                            />
+                          ) : (
+                            <Headphones
+                              className="text-primary size-4"
+                              aria-hidden="true"
+                            />
+                          )}
+                          <span className="min-w-0">
+                            <span className="block leading-snug font-medium wrap-anywhere">
+                              {row.title || m['podcast.title']()}
+                            </span>
+                            <span className="text-muted-foreground mt-1 block text-xs">
+                              <time dateTime={row.createdAt}>
+                                {new Date(row.createdAt).toLocaleDateString(
+                                  getLocale()
+                                )}
+                              </time>
+                              {row.completedAt
+                                ? ` · ${m['podcast.completed']()}`
+                                : row.status !== 'ready' &&
+                                  ` · ${episodeStatus(row.status)}`}
+                            </span>
+                          </span>
+                          {row.status === 'ready' && (
+                            <span className="text-muted-foreground text-xs tabular-nums">
+                              {minutes(row.durationMs)}
+                            </span>
+                          )}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-muted-foreground border-t px-3.5 py-4 text-sm">
+                    {m['podcast.empty']()}
+                  </p>
+                )}
+                {(page > 1 || episodes.length >= 10) && (
+                  <div className="flex flex-wrap justify-between gap-1 border-t px-2 py-1.5">
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      disabled={page === 1}
+                      onClick={() => {
+                        setSelected(null);
+                        setPage((p) => p - 1);
+                      }}
+                    >
+                      {m['podcast.previous']()}
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      disabled={episodes.length < 10}
+                      onClick={() => {
+                        setSelected(null);
+                        setPage((p) => p + 1);
+                      }}
+                    >
+                      {m['podcast.next']()}
+                    </Button>
+                  </div>
+                )}
+              </section>
+              {active && (
+                <div
+                  id="podcast-current-episode"
+                  ref={detail}
+                  className="min-w-0 scroll-mt-4"
+                >
+                  <PodcastDetail key={active.id} id={active.id} />
+                </div>
+              )}
+            </div>
           </div>
         </>
       )}
-      {selected && <PodcastDetail key={selected} id={selected} />}
     </div>
   );
 }
@@ -345,6 +426,7 @@ type ManualMaterial = {
   text: string;
   kind: 'word' | 'sentence';
   sourceLanguage: string;
+  fingerprint: string;
 };
 
 function ManualPodcastMaterials({
@@ -356,123 +438,224 @@ function ManualPodcastMaterials({
   pending: boolean;
   onGenerate: (ids: string[]) => Promise<PodcastRow>;
 }) {
+  const [open, setOpen] = useState(false);
   const [kind, setKind] = useState<'all' | 'word' | 'sentence'>('all');
   const [page, setPage] = useState(1);
   const [picked, setPicked] = useState<ManualMaterial[]>([]);
+  const savingLanguage =
+    useIsMutating({ mutationKey: ['podcast-language'] }) > 0;
   const material = useQuery({
     queryKey: ['manual-podcast-materials', page, kind],
+    enabled: open,
     queryFn: () =>
       apiGet<{ rows: ManualMaterial[]; hasMore: boolean }>(
         `/api/podcasts/materials?page=${page}${kind === 'all' ? '' : `&kind=${kind}`}`
       ),
   });
   const sourceLanguage = picked[0]?.sourceLanguage;
+  const filters = [
+    ['all', m['podcast.allMaterials']()],
+    ['word', m['podcast.words']()],
+    ['sentence', m['podcast.sentences']()],
+  ] as const;
+  const remove = (id: string) =>
+    setPicked((choices) => choices.filter((item) => item.id !== id));
+
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>{m['podcast.selectMaterials']()}</CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-3">
-        <p className="text-muted-foreground text-sm">
-          {m['podcast.selectMaterialsHint']()}
-        </p>
-        <div className="flex flex-wrap items-center gap-3">
-          <select
-            value={kind}
-            aria-label={m['podcast.filterMaterials']()}
-            disabled={pending}
-            onChange={(event) => {
-              setKind(event.target.value as typeof kind);
-              setPage(1);
-            }}
-            className="bg-background rounded-md border p-2 text-sm"
-          >
-            <option value="all">{m['podcast.allMaterials']()}</option>
-            <option value="word">{m['podcast.words']()}</option>
-            <option value="sentence">{m['podcast.sentences']()}</option>
-          </select>
-          <span aria-live="polite" className="text-sm">
-            {m['podcast.selectedMaterials']({ count: picked.length })}
-          </span>
-          {picked.length > 0 && (
-            <Button
-              variant="ghost"
-              disabled={pending}
-              onClick={() => setPicked([])}
+    <Dialog
+      open={open}
+      onOpenChange={(nextOpen, event) => {
+        if (pending) {
+          event.cancel();
+          return;
+        }
+        if (nextOpen) {
+          setKind('all');
+          setPage(1);
+          setPicked([]);
+        }
+        setOpen(nextOpen);
+      }}
+    >
+      <DialogTrigger disabled={exhausted || pending} render={<Button />}>
+        {m['podcast.generateNow']()}
+      </DialogTrigger>
+      <DialogContent
+        aria-busy={pending}
+        showCloseButton={false}
+        className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-3xl"
+      >
+        <DialogHeader>
+          <DialogTitle>{m['podcast.selectMaterials']()}</DialogTitle>
+          <DialogDescription>
+            {m['podcast.selectMaterialsHint']()}
+          </DialogDescription>
+        </DialogHeader>
+        <div className="grid gap-4 sm:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+          <div className="space-y-2">
+            <div
+              role="group"
+              aria-label={m['podcast.filterMaterials']()}
+              className="flex flex-wrap items-center gap-1"
             >
-              {m['podcast.clearMaterials']()}
-            </Button>
-          )}
+              {filters.map(([value, text]) => (
+                <Button
+                  key={value}
+                  size="sm"
+                  variant={kind === value ? 'secondary' : 'ghost'}
+                  aria-pressed={kind === value}
+                  disabled={pending}
+                  onClick={() => {
+                    setKind(value);
+                    setPage(1);
+                  }}
+                >
+                  {text}
+                </Button>
+              ))}
+            </div>
+            {material.isPending && (
+              <p role="status">{m['tubitle.membership.loading']()}</p>
+            )}
+            {material.isError && <p role="alert">{m['podcast.loadError']()}</p>}
+            {material.isSuccess && !material.data.rows.length && (
+              <p className="text-muted-foreground text-sm">
+                {m['podcast.noMaterials']()}
+              </p>
+            )}
+            <ul className="max-h-64 divide-y overflow-y-auto rounded-md border empty:hidden">
+              {material.data?.rows.map((row) => {
+                const existing = picked.find(
+                  (item) => item.fingerprint === row.fingerprint
+                );
+                const checked = existing?.id === row.id;
+                return (
+                  <li key={row.id}>
+                    <label className="flex items-start gap-2 p-2 text-sm">
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        className="mt-1"
+                        disabled={
+                          pending ||
+                          (!checked &&
+                            (!!existing ||
+                              picked.length >= MAX_PODCAST_SOURCES ||
+                              (!!sourceLanguage &&
+                                row.sourceLanguage !== sourceLanguage)))
+                        }
+                        onChange={(event) => {
+                          if (event.target.checked) {
+                            setPicked((choices) => [...choices, row]);
+                          } else {
+                            remove(row.id);
+                          }
+                        }}
+                      />
+                      <span className="min-w-0 flex-1 wrap-anywhere">
+                        {row.text}
+                      </span>
+                      <span className="text-muted-foreground text-xs">
+                        {label(row.sourceLanguage)}
+                      </span>
+                    </label>
+                  </li>
+                );
+              })}
+            </ul>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={page === 1 || pending}
+                onClick={() => setPage((p) => p - 1)}
+              >
+                {m['podcast.previous']()}
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={!material.data?.hasMore || pending}
+                onClick={() => setPage((p) => p + 1)}
+              >
+                {m['podcast.next']()}
+              </Button>
+            </div>
+          </div>
+          <section
+            aria-labelledby="podcast-picked-heading"
+            className="bg-muted/30 space-y-2 rounded-lg border p-2"
+          >
+            <div className="flex min-h-7 flex-wrap items-center justify-between gap-x-2">
+              <h3
+                id="podcast-picked-heading"
+                aria-live="polite"
+                className="px-1 text-sm font-medium"
+              >
+                {m['podcast.selectedMaterials']({ count: picked.length })}
+              </h3>
+              {picked.length > 0 && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  disabled={pending}
+                  onClick={() => setPicked([])}
+                >
+                  {m['podcast.clearMaterials']()}
+                </Button>
+              )}
+            </div>
+            {picked.length ? (
+              <ul className="max-h-64 divide-y overflow-y-auto">
+                {picked.map((row) => (
+                  <li
+                    key={row.id}
+                    className="flex items-start gap-2 px-1 py-1.5"
+                  >
+                    <span className="min-w-0 flex-1 py-1 wrap-anywhere">
+                      {row.text}
+                    </span>
+                    <Button
+                      size="icon-sm"
+                      variant="ghost"
+                      aria-label={m['podcast.removeMaterial']({
+                        text: row.text,
+                      })}
+                      disabled={pending}
+                      onClick={() => remove(row.id)}
+                    >
+                      <X aria-hidden="true" />
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-muted-foreground px-1 pb-2 text-sm">
+                {m['podcast.noPickedMaterials']()}
+              </p>
+            )}
+          </section>
         </div>
-        {material.isError && <p role="alert">{m['podcast.loadError']()}</p>}
-        {material.isSuccess && !material.data.rows.length && (
-          <p className="text-muted-foreground text-sm">
-            {m['podcast.noMaterials']()}
-          </p>
-        )}
-        <ul className="max-h-64 divide-y overflow-y-auto rounded-md border empty:hidden">
-          {material.data?.rows.map((row) => {
-            const checked = picked.some((item) => item.id === row.id);
-            return (
-              <li key={row.id}>
-                <label className="flex items-start gap-3 p-2 text-sm">
-                  <input
-                    type="checkbox"
-                    checked={checked}
-                    className="mt-1"
-                    disabled={
-                      pending ||
-                      (!checked &&
-                        (picked.length >= MAX_PODCAST_SOURCES ||
-                          (!!sourceLanguage &&
-                            row.sourceLanguage !== sourceLanguage)))
-                    }
-                    onChange={(event) =>
-                      setPicked((choices) =>
-                        event.target.checked
-                          ? [...choices, row]
-                          : choices.filter((item) => item.id !== row.id)
-                      )
-                    }
-                  />
-                  <span className="min-w-0 flex-1 break-words">{row.text}</span>
-                  <span className="text-muted-foreground text-xs">
-                    {label(row.sourceLanguage)}
-                  </span>
-                </label>
-              </li>
-            );
-          })}
-        </ul>
-        <div className="flex flex-wrap items-center gap-2">
+        <DialogFooter>
+          <DialogClose disabled={pending} render={<Button variant="outline" />}>
+            {m['common.confirm.cancel']()}
+          </DialogClose>
           <Button
-            variant="ghost"
-            disabled={page === 1 || pending}
-            onClick={() => setPage((p) => p - 1)}
-          >
-            {m['podcast.previous']()}
-          </Button>
-          <Button
-            variant="ghost"
-            disabled={!material.data?.hasMore || pending}
-            onClick={() => setPage((p) => p + 1)}
-          >
-            {m['podcast.next']()}
-          </Button>
-          <Button
-            disabled={pending || exhausted || !picked.length}
+            disabled={pending || exhausted || savingLanguage || !picked.length}
             onClick={() => {
               void onGenerate(picked.map((row) => row.id)).then(
-                () => setPicked([]),
+                () => setOpen(false),
                 () => {}
               );
             }}
           >
-            {m['podcast.generate']()}
+            {pending
+              ? m['tubitle.membership.loading']()
+              : m['podcast.generate']()}
           </Button>
-        </div>
-      </CardContent>
-    </Card>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -514,6 +697,7 @@ export function PodcastDetail({
   const loadedIndex = useRef(0);
   const audio = useRef<HTMLAudioElement>(null);
   const playbackClient = useRef('');
+  const interacted = useRef(false);
   const seq = useRef(0);
   const last = useRef<number | null>(null);
   const elapsed = useRef(0);
@@ -539,7 +723,7 @@ export function PodcastDetail({
     playbackClient.current = crypto.randomUUID();
   }, []);
   const flush = () => {
-    if (admin || !row || !audio.current) return;
+    if (admin || !row || !audio.current || !interacted.current) return;
     const deltaMs = Math.min(30000, Math.round(elapsed.current));
     elapsed.current = 0;
     lastFlush.current = performance.now();
@@ -598,6 +782,7 @@ export function PodcastDetail({
     last.current = null;
     setDraft(null);
     if (!row || !audio.current) return;
+    interacted.current = true;
     setTime(podcastTimeAt(row.manifest, n, offsetMs));
     resume.current = autoplay;
     if (n === index && audio.current.readyState > 0) {
@@ -618,23 +803,75 @@ export function PodcastDetail({
       !!audio.current && !audio.current.paused
     );
   };
-  if (query.isPending)
-    return <p role="status">{m['tubitle.membership.loading']()}</p>;
-  if (query.isError || !row)
-    return <p role="alert">{m['podcast.loadError']()}</p>;
+  if (query.isPending || query.isError || !row) {
+    const message = (
+      <p role={query.isPending ? 'status' : 'alert'}>
+        {query.isPending
+          ? m['tubitle.membership.loading']()
+          : m['podcast.loadError']()}
+      </p>
+    );
+    return admin ? (
+      message
+    ) : (
+      <Card size="sm">
+        <CardContent>{message}</CardContent>
+      </Card>
+    );
+  }
   const total = row.manifest.reduce((sum, part) => sum + part.durationMs, 0);
   const url = admin
     ? `/api/admin/podcasts/${id}/audio/${index}`
     : `${base}/audio/${index}`;
+  const sources = query.data?.sources ?? [];
+  const terms = sources.map((source) => source.text);
+  const sourceLinks = sources.map((source) => (
+    <p className={admin ? 'text-sm' : 'text-sm wrap-anywhere'} key={source.id}>
+      {source.videoId ? (
+        <a
+          href={`https://www.youtube.com/watch?v=${encodeURIComponent(source.videoId)}&t=${source.startSeconds || 0}s`}
+          target="_blank"
+          rel="noreferrer"
+          className="text-primary underline"
+        >
+          {source.text}
+        </a>
+      ) : (
+        source.text
+      )}
+    </p>
+  ));
   return (
-    <Card>
+    <Card size={admin ? 'default' : 'sm'}>
       <CardHeader>
-        <CardTitle>{row.title || m['podcast.title']()}</CardTitle>
-        <p className="text-muted-foreground text-xs">
-          {m['podcast.expires']()}: {new Date(row.expiresAt).toLocaleString()}
-        </p>
+        {admin ? (
+          <>
+            <CardTitle>{row.title || m['podcast.title']()}</CardTitle>
+            <p className="text-muted-foreground text-xs">
+              {m['podcast.expires']()}:{' '}
+              {new Date(row.expiresAt).toLocaleString()}
+            </p>
+          </>
+        ) : (
+          <>
+            <h2 className="text-base leading-snug font-semibold wrap-anywhere">
+              {row.title || m['podcast.title']()}
+            </h2>
+            <div className="text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+              <Badge variant="secondary">
+                {label(row.sourceLanguage)} → {label(row.translationLanguage)}
+              </Badge>
+              <span>
+                {m['podcast.expires']()}{' '}
+                <time dateTime={row.expiresAt}>
+                  {new Date(row.expiresAt).toLocaleDateString(getLocale())}
+                </time>
+              </span>
+            </div>
+          </>
+        )}
       </CardHeader>
-      <CardContent className="space-y-5">
+      <CardContent className={admin ? 'space-y-5' : '@container space-y-3'}>
         {row.status === 'ready' && (
           <>
             <audio
@@ -643,6 +880,7 @@ export function PodcastDetail({
               src={url}
               className="hidden"
               onPlay={() => {
+                interacted.current = true;
                 setPlaying(true);
                 last.current = null;
                 flush();
@@ -685,10 +923,16 @@ export function PodcastDetail({
                 last.current = null;
               }}
             />
-            <div className="bg-muted/50 rounded-xl border p-3 sm:p-4">
-              <div className="flex items-center gap-3">
+            <div
+              className={
+                admin
+                  ? 'bg-muted/50 rounded-xl border p-3 sm:p-4'
+                  : 'bg-background grid grid-cols-[auto_auto_minmax(0,1fr)] items-center gap-x-2 gap-y-1 rounded-lg border p-2 @min-[31rem]:grid-cols-[auto_auto_minmax(0,1fr)_auto]'
+              }
+            >
+              <div className={admin ? 'flex items-center gap-3' : 'contents'}>
                 <Button
-                  variant="ghost"
+                  variant={admin ? 'ghost' : 'default'}
                   size="icon"
                   aria-label={
                     playing
@@ -709,7 +953,13 @@ export function PodcastDetail({
                     <Play className="size-5" />
                   )}
                 </Button>
-                <span className="shrink-0 text-sm tabular-nums">
+                <span
+                  className={
+                    admin
+                      ? 'shrink-0 text-sm tabular-nums'
+                      : 'text-muted-foreground text-xs whitespace-nowrap tabular-nums'
+                  }
+                >
                   {podcastClock(draft ?? time)} / {podcastClock(total)}
                 </span>
                 <input
@@ -730,10 +980,16 @@ export function PodcastDetail({
                   onPointerCancel={() => setDraft(null)}
                 />
               </div>
-              <div className="mt-3 flex flex-wrap items-center gap-3 pl-1">
+              <div
+                className={
+                  admin
+                    ? 'mt-3 flex flex-wrap items-center gap-3 pl-1'
+                    : 'col-span-3 flex flex-wrap items-center gap-2 @min-[31rem]:col-span-1'
+                }
+              >
                 <Button
                   variant="ghost"
-                  size="icon"
+                  size={admin ? 'icon' : 'icon-sm'}
                   aria-label={
                     muted ? m['podcast.unmute']() : m['podcast.mute']()
                   }
@@ -755,7 +1011,11 @@ export function PodcastDetail({
                   step={0.05}
                   value={muted ? 0 : volume}
                   aria-label={m['podcast.volume']()}
-                  className="accent-primary w-20 cursor-pointer"
+                  className={
+                    admin
+                      ? 'accent-primary w-20 cursor-pointer'
+                      : 'accent-primary w-14 cursor-pointer'
+                  }
                   onChange={(e) => {
                     const value = Number(e.target.value);
                     setVolume(value);
@@ -768,7 +1028,11 @@ export function PodcastDetail({
                 />
                 <select
                   aria-label={m['podcast.speed']()}
-                  className="bg-background rounded border p-1"
+                  className={
+                    admin
+                      ? 'bg-background rounded border p-1'
+                      : 'bg-card h-7 rounded-md border px-1.5 text-xs'
+                  }
                   value={rate}
                   onChange={(e) => setRate(Number(e.target.value))}
                 >
@@ -778,19 +1042,18 @@ export function PodcastDetail({
                     </option>
                   ))}
                 </select>
-                <span className="text-muted-foreground text-xs">
-                  {m['podcast.generated']()}
-                </span>
+                {admin && (
+                  <span className="text-muted-foreground text-xs">
+                    {m['podcast.generated']()}
+                  </span>
+                )}
               </div>
             </div>
           </>
         )}
         {row.errorCode && (
           <p role="status" className="text-muted-foreground text-sm">
-            {tDynamic(
-              `podcast.${row.status === 'retry' ? 'retryStatus' : row.status}`
-            )}{' '}
-            ·{' '}
+            {episodeStatus(row.status)} ·{' '}
             {row.errorCode === 'INSUFFICIENT_CREDITS'
               ? m['podcast.INSUFFICIENT_CREDITS']()
               : row.errorCode === 'PODCAST_MONTHLY_LIMIT'
@@ -798,74 +1061,90 @@ export function PodcastDetail({
                 : row.errorCode}
           </p>
         )}
-        <section className="space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="font-medium">{m['podcast.transcript']()}</h2>
-            {row.script && (
-              <Button
-                variant="outline"
-                onClick={() => {
-                  const text = [
-                    row.title,
-                    `${row.sourceLanguage} → ${row.translationLanguage}`,
-                    ...row.script!.segments.map((s) => s.spokenText),
-                    ...(query.data?.sources || []).map(
-                      (s) =>
-                        `${s.text}${s.videoId ? ` https://www.youtube.com/watch?v=${s.videoId}&t=${s.startSeconds || 0}s` : ''}`
-                    ),
-                  ].join('\n\n');
-                  const url = URL.createObjectURL(
-                    new Blob([text], { type: 'text/plain;charset=utf-8' })
-                  );
-                  const link = document.createElement('a');
-                  link.href = url;
-                  link.download = `podcast-${id}.txt`;
-                  link.click();
-                  setTimeout(() => URL.revokeObjectURL(url), 1000);
-                }}
-              >
-                {m['podcast.export']()}
-              </Button>
+        {!admin && row.status !== 'ready' && !row.errorCode && (
+          <p role="status" className="text-muted-foreground text-sm">
+            {episodeStatus(row.status)}
+          </p>
+        )}
+        {(admin || row.script) && (
+          <section className={admin ? 'space-y-3' : 'space-y-2'}>
+            <div
+              className={`flex flex-wrap items-center justify-between ${admin ? 'gap-3' : 'gap-2'}`}
+            >
+              <h2 className="font-medium">{m['podcast.transcript']()}</h2>
+              {row.script && (
+                <Button
+                  size={admin ? 'default' : 'sm'}
+                  variant="outline"
+                  onClick={() => {
+                    const text = [
+                      row.title,
+                      `${row.sourceLanguage} → ${row.translationLanguage}`,
+                      ...row.script!.segments.map((s) => s.spokenText),
+                      ...(query.data?.sources || []).map(
+                        (s) =>
+                          `${s.text}${s.videoId ? ` https://www.youtube.com/watch?v=${s.videoId}&t=${s.startSeconds || 0}s` : ''}`
+                      ),
+                    ].join('\n\n');
+                    const url = URL.createObjectURL(
+                      new Blob([text], { type: 'text/plain;charset=utf-8' })
+                    );
+                    const link = document.createElement('a');
+                    link.href = url;
+                    link.download = `podcast-${id}.txt`;
+                    link.click();
+                    setTimeout(() => URL.revokeObjectURL(url), 1000);
+                  }}
+                >
+                  {!admin && <Download aria-hidden="true" />}
+                  {m['podcast.export']()}
+                </Button>
+              )}
+            </div>
+            {admin ? (
+              row.script?.segments.map((s, n) => (
+                <button
+                  type="button"
+                  key={n}
+                  onClick={() => row.status === 'ready' && choose(n)}
+                  className={`block w-full rounded-lg border p-4 text-start text-sm leading-7 transition-colors ${n === index ? 'border-primary bg-primary/5' : 'hover:bg-muted'}`}
+                >
+                  <span className="text-muted-foreground mb-1 block text-xs">
+                    {n + 1} · {label(s.language)}
+                  </span>
+                  <span lang={s.language}>
+                    <MarkedText text={s.spokenText} terms={terms} />
+                  </span>
+                </button>
+              ))
+            ) : (
+              <PodcastTranscript
+                row={row}
+                terms={terms}
+                activeIndex={index}
+                onChoose={choose}
+              />
+            )}
+          </section>
+        )}
+        {admin ? (
+          <section className="space-y-2">
+            <h2 className="font-medium">{m['podcast.sources']()}</h2>
+            {sourceLinks}
+          </section>
+        ) : (
+          <div className="text-muted-foreground flex flex-wrap items-baseline justify-between gap-2 text-xs">
+            {row.status === 'ready' && <span>{m['podcast.generated']()}</span>}
+            {!!sources.length && (
+              <details className="min-w-0">
+                <summary className="cursor-pointer">
+                  {m['podcast.sources']()}
+                </summary>
+                <div className="space-y-1 py-1">{sourceLinks}</div>
+              </details>
             )}
           </div>
-          {row.script?.segments.map((s, n) => (
-            <button
-              type="button"
-              key={n}
-              onClick={() => row.status === 'ready' && choose(n)}
-              className={`block w-full rounded-lg border p-4 text-start text-sm leading-7 transition-colors ${n === index ? 'border-primary bg-primary/5' : 'hover:bg-muted'}`}
-            >
-              <span className="text-muted-foreground mb-1 block text-xs">
-                {n + 1} · {label(s.language)}
-              </span>
-              <span lang={s.language}>
-                <MarkedText
-                  text={s.spokenText}
-                  terms={query.data?.sources.map((s) => s.text) || []}
-                />
-              </span>
-            </button>
-          ))}
-        </section>
-        <section className="space-y-2">
-          <h2 className="font-medium">{m['podcast.sources']()}</h2>
-          {query.data?.sources.map((s) => (
-            <p className="text-sm" key={s.id}>
-              {s.videoId ? (
-                <a
-                  href={`https://www.youtube.com/watch?v=${encodeURIComponent(s.videoId)}&t=${s.startSeconds || 0}s`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="text-primary underline"
-                >
-                  {s.text}
-                </a>
-              ) : (
-                s.text
-              )}
-            </p>
-          ))}
-        </section>
+        )}
         {admin ? (
           <p className="text-sm">
             {m['podcast.listened']()}: {minutes(row.listenedMs)} ·{' '}
@@ -879,11 +1158,16 @@ export function PodcastDetail({
         ) : (
           <div className="flex gap-2">
             {['failed', 'blocked'].includes(row.status) && (
-              <Button disabled={retry.isPending} onClick={() => retry.mutate()}>
+              <Button
+                size="sm"
+                disabled={retry.isPending}
+                onClick={() => retry.mutate()}
+              >
                 {m['podcast.retry']()}
               </Button>
             )}
             <Button
+              size="sm"
               variant="destructive"
               disabled={remove.isPending}
               onClick={async () => {
@@ -903,6 +1187,104 @@ export function PodcastDetail({
         {dialog}
       </CardContent>
     </Card>
+  );
+}
+
+function PodcastTranscript({
+  row,
+  terms,
+  activeIndex,
+  onChoose,
+}: {
+  row: PodcastRow;
+  terms: string[];
+  activeIndex: number;
+  onChoose: (index: number) => void;
+}) {
+  const segments = row.script?.segments ?? [];
+  const ready = row.status === 'ready';
+  const groups: number[][] = [];
+  for (let start = 0; start < segments.length; start++) {
+    const original = segments[start];
+    const explanation = segments[start + 1];
+    if (
+      explanation &&
+      original.language.toLowerCase() === row.sourceLanguage.toLowerCase() &&
+      explanation.language.toLowerCase() ===
+        row.translationLanguage.toLowerCase() &&
+      original.sourceRecordIds.length === explanation.sourceRecordIds.length &&
+      original.sourceRecordIds.every((id) =>
+        explanation.sourceRecordIds.includes(id)
+      )
+    ) {
+      groups.push([start, start + 1]);
+      start++;
+    } else {
+      groups.push([start]);
+    }
+  }
+
+  return (
+    <ol className="divide-y border-y">
+      {groups.map((group) => {
+        const first = group[0];
+        const current = ready && group.includes(activeIndex);
+        return (
+          <li
+            key={first}
+            className={`grid grid-cols-[2.75rem_minmax(0,1fr)] gap-1 px-1 py-1.5 ${current ? 'bg-primary/5' : ''}`}
+          >
+            <span
+              className={`pt-1 text-center text-xs tabular-nums ${current ? 'text-primary font-medium' : 'text-muted-foreground'}`}
+            >
+              {ready
+                ? podcastClock(podcastTimeAt(row.manifest, first, 0))
+                : first + 1}
+            </span>
+            <div className="min-w-0 space-y-0.5">
+              {group.map((n, offset) => {
+                const segment = segments[n];
+                const active = ready && n === activeIndex;
+                const line = (
+                  <>
+                    {group.length === 1 && (
+                      <span className="text-muted-foreground me-2 text-xs">
+                        {label(segment.language)}
+                      </span>
+                    )}
+                    <span lang={segment.language}>
+                      <MarkedText text={segment.spokenText} terms={terms} />
+                    </span>
+                  </>
+                );
+                const className = `block w-full rounded-md px-1.5 py-0.5 text-start leading-relaxed wrap-anywhere ${
+                  active
+                    ? 'bg-primary/10 text-foreground'
+                    : offset === 1
+                      ? 'text-muted-foreground'
+                      : 'text-foreground'
+                }`;
+                return ready ? (
+                  <button
+                    key={n}
+                    type="button"
+                    aria-current={active ? 'true' : undefined}
+                    className={`${className} hover:bg-muted/70 focus-visible:ring-ring cursor-pointer focus-visible:ring-2 focus-visible:outline-none`}
+                    onClick={() => onChoose(n)}
+                  >
+                    {line}
+                  </button>
+                ) : (
+                  <p key={n} className={className}>
+                    {line}
+                  </p>
+                );
+              })}
+            </div>
+          </li>
+        );
+      })}
+    </ol>
   );
 }
 

@@ -1,6 +1,7 @@
 import { startPanelAutoReturn } from "./shared/panel-auto-return";
 import { SubtitleToolbar } from "./subtitle-toolbar";
 import { OnlineDictionaries } from "./online-dictionaries";
+import { DictionaryHeadword } from "./dictionary-pronunciation";
 import { AnalysisText } from "./analysis-text";
 import { copyAnalysisToClipboard } from "./shared/analysis-copy";
 import { dictionaryLanguage, normalizeOnlineDictionaries, type OnlineDictionary } from "./shared/online-dictionaries";
@@ -9,6 +10,7 @@ import { t, initializeI18n, getUiLanguage } from "./shared/i18n";
 import { useI18n } from "./shared/use-i18n";
 import { TUBITLE_SITE_URL } from "./shared/learning-sync";
 import { playbackShortcutFromEvent, shortcutsMatch } from "./content/shortcuts";
+import { WAND_PATHS } from "./content/wand-icon";
 import { historyVideoTarget } from "./shared/history-navigation";
 import { LearningSyncIndicator } from "./learning-sync-indicator";
 import { sendMessage } from "./shared/messaging";
@@ -246,8 +248,8 @@ function App() {
   transcriptRef.current = transcript;
   const [transcriptAutoFollow, setTranscriptAutoFollow] = useState(true);
   const [result, setResult] = useState<LookupResult>();
-  const [lookup, setLookup] = useState<{ word: string; recordId?: string }>();
-  const [onlineProviders, setOnlineProviders] = useState<OnlineDictionary[]>(["wordnet"]);
+  const [lookup, setLookup] = useState<{ word: string; recordId?: string; sourceLanguage?: string }>();
+  const [onlineProviders, setOnlineProviders] = useState<OnlineDictionary[]>(DEFAULT_SETTINGS.onlineDictionaries);
   const [customDictionaries, setCustomDictionaries] = useState<ExtensionSettings["customDictionaries"]>([]);
   const [lookupLanguage, setLookupLanguage] = useState(DEFAULT_SETTINGS.targetLanguage);
   const lookupLanguageRef = useRef(lookupLanguage);
@@ -418,7 +420,7 @@ function App() {
         : getSidebarHistory()).catch(() => []);
       if (!controller.signal.aborted) {
         const saved = entries.find(item => item.type === "dictionary" && normalizeDictionaryWord(item.word) === normalizeDictionaryWord(word));
-        setLookup({ word, recordId: saved?.id });
+        setLookup({ word, recordId: saveToHistory ? saved?.id : undefined, sourceLanguage: source.sourceLanguage });
       }
       if (saveToHistory) {
         const entry = entries.find((item) => item.type === "dictionary" && normalizeDictionaryWord(item.word) === normalizeDictionaryWord(word));
@@ -600,6 +602,7 @@ function App() {
   }
 
   if (activeTab === "analysis") {
+    const [beforeWand, afterWand] = t("在 YouTube 字幕中点击{0}，即可在这里查看解析。", "{0}").split("{0}");
     return (
       <div className="sidepanel-shell">
         {tabs}
@@ -610,12 +613,15 @@ function App() {
           visible={false}
         />
         <main className="analysis-page" id="analysis-panel" role="tabpanel" aria-labelledby="analysis-tab">
-        <header className="analysis-header">
-          <div><h1>{savedTranslation ? t("句子译文") : t("句子解析")}</h1></div>
-          {analysisSentence.trim() && <button type="button" onClick={() => void copyAnalysis()}>{t(copyStatus)}</button>}
-        </header>
         {analysisSentence.trim() ? <>
-        <section className="analysis-original"><div className="analysis-label">{t("原句")}</div><p dir="auto">{analysisSentence}</p></section>
+        {savedTranslation && <header className="analysis-header"><h1>{t("句子译文")}</h1></header>}
+        <section className="analysis-original">
+          <div className="analysis-header">
+            <span className="analysis-label">{t("原句")}</span>
+            <button type="button" onClick={() => void copyAnalysis()}>{t(copyStatus)}</button>
+          </div>
+          <p dir="auto">{analysisSentence}</p>
+        </section>
         <section className="analysis-output">
           {analysisText ? <AnalysisText value={analysisText} language={analysisLanguage} plain={savedTranslation} /> : <div className="analysis-waiting">{analysisStatus === "streaming" ? t("正在获取解析…") : t("未生成解析")}</div>}
           {analysisStatus === "streaming" && <span className="typewriter-cursor" aria-hidden="true" />}
@@ -627,7 +633,11 @@ function App() {
         <div className={`analysis-progress ${analysisStatus}`} hidden={analysisAction.reason === "LOGIN_REQUIRED"}>
           {analysisStatus === "streaming" ? (analysisText ? t("大模型正在生成，内容会实时显示…") : t("正在获取解析…")) : analysisStatus === "done" ? t("解析完成") : t("解析未完整完成")}
         </div>
-        </> : <div className="status">{t("在 YouTube 字幕中点击魔法棒，即可在这里展示查询")}</div>}
+        </> : <div className="status">
+          {beforeWand}<span className="analysis-wand" role="img" aria-label={t("AI 解析本句")}>
+            <svg viewBox="0 0 24 24" aria-hidden="true">{WAND_PATHS.map(path => <path key={path} d={path} />)}</svg>
+          </span>{afterWand}
+        </div>}
         </main>
       </div>
     );
@@ -708,7 +718,7 @@ function App() {
         {lookup ? (
           <>
             <div className="dictionary-heading">
-              <h1 className="word">{lookup.word}</h1>
+              <DictionaryHeadword key={lookup.word} word={lookup.word} language={lookup.sourceLanguage} />
               {lookupLanguage === "en" && <a className="dictionary-link" href={`https://www.ldoceonline.com/search/?${new URLSearchParams({ q: lookup.word })}`}
                 target="_blank" rel="noopener noreferrer">{t("在朗文查看")}<span aria-hidden="true">↗</span></a>}
             </div>

@@ -119,8 +119,9 @@ export function recordDictionaryHistory(word: string, days: number, source: Pick
   return writeHistory((current) => {
     const previous = current.find((item): item is DictionaryHistoryEntry =>
       item.type === "dictionary" && normalizeDictionaryWord(item.word) === normalized);
+    const freeDictionary = previous?.dictionarySnapshots?.find(snapshot => snapshot.provider === "free-dictionary");
     return [
-      { ...entry, wordNet: previous?.wordNet, wordNetLemma: previous?.wordNetLemma },
+      { ...entry, wordNet: previous?.wordNet, wordNetLemma: previous?.wordNetLemma, dictionarySnapshots: freeDictionary ? [freeDictionary] : undefined },
       ...current.filter((item) => item.type !== "dictionary" || normalizeDictionaryWord(item.word) !== normalized)
     ];
   }, days);
@@ -207,8 +208,16 @@ function createId(prefix: string): string {
 export function saveDictionarySnapshot(recordId: string, snapshot: import("./dictionary-snapshots").DictionarySnapshot, days: number): Promise<SidebarHistoryEntry[]> {
   return writeHistory(current => current.map(entry => {
     if (entry.type !== "dictionary" || entry.id !== recordId) return entry;
-    const dictionarySnapshots = [...(entry.dictionarySnapshots || []).filter(item => item.provider !== snapshot.provider), snapshot];
+    const otherSnapshots = (entry.dictionarySnapshots || []).filter(item => item.provider !== snapshot.provider);
+    let dictionarySnapshots = [...otherSnapshots, snapshot];
     // Keep the complete payload below the server's 50KB analysis limit.
+    if (snapshot.provider === "free-dictionary" && JSON.stringify(dictionarySnapshots).length > 48000) {
+      const senses = [...snapshot.senses];
+      const bounded = { ...snapshot, senses };
+      dictionarySnapshots = [...otherSnapshots, bounded];
+      while (senses.length && JSON.stringify(dictionarySnapshots).length > 48000) senses.pop();
+      if (!senses.length) return entry;
+    }
     if (JSON.stringify(dictionarySnapshots).length > 48000) return entry;
     return { ...entry, dictionarySnapshots };
   }), days);

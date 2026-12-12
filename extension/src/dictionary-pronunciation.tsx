@@ -3,6 +3,36 @@ import { t } from './shared/i18n';
 import { speakDictionaryWord } from './shared/dictionary-speech';
 import type { WiktionaryRecording } from './shared/wiktionary-audio';
 
+function DictionarySpeaker({ label, onClick }: { label: string; onClick: () => void }) {
+  return <button className="dictionary-external dictionary-speaker" type="button" title={label} aria-label={label} onClick={onClick}>
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M11 5 6 9H3v6h3l5 4zM15 9a4 4 0 0 1 0 6m3-9a8 8 0 0 1 0 12" />
+    </svg>
+  </button>;
+}
+
+export function DictionaryHeadword({ word, language }: { word: string; language?: string }) {
+  const [error, setError] = useState(false);
+  const stopSpeech = useRef<(() => void) | undefined>(undefined);
+  useEffect(() => {
+    globalThis.speechSynthesis?.getVoices();
+    return () => { stopSpeech.current?.(); };
+  }, []);
+
+  function play() {
+    setError(false);
+    stopSpeech.current = speakDictionaryWord(word, language, () => setError(true));
+  }
+
+  return <div className="dictionary-headword">
+    <div className="dictionary-headword-line">
+      <h1 className="word" dir="auto">{word}</h1>
+      <DictionarySpeaker label={t('使用设备语音朗读')} onClick={play} />
+    </div>
+    {error && <p className="brand error" role="status">{t('设备无法朗读此语言。')}</p>}
+  </div>;
+}
+
 export function DictionaryPronunciation({ word, language, recording, phonetics }: {
   word: string;
   language: string;
@@ -50,11 +80,7 @@ export function DictionaryPronunciation({ word, language, recording, phonetics }
     <div className="dictionary-pronunciation brand">
       {!!phonetics?.length && <span>{phonetics.join(' · ')}</span>}
       {recording !== undefined && (recording || typeof globalThis.SpeechSynthesisUtterance === 'function') &&
-        <button className="dictionary-external dictionary-speaker" type="button" title={label} aria-label={label} onClick={play}>
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M11 5 6 9H3v6h3l5 4zM15 9a4 4 0 0 1 0 6m3-9a8 8 0 0 1 0 12" />
-          </svg>
-        </button>}
+        <DictionarySpeaker label={label} onClick={play} />}
     </div>
     {error && <p className="status error" role="status">{t(error)}</p>}
   </>;

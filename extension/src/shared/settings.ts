@@ -1,5 +1,5 @@
 import { LANGUAGES } from "./languages";
-import { normalizeOnlineDictionaries } from "./online-dictionaries";
+import { DEFAULT_ONLINE_DICTIONARY, normalizeOnlineDictionaries } from "./online-dictionaries";
 import { normalizeCustomDictionaries } from "./custom-dictionaries";
 import { resolveUiLanguage } from "./ui-language";
 declare const __TUBITLE_TRANSLATION_URL__: string | undefined;
@@ -10,13 +10,14 @@ import type { ExtensionSettings, ShortcutSettings } from "./types";
 export const MAX_AUTO_RETURN_SECONDS = 3600;
 const LEGACY_NAVIGATION_SHORTCUTS = { previous: "Alt+ArrowLeft", next: "Alt+ArrowRight", repeat: "Alt+R" } as const;
 const SHORTCUT_SETTINGS_VERSION = 13;
+const DICTIONARY_DEFAULT_SETTINGS_VERSION = 16;
 
 export const DEFAULT_SETTINGS: ExtensionSettings = {
-  settingsVersion: 15,
+  settingsVersion: DICTIONARY_DEFAULT_SETTINGS_VERSION,
   uiLanguage: resolveUiLanguage(typeof navigator === "undefined" ? "en" : navigator.language),
   serviceMode: "custom",
   analysisServiceMode: "tubitle",
-  onlineDictionaries: ["wordnet"],
+  onlineDictionaries: [DEFAULT_ONLINE_DICTIONARY],
   customDictionaries: [],
   enabled: true,
   showChinese: true,
@@ -122,6 +123,11 @@ export async function getSettings(): Promise<ExtensionSettings> {
   }
   const requestedMode = serviceMode(saved?.serviceMode ?? DEFAULT_SETTINGS.serviceMode);
   const subtitleMode = TUBITLE_SUBTITLE_SERVICE_ENABLED ? requestedMode : "custom";
+  const onlineDictionaries = normalizeOnlineDictionaries(saved?.onlineDictionaries);
+  if ((saved?.settingsVersion ?? 0) < DICTIONARY_DEFAULT_SETTINGS_VERSION &&
+    onlineDictionaries.length === 1 && onlineDictionaries[0] === "wordnet") {
+    onlineDictionaries[0] = DEFAULT_ONLINE_DICTIONARY;
+  }
   const settings: ExtensionSettings = {
     ...DEFAULT_SETTINGS,
     ...saved,
@@ -130,7 +136,7 @@ export async function getSettings(): Promise<ExtensionSettings> {
     uiLanguage: resolveUiLanguage(saved?.uiLanguage || DEFAULT_SETTINGS.uiLanguage),
     serviceMode: subtitleMode,
     analysisServiceMode: serviceMode(saved?.analysisServiceMode ?? saved?.serviceMode),
-    onlineDictionaries: normalizeOnlineDictionaries(saved?.onlineDictionaries),
+    onlineDictionaries,
     customDictionaries,
     provider: translationProvider(subtitleMode, !TUBITLE_SUBTITLE_SERVICE_ENABLED && requestedMode === "tubitle" ? DEFAULT_TRANSLATION_PROVIDER : saved?.provider || DEFAULT_SETTINGS.provider),
     historyRetentionDays: normalizeHistoryDays(saved?.historyRetentionDays),

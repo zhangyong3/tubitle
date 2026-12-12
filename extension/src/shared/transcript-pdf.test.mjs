@@ -73,7 +73,7 @@ function extractPageText(document, page) {
 import { afterAll, beforeAll, describe, vi } from "vitest";
 import { UI_LANGUAGES, getUiLanguage, setUiLanguage, translateForLanguage } from "./i18n";
 import { DEFAULT_SETTINGS } from "./settings";
-import { downloadTranscriptPdf } from "./transcript-pdf";
+import { downloadTranscriptPdf, translateTranscriptDictionaryNotes } from "./transcript-pdf";
 import { PRINCETON_NOTICE, WORDNET_TERMS } from "./wordnet";
 
 describe("localized PDF exports", () => {
@@ -88,6 +88,29 @@ describe("localized PDF exports", () => {
     };
   });
   afterAll(async () => { await rm(directory, { recursive: true, force: true }); });
+
+  it("exports Free Dictionary glosses, saved and newly translated text, and linked source and license", async () => {
+    const source = {
+      name: "FreeDictionaryAPI.com",
+      entryUrl: "https://en.wiktionary.org/wiki/intersection",
+      licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0/",
+    };
+    const row = { startMs: 0, text: "The intersection was busy.", highlights: [], words: [{
+      word: "intersection", source, translationLanguage: "zh",
+      senses: [{ partOfSpeech: "noun", definitions: ["a crossing", "a common point"], examples: [], definitionTranslations: ["交叉路口", null] }],
+    }] };
+    const translate = vi.fn(async () => "共同点");
+    const rows = await translateTranscriptDictionaryNotes([row, row], "zh", translate);
+    expect(translate).toHaveBeenCalledExactlyOnceWith("a common point", "en", "zh", expect.any(AbortSignal));
+    const pdf = await PDFDocument.load(await createTranscriptPdf("Free Dictionary sample", rows, readAsset, "zh"));
+    const page = pdf.getPage(0);
+    const text = extractPageText(pdf, page);
+    expect(text).toMatch(/FreeDictionaryAPI\.com[\s\S]*a crossing[\s\S]*交叉路口[\s\S]*a common point[\s\S]*共同点/);
+    expect(text).not.toContain("Open English WordNet");
+    expect(page.node.Annots().asArray().map(ref =>
+      pdf.context.lookup(ref, PDFDict).lookup(PDFName.of("A"), PDFDict).lookup(PDFName.of("URI")).decodeText()
+    )).toEqual([source.entryUrl, source.licenseUrl]);
+  });
 
   it("shows one WordNet footer and keeps the full notice inside the PDF as an attachment", async () => {
     const pdf = await PDFDocument.load(await createTranscriptPdf("WordNet sample", [{

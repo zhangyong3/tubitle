@@ -1,3 +1,5 @@
+import { sql } from 'drizzle-orm';
+
 // Independent loops: a slow model/TTS call cannot block the other task type.
 export type BackgroundLoop = {
   name: string;
@@ -8,6 +10,16 @@ export async function backgroundLoops(): Promise<BackgroundLoop[]> {
   const podcasts = await import('./podcasts/runner');
   const subtitles = await import('./subtitle-ai/runner');
   const { settlePending } = await import('../modules/subtitle-ai/service');
+  const { envConfigs } = await import('../config');
+  if (
+    ['sqlite', 'turso'].includes(envConfigs.database_provider) &&
+    (!envConfigs.database_url || envConfigs.database_url.startsWith('file:'))
+  ) {
+    const { db } = await import('../core/db');
+    // The local web server can hold a write lock on the same file. Let short
+    // writes finish before failing, without replaying a whole worker operation.
+    await db().run(sql`PRAGMA busy_timeout = 1000`);
+  }
   return [
     {
       name: 'podcast maintenance',
@@ -19,6 +31,15 @@ export async function backgroundLoops(): Promise<BackgroundLoop[]> {
     { name: 'subtitle jobs', intervalMs: 1000, run: subtitles.processPending },
   ];
 }
+
+function sqliteErrorCode(error: unknown): string | undefined {
+  for (let depth = 0; depth < 5 && error instanceof Error; depth++) {
+    const code = 'code' in error ? error.code : undefined;
+    if (typeof code === 'string' && /^SQLITE_[A-Z_]+$/.test(code)) return code;
+    error = error.cause;
+  }
+}
+
 export async function runBackgroundLoop(
   loop: BackgroundLoop,
   signal: AbortSignal,
@@ -29,8 +50,10 @@ export async function runBackgroundLoop(
     try {
       await loop.run();
     } catch (error) {
+      const code = sqliteErrorCode(error);
       console.error(`[background] ${loop.name} failed`, {
         type: error instanceof Error ? error.name : 'unknown',
+        ...(code ? { code } : {}),
       });
       if (once) throw error;
     }

@@ -1,5 +1,5 @@
 import { localizeAnalysisHeadings } from '@/lib/analysis-headings';
-import { readDictionarySnapshots } from '@/lib/dictionary-snapshots';
+import { readDictionarySnapshots, WIKTIONARY_LICENSE_URL } from '@/lib/dictionary-snapshots';
 import type { LearningItem } from '@/lib/learning';
 import { renderNotesPdf } from '@/lib/notes-pdf';
 import type { NoteSection, TranscriptNoteRow } from '@/lib/notes-pdf-row';
@@ -60,14 +60,24 @@ export function learningPdfRow(item: LearningItem): TranscriptNoteRow {
           ].join(' · '),
         },
         ...dictionary.senses.flatMap((sense, index) => [
-          {
-            text: `${index + 1}. ${[sense.partOfSpeech, ...sense.definitions].filter(Boolean).join(' · ')}`,
-          },
+          ...(sense.definitionTranslations?.some(Boolean)
+            ? sense.definitions.flatMap((definition, definitionIndex) => {
+                const translation = sense.definitionTranslations?.[definitionIndex];
+                const prefix = definitionIndex === 0
+                  ? `${index + 1}. ${sense.partOfSpeech ? `${sense.partOfSpeech} · ` : ''}`
+                  : '';
+                return [{ text: prefix + definition }, ...(translation && translation !== definition ? [{ text: translation }] : [])];
+              })
+            : [{ text: `${index + 1}. ${[sense.partOfSpeech, ...sense.definitions].filter(Boolean).join(' · ')}` }]),
           ...sense.examples.map((example) => ({
             text: `“${example}”`,
             kind: 'example' as const,
           })),
         ]),
+        ...(dictionary.provider === 'free-dictionary' && dictionary.sourceUrl ? [
+          { text: 'Wiktionary', href: dictionary.sourceUrl },
+          { text: 'CC BY-SA 4.0', href: WIKTIONARY_LICENSE_URL },
+        ] : []),
       ],
     });
   }

@@ -918,7 +918,8 @@ html[lang='en'] .tt-hero h1 {
 .tt-study-wordnet ol { list-style: decimal; padding-left: 22px; }
 .tt-study-wordnet li { padding-left: 3px; margin-bottom: 10px; }
 .tt-study-wordnet-pos { color: var(--primary); font-size: 11px; }
-.tt-study-wordnet blockquote { color: var(--muted-foreground); margin-top: 3px; }
+.tt-study-wordnet blockquote { color: var(--muted-foreground); margin-top: 3px; font-style: italic; }
+.tt-study-dictionary-translation { color: var(--muted-foreground); white-space: pre-wrap; }
 .tt-study-wordnet-error { color: var(--muted-foreground); font-size: 12px; }
 .tt-study-wordnet-credit { color: var(--muted-foreground); font-size: 10px; margin-top: 10px; }
 .tt-study-wordnet-credit summary { cursor: pointer; }

@@ -3,10 +3,10 @@ import { dictionaryLanguage, dictionaryQueryLanguage, dictionarySupports, dictio
 import { dictionaryTokens, normalizeDictionaryText } from './dictionary-lookup';
 import { LANGUAGES } from './languages';
 afterEach(()=>vi.unstubAllGlobals());
-it('preserves empty multi-selection and migrates absent settings to WordNet',()=>{
- expect(normalizeOnlineDictionaries(undefined)).toEqual(['wordnet']);
+it('defaults to Free Dictionary and orders selected dictionaries consistently',()=>{
+ expect(normalizeOnlineDictionaries(undefined)).toEqual(['free-dictionary']);
  expect(normalizeOnlineDictionaries([])).toEqual([]);
- expect(normalizeOnlineDictionaries(['youdao','bogus','bing','youdao','free-dictionary'])).toEqual(['bing','youdao','free-dictionary']);
+ expect(normalizeOnlineDictionaries(['youdao','bogus','bing','youdao','free-dictionary','wordnet'])).toEqual(['free-dictionary','wordnet','bing','youdao']);
 });
 it('uses known subtitle language rather than treating every Latin word as English',()=>{
  expect(dictionaryLanguage('bonjour','fr-FR')).toBe('fr');

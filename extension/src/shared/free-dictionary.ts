@@ -25,7 +25,7 @@ export function wiktionaryEntryUrl(word: string): string {
   return `https://en.wiktionary.org/wiki/${encodeURIComponent(word.replaceAll(' ', '_'))}`;
 }
 
-function sourceUrl(value: string | undefined, word: string): string {
+export function wiktionarySourceUrl(value: string | undefined, word: string): string {
   if (value) {
     try {
       const url = new URL(value);
@@ -68,5 +68,5 @@ export async function lookupFreeDictionary(word: string, language: string, signa
     }
   }
   const sourceLanguageName = data.entries[0]?.language?.name;
-  return { lemma, senses, phonetics: [...phonetics], sourceUrl: sourceUrl(data.source?.url, lemma), sourceLanguageName };
+  return { lemma, senses, phonetics: [...phonetics], sourceUrl: wiktionarySourceUrl(data.source?.url, lemma), sourceLanguageName };
 }

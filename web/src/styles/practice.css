@@ -355,11 +355,20 @@
   padding: 18px 0 15px;
   width: 100%;
 }
-.tt-practice .face h3 {
+.tt-practice .flash-headword h3 {
   font: 500 clamp(38px, 7vw, 61px)/1.08 var(--font-serif-display);
+  min-width: 0;
   overflow-wrap: anywhere;
   letter-spacing: -0.035em;
 }
+.tt-practice .flash-headword {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+}
+.tt-practice .word-speaker { flex: none; }
+.tt-practice .word-speaker:active { transform: scale(.94); }
 .tt-practice .face .quote {
   overflow-wrap: anywhere;
   margin: 14px auto 0;
@@ -385,6 +394,12 @@
 .tt-practice .meaning p {
   margin-top: 4px;
 }
+.tt-practice .flash-dictionary { text-align: start; }
+.tt-practice .flash-dictionary .tt-study-wordnet {
+  border-top: 0;
+  margin: 0;
+  padding-top: 0;
+}
 .tt-practice .source {
   text-align: center;
 }
@@ -404,6 +419,11 @@
 @container (min-width: 840px) {
   .tt-practice .flash-columns {
     grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr);
+  }
+}
+@container (min-width: 760px) {
+  .tt-practice .match-columns {
+    grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr);
   }
 }
 .tt-practice .source-video .tt-study-player {
@@ -445,21 +465,28 @@
 }
 .tt-practice .match-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  grid-template-rows: auto repeat(4, minmax(52px, auto));
-  gap: 8px 18px;
+  grid-template-columns: minmax(0, .75fr) minmax(0, 1.25fr);
+  gap: 18px;
 }
 .tt-practice .match-col {
-  display: grid;
-  grid-row: 1 / span 5;
-  grid-template-rows: subgrid;
   min-width: 0;
 }
-.tt-practice .match-col h3 {
+.tt-practice .match-col > h3 {
   font-size: 12px;
   font-weight: 550;
   color: var(--muted-foreground);
-  margin-bottom: 1px;
+  margin-bottom: 8px;
+}
+.tt-practice .match-options {
+  display: grid;
+  gap: 8px;
+  align-content: start;
+}
+.tt-practice .match-col-meaning .match-options {
+  max-height: min(62vh, 520px);
+  overflow: auto;
+  overscroll-behavior-y: contain;
+  padding-inline-end: 3px;
 }
 .tt-practice .choice {
   overflow-wrap: anywhere;
@@ -477,15 +504,36 @@
 .tt-practice .choice.expression {
   font: 500 19px var(--font-serif-display);
 }
-.tt-practice .choice:hover:not(:disabled) {
+.tt-practice button.choice:hover:not(:disabled),
+.tt-practice .match-dictionary:has(.match-dictionary-select:hover:not(:disabled)) {
   border-color: var(--primary);
   background: var(--soft);
 }
-.tt-practice .choice[aria-pressed='true'] {
+.tt-practice .choice[aria-pressed='true'],
+.tt-practice .match-dictionary[data-selected='true'] {
   border-color: var(--primary);
   background: var(--soft);
   color: var(--primary);
 }
+.tt-practice .match-dictionary {
+  position: relative;
+  align-items: flex-start;
+}
+.tt-practice .match-dictionary-content { min-width: 0; }
+.tt-practice .match-dictionary .tt-study-wordnet {
+  border-top: 0;
+  margin: 0;
+  padding-top: 0;
+}
+.tt-practice .match-dictionary-select {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  border: 0;
+  background: transparent;
+}
+.tt-practice .match-dictionary-select:focus-visible { outline-offset: -2px; }
+.tt-practice .match-dictionary :is(a, summary) { position: relative; z-index: 1; }
 .tt-practice .choice.correct {
   background: color-mix(in srgb, var(--good) 7%, var(--card));
   color: var(--good);

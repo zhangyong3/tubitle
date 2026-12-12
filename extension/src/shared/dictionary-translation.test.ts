@@ -80,10 +80,37 @@ it('passes each side of a bilingual gloss with its actual source language', asyn
 it('retains dictionary entries when Chrome cannot translate them, and propagates cancellation', async () => {
   const error = new Error('Chrome 不支持此翻译语言对，请切换引擎');
   const translate = vi.fn(async () => { throw error; });
-  expect(await presentDictionaryResult(bing, 'ja', signal(), translate)).toEqual({ result: bing, translationError: error.message });
+  expect(await presentDictionaryResult(bing, 'ja', signal(), { translate })).toEqual({ result: bing, translationError: error.message });
   const controller = new AbortController();
-  await expect(presentDictionaryResult(bing, 'ja', controller.signal, async () => {
+  await expect(presentDictionaryResult(bing, 'ja', controller.signal, { translate: async () => {
     controller.abort();
     throw error;
-  })).rejects.toMatchObject({ name: 'AbortError' });
+  } })).rejects.toMatchObject({ name: 'AbortError' });
+});
+
+it('translates English glosses per definition and keeps examples and any failed glosses intact', async () => {
+  const raw: OnlineDictionaryResult = {
+    lemma: '学校',
+    senses: [
+      { partOfSpeech: 'noun', definitions: ['school (学校)', 'a group of learners'], examples: ['学校に行く。'] },
+      { partOfSpeech: 'verb', definitions: ['to teach'], examples: [] },
+    ],
+  };
+  const translate = vi.fn(async (text: string) => ({
+    'school (学校)': '学校', 'a group of learners': '', 'to teach': '教导',
+  })[text] ?? '');
+  const localized = await presentDictionaryResult(raw, 'zh', signal(), { translate, glossLanguage: 'en' });
+  expect(localized.translationError).toContain('有效译文');
+  expect(translate.mock.calls).toEqual([
+    ['school (学校)', 'en', 'zh', expect.any(AbortSignal)],
+    ['a group of learners', 'en', 'zh', expect.any(AbortSignal)],
+    ['to teach', 'en', 'zh', expect.any(AbortSignal)],
+  ]);
+  expect(localized.result.senses.map(sense => sense.definitions)).toEqual([['学校', 'a group of learners'], ['教导']]);
+  expect(localized.result.senses[0]?.examples).toEqual(['学校に行く。']);
+  expect(raw.senses[0]?.definitions).toEqual(['school (学校)', 'a group of learners']);
+
+  translate.mockClear();
+  expect((await presentDictionaryResult(raw, 'en', signal(), { translate, glossLanguage: 'en' })).result).toEqual(raw);
+  expect(translate).not.toHaveBeenCalled();
 });

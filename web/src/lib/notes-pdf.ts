@@ -12,6 +12,7 @@ interface NoteLine {
   kind?: NoteParagraph["kind"];
   startsSection: boolean;
   wordKey?: string;
+  href?: string;
 }
 
 interface PdfLabels {
@@ -118,15 +119,22 @@ function getNoteSections(row: TranscriptNoteRow, labels: PdfLabels): NoteSection
   if (row.contextBackground) sections.push({ paragraphs: [
     { text: labels.contextBackground, kind: "heading" }, { text: row.contextBackground }
   ] });
-  for (const { word, senses } of row.words) {
+  for (const { word, senses, source } of row.words) {
     sections.push({
       wordKey: word.toLowerCase(),
       paragraphs: [
-        { text: `${word}（${WORDNET_NAME}）`, kind: "heading" },
-        ...senses.flatMap(({ partOfSpeech, definitions, examples }, index): NoteParagraph[] => [
-          { text: `${index + 1}. ${partOfSpeech ? `[${partOfSpeech}] ` : ""}${definitions.join("; ")}` },
-          ...examples.map((example): NoteParagraph => ({ text: `“${example}”`, kind: "example" }))
-        ])
+        { text: `${word}（${source?.name ?? WORDNET_NAME}）`, kind: "heading" },
+        ...senses.flatMap(({ partOfSpeech, definitions, examples, definitionTranslations }, index): NoteParagraph[] => {
+          const prefix = `${index + 1}. ${partOfSpeech ? `[${partOfSpeech}] ` : ""}`;
+          const definitionsAndTranslations = source
+            ? definitions.flatMap((definition, definitionIndex) => {
+                const translation = definitionTranslations?.[definitionIndex];
+                return [{ text: (definitionIndex === 0 ? prefix : "") + definition }, ...(translation ? [{ text: translation }] : [])];
+              })
+            : [{ text: prefix + definitions.join("; ") }];
+          return [...definitionsAndTranslations, ...examples.map((example): NoteParagraph => ({ text: `“${example}”`, kind: "example" }))];
+        }),
+        ...(source ? [{ text: "Wiktionary", href: source.entryUrl }, { text: "CC BY-SA 4.0", href: source.licenseUrl }] : [])
       ]
     });
   }
@@ -166,7 +174,7 @@ export async function renderNotesPdf(
   pdf.setTitle(title);
   pdf.setCreator("Tubitle");
 
-  const hasWordNet = rows.some((row) => row.hasWordNet || row.words.length > 0);
+  const hasWordNet = rows.some((row) => row.hasWordNet || row.words.some(word => !word.source));
   if (hasWordNet) {
     const notice = [
       `${WORDNET_NAME} (${WORDNET_SITE}) ${WORDNET_COPYRIGHT}`,
@@ -283,6 +291,14 @@ export async function renderNotesPdf(
     }
   }
 
+  function addLink(target: PDFPage, href: string, x: number, y: number, width: number) {
+    const link = pdf.context.obj({
+      Type: "Annot", Subtype: "Link", Rect: [x, y - 2, x + width, y + 10], Border: [0, 0, 0],
+      A: { S: "URI", URI: PDFString.of(href) }
+    });
+    target.node.addAnnot(pdf.context.register(link));
+  }
+
   const pageWords = new Set<string>();
   const titleLines = wrap([{ text: title }], PAGE_WIDTH - 2 * MARGIN, 17).slice(0, 3);
   const bodyTop = PAGE_HEIGHT - 113 - titleLines.length * 21;
@@ -305,9 +321,9 @@ export async function renderNotesPdf(
   rows.forEach((row, index) => {
     const source = wrap(getSourceParts(row), BODY_WIDTH, 11);
     const sections = noteSections[index]!.map(({ paragraphs, wordKey }) => {
-      const lines = paragraphs.flatMap(({ text, kind }) =>
+      const lines: NoteLine[] = paragraphs.flatMap(({ text, kind, href }) =>
         wrap([{ text }], NOTES_WIDTH - (kind === "example" ? EXAMPLE_INSET + EXAMPLE_SLANT_ALLOWANCE : 0), 9.5)
-          .map((runs) => ({ runs, kind, wordKey, startsSection: false })));
+          .map((runs) => ({ runs, kind, href, wordKey, startsSection: false })));
       if (lines[0]) lines[0].startsSection = true;
       return { wordKey, lines };
     });
@@ -340,15 +356,16 @@ export async function renderNotesPdf(
       }
       let noteY = y;
       for (let i = noteOffset; i < noteFit.end; i++) {
-        const { runs, kind, startsSection, wordKey } = notes[i]!;
+        const { runs, kind, startsSection, wordKey, href } = notes[i]!;
         if (i > noteOffset && startsSection) {
           page.drawLine({ start: { x: NOTES_X, y: noteY + 2 }, end: { x: NOTES_X + NOTES_WIDTH, y: noteY + 2 },
             color: noteRule, thickness: .55 });
           noteY -= NOTE_GAP;
         }
         draw(page, runs, NOTES_X + (kind === "example" ? EXAMPLE_INSET : 0), noteY, 9.5,
-          kind === "example" ? exampleColor : kind === "heading" ? accent : muted, kind === "example",
+          kind === "example" ? exampleColor : kind === "heading" || href ? accent : muted, kind === "example",
           NOTES_WIDTH - (kind === "example" ? EXAMPLE_INSET : 0));
+        if (href) addLink(page, href, NOTES_X, noteY, runs.reduce((total, run) => total + run.width, 0));
         noteY -= LINE_HEIGHT;
         if (wordKey) pageWords.add(wordKey);
       }
@@ -366,11 +383,7 @@ export async function renderNotesPdf(
     const runs = shape(WORDNET_CREDIT, 8);
     const width = runs.reduce((total, run) => total + run.width, 0);
     draw(page, runs, MARGIN, 28, 8, muted);
-    const link = pdf.context.obj({
-      Type: "Annot", Subtype: "Link", Rect: [MARGIN, 26, MARGIN + width, 38], Border: [0, 0, 0],
-      A: { S: "URI", URI: PDFString.of(WORDNET_TERMS) }
-    });
-    page.node.addAnnot(pdf.context.register(link));
+    addLink(page, WORDNET_TERMS, MARGIN, 28, width);
   }
 
   const pages = pdf.getPages();

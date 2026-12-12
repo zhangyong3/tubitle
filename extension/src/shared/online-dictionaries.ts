@@ -3,14 +3,15 @@ import { lookupWordNet } from './wordnet';
 import { FREE_DICTIONARY_NAME, FREE_DICTIONARY_SITE, lookupFreeDictionary, wiktionaryEntryUrl } from './free-dictionary';
 export { dictionaryLanguage } from './languages';
 export const ONLINE_DICTIONARIES = [
+  ['free-dictionary', FREE_DICTIONARY_NAME, `${FREE_DICTIONARY_SITE}/*`],
+  ['wordnet', 'Open English WordNet', 'https://en-word.net/*'],
   ['bing', '必应词典', 'https://www.bing.com/*'],
   ['youdao', '有道词典', 'https://dict.youdao.com/*'],
-  ['wordnet', 'Open English WordNet', 'https://en-word.net/*'],
-  ['free-dictionary', FREE_DICTIONARY_NAME, `${FREE_DICTIONARY_SITE}/*`],
 ] as const;
 export type OnlineDictionary = typeof ONLINE_DICTIONARIES[number][0];
+export const DEFAULT_ONLINE_DICTIONARY: OnlineDictionary = 'free-dictionary';
 export function normalizeOnlineDictionaries(value: unknown): OnlineDictionary[] {
-  if (!Array.isArray(value)) return ['wordnet'];
+  if (!Array.isArray(value)) return [DEFAULT_ONLINE_DICTIONARY];
   return ONLINE_DICTIONARIES.flatMap(([id]) => value.includes(id) ? [id] : []);
 }
 export function dictionarySupports(provider: OnlineDictionary, language: string): boolean {

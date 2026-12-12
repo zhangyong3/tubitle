@@ -110,3 +110,36 @@ it('merges dictionary results on the exact saved lookup without overwriting a ne
  expect(latest?.id).toBe(next[0]?.id);
  expect(latest?.type==='dictionary' && latest.dictionarySnapshots).toBeUndefined();
 });
+
+it('upgrades the previous single WordNet default while keeping other dictionary choices', async () => {
+  for (const [saved, expected] of [
+    [['wordnet'], ['free-dictionary']],
+    [['wordnet', 'bing'], ['wordnet', 'bing']],
+    [[], []],
+  ]) {
+    stored.settings = { settingsVersion: 15, onlineDictionaries: saved };
+    expect((await getSettings()).onlineDictionaries).toEqual(expected);
+  }
+  await updateSettings({ onlineDictionaries: ['wordnet'] });
+  expect((await getSettings()).onlineDictionaries).toEqual(['wordnet']);
+});
+
+it('keeps all ordinary Free Dictionary senses and bounds oversized entries without dropping the lookup', async () => {
+  const [entry] = await recordDictionaryHistory('charge', 30);
+  const snapshot = {
+    provider: 'free-dictionary', name: 'FreeDictionaryAPI.com', language: 'en', lemma: 'charge',
+    senses: Array.from({ length: 20 }, (_, index) => ({
+      partOfSpeech: 'noun', definitions: [`Definition ${index}`], examples: ['First example', 'Second example'],
+    })),
+  };
+  const [normal] = await saveDictionarySnapshot(entry!.id, snapshot, 30);
+  expect(normal?.type === 'dictionary' && normal.dictionarySnapshots?.[0]).toEqual(snapshot);
+
+  const [large] = await saveDictionarySnapshot(entry!.id, {
+    ...snapshot,
+    senses: snapshot.senses.map(sense => ({ ...sense, examples: Array(3).fill('x'.repeat(2000)) })),
+  }, 30);
+  const retained = large?.type === 'dictionary' ? large.dictionarySnapshots?.[0]?.senses : undefined;
+  expect(retained?.length).toBeGreaterThan(0);
+  expect(retained!.length).toBeLessThan(20);
+});

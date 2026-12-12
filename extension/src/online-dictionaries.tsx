@@ -1,16 +1,23 @@
 import { presentDictionaryResult } from "./shared/dictionary-translation";
-import { persistDictionarySnapshot } from "./shared/dictionary-snapshots";
+import { persistDictionarySnapshot, type DictionarySnapshot } from "./shared/dictionary-snapshots";
 import { useEffect, useState } from 'react';
 import { DictionaryPronunciation } from './dictionary-pronunciation';
 import { t } from './shared/i18n';
 import { customDictionaryUrl, parseCustomDictionaryUrl, type CustomDictionary } from './shared/custom-dictionaries';
-import { FREE_DICTIONARY_LICENSE, FREE_DICTIONARY_SITE } from './shared/free-dictionary';
+import { FREE_DICTIONARY_LICENSE, FREE_DICTIONARY_NAME, FREE_DICTIONARY_SITE } from './shared/free-dictionary';
 import { languageFamily } from './shared/languages';
-import { ONLINE_DICTIONARIES, dictionaryQueryLanguage, dictionaryUrl, lookupDictionaryWithFallback, type OnlineDictionary, type OnlineDictionaryResult } from './shared/online-dictionaries';
+import { DEFAULT_ONLINE_DICTIONARY, ONLINE_DICTIONARIES, dictionaryQueryLanguage, dictionaryUrl, lookupDictionaryWithFallback, type OnlineDictionary, type OnlineDictionaryResult } from './shared/online-dictionaries';
 import { saveWordNetLookup } from './shared/sidebar-history';
 import { WORDNET_NAME, WORDNET_TERMS, WORDNET_LICENSE, PRINCETON_LICENSE } from './shared/wordnet';
 import { lookupWiktionaryRecording, type WiktionaryRecording } from './shared/wiktionary-audio';
-interface State { result?: OnlineDictionaryResult; error?: string; language?: string; translationError?: string; recording?: WiktionaryRecording | null }
+interface State {
+  result?: OnlineDictionaryResult;
+  localized?: OnlineDictionaryResult;
+  error?: string;
+  language?: string;
+  translationError?: string;
+  recording?: WiktionaryRecording | null;
+}
 export function OnlineDictionaries({word,language,targetLanguage,providers,customDictionaries = [],offlineConfigured,historyDays,recordId}:{word:string;language:string;targetLanguage:string;providers:OnlineDictionary[];customDictionaries?:CustomDictionary[];offlineConfigured?:boolean;historyDays:number;recordId?:string}) {
   const [states,setStates]=useState<Partial<Record<OnlineDictionary,State>>>({});
   const [retry,setRetry]=useState(0);
@@ -21,25 +28,57 @@ export function OnlineDictionaries({word,language,targetLanguage,providers,custo
       if (!dictionaryQueryLanguage(provider, language)) continue;
       void (async()=>{
         const raw=await lookupDictionaryWithFallback(provider,word,language,controller.signal);
-        const { result, translationError } = provider === "wordnet" || provider === "free-dictionary"
-          ? { result: raw, translationError: undefined }
-          : await presentDictionaryResult(raw, targetLanguage, controller.signal);
         controller.signal.throwIfAborted();
-        setStates(current => ({ ...current, [provider]: { result, language: raw.language, translationError } }));
-        if (provider === 'free-dictionary' && result.senses.length && result.sourceUrl && result.sourceLanguageName) {
-          const recording = await lookupWiktionaryRecording(result.sourceUrl, result.sourceLanguageName, controller.signal)
-            .catch(() => undefined);
-          controller.signal.throwIfAborted();
-          setStates(current => ({ ...current, [provider]: { ...current[provider], recording: recording ?? null } }));
+        setStates(current => ({ ...current, [provider]: { result: raw, language: raw.language } }));
+        if (!raw.senses.length) return;
+        const freeDictionarySnapshot: DictionarySnapshot | undefined = provider === 'free-dictionary' && raw.sourceUrl ? {
+          provider, name: FREE_DICTIONARY_NAME, language: 'en', lemma: raw.lemma, sourceUrl: raw.sourceUrl,
+          phonetics: raw.phonetics?.map(text => text.slice(0, 200)),
+          senses: raw.senses,
+        } : undefined;
+        const savedFreeDictionary = recordId && freeDictionarySnapshot
+          ? persistDictionarySnapshot(word, freeDictionarySnapshot, historyDays, recordId).catch(() => undefined)
+          : undefined;
+        if (provider === 'free-dictionary' && raw.sourceUrl && raw.sourceLanguageName) {
+          void lookupWiktionaryRecording(raw.sourceUrl, raw.sourceLanguageName, controller.signal)
+            .catch(() => undefined)
+            .then(recording => {
+              if (!controller.signal.aborted) setStates(current => ({ ...current, [provider]: { ...current[provider], recording: recording ?? null } }));
+            });
         }
-        if (provider === 'wordnet' && raw.senses.length) await saveWordNetLookup(word, raw, historyDays).catch(() => undefined);
-        if (provider !== 'free-dictionary' && recordId && result.senses.length && !translationError && !controller.signal.aborted) {
+        if (provider === 'wordnet') void saveWordNetLookup(word, raw, historyDays).catch(() => undefined);
+        // English Wiktionary defines words in English, including entries for other languages.
+        const { result: localized, translationError } = await presentDictionaryResult(raw, targetLanguage, controller.signal, {
+          glossLanguage: provider === 'wordnet' || provider === 'free-dictionary' ? 'en' : undefined,
+        });
+        controller.signal.throwIfAborted();
+        setStates(current => ({ ...current, [provider]: { ...current[provider], localized, translationError } }));
+        if (recordId && freeDictionarySnapshot) {
+          const senses = freeDictionarySnapshot.senses.map((sense, senseIndex) => ({
+            ...sense,
+            definitionTranslations: sense.definitions.map((definition, index) => {
+              const translated = localized.senses[senseIndex]?.definitions[index];
+              return translated && translated !== definition ? translated.slice(0, 2000) : null;
+            }),
+          }));
+          if (senses.some(sense => sense.definitionTranslations.some(Boolean))) {
+            await savedFreeDictionary;
+            controller.signal.throwIfAborted();
+            await persistDictionarySnapshot(word, {
+              ...freeDictionarySnapshot, translationLanguage: targetLanguage, senses,
+            }, historyDays, recordId).catch(() => undefined);
+          }
+        }
+        if (provider !== 'free-dictionary' && recordId && (provider === 'wordnet' || !translationError)) {
+          const result = provider === 'wordnet' ? raw : localized;
           const name = ONLINE_DICTIONARIES.find(([id]) => id === provider)![1];
           const senses = result.senses.slice(0, 6).map(sense => ({ partOfSpeech: sense.partOfSpeech, definitions: sense.definitions.slice(0, 3).map(text => text.slice(0, 300)), examples: sense.examples.slice(0, 1).map(text => text.slice(0, 300)) }));
           await persistDictionarySnapshot(word, { provider, name, language: provider === "wordnet" ? "en" : targetLanguage, lemma: result.lemma, phonetics: result.phonetics?.map(text => text.slice(0, 200)), senses }, historyDays, recordId).catch(() => undefined);
         }
       })().catch(error => {
-        if (!controller.signal.aborted) setStates(current => ({ ...current, [provider]: { error: error instanceof Error ? error.message : '词典暂不可用，请稍后重试' } }));
+        if (!controller.signal.aborted && !(error instanceof DOMException && error.name === 'AbortError')) {
+          setStates(current => ({ ...current, [provider]: { error: error instanceof Error ? error.message : '词典暂不可用，请稍后重试' } }));
+        }
       });
     }
     return ()=>controller.abort();
@@ -48,9 +87,12 @@ export function OnlineDictionaries({word,language,targetLanguage,providers,custo
     const template = parseCustomDictionaryUrl(url);
     return template && name.trim() ? [{ id, name: name.trim(), href: customDictionaryUrl(template, word), host: template.host }] : [];
   });
-  if(!providers.length && !customLinks.length) return <p className="status empty">{t('未启用在线词典，可在设置中多选词典。')}</p>;
+  if (!providers.length && !customLinks.length) {
+    const [before, after] = t('未启用在线词典，可在{0}中多选词典。', '{0}').split('{0}');
+    return <p className="status empty">{before}<a className="dictionary-link" href="options.html#dictionary" target="_blank" rel="noopener noreferrer">{t('设置')}</a>{after}</p>;
+  }
   return <>
-    {providers.length === 1 && providers[0] === 'wordnet' && !offlineConfigured && customLinks.length === 0 &&
+    {providers.length === 1 && providers[0] === DEFAULT_ONLINE_DICTIONARY && !offlineConfigured && customLinks.length === 0 &&
       <p className="dictionary-setup"><a className="dictionary-link" href="options.html#dictionary" target="_blank" rel="noopener noreferrer">{t('定义您的个性化词典')}</a></p>}
     {providers.map(provider=>{
     const state=states[provider];const result=state?.result;
@@ -74,11 +116,23 @@ export function OnlineDictionaries({word,language,targetLanguage,providers,custo
               phonetics={result.phonetics}
             />
           : !!result.phonetics?.length && <p className="brand">{result.phonetics.join(' · ')}</p>}
-        <ol className="wordnet-senses">{result.senses.map((sense,index)=><li key={index}>
-          {sense.partOfSpeech && <span className="wordnet-pos">{sense.partOfSpeech}</span>}
-          {sense.definitions.map((text,index)=><div key={index}>{text}</div>)}
-          {sense.examples.map((text,index)=><blockquote key={index}>{text}</blockquote>)}
-        </li>)}</ol>
+        <ol className="wordnet-senses">{result.senses.map((sense, senseIndex) => {
+          const localized = state?.localized?.senses[senseIndex];
+          const partOfSpeech = localized?.partOfSpeech ?? sense.partOfSpeech;
+          return <li key={senseIndex}>
+            {partOfSpeech && <span className="wordnet-pos">{partOfSpeech}</span>}
+            {sense.definitions.map((text, index) => {
+              const translation = localized?.definitions[index];
+              const showTranslation = translation && translation !== text && !text.split(' — ').includes(translation);
+              return <div key={index}>
+                <div dir="auto">{text}</div>
+                {showTranslation && <div className="dictionary-definition-translation" lang={targetLanguage} dir="auto">{translation}</div>}
+              </div>;
+            })}
+            {(localized?.examples ?? sense.examples).map((text, index) => <blockquote key={index}><i dir="auto">{text}</i></blockquote>)}
+          </li>;
+        })}</ol>
+        {!state?.localized && <p className="brand" role="status">{t('正在翻译…')}</p>}
       </>}
 
       {provider === 'wordnet' && !!result?.senses.length && <p className="dictionary-credit">

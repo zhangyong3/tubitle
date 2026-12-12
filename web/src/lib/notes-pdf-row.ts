@@ -1,12 +1,18 @@
 import type { WordNetSense } from "./wordnet";
 
-export interface NoteParagraph { text: string; kind?: "heading" | "example" }
+export interface NoteParagraph { text: string; kind?: "heading" | "example"; href?: string }
 export interface NoteSection { paragraphs: NoteParagraph[]; wordKey?: string }
+export interface TranscriptNoteWord {
+  word: string;
+  senses: Array<WordNetSense & { definitionTranslations?: Array<string | null> }>;
+  source?: { name: string; entryUrl: string; licenseUrl: string };
+  translationLanguage?: string;
+}
 export interface TranscriptNoteRow {
   startMs: number;
   text: string;
   highlights: Array<{ start: number; end: number }>;
-  words: Array<{ word: string; senses: WordNetSense[] }>;
+  words: TranscriptNoteWord[];
   translation?: string;
   explanation?: string;
   contextBackground?: string;

@@ -557,3 +557,13 @@ Monthly membership credits reuse the existing `credit` table and require no sche
 ### Podcast source fingerprints
 
 Apply the additive `20261205_podcast_fingerprint.sql` migration for the deployed database dialect before deploying the site and podcast Worker. The column preserves a normalized source fingerprint when audio expires or a learning record is removed. Existing published learning records with text supply their fingerprint on demand.
+
+### Extension dictionary notes
+
+Reload the extension to use FreeDictionaryAPI.com as the default. Transcript PDFs link to the original Wiktionary entries and their license, and include translations in the selected target language when available. Previously saved WordNet notes retain their source and license.
+
+Deploy the web app before reloading the extension to sync new FreeDictionaryAPI.com lookups, examples, and translated definitions to the learning library. Existing vocabulary records require no backfill or database migration.
+
+Flashcards play words with browser speech and show the saved FreeDictionaryAPI.com entry after revealing the answer. Reload the extension to sync the full entry from new lookups.
+
+Matching rounds use saved FreeDictionaryAPI.com entries, with saved Open English WordNet entries as a fallback. A round needs four distinct entries in the same source language and plays the saved video location after each successful match.

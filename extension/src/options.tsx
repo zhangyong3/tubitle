@@ -229,7 +229,7 @@ export function App({ initialCategory = "general", languageSetup = false, extens
         offlineDictionaryResources: { configured: false, files: [] },
         offlineDictionaryDirectory: { name: "", lastImported: 0 }
       }));
-      setDictionaryMessage("已移除离线词典。查词时仍可查看 Open English WordNet 释义。");
+      setDictionaryMessage("已移除离线词典。");
     } catch (error) {
       setDictionaryMessage(error instanceof Error ? error.message : "移除离线词典失败");
     } finally {
@@ -342,7 +342,7 @@ export function App({ initialCategory = "general", languageSetup = false, extens
               <input type="checkbox" checked={form.onlineDictionaries.includes(id)} onChange={event=>{
                 const checked=event.target.checked;
                 void (async()=>{
-                  if(checked && id!=="wordnet" && !await chrome.permissions.request({origins:[origin]})){setProviderMessage("未获得词典域名访问权限");return;}
+                  if(checked && (id==="bing" || id==="youdao") && !await chrome.permissions.request({origins:[origin]})){setProviderMessage("未获得词典域名访问权限");return;}
                   setForm(current=>({...current,onlineDictionaries:checked?[...current.onlineDictionaries.filter(value=>value!==id),id]:current.onlineDictionaries.filter(value=>value!==id)}));
                 })().catch(()=>setProviderMessage("未获得词典域名访问权限"));
               }} aria-describedby={`dictionary-languages-${id}`} />{t(name)}

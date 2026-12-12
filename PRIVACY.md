@@ -8,7 +8,7 @@ Tubitle 提供浏览器插件和网站账户服务。网站账户及学习记录
 
 用户主动选择的 MDX 离线词典、CSS 排版文件及配套 MDD 发音资源保存在浏览器分配给 Tubitle 的 IndexedDB 中，只在本机用于查词和发音，不会发送到服务端或第三方供应商。用户可随时在扩展设置中移除这些文件。
 
-启用 [FreeDictionaryAPI.com](https://freedictionaryapi.com/) 后，扩展查词时会将所查词条和语言代码直接发送给该服务，并向 Wiktionary 查询该词条的录音。播放录音时，浏览器从 Wikimedia 获取音频。设备语音朗读使用本机语音。
+启用 [FreeDictionaryAPI.com](https://freedictionaryapi.com/) 后，扩展查词时会将所查词条和语言代码直接发送给该服务，并向 Wiktionary 查询该词条的录音。播放录音时，浏览器从 Wikimedia 获取音频。设备语音朗读使用本机语音。登录后，新查词的在线释义、例句和目标语言译文会随词条同步到学习库。
 
 翻译结果会缓存在扩展后台内存和浏览器 IndexedDB 中，以减少重复 API 请求。用户可以通过清除扩展数据删除这些内容。
 

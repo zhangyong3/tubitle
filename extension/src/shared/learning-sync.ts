@@ -35,7 +35,7 @@ export function syncRecordWithoutOfflineDictionary(record: SyncRecord): SyncReco
   try {
     const snapshots: unknown = JSON.parse(record.analysis.slice(DICTIONARY_SNAPSHOT_PREFIX.length));
     if (Array.isArray(snapshots)) {
-      const online = snapshots.filter(snapshot => snapshot && ['bing', 'youdao', 'wordnet'].includes(snapshot.provider));
+      const online = snapshots.filter(snapshot => snapshot && ['free-dictionary', 'bing', 'youdao', 'wordnet'].includes(snapshot.provider));
       if (online.length) analysis = DICTIONARY_SNAPSHOT_PREFIX + JSON.stringify(online);
     }
   } catch { /* Never upload an unparseable dictionary payload. */ }

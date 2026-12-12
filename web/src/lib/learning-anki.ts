@@ -1,5 +1,5 @@
 import { localizeAnalysisHeadings } from '@/lib/analysis-headings';
-import { readDictionarySnapshots } from '@/lib/dictionary-snapshots';
+import { readDictionarySnapshots, WIKTIONARY_LICENSE_URL } from '@/lib/dictionary-snapshots';
 import { formatVideoTime, videoLink, type LearningItem } from '@/lib/learning';
 import {
   PRINCETON_NOTICE,
@@ -99,14 +99,19 @@ function cardBack(item: LearningItem) {
     const senses = dictionary.senses
       .map((sense) => {
         const definitions = sense.definitions
-          .filter(Boolean)
-          .map((definition) => `<div dir="auto">${htmlText(definition)}</div>`)
+          .map((definition, index) => {
+            if (!definition) return '';
+            const translation = sense.definitionTranslations?.[index];
+            return `<div dir="auto">${htmlText(definition)}</div>` +
+              (translation && translation !== definition
+                ? `<div dir="auto" style="${secondary}">${htmlText(translation)}</div>` : '');
+          })
           .join('');
         const examples = sense.examples
           .filter(Boolean)
           .map(
             (example) =>
-              `<div dir="auto" style="margin:4px 0 0;padding-inline-start:9px;border-inline-start:2px solid #8b78de77;${secondary}">${htmlText(example)}</div>`
+              `<div dir="auto" style="margin:4px 0 0;padding-inline-start:9px;border-inline-start:2px solid #8b78de77;${secondary}"><i>${htmlText(example)}</i></div>`
           )
           .join('');
         if (!definitions && !examples) return '';
@@ -122,7 +127,9 @@ function cardBack(item: LearningItem) {
       dictionary.provider === 'wordnet'
         ? `<div style="margin-top:9px;${secondary}"><a href="${WORDNET_TERMS}" style="color:inherit">${WORDNET_CREDIT}</a></div>` +
           `<!-- ${htmlText([WORDNET_COPYRIGHT, m['tubitle.wordnet.adaptation'](), PRINCETON_NOTICE].join(' '))} -->`
-        : '';
+        : dictionary.provider === 'free-dictionary' && dictionary.sourceUrl
+          ? `<div style="margin-top:9px;${secondary}"><a href="${htmlText(dictionary.sourceUrl)}">Wiktionary</a> · <a href="${WIKTIONARY_LICENSE_URL}">CC BY-SA 4.0</a></div>`
+          : '';
     sections.push(
       `<section style="margin-top:14px;${divider}">` +
         `<div dir="auto" style="${labelStyle}">${heading}</div>` +

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { readDictionarySnapshots } from './dictionary-snapshots';
+import { readDictionarySnapshots, type DictionarySnapshot } from './dictionary-snapshots';
 
 export const practiceRatings = ['again', 'hard', 'remembered'] as const;
 export const practiceSubmission = z
@@ -32,6 +32,7 @@ export interface PracticeCard {
   videoTitle: string;
   startSeconds: number;
   wordnet?: boolean;
+  dictionaryEntry?: DictionarySnapshot;
 }
 
 export interface PracticeOverview {
@@ -105,6 +106,12 @@ export function toPracticeCard(
   const translation = record.translation.trim();
   const dictionaries =
     kind === 'word' ? readDictionarySnapshots(record.analysis) : [];
+  const dictionaryEntry = dictionaries.find(
+    (entry) => (entry.provider === 'free-dictionary' || entry.provider === 'wordnet') && entry.senses.some(
+      (sense) => sense.definitions.some((definition) => definition.trim())
+    )
+  );
+  if (dictionaryEntry) base.dictionaryEntry = dictionaryEntry;
   const ordered = targetLanguage
     ? [
         ...dictionaries.filter(
@@ -186,13 +193,12 @@ export function shuffled<T>(values: readonly T[], random = Math.random) {
 export function matchingRound(cards: PracticeCard[], random = Math.random) {
   const groups = new Map<string, PracticeCard[]>();
   for (const card of shuffled(cards, random)) {
-    if (
-      card.kind !== 'word' ||
-      card.meaning.length > 96 ||
-      card.text.length > 60
-    )
+    if (card.kind !== 'word' || !card.dictionaryEntry || card.text.length > 60)
       continue;
-    const key = JSON.stringify([card.sourceLanguage, card.answerLanguage]);
+    const key = JSON.stringify([
+      card.sourceLanguage,
+      card.dictionaryEntry.language,
+    ]);
     const group = groups.get(key) ?? [];
     group.push(card);
     groups.set(key, group);
@@ -205,13 +211,28 @@ export function matchingRound(cards: PracticeCard[], random = Math.random) {
       options.push(card);
       byExpression.set(word, options);
     }
+    const clues = new Map(
+      group.map((card) => {
+        const entry = card.dictionaryEntry!;
+        const normalize = (text: string) =>
+          normalizePracticeText(text, entry.language);
+        return [
+          card.id,
+          JSON.stringify([
+            entry.phonetics?.map(normalize) ?? [],
+            entry.senses.map(({ partOfSpeech, definitions, examples }) => [
+              normalize(partOfSpeech),
+              definitions.map(normalize),
+              examples.map(normalize),
+            ]),
+          ]),
+        ];
+      })
+    );
     const paired = new Map<string, PracticeCard>();
     function findMatch(word: string, tried: Set<string>): boolean {
       for (const card of byExpression.get(word) ?? []) {
-        const meaning = normalizePracticeText(
-          card.meaning,
-          card.answerLanguage
-        );
+        const meaning = clues.get(card.id)!;
         if (tried.has(meaning)) continue;
         tried.add(meaning);
         const previous = paired.get(meaning);

@@ -22,19 +22,26 @@ export const translateDictionaryText: DictionaryTranslator = async (text, source
   return requestSubtitleTranslation({ type: 'TRANSLATE', text, sourceLanguage: source, targetLanguage: target, provider: settings.provider, priority: 'current', purpose: 'dictionary' }, signal);
 };
 
-export async function localizeDictionaryResult(result: OnlineDictionaryResult, target: string, signal: AbortSignal, translate: DictionaryTranslator = translateDictionaryText): Promise<OnlineDictionaryResult> {
+export async function localizeDictionaryResult(result: OnlineDictionaryResult, target: string, signal: AbortSignal, translate: DictionaryTranslator = translateDictionaryText, {
+  glossLanguage, onError,
+}: { glossLanguage?: string; onError?: (error: unknown) => void } = {}): Promise<OnlineDictionaryResult> {
   const pending = new Map<string, Promise<string>>();
-  async function text(value: string): Promise<string> {
+  async function text(value: string, source = dictionaryLanguage(value, 'en')): Promise<string> {
     signal.throwIfAborted();
     if (!value.trim()) return value;
-    const source = dictionaryLanguage(value, 'en');
     if (source === target || (source !== 'zh' && source === languageFamily(target))) return value;
     let request = pending.get(value);
     if (!request) {
       request = translate(value, source, target, signal).then(translated => {
         signal.throwIfAborted();
-        if (!translated.trim()) throw new Error('翻译服务未返回有效译文，请切换引擎后重试');
-        return translated;
+        const trimmed = translated.trim();
+        if (!trimmed) throw new Error('翻译服务未返回有效译文，请切换引擎后重试');
+        return trimmed;
+      }).catch(error => {
+        signal.throwIfAborted();
+        if (!onError || (error instanceof DOMException && error.name === 'AbortError')) throw error;
+        onError(error);
+        return value;
       });
       pending.set(value, request);
     }
@@ -44,9 +51,17 @@ export async function localizeDictionaryResult(result: OnlineDictionaryResult, t
   for (const sense of result.senses) {
     const definitions = [];
     for (const definition of sense.definitions) {
+      if (glossLanguage) {
+        definitions.push(await text(definition, glossLanguage));
+        continue;
+      }
       const parts = [];
       for (const part of definition.split(' — ')) parts.push(await text(part));
       definitions.push([...new Set(parts)].join(' — '));
+    }
+    if (glossLanguage) {
+      senses.push({ ...sense, definitions });
+      continue;
     }
     const examples = [];
     for (const example of sense.examples) {
@@ -60,12 +75,15 @@ export async function localizeDictionaryResult(result: OnlineDictionaryResult, t
   return { ...result, senses };
 }
 
-export async function presentDictionaryResult(result: OnlineDictionaryResult, target: string, signal: AbortSignal, translate: DictionaryTranslator = translateDictionaryText) {
-  try {
-    return { result: await localizeDictionaryResult(result, target, signal, translate) };
-  } catch (error) {
-    signal.throwIfAborted();
-    if (error instanceof DOMException && error.name === 'AbortError') throw error;
-    return { result, translationError: error instanceof Error ? error.message : '翻译暂时不可用' };
-  }
+export async function presentDictionaryResult(result: OnlineDictionaryResult, target: string, signal: AbortSignal, {
+  translate = translateDictionaryText, glossLanguage,
+}: { translate?: DictionaryTranslator; glossLanguage?: string } = {}) {
+  let translationError: string | undefined;
+  const localized = await localizeDictionaryResult(result, target, signal, translate, {
+    glossLanguage,
+    onError(error) {
+      translationError ??= error instanceof Error ? error.message : '翻译暂时不可用';
+    },
+  });
+  return { result: localized, translationError };
 }

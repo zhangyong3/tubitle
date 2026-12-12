@@ -5,6 +5,9 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
+import { setTimeout as sleep } from 'node:timers/promises';
+
+import { createClient } from '@libsql/client';
 
 const directory = await mkdtemp(join(tmpdir(), 'tubitle-background-local-'));
 Object.assign(process.env, {
@@ -191,4 +194,33 @@ test('real local worker entry and merged queue handler resume a paid task in a d
   assert.equal((await getMembershipCredits('smoke-a')).balance, 98);
   assert.equal((await getMembershipCredits('smoke-b')).balance, 98);
   assert.equal(providerCalls, 1);
+});
+
+test('local worker tolerates a short write lock from another SQLite connection', async () => {
+  const client = createClient({ url: process.env.DATABASE_URL! });
+  const transaction = await client.transaction('write');
+  const child = spawn(
+    process.execPath,
+    ['--import', 'tsx', 'scripts/background-worker.ts', '--once'],
+    { cwd: process.cwd(), env: process.env, stdio: ['ignore', 'pipe', 'pipe'] }
+  );
+  let errors = '';
+  child.stderr.on('data', (chunk) => {
+    errors += chunk.toString();
+  });
+  const closed = once(child, 'close');
+  const timeout = setTimeout(() => child.kill('SIGKILL'), 10_000);
+  try {
+    await once(child.stdout, 'data', { signal: AbortSignal.timeout(5000) });
+    await sleep(350);
+    await transaction.rollback();
+    const [code] = await closed;
+    assert.equal(code, 0, errors);
+    assert.doesNotMatch(errors, /maintenance failed/);
+  } finally {
+    clearTimeout(timeout);
+    child.kill();
+    transaction.close();
+    client.close();
+  }
 });

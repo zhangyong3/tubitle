@@ -7,7 +7,9 @@ export interface DictionarySnapshot {
   language: string;
   lemma: string;
   phonetics?: string[];
-  senses: Array<{ partOfSpeech: string; definitions: string[]; examples: string[] }>;
+  sourceUrl?: string;
+  translationLanguage?: string;
+  senses: Array<{ partOfSpeech: string; definitions: string[]; examples: string[]; definitionTranslations?: Array<string | null> }>;
 }
 export { DICTIONARY_SNAPSHOT_PREFIX } from './learning-sync';
 export async function persistDictionarySnapshot(word: string, snapshot: DictionarySnapshot, days: number, recordId: string) {
@@ -17,6 +19,7 @@ export async function persistDictionarySnapshot(word: string, snapshot: Dictiona
   if (entry?.type !== 'dictionary' || !entry.dictionarySnapshots?.length) return;
   await sendMessage({ type: 'LEARNING_SYNC_ENQUEUE', record: syncRecordWithoutOfflineDictionary({
     clientRecordId: entry.id, kind: 'word', text: word,
+    ...(snapshot.translationLanguage ? { targetLanguage: snapshot.translationLanguage } : {}),
     context: entry.context || '', analysis: DICTIONARY_SNAPSHOT_PREFIX + JSON.stringify(entry.dictionarySnapshots),
     videoId: entry.videoId || '', videoTitle: entry.videoTitle || '',
     startSeconds: Math.max(0, Math.floor((entry.startMs || 0) / 1000)),

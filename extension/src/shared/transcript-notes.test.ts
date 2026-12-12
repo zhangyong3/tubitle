@@ -74,3 +74,19 @@ it("ignores cached MDX excerpts and exports WordNet senses and examples for whol
   expect(matched?.words).toEqual([{ word: "vantage point", senses: phrase.wordNet }]);
   expect(missed?.words).toEqual([]);
 });
+
+it("prefers the saved Free Dictionary senses and their translation over WordNet", () => {
+  const senses = [{ partOfSpeech: "noun", definitions: ["a feline"], examples: [], definitionTranslations: ["猫科动物"] }];
+  const rows = buildTranscriptNotes(snapshot, [{
+    type: "dictionary", id: "d", createdAt: 1, word: "cat",
+    wordNet: [{ partOfSpeech: "noun", definitions: ["legacy gloss"], examples: [] }],
+    dictionarySnapshots: [{
+      provider: "free-dictionary", name: "FreeDictionaryAPI.com", lemma: "cat",
+      language: "en", translationLanguage: "zh", sourceUrl: "https://en.wiktionary.org/wiki/cat", senses,
+    }],
+  }]);
+  expect(rows[1]?.words).toEqual([{
+    word: "cat", senses, translationLanguage: "zh",
+    source: { name: "FreeDictionaryAPI.com", entryUrl: "https://en.wiktionary.org/wiki/cat", licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0/" },
+  }]);
+});

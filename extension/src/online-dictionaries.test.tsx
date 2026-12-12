@@ -3,7 +3,7 @@ import { expect, it } from "vitest";
 import { OnlineDictionaries } from "./online-dictionaries";
 import { DEFAULT_SETTINGS } from "./shared/settings";
 
-it("links to dictionary settings only when WordNet is the sole available dictionary", () => {
+it("links to dictionary settings when using the default alone or when no dictionaries are enabled", () => {
   const props = { word: "learn", language: "en", targetLanguage: "zh", historyDays: 30 };
   const render = (overrides: Partial<Parameters<typeof OnlineDictionaries>[0]> = {}) =>
     renderToStaticMarkup(<OnlineDictionaries {...props} providers={DEFAULT_SETTINGS.onlineDictionaries} {...overrides} />);
@@ -17,7 +17,7 @@ it("links to dictionary settings only when WordNet is the sole available diction
   expect(custom).not.toContain(settingsLink);
   expect(custom).toContain('href="https://example.com/?q=learn"');
   expect(custom).toContain("<bdi>My English Dictionary</bdi>");
-  expect(custom).toMatch(/<section class="dictionary-source" aria-label="Open English WordNet"[\s\S]*?<\/section><section class="dictionary-source" aria-labelledby="custom-dictionary-heading"/);
+  expect(custom).toMatch(/<section class="dictionary-source" aria-label="FreeDictionaryAPI.com"[\s\S]*?<\/section><section class="dictionary-source" aria-labelledby="custom-dictionary-heading"/);
   expect(custom).not.toContain("U1");
-  expect(render({ providers: [] })).not.toContain(settingsLink);
+  expect(render({ providers: [] })).toContain(settingsLink);
 });

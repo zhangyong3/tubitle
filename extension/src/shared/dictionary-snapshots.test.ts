@@ -25,6 +25,22 @@ it('syncs online results without old offline snapshots in local history', async 
   expect(record.text).toBe('learn');
 });
 
+it('syncs Free Dictionary glosses with the target language, examples and attribution', async () => {
+  const snapshot: DictionarySnapshot = {
+    ...online, provider: 'free-dictionary', name: 'FreeDictionaryAPI.com',
+    translationLanguage: 'zh', sourceUrl: 'https://en.wiktionary.org/wiki/learn',
+    senses: [{ partOfSpeech: 'verb', definitions: ['to acquire knowledge'], definitionTranslations: ['学习'], examples: ['We learn by doing.'] }],
+  };
+  mocks.save.mockResolvedValue([{ type: 'dictionary', id: 'record-1', dictionarySnapshots: [snapshot] }]);
+  await persistDictionarySnapshot('learn', snapshot, 30, 'record-1');
+  expect(mocks.send).toHaveBeenCalledWith(expect.objectContaining({
+    record: expect.objectContaining({
+      clientRecordId: 'record-1', targetLanguage: 'zh',
+      analysis: DICTIONARY_SNAPSHOT_PREFIX + JSON.stringify([snapshot]),
+    }),
+  }));
+});
+
 it('drops malformed snapshots and preserves ordinary analysis and word metadata', () => {
   const record = { clientRecordId: '1', kind: 'word' as const, text: 'learn', videoId: '', startSeconds: 0 };
   for (const content of ['invalid-json', '{}', JSON.stringify([offline])]) {
