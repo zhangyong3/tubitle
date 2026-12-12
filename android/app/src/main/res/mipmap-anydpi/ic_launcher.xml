@@ -1,0 +1,9 @@
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape>
+            <solid android:color="@color/tubitle_launcher_lavender" />
+            <corners android:radius="10.5dp" />
+        </shape>
+    </item>
+    <item android:drawable="@drawable/tubitle_launcher_mark" />
+</layer-list>

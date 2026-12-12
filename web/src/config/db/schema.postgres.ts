@@ -9,6 +9,7 @@
 import {
   boolean,
   index,
+  primaryKey,
   integer,
   pgTable,
   text,
@@ -758,6 +759,18 @@ export type UserEvent = typeof userEvent.$inferSelect;
 export type NewUserEvent = typeof userEvent.$inferInsert;
 
 // Tubitle personal learning library.
+export const channelSubscription = table(
+  'channel_subscription',
+  {
+    userId: text('user_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
+    channelId: text('channel_id').notNull(),
+    title: text('title').notNull(),
+    avatar: text('avatar').notNull(),
+    createdAt: timestamp('created_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.channelId] })]
+);
+
 export const learningRecord = table(
   'learning_record',
   {

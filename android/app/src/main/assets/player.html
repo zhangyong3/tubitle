@@ -20,6 +20,9 @@
     const parentOrigin = "https://tubitle.com";
     const id = params.get("v");
     const start = Number(params.get("t")) || 0;
+    const locale = params.get("hl") || "en";
+    const language = /^[a-z]{2,3}(?:-[A-Za-z]{2,8})?$/.test(locale) ? locale : "en";
+    document.documentElement.lang = language;
     let player;
     function send(state) {
       parent.postMessage(state, parentOrigin);
@@ -31,6 +34,8 @@
         playerVars: {
           start: Math.floor(start),
           playsinline: 1,
+          hl: language,
+          fs: params.get("fs") === "0" ? 0 : 1,
           origin: location.origin,
         },
         events: {
@@ -53,6 +58,7 @@
         player.getPlayerState() === 1
           ? player.pauseVideo()
           : player.playVideo();
+      if (message?.type === "play") player.playVideo();
       if (message?.type === "pause") player.pauseVideo();
       if (message?.type === "seek" && Number.isFinite(message.seconds)) {
         player.seekTo(Math.max(0, message.seconds), true);

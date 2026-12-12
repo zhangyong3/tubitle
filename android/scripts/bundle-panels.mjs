@@ -27,6 +27,10 @@ await build({
 
 await Promise.all([
   copyFile(
+    new URL("../../web/public/logo.svg", import.meta.url),
+    assetRoot + "/tubitle-logo.svg",
+  ),
+  copyFile(
     new URL("../../extension/vendor/mdict-browser/LICENSE", import.meta.url),
     assetRoot + "/MDICT-LICENSE.txt",
   ),

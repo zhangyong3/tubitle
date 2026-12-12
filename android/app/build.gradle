@@ -44,7 +44,7 @@ dependencies {
 def generatedAssets = layout.buildDirectory.dir('generated/panelAssets')
 def bundlePanels = tasks.register('bundlePanels', Exec) {
     workingDir rootProject.projectDir
-    inputs.files(fileTree('../scripts'), fileTree('../../extension/src/shared'), file('../../extension/src/content/captions.ts'), fileTree('../../extension/vendor/mdict-browser'), fileTree('../../web/src/lib') { include 'notes-pdf*.ts', 'subtitle-ai.ts', 'wordnet.ts' }, file('../../web/scripts/pdf-font-assets.mjs'), file('../../package-lock.json'))
+    inputs.files(fileTree('../scripts'), fileTree('../../extension/src/shared'), file('../../extension/src/content/captions.ts'), fileTree('../../extension/vendor/mdict-browser'), fileTree('../../web/src/lib') { include 'notes-pdf*.ts', 'subtitle-ai.ts', 'wordnet.ts', 'podcast-timeline.ts' }, file('../../web/scripts/pdf-font-assets.mjs'), file('../../web/public/logo.svg'), fileTree('../../web/messages') { include 'zh.json', 'en.json', 'ja.json' }, file('../../package-lock.json'))
     outputs.dir(generatedAssets)
     commandLine 'node', 'scripts/bundle-panels.mjs', generatedAssets.get().asFile.absolutePath
 }

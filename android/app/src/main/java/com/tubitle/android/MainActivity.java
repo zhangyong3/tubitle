@@ -3,6 +3,7 @@ package com.tubitle.android;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.content.pm.ActivityInfo;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
@@ -10,6 +11,8 @@ import android.os.Bundle;
 import android.os.CancellationSignal;
 import android.util.Base64;
 import android.view.View;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
 import android.webkit.CookieManager;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -53,14 +56,17 @@ public final class MainActivity extends Activity {
     private static final String PLAYER = "com.tubitle.android";
     private static final String PREFIX = "/_android/";
     private static final int PICK_FILE = 51;
+    private static final int PICK_DICTIONARY = 53;
     private final ExecutorService workers = Executors.newFixedThreadPool(2);
     private final CaptionTranslator translator = new CaptionTranslator();
     private WebView web;
+    private DictionarySpeech dictionarySpeech;
     private YouTubeCaptions youtubeCaptions;
     private TranscriptDownload transcriptDownload;
     private FrameLayout content;
     private View fullscreen;
     private WebChromeClient.CustomViewCallback fullscreenCallback;
+    private int requestedOrientationBeforeFullscreen;
     private ValueCallback<Uri[]> fileCallback;
     private String sharedText = "";
     private boolean appReady;
@@ -70,10 +76,14 @@ public final class MainActivity extends Activity {
     public void onCreate(Bundle savedState) {
         super.onCreate(savedState);
         web = new WebView(this);
+        dictionarySpeech = new DictionarySpeech(this, id -> {
+            if (!isDestroyed()) web.evaluateJavascript("window.onDictionarySpeechUnavailable?.(" + JSONObject.quote(id) + ")", null);
+        });
         transcriptDownload = new TranscriptDownload(this, web, workers);
         web.setBackgroundColor(Color.rgb(252, 251, 254));
         web.getSettings().setJavaScriptEnabled(true);
         web.getSettings().setDomStorageEnabled(true);
+        web.getSettings().setMediaPlaybackRequiresUserGesture(false);
         web.getSettings().setAllowFileAccess(false);
         web.getSettings().setAllowContentAccess(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, false);
@@ -98,6 +108,9 @@ public final class MainActivity extends Activity {
                 fullscreenCallback = callback;
                 web.setVisibility(View.INVISIBLE);
                 content.addView(view, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+                requestedOrientationBeforeFullscreen = getRequestedOrientation();
+                setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+                updateFullscreenSystemBars(true);
             }
 
             @Override
@@ -110,7 +123,11 @@ public final class MainActivity extends Activity {
                 if (fileCallback != null) fileCallback.onReceiveValue(null);
                 fileCallback = callback;
                 try {
-                    startActivityForResult(params.createIntent(), PICK_FILE);
+                    if (Arrays.asList(params.getAcceptTypes()).contains("application/x-tubitle-dictionary-directory")) {
+                        startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), PICK_DICTIONARY);
+                    } else {
+                        startActivityForResult(params.createIntent(), PICK_FILE);
+                    }
                     return true;
                 } catch (ActivityNotFoundException exception) {
                     fileCallback = null;
@@ -127,18 +144,18 @@ public final class MainActivity extends Activity {
     private void configureSystemBars() {
         if (Build.VERSION.SDK_INT >= 30) {
             getWindow().setDecorFitsSystemWindows(false);
-            android.view.WindowInsetsController controller = getWindow().getInsetsController();
+            WindowInsetsController controller = getWindow().getInsetsController();
             if (controller != null) {
                 int light = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
                         | android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
                 controller.setSystemBarsAppearance(light, light);
             }
             content.setOnApplyWindowInsetsListener((view, insets) -> {
-                android.graphics.Insets bars = insets.getInsets(android.view.WindowInsets.Type.systemBars()
-                        | android.view.WindowInsets.Type.displayCutout() | android.view.WindowInsets.Type.ime());
-                // Padding the parent gives WebView a viewport inside the safe area, including its fixed dialogs.
+                int types = WindowInsets.Type.displayCutout() | WindowInsets.Type.ime();
+                if (fullscreen == null) types |= WindowInsets.Type.systemBars();
+                android.graphics.Insets bars = insets.getInsets(types);
                 view.setPadding(bars.left, bars.top, bars.right, bars.bottom);
-                return android.view.WindowInsets.CONSUMED;
+                return WindowInsets.CONSUMED;
             });
         } else {
             int appearance = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
@@ -147,6 +164,39 @@ public final class MainActivity extends Activity {
             getWindow().setStatusBarColor(Color.rgb(252, 251, 254));
             if (Build.VERSION.SDK_INT >= 26) getWindow().setNavigationBarColor(Color.rgb(252, 251, 254));
         }
+    }
+
+    private void updateFullscreenSystemBars(boolean immersive) {
+        content.setBackgroundColor(immersive ? Color.BLACK : Color.rgb(252, 251, 254));
+        if (Build.VERSION.SDK_INT >= 30) {
+            WindowInsetsController controller = getWindow().getInsetsController();
+            if (controller != null) {
+                controller.setSystemBarsBehavior(immersive ? WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                        : WindowInsetsController.BEHAVIOR_DEFAULT);
+                if (immersive) controller.hide(WindowInsets.Type.systemBars());
+                else controller.show(WindowInsets.Type.systemBars());
+            }
+            content.requestApplyInsets();
+        } else {
+            View decor = getWindow().getDecorView();
+            int fullscreenFlags = View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                    | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY;
+            int flags = decor.getSystemUiVisibility();
+            decor.setSystemUiVisibility(immersive ? flags | fullscreenFlags : flags & ~fullscreenFlags);
+        }
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus && fullscreen != null) updateFullscreenSystemBars(true);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        dictionarySpeech.setForeground(true);
+        if (appReady) web.evaluateJavascript("window.refreshMembershipScreen?.()", null);
     }
 
     @Override
@@ -269,14 +319,25 @@ public final class MainActivity extends Activity {
         try {
             startActivity(new Intent(Intent.ACTION_VIEW, uri));
         } catch (ActivityNotFoundException exception) {
-            Toast.makeText(this, "未找到可以打开此链接的应用", Toast.LENGTH_SHORT).show();
+            showWebNotice("未找到可以打开此链接的应用");
         }
     }
 
     @Override
     public void onBackPressed() {
-        if (fullscreen != null) closeFullscreen();
-        else web.evaluateJavascript("window.navigateBack()", null);
+        if (fullscreen != null) {
+            web.evaluateJavascript("window.closeFullscreenStudySheet?.() === true", handled -> {
+                if (!"true".equals(handled)) closeFullscreen();
+            });
+        } else web.evaluateJavascript("window.navigateBack()", null);
+    }
+
+    private void showWebNotice(String message) {
+        runOnUiThread(() -> {
+            if (isDestroyed()) return;
+            if (appReady) web.evaluateJavascript("window.showNativeNotice?.(" + JSONObject.quote(message) + ")", null);
+            else Toast.makeText(this, message, Toast.LENGTH_SHORT).show();
+        });
     }
 
     private void closeFullscreen() {
@@ -284,18 +345,23 @@ public final class MainActivity extends Activity {
         content.removeView(fullscreen);
         fullscreen = null;
         web.setVisibility(View.VISIBLE);
-        fullscreenCallback.onCustomViewHidden();
+        WebChromeClient.CustomViewCallback callback = fullscreenCallback;
         fullscreenCallback = null;
+        setRequestedOrientation(requestedOrientationBeforeFullscreen);
+        updateFullscreenSystemBars(false);
+        callback.onCustomViewHidden();
     }
 
     @Override
     protected void onPause() {
         super.onPause();
+        dictionarySpeech.setForeground(false);
         if (web != null) web.evaluateJavascript("window.pauseVideo?.()", null);
     }
 
     @Override
     protected void onDestroy() {
+        dictionarySpeech.close();
         if (googleSignIn != null) googleSignIn.cancel();
         workers.shutdownNow();
         if (youtubeCaptions != null) youtubeCaptions.cancel();
@@ -308,10 +374,43 @@ public final class MainActivity extends Activity {
     protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
         if (transcriptDownload.onActivityResult(request, result, data)) return;
-        if (request != PICK_FILE || fileCallback == null) return;
+        if ((request != PICK_FILE && request != PICK_DICTIONARY) || fileCallback == null) return;
         ValueCallback<Uri[]> callback = fileCallback;
         fileCallback = null;
-        callback.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result, data));
+        if (request == PICK_FILE) {
+            callback.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result, data));
+        } else if (result != RESULT_OK || data == null || data.getData() == null) {
+            callback.onReceiveValue(null);
+        } else {
+            Uri tree = data.getData();
+            workers.execute(() -> {
+                Uri[] files = dictionaryFiles(tree);
+                runOnUiThread(() -> {
+                    if (!isDestroyed()) callback.onReceiveValue(files);
+                });
+            });
+        }
+    }
+
+
+    private Uri[] dictionaryFiles(Uri tree) {
+        String id = android.provider.DocumentsContract.getTreeDocumentId(tree);
+        Uri children = android.provider.DocumentsContract.buildChildDocumentsUriUsingTree(tree, id);
+        String documentId = android.provider.DocumentsContract.Document.COLUMN_DOCUMENT_ID;
+        String name = android.provider.DocumentsContract.Document.COLUMN_DISPLAY_NAME;
+        java.util.ArrayList<Uri> files = new java.util.ArrayList<>();
+        try (android.database.Cursor cursor = getContentResolver().query(children, new String[]{documentId, name}, null, null, null)) {
+            while (cursor != null && cursor.moveToNext() && files.size() < 128) {
+                String filename = cursor.getString(1);
+                if (filename != null && filename.toLowerCase(java.util.Locale.ROOT).matches(".*\\.(mdx|css|mdd)$")) {
+                    files.add(android.provider.DocumentsContract.buildDocumentUriUsingTree(tree, cursor.getString(0)));
+                }
+            }
+        } catch (RuntimeException error) {
+            files.clear();
+        }
+        if (files.isEmpty()) showWebNotice("所选目录中没有词典文件");
+        return files.isEmpty() ? null : files.toArray(new Uri[0]);
     }
 
     private final class Client extends WebViewClient {
@@ -332,7 +431,8 @@ public final class MainActivity extends Activity {
                         && "/signin".equals(uri.getPath())) startGoogle();
                 return true;
             }
-            if ("https".equals(uri.getScheme()) && request.hasGesture()) openBrowser(uri);
+            boolean webLink = "https".equals(uri.getScheme()) || "http".equals(uri.getScheme());
+            if (webLink && request.hasGesture()) openBrowser(uri);
             return true;
         }
 
@@ -345,7 +445,7 @@ public final class MainActivity extends Activity {
             if (!"https".equals(uri.getScheme()) || !Uri.parse(SITE).getHost().equals(uri.getHost())
                     || path == null || !path.startsWith(PREFIX)) return null;
             String name = path.substring(PREFIX.length());
-            if (Arrays.asList("index.html", "app.js", "app.css", "auth.js", "google.svg", "shared-panel.js", "watch-tools.js", "transcript-pdf.js").contains(name)
+            if (Arrays.asList("index.html", "app.js", "app.css", "auth.js", "study.css", "study-screens.js", "account-screens.js", "podcast-screens.js", "google.svg", "tubitle-logo.svg", "shared-panel.js", "watch-tools.js", "transcript-pdf.js").contains(name)
                     || name.matches("pdf-fonts/[a-zA-Z0-9_.-]+")) return asset(name);
             boolean appRequest = false;
             for (java.util.Map.Entry<String, String> header : request.getRequestHeaders().entrySet()) {
@@ -367,12 +467,14 @@ public final class MainActivity extends Activity {
                         String title = uri.getQueryParameter("title");
                         if (token == null || !token.matches("[a-f0-9-]{36}") || title == null || title.length() > 120)
                             yield json(400, "{}");
-                        runOnUiThread(() -> transcriptDownload.save(token, title));
+                        boolean text = "text".equals(uri.getQueryParameter("format"));
+                        runOnUiThread(() -> transcriptDownload.save(token, title, text));
                         yield json(200, "{}");
                     }
                     case "dictionary" -> dictionary(uri);
-                    case "translate" -> translate(uri);
-                    case "capabilities" -> json(200, new JSONObject().put("localTranslation", translator.available()).toString());
+                    case "dictionary-speech" -> requestDictionarySpeech(uri);
+                    case "translate" -> translate(uri, request.getRequestHeaders());
+                    case "capabilities" -> json(200, new JSONObject().put("localTranslation", translator.available()).put("version", BuildConfig.VERSION_NAME).toString());
                     default -> json(404, "{\"message\":\"Unavailable\"}");
                 };
             } catch (Exception exception) {
@@ -440,6 +542,12 @@ public final class MainActivity extends Activity {
         String provider = uri.getQueryParameter("provider");
         if (word == null || word.trim().isEmpty() || word.length() > 100) return json(400, "{}");
         String encoded = Uri.encode(word);
+        if ("free-dictionary".equals(provider)) {
+            String language = uri.getQueryParameter("language");
+            if (language == null || !language.matches("[a-z]{2,3}")) return json(400, "{}");
+            Remote result = request("https://freedictionaryapi.com/api/v1/entries/" + language + "/" + encoded, null, 1048576);
+            return resource(result.status, "application/json", result.body);
+        }
         if ("youdao".equals(provider)) {
             String language = uri.getQueryParameter("language");
             if (!Arrays.asList("en", "ja", "ko", "fr").contains(language == null ? "" : language)) return json(400, "{}");
@@ -454,15 +562,50 @@ public final class MainActivity extends Activity {
         return json(400, "{}");
     }
 
-    private WebResourceResponse translate(Uri uri) throws Exception {
+    private WebResourceResponse requestDictionarySpeech(Uri uri) {
+        String order = uri.getQueryParameter("sequence");
+        String word = uri.getQueryParameter("word");
+        String language = uri.getQueryParameter("language");
+        if (order == null || !order.matches("[1-9][0-9]{0,17}")
+                || (word != null && (word.trim().isEmpty() || word.length() > 200
+                || language == null || !language.matches("[a-zA-Z]{2,3}(?:-[a-zA-Z0-9]{2,8}){0,2}")))) {
+            return json(400, "{}");
+        }
+        long sequence = Long.parseLong(order);
+        runOnUiThread(() -> dictionarySpeech.request(sequence, word, language));
+        return json(200, "{}");
+    }
+
+    private WebResourceResponse translate(Uri uri, Map<String, String> headers) throws Exception {
         String source = uri.getQueryParameter("from");
         String target = uri.getQueryParameter("to");
         String text = uri.getQueryParameter("text");
         if (source == null || target == null || text == null || text.trim().isEmpty() || text.length() > 1200
-                || !source.matches("[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})?")
+                || (!"auto".equals(source) && !source.matches("[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})?"))
                 || !target.matches("[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})?")) return json(400, "{}");
         try {
-            if (!"keyless".equals(uri.getQueryParameter("engine")) && translator.available()) {
+            String engine = uri.getQueryParameter("engine");
+            if (engine == null) engine = "local";
+            switch (engine) {
+                case "edge-free": return translated(KeylessTranslation.edge(source, target, text));
+                case "google-free": return translated(KeylessTranslation.google(source, target, text));
+                case "volcengine-free": return translated(KeylessTranslation.volcengine(source, target, text));
+                case "tencent-free":
+                    if (target.toLowerCase(java.util.Locale.ROOT).matches("zh-(tw|hant|hk)"))
+                        return json(400, new JSONObject().put("message", "腾讯免 Key 翻译不支持繁体中文，请切换引擎").toString());
+                    return translated(KeylessTranslation.tencent(source, target, text));
+                case "microsoft":
+                    return translated(KeylessTranslation.microsoft(source, target, text,
+                            requestHeader(headers, "X-Tubitle-Translation-Key"), requestHeader(headers, "X-Tubitle-Translation-Endpoint"),
+                            requestHeader(headers, "X-Tubitle-Translation-Region")));
+                case "google":
+                    return translated(KeylessTranslation.googleCloud(source, target, text, requestHeader(headers, "X-Tubitle-Translation-Key")));
+                case "local":
+                case "keyless":
+                    break;
+                default: return json(400, new JSONObject().put("message", "此翻译引擎在安卓端不可用").toString());
+            }
+            if ("local".equals(engine) && !"auto".equals(source) && translator.available()) {
                 try {
                     return translated(translator.translate(source, target, text));
                 } catch (Exception exception) {
@@ -476,6 +619,13 @@ public final class MainActivity extends Activity {
             android.util.Log.i("Tubitle", "Online subtitle translation unavailable");
             return json(502, new JSONObject().put("message", "字幕翻译服务暂不可用，请检查网络后重试").toString());
         }
+    }
+
+    private static String requestHeader(Map<String, String> headers, String name) {
+        for (Map.Entry<String, String> entry : headers.entrySet()) {
+            if (name.equalsIgnoreCase(entry.getKey())) return entry.getValue();
+        }
+        return "";
     }
 
     private static WebResourceResponse translated(String text) throws org.json.JSONException {

@@ -174,3 +174,36 @@ export async function getOfflineDictionaryResourceFiles(): Promise<File[]> {
 export async function removeOfflineDictionaryResources(): Promise<void> {
   await withStore("readwrite", (store) => store.delete("resources"));
 }
+
+
+/** Replace the files together so a failed import leaves the active dictionary intact. */
+export async function replaceOfflineDictionaryBundle(bundle: {
+  mdx: File;
+  css?: File;
+  mddFiles: File[];
+} | null): Promise<void> {
+  const metadata = (file: File) => ({
+    blob: file, name: file.name, size: file.size, lastModified: file.lastModified
+  });
+  await withStore("readwrite", (store) => {
+    if (!bundle) {
+      store.delete("primary");
+      store.delete("stylesheet");
+      store.delete("resources");
+      return store.count("primary");
+    }
+    store.put({ id: "primary", ...metadata(bundle.mdx) } satisfies DictionaryRecord);
+    if (bundle.css) store.put({ id: "stylesheet", ...metadata(bundle.css) } satisfies DictionaryRecord);
+    else store.delete("stylesheet");
+    if (bundle.mddFiles.length) {
+      store.put({ id: "resources", files: bundle.mddFiles.map(metadata) } satisfies DictionaryResourceRecord);
+    } else store.delete("resources");
+    return store.count("primary");
+  });
+}
+
+export async function getOfflineDictionaryCssFile(): Promise<File | undefined> {
+  const record = await withStore<DictionaryRecord | undefined>("readonly", (store) => store.get("stylesheet"));
+  if (!record) return undefined;
+  return new File([record.blob], record.name, { type: "text/css", lastModified: record.lastModified });
+}

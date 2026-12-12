@@ -42,9 +42,15 @@ export async function handleLearning(request: Request) {
         ? respData(item, { headers })
         : respErr('Not found', { status: 404, headers });
     }
-    const id = url.searchParams.get('id');
-    if (!id || id.length > 100)
+    const expected = request.headers.get('x-tubitle-account');
+    if (expected && expected !== userId)
+      return respErr('Account changed', { status: 409, headers });
+    let id = url.searchParams.get('id');
+    const clientRecordId = url.searchParams.get('clientRecordId');
+    if (id ? id.length > 100 : !clientRecordId || clientRecordId.length > 191)
       return respErr('Invalid ID', { status: 400, headers });
+    if (!id && clientRecordId) id = await learning.findRecordId(userId, clientRecordId);
+    if (!id) return respOk({ headers });
     await invalidateForRecord(userId, id);
     await learning.remove(userId, id);
     return respOk({ headers });

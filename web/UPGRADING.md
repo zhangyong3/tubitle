@@ -567,3 +567,10 @@ Deploy the web app before reloading the extension to sync new FreeDictionaryAPI.
 Flashcards play words with browser speech and show the saved FreeDictionaryAPI.com entry after revealing the answer. Reload the extension to sync the full entry from new lookups.
 
 Matching rounds use saved FreeDictionaryAPI.com entries, with saved Open English WordNet entries as a fallback. A round needs four distinct entries in the same source language and plays the saved video location after each successful match.
+
+### 2026-12-13 Android channel subscriptions
+
+Apply the additive `20261213_channel_subscriptions.sql` migration for the
+deployment's database dialect before releasing the new channel subscriptions
+API. The Android app uploads the existing on-device subscriptions when the user
+first signs in and keeps its local video cache separate from the account list.

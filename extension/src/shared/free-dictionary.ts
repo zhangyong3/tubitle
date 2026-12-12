@@ -54,7 +54,10 @@ export async function lookupFreeDictionary(word: string, language: string, signa
   if (response.status === 404) return { lemma: query, senses: [] };
   if (!response.ok) throw new Error('词典暂不可用，请稍后重试');
 
-  const data: FreeDictionaryResponse = await response.json();
+  return parseFreeDictionary(await response.json(), query);
+}
+
+export function parseFreeDictionary(data: FreeDictionaryResponse, query: string): OnlineDictionaryResult {
   if (!Array.isArray(data?.entries)) throw new Error('词典暂不可用，请稍后重试');
   const lemma = data.word?.trim() || query;
   if (!data.entries.length) return { lemma, senses: [] };

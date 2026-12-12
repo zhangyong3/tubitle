@@ -1,5 +1,11 @@
+import { selectDictionaryDirectoryFiles } from "../../extension/src/shared/dictionary-directory";
+export { parseCustomDictionaryUrl, customDictionaryUrl } from "../../extension/src/shared/custom-dictionaries";
+export { parseFreeDictionary, wiktionaryEntryUrl } from "../../extension/src/shared/free-dictionary";
+export { androidLanguages, androidQuantity, androidStudyLanguages, resolveAndroidLanguage, translateAndroidLabel } from "./study-languages";
 import Mdict from "../../extension/vendor/mdict-browser/dist/mdict/mdict.js";
 import { analysisSections } from "../../extension/src/shared/analysis-layout";
+export { dictionaryTokens } from "../../extension/src/shared/dictionary-lookup";
+export { dictionaryLanguage } from "../../extension/src/shared/languages";
 import {
   normalizeDictionaryWord,
   selectDictionaryCandidates,
@@ -11,9 +17,8 @@ import {
   getOfflineDictionaryFile,
   getOfflineDictionaryCss,
   getOfflineDictionaryResourceFiles,
-  saveOfflineDictionary,
-  saveOfflineDictionaryCss,
-  saveOfflineDictionaryResources,
+  getOfflineDictionaryCssFile,
+  replaceOfflineDictionaryBundle,
 } from "../../extension/src/shared/offline-dictionary";
 
 let main: Promise<InstanceType<typeof Mdict>> | undefined;
@@ -64,16 +69,19 @@ export {
   analysisSections,
   getOfflineDictionaryFile,
   lookup,
-  saveOfflineDictionaryCss,
-  saveOfflineDictionaryResources,
 };
 
-export async function replaceDictionary(file: File) {
-  await saveOfflineDictionary(file);
+export async function replaceDictionaryBundle(files: File[] | null) {
+  const bundle = files ? selectDictionaryDirectoryFiles(files) : null;
+  if (bundle) await Mdict.build(bundle.mdx);
+  await replaceOfflineDictionaryBundle(bundle);
   main = undefined;
+  resources = undefined;
 }
 
-export async function replaceResources(files: File[]) {
-  await saveOfflineDictionaryResources(files);
-  resources = undefined;
+export async function androidDictionaryFiles() {
+  const [mdx, css, resources] = await Promise.all([
+    getOfflineDictionaryFile(), getOfflineDictionaryCssFile(), getOfflineDictionaryResourceFiles(),
+  ]);
+  return { mdx, css, resources };
 }

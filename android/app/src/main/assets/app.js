@@ -26,13 +26,22 @@ const write = (key, value) => {
 const preferences = read("preferences", {
   source: "en",
   target: "zh",
-  engine: "local",
-  providers: ["wordnet"],
+  engine: "edge-free",
+  providers: ["free-dictionary"],
   custom: [],
 });
+preferences.uiLanguage = TubitlePanel.resolveAndroidLanguage(preferences.uiLanguage || "zh-CN");
+function setAndroidLanguage(language) {
+  const root = document.documentElement;
+  root.lang = language;
+  root.dir = language === "ar" ? "rtl" : "ltr";
+  $("tabs").setAttribute("aria-label", visibleLabel("主导航"));
+}
+setAndroidLanguage(preferences.uiLanguage);
+$("auth-title").textContent = visibleLabel("正在检查登录状态…");
 let screen = "channels";
 let account = null;
-let channels = read("channels", []);
+let channels = read("channelLegacyOwner", "") ? [] : read("channels", []);
 let video,
   frame,
   cueList,
@@ -52,11 +61,11 @@ let records = [],
   libraryPage = 0,
   libraryTotal = 0,
   libraryBusy = false,
-  libraryGeneration = 0,
-  review,
-  reviewPrior;
+  libraryLoadFailed = false,
+  libraryGeneration = 0;
 let toastTimer,
   analysisController,
+  dictionaryController,
   syncing = false,
   reviewSyncing = false,
   activitySyncing = false,
@@ -64,6 +73,8 @@ let toastTimer,
 let lastPlaybackSample;
 let audio;
 let audioUrls = [];
+let recordUpload;
+const deletingRecords = new Set();
 const heardCues = new Set();
 const translations = new Map();
 const queueKey = (owner = account?.userId) =>
@@ -72,8 +83,41 @@ const reviewKey = () => "review:" + (account?.userId || "guest");
 
 function node(tag, label, className) {
   const element = document.createElement(tag);
-  if (label != null) element.textContent = label;
+  if (label != null) element.textContent = visibleLabel(label);
   if (className) element.className = className;
+  return element;
+}
+
+function visibleLabel(label, ...values) {
+  return typeof label === "string"
+    ? TubitlePanel.translateAndroidLabel(preferences.uiLanguage, label, ...values)
+    : label;
+}
+
+function localizedError(message, fallback) {
+  const label = visibleLabel(message || fallback);
+  if (typeof label !== "string") return visibleLabel(fallback);
+  if (!preferences.uiLanguage.startsWith("zh") && label === message && /\p{Script=Han}/u.test(label))
+    return visibleLabel(fallback);
+  return label;
+}
+
+function androidWebLocale() {
+  return preferences.uiLanguage.startsWith("zh") ? "zh" : preferences.uiLanguage === "ja" ? "ja" : "en";
+}
+
+function androidWebPath(path = "") {
+  const locale = androidWebLocale();
+  return (locale === "en" ? "" : "/" + locale) + "/" + path;
+}
+
+function localeNumber(value, options) {
+  return new Intl.NumberFormat(preferences.uiLanguage, options).format(value);
+}
+
+function contentNode(tag, value, className) {
+  const element = node(tag, null, className);
+  element.textContent = value ?? "";
   return element;
 }
 
@@ -87,6 +131,8 @@ function button(label, action, classes) {
 const glyphs = {
   sparkle: "m12 3 2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5L12 3ZM20 2v4m-2-2h4",
   subtitles: "M6 5h12a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V8a3 3 0 0 1 3-3Zm1 5h4m3 0h3M7 14h3m3 0h4",
+  subtitleSource: "M6 5h12a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V8a3 3 0 0 1 3-3ZM7 12h10",
+  subtitleHidden: "M6 5h12a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V8a3 3 0 0 1 3-3ZM4 3l16 18",
   download: "M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4",
   follow: "M8 4H4v4m12-4h4v4M4 16v4h4m12-4v4h-4M8 12h8m-4-4v8",
   wand: "m4 20 11-11 2 2L6 22l-2-2Zm8-8 2 2m4-11v4m-2-2h4m2 7v4m-2-2h4M7 3v4M5 5h4",
@@ -97,6 +143,9 @@ const glyphs = {
   search: "M15.5 15.5 21 21 M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0Z",
   user: "M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z M4 21v-2a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v2Z",
   plus: "M12 4v16 M4 12h16",
+  minus: "M5 12h14",
+  fullscreen: "M8 4H4v4m12-4h4v4m-4 12h4v-4M8 20H4v-4",
+  exitFullscreen: "M4 8h4V4m12 4h-4V4m0 16v-4h4M8 20v-4H4",
   back: "M20 12H4 M11 5l-7 7 7 7",
   forward: "M4 12h16 M13 5l7 7-7 7",
   close: "M5 5l14 14 M19 5 5 19",
@@ -108,6 +157,17 @@ const glyphs = {
   external: "M13 4h7v7 M20 4l-9 9 M9 5H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-3",
   check: "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z M8 12l3 3 5-6",
   audio: "M3 9h4l5-4v14l-5-4H3Z M16 9a5 5 0 0 1 0 6 M19 6a9 9 0 0 1 0 12",
+  chevron: "m9 6 6 6-6 6",
+  headphones: "M4 14v-2a8 8 0 0 1 16 0v2m-16 0h4v6H6a2 2 0 0 1-2-2v-4Zm16 0h-4v6h2a2 2 0 0 0 2-2v-4Z",
+  settings: "M4 7h16M4 17h16M8 4v6m8 4v6",
+  coins: "M20 8c0 2.2-3.6 4-8 4S4 10.2 4 8s3.6-4 8-4 8 1.8 8 4Z M4 8v8c0 2.2 3.6 4 8 4s8-1.8 8-4V8 M4 12c0 2.2 3.6 4 8 4s8-1.8 8-4",
+  ticket: "M4 4h16v12H9l-5 4V4Zm4 5h8m-8 3h5",
+  info: "M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM12 11v5m0-8h.01",
+  crown: "m3 6 4 5 5-7 5 7 4-5-2 13H5Z",
+  globe: "M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM2 12h20M12 2c5 6 5 14 0 20-5-6-5-14 0-20Z",
+  translate: "M3 5h12M9 3v2m4 0c0 5-4 9-9 11m2-8c1 4 4 6 7 8m0 5 4-10 4 10m-6-3h4",
+  book: "M12 6C8 3 4 4 3 4v14c3-1 6-1 9 2 3-3 6-3 9-2V4c-1 0-5-1-9 2Zm0 0v14",
+  signout: "M10 4H5v16h5m4-12 4 4-4 4m-5-4h9",
 };
 
 function icon(name) {
@@ -129,7 +189,7 @@ function setIconLabel(control, name, label) {
 
 function iconButton(name, label, action) {
   const control = setIconLabel(button("", action, "icon-button"), name);
-  control.setAttribute("aria-label", label);
+  control.setAttribute("aria-label", visibleLabel(label));
   return control;
 }
 
@@ -147,11 +207,13 @@ function row(...items) {
 
 function toast(message) {
   clearTimeout(toastTimer);
-  $("notice").textContent = message;
+  $("notice").textContent = visibleLabel(message);
   toastTimer = setTimeout(() => {
     $("notice").textContent = "";
   }, 3200);
 }
+
+window.showNativeNotice = toast;
 
 function identityHeaders(owner = account?.userId) {
   return {
@@ -171,7 +233,9 @@ async function json(path, options) {
   const response = await (path.startsWith("/")
     ? fetch(path, options)
     : localFetch(path, options));
-  const data = await response.json();
+  const data = await response.json().catch(() => {
+    throw Object.assign(new Error("请求失败"), { status: response.status });
+  });
   if (!response.ok || (typeof data.code === "number" && data.code !== 0))
     throw Object.assign(new Error(data.message || "请求失败"), {
       status: response.status,
@@ -194,31 +258,42 @@ async function refreshAccount({ signal } = {}) {
 }
 window.refreshAccount = refreshAccount;
 
-function applyAccount(user) {
+function applyAccount(user, { keepPage = false } = {}) {
   const old = account?.userId;
-  account = user?.id ? { userId: user.id, name: user.name } : null;
+  const next = user?.id ? { userId: user.id, name: user.name || "", email: user.email || "", image: user.image || "" } : null;
+  if (old === next?.userId && account?.name === next?.name && account?.email === next?.email && account?.image === next?.image) {
+    void syncQueue();
+    void syncReview();
+    void syncActivity();
+    return;
+  }
+  account = next;
   if (old !== account?.userId) {
+    const legacyOwner = read("channelLegacyOwner", "");
+    channels = account ? read("channels:" + account.userId,
+      !legacyOwner || legacyOwner === account.userId ? read("channels", []) : []) : [];
+    selectedChannel = "";
     translationConfig = undefined;
     libraryGeneration++;
     libraryPage = 0;
     libraryTotal = 0;
     libraryBusy = false;
+    libraryLoadFailed = false;
     records = [];
-    review = null;
     if (screen === "watch" && video?.ai) {
       video.pdfRecords.clear();
       restoreWatchAi();
       repaintCueTranslations();
     }
-    if (["library", "detail", "review"].includes(screen)) navigate("library");
+    if (screen === "channels") navigate("channels");
+    else if (["library", "detail"].includes(screen)) navigate("library");
+    else if (studyRoutes[screen]) {
+      const root = studyHistory[0]?.screen;
+      navigate(studyTabs.includes(screen) ? screen : ["practice","library"].includes(root) ? root : "me");
+    }
   }
   if (screen === "channels") renderHeader("Tubitle", false);
-  if (
-    sheet.open &&
-    sheet.dataset.kind === "settings" &&
-    old !== account?.userId
-  )
-    openSettings();
+  if (!keepPage && old === account?.userId && screen === "me") reloadStudy();
   void syncQueue();
   void syncReview();
   void syncActivity();
@@ -229,41 +304,49 @@ function renderHeader(title, back) {
   if (back) parts.push(iconButton("back", "返回", navigateBack));
   const heading = node("h1", title, screen === "channels" ? "brand" : "");
   if (screen === "channels") {
-    heading.prepend(icon("brand"));
+    const logo = node("img", null, "brand-logo");
+    logo.src = "tubitle-logo.svg";
+    logo.alt = "";
+    heading.prepend(logo);
     parts.push(heading, iconButton("search", "搜索 YouTube", () => discoverySearch?.()),
-      iconButton("user", account?.name ? account.name + "的设置" : "账号与设置", openSettings));
+      iconButton("user", "我的", () => navigate("me")));
   } else {
     parts.push(heading);
-    if (screen === "library") {
-      if (account) {
-        const sync = node("span", null, "sync-indicator");
-        sync.append(icon("check"), node("span", "已登录"));
-        parts.push(sync);
-      } else parts.push(iconButton("user", "账号与设置", openSettings));
-    }
+    if (screen === "library" && !account)
+      parts.push(iconButton("user", "我的", () => navigate("me")));
   }
   $("bar").replaceChildren(...parts);
 }
 
-function navigate(where) {
+let disposeWatchStage;
+
+function navigate(where, { data, keepHistory = false, scroll = 0 } = {}) {
+  stopStudyPage();
+  disposeWatchStage?.();
+  if (!keepHistory) studyHistory.length = 0;
+  studyRouteData = data;
   if (where !== "watch") video?.ai?.reset();
   stopVisibleTranslations();
   epoch++;
-  closeSheet();
+  closeSheet({ restoreComments: false });
   if (where !== "watch" && where !== "detail") frame = null;
   screen = where;
+  document.body.classList.toggle("study-theme", where === "library" || Boolean(studyRoutes[where]));
   main.replaceChildren();
+  $("bar").classList.remove("study-bar");
+  $("bar").hidden = where === "detail";
   main.className = ["watch", "detail"].includes(where) ? "player-view" : "";
   main.classList.add("view-" + where);
   main.scrollTop = 0;
   $("footer").replaceChildren();
   const tabs = $("tabs");
   tabs.replaceChildren();
-  if (["channels", "library", "review"].includes(where)) {
+  if (studyTabs.includes(where)) {
     for (const [id, label, glyph] of [
       ["channels", "订阅", "subscriptions"],
       ["library", "学习库", "library"],
-      ["review", "复习", "review"],
+      ["practice", "练习", "review"],
+      ["me", "我的", "user"],
     ]) {
       const control = button(
         "",
@@ -279,53 +362,91 @@ function navigate(where) {
   if (where === "watch") renderWatch();
   if (where === "library") renderLibrary();
   if (where === "detail") renderDetail();
-  if (where === "review") renderReview();
+  if (studyRoutes[where]) studyPage(where, scroll);
+  if (scroll) main.scrollTop = scroll;
 }
 
 function navigateBack() {
   if (document.body.classList.contains("auth-active")) return authBack();
   if (sheet.open) return closeSheet();
+  if (screen === "watch" && video?.exitFullscreen?.()) return;
   if (screen === "watch") return navigate("channels");
-  if (screen === "detail") {
-    if (reviewPrior) {
-      reviewPrior = false;
-      return navigate("review");
-    }
-    return navigate("library");
-  }
-  if (screen === "review" && review) {
-    review = null;
-    return navigate("review");
-  }
+  if (backFromStudy()) return;
+  if (screen === "detail") return navigate("library");
   if (screen !== "channels") navigate("channels");
 }
 window.navigateBack = navigateBack;
+window.closeFullscreenStudySheet = () => {
+  if (!sheet.open || !document.fullscreenElement?.classList.contains("watch-player-stage")) return false;
+  closeSheet();
+  return true;
+};
 
-function openSheet(title, kind, action) {
+let commentsSession, commentsReturn, discoveryCleanup;
+
+function openSheet(title, kind, action, { rawTitle = false } = {}) {
+  dictionaryController?.abort();
+  if (sheet.open && sheet.dataset.kind === "dictionary") stopDictionarySpeech();
+  if (sheet.open && sheet.dataset.kind === "comments" && ["dictionary", "analysis"].includes(kind)) {
+    commentsReturn = { nodes: Array.from(sheet.children), scroll: sheet.querySelector(".result")?.scrollTop || 0 };
+  }
   lookupEpoch++;
+  resetSheetDrag();
   sheet.dataset.kind = kind;
-  sheet.setAttribute("aria-label", title);
+  sheet.setAttribute("aria-label", rawTitle ? title : visibleLabel(title));
+  sheet.removeAttribute("aria-describedby");
   const heading = node("header");
-  const close = kind === "comments"
-    ? iconButton("back", "返回播放页", closeSheet)
-    : iconButton("close", "关闭", closeSheet);
-  heading.append(close, node("h1", title));
-  if (action) heading.append(action);
+  const close = iconButton("close", visibleLabel("关闭"), closeSheet);
+  const label = rawTitle ? contentNode("h1", title) : node("h1", title);
   const body = node("div", null, "result");
+  if (isSubtitleSheet()) {
+    const handle = node("div", null, "subtitle-sheet-handle");
+    handle.setAttribute("aria-hidden", "true");
+    close.classList.add("subtitle-sheet-close");
+    heading.append(handle, label);
+    if (action) heading.append(action);
+    heading.append(close);
+  } else {
+    heading.append(close, label);
+    if (action) heading.append(action);
+  }
   sheet.replaceChildren(heading, body);
   if (!sheet.open) sheet.showModal();
   return body;
 }
 
-function closeSheet() {
-  const returnFromComments = sheet.open && sheet.dataset.kind === "comments";
+function closeSheet({ restoreComments = true } = {}) {
+  dictionaryController?.abort();
+  const returnFromComments = sheet.open && (sheet.dataset.kind === "comments" || Boolean(commentsReturn));
+  if (sheet.open && sheet.dataset.kind === "practice-video") {
+    window.pauseVideo();
+    frame?.remove();
+    frame = null;
+  }
+  discoveryCleanup?.();
+  discoveryCleanup = null;
   lookupEpoch++;
   analysisController?.abort();
   analysisController = null;
+  stopDictionarySpeech();
   audio?.pause();
   audio = undefined;
   for (const url of audioUrls) URL.revokeObjectURL(url);
   audioUrls = [];
+  resetSheetDrag();
+  if (restoreComments && commentsReturn && sheet.open) {
+    const { nodes, scroll } = commentsReturn;
+    commentsReturn = null;
+    sheet.dataset.kind = "comments";
+    sheet.setAttribute("aria-label", visibleLabel("评论"));
+    sheet.replaceChildren(...nodes);
+    sheet.querySelector(".result").scrollTop = scroll;
+    sheet.querySelector(".subtitle-sheet-close")?.focus({ preventScroll: true });
+    return;
+  }
+  commentsReturn = null;
+  commentsSession?.controller.abort();
+  commentsSession = null;
   if (sheet.open) sheet.close();
   if (returnFromComments && screen === "watch") followActiveCue();
 }
@@ -333,6 +454,62 @@ function closeSheet() {
 sheet.addEventListener("cancel", (event) => {
   event.preventDefault();
   closeSheet();
+});
+
+let sheetDrag;
+
+function isSubtitleSheet() {
+  return ["dictionary", "analysis", "comments"].includes(sheet.dataset.kind);
+}
+
+function isSideLookup() {
+  return sheet.dataset.kind === "dictionary" &&
+    document.documentElement.classList.contains("watch-fullscreen-active") &&
+    matchMedia("(orientation: landscape)").matches;
+}
+
+function resetSheetDrag() {
+  sheetDrag = null;
+  sheet.classList.remove("sheet-dragging");
+  sheet.style.removeProperty("--sheet-drag");
+}
+
+sheet.addEventListener("touchstart", (event) => {
+  if (!sheet.open || !isSubtitleSheet() || event.touches.length !== 1) return;
+  const side = isSideLookup();
+  const body = event.target.closest(".result");
+  if (!side && body?.scrollTop > 0) return;
+  const touch = event.changedTouches[0];
+  sheetDrag = { id: touch.identifier, x: touch.clientX, y: touch.clientY, offset: 0, side };
+}, { passive: true });
+
+sheet.addEventListener("touchmove", (event) => {
+  if (!sheetDrag || event.touches.length !== 1) return resetSheetDrag();
+  const touch = Array.from(event.changedTouches).find(({ identifier }) => identifier === sheetDrag.id);
+  if (!touch) return;
+  const dx = touch.clientX - sheetDrag.x;
+  const dy = touch.clientY - sheetDrag.y;
+  const distance = sheetDrag.side ? dx : dy;
+  const cross = sheetDrag.side ? dy : dx;
+  if (!sheetDrag.offset && (distance < -6 || Math.abs(cross) > Math.max(8, distance))) return resetSheetDrag();
+  if (distance < 6 && !sheetDrag.offset) return;
+  if (event.cancelable) event.preventDefault();
+  sheetDrag.offset = Math.max(0, distance);
+  sheet.classList.add("sheet-dragging");
+  sheet.style.setProperty("--sheet-drag", sheetDrag.offset + "px");
+}, { passive: false });
+
+sheet.addEventListener("touchend", (event) => {
+  if (!sheetDrag || !Array.from(event.changedTouches).some(({ identifier }) => identifier === sheetDrag.id)) return;
+  const size = sheetDrag.side ? sheet.offsetWidth : sheet.offsetHeight;
+  if (sheetDrag.offset >= Math.min(96, size * 0.25)) closeSheet();
+  else resetSheetDrag();
+});
+sheet.addEventListener("touchcancel", resetSheetDrag);
+sheet.addEventListener("click", (event) => {
+  if (event.target !== sheet || !isSubtitleSheet()) return;
+  const bounds = sheet.getBoundingClientRect();
+  if (event.clientY < bounds.top || event.clientX < bounds.left || event.clientX > bounds.right) closeSheet();
 });
 
 function fileInput(label, accept, handler) {
@@ -356,182 +533,6 @@ function fileInput(label, accept, handler) {
     button(label, () => input.click()),
     input,
   );
-}
-
-function openSettings() {
-  const body = openSheet("设置", "settings");
-  body.append(node("h3", "Tubitle 账号", "section"));
-  if (account)
-    body.append(
-      row(
-        node("p", account.name, "full"),
-        button("退出登录", async () => {
-          try {
-            await json("/api/auth/sign-out", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: "{}",
-            });
-            account = null;
-            libraryGeneration++;
-            libraryPage = 0;
-            libraryTotal = 0;
-            libraryBusy = false;
-            translationConfig = undefined;
-            records = [];
-            review = null;
-            navigate("channels");
-            showAuth();
-          } catch {
-            toast("退出失败，请重试");
-          }
-        }),
-      ),
-    );
-  else
-    body.append(button("登录或注册", () => showAuth({ fromApp: true }), "primary"));
-  body.append(node("h3", "字幕与解析语言", "section"));
-  const languages = [
-    ["en", "英语"],
-    ["zh", "简体中文"],
-    ["zh-TW", "繁體中文"],
-    ["ja", "日语"],
-    ["ko", "韩语"],
-    ["es", "西班牙语"],
-    ["fr", "法语"],
-    ["de", "德语"],
-    ["pt", "葡萄牙语"],
-    ["ar", "阿拉伯语"],
-  ];
-  for (const [key, label] of [
-    ["source", "原语言"],
-    ["target", "学习目标语言"],
-  ]) {
-    body.append(selectSetting(label, key, languages));
-  }
-  body.append(
-    selectSetting("字幕翻译", "engine", [
-      ["local", "自动（端侧优先）"],
-      ["keyless", "Google / 微软在线翻译"],
-      ["platform", "Tubitle 在线翻译"],
-    ]),
-  );
-  body.append(node("h3", "查词来源", "section"));
-  for (const [id, label] of [
-    ["bing", "必应词典"],
-    ["youdao", "有道词典"],
-    ["wordnet", "Open English WordNet"],
-  ]) {
-    const field = node("label", null, "row");
-    const checkbox = node("input");
-    checkbox.type = "checkbox";
-    checkbox.checked = preferences.providers.includes(id);
-    checkbox.addEventListener("change", () => {
-      preferences.providers = checkbox.checked
-        ? [...preferences.providers, id]
-        : preferences.providers.filter((value) => value !== id);
-      write("preferences", preferences);
-    });
-    field.append(checkbox, node("span", label));
-    body.append(field);
-  }
-  const importFiles = (label, accept, multiple, handler) => {
-    const input = node("input");
-    input.type = "file";
-    input.accept = accept;
-    input.multiple = multiple;
-    input.hidden = true;
-    input.addEventListener("change", async () => {
-      const files = [...input.files];
-      if (!files.length) return;
-      try {
-        await handler(files);
-        toast("已导入");
-      } catch (error) {
-        toast(error.message || "导入失败");
-      } finally {
-        input.value = "";
-      }
-    });
-    body.append(
-      row(
-        button(label, () => input.click()),
-        input,
-      ),
-    );
-  };
-  importFiles("导入离线词典（MDX）", ".mdx", false, ([file]) =>
-    TubitlePanel.replaceDictionary(file),
-  );
-  importFiles(
-    "导入发音资源（MDD）",
-    ".mdd",
-    true,
-    TubitlePanel.replaceResources,
-  );
-  importFiles("导入词典样式（CSS）", ".css,text/css", false, ([file]) =>
-    TubitlePanel.saveOfflineDictionaryCss(file),
-  );
-  const custom = node("form", null, "row");
-  const name = node("input");
-  name.placeholder = "词典名";
-  name.required = true;
-  const url = node("input");
-  url.placeholder = "https://…/{word}";
-  url.required = true;
-  const submit = node("button", "添加词典");
-  custom.append(name, url, submit);
-  custom.addEventListener("submit", (event) => {
-    event.preventDefault();
-    try {
-      if (
-        !url.value.includes("{word}") ||
-        new URL(url.value).protocol !== "https:"
-      )
-        throw new Error();
-      preferences.custom.push({
-        name: name.value.trim(),
-        url: url.value.trim(),
-      });
-      write("preferences", preferences);
-      openSettings();
-    } catch {
-      toast("词典链接必须使用 HTTPS，并包含 {word}");
-    }
-  });
-  body.append(custom);
-  for (const [index, item] of preferences.custom.entries())
-    body.append(
-      row(
-        node("span", item.name, "full"),
-        button("移除", () => {
-          preferences.custom.splice(index, 1);
-          write("preferences", preferences);
-          openSettings();
-        }),
-      ),
-    );
-}
-
-function selectSetting(label, key, options) {
-  const element = node("label", null, "row");
-  const select = node("select");
-  for (const [value, title] of options) {
-    const option = node("option", title);
-    option.value = value;
-    select.append(option);
-  }
-  select.value = preferences[key];
-  select.addEventListener("change", () => {
-    preferences[key] = select.value;
-    write("preferences", preferences);
-    if (screen === "watch") {
-      renderCues();
-      if (key === "source" && !video.sourceLanguage) void requestAutomaticCaptions(video);
-    }
-  });
-  element.append(node("span", label), select);
-  return element;
 }
 
 function videoId(input) {
@@ -604,8 +605,8 @@ window.receiveSharedVideo = (text) => {
 const channelCode = /^UC[A-Za-z0-9_-]{22}$/;
 const feedFreshness = 5 * 60 * 1000;
 
-function discoveryRequest(endpoint, params) {
-  return json("youtube-" + endpoint + "?" + new URLSearchParams(params));
+function discoveryRequest(endpoint, params, options) {
+  return json("youtube-" + endpoint + "?" + new URLSearchParams(params), options);
 }
 
 function findChannelReference(value) {
@@ -644,7 +645,9 @@ function avatar(channel) {
 }
 
 function videoCard(entry) {
-  const control = button("", () => watch(entry.id, entry.title, entry.channel, entry), "video-card");
+  const control = button("", () => watch(entry.id, entry.title, entry.channel, {
+    ...entry, autoplay: true,
+  }), "video-card");
   const cover = node("span", null, "video-cover");
   const img = node("img", null, "thumbnail");
   img.src = entry.thumbnail || "https://i.ytimg.com/vi/" + entry.id + "/hqdefault.jpg";
@@ -656,13 +659,70 @@ function videoCard(entry) {
   const byline = node("span", null, "video-byline");
   const channel = channels.find((item) => item.id === entry.channelId || item.title === entry.channel);
   if (channel) byline.append(avatar(channel));
-  byline.append(node("span", entry.channel));
-  control.append(cover, node("strong", entry.title), byline);
+  byline.append(contentNode("span", entry.channel));
+  control.append(cover, contentNode("strong", entry.title), byline);
   return control;
 }
 
 let selectedChannel = "";
 let discoverySearch = null;
+const channelSubscriptionsPath = "/api/learning/channels";
+let channelLoad;
+let channelChange = 0;
+
+function cacheChannels() {
+  if (account) write("channels:" + account.userId, channels);
+}
+
+function channelSubscription(channel) {
+  const avatar = channel.avatar || channel.thumbnail || "";
+  return {
+    id: channel.id,
+    title: String(channel.title || channel.id).slice(0, 300),
+    avatar: /^https:\/\/[^\s]+$/.test(avatar) && avatar.length <= 2048 ? avatar : "",
+  };
+}
+
+function channelSyncRequest(owner, method, entries, id) {
+  return json(channelSubscriptionsPath + (id ? "?" + new URLSearchParams({ id }) : ""), {
+    method,
+    cache: "no-store",
+    headers: { "X-Tubitle-Account": owner, ...(entries ? { "Content-Type": "application/json" } : {}) },
+    ...(entries ? { body: JSON.stringify(entries.map(channelSubscription)) } : {}),
+  });
+}
+
+function loadChannelSubscriptions(owner) {
+  if (channelLoad?.owner === owner) return channelLoad.task;
+  const revision = channelChange;
+  const task = (async () => {
+    const legacyOwner = read("channelLegacyOwner", "");
+    const legacy = !legacyOwner || legacyOwner === owner
+      ? read("channels", []).filter((channel) => channelCode.test(channel.id)) : [];
+    if (legacy.length && (legacyOwner || write("channelLegacyOwner", owner))) {
+      for (let start = 0; start < legacy.length; start += 100) {
+        if (account?.userId !== owner) return;
+        if (start) await new Promise((resolve) => setTimeout(resolve, 175));
+        if (account?.userId !== owner) return;
+        await channelSyncRequest(owner, "POST", legacy.slice(start, start + 100));
+      }
+      if (account?.userId === owner) {
+        cacheChannels();
+        write("channels", []);
+      }
+    }
+    if (account?.userId !== owner) return;
+    const remote = await channelSyncRequest(owner, "GET");
+    if (account?.userId !== owner || channelChange !== revision) return;
+    const cached = new Map([...legacy, ...channels].map((channel) => [channel.id, channel]));
+    channels = remote.map((channel) => ({ videos: [], ...cached.get(channel.id), ...channel }));
+    cacheChannels();
+  })().finally(() => {
+    if (channelLoad?.task === task) channelLoad = undefined;
+  });
+  channelLoad = { owner, task };
+  return task;
+}
 
 function renderChannels() {
   renderHeader("Tubitle", false);
@@ -682,10 +742,10 @@ function renderChannels() {
       const ids = new Set(current.videos.map((video) => video.id));
       const merged = { ...current, videos: [...current.videos, ...data.videos.filter((video) => !ids.has(video.id))], nextPage: data.nextPage };
       channels = channels.map((item) => item.id === selected ? merged : item);
-      write("channels", channels);
+      cacheChannels();
       paint();
     } catch (error) {
-      if (view === epoch && selected === selectedChannel) notice.textContent = error.message;
+      if (view === epoch && selected === selectedChannel) notice.textContent = visibleLabel(error.message);
     } finally {
       pager.disabled = false;
     }
@@ -699,16 +759,31 @@ function renderChannels() {
     statusTools.replaceChildren();
     if (selectedChannel) {
       const all = button("全部", () => reload(""), "quiet");
-      const unfollow = button("取消关注", () => {
-        channels = channels.filter((item) => item.id !== selectedChannel);
-        write("channels", channels);
-        void reload("");
+      const unfollow = button("取消关注", async () => {
+        const id = selectedChannel;
+        const owner = account?.userId;
+        if (!owner) return showAuth({ fromApp: true });
+        unfollow.disabled = true;
+        try {
+          if (channelLoad?.owner === owner) await channelLoad.task;
+          if (account?.userId !== owner) return;
+          await channelSyncRequest(owner, "DELETE", null, id);
+          if (account?.userId !== owner) return;
+          channelChange++;
+          channels = channels.filter((item) => item.id !== id);
+          cacheChannels();
+          if (view === epoch) void reload(selectedChannel === id ? "" : selectedChannel);
+        } catch {
+          if (view === epoch) toast("请求失败");
+        } finally {
+          unfollow.disabled = false;
+        }
       }, "quiet");
       statusTools.append(all, unfollow);
     }
     for (const channel of channels) {
       const control = button("", () => reload(channel.id), "channel-avatar");
-      control.append(avatar(channel), node("span", channel.title, "channel-label"));
+      control.append(avatar(channel), contentNode("span", channel.title, "channel-label"));
       control.setAttribute("aria-pressed", String(selectedChannel === channel.id));
       rail.append(control);
     }
@@ -716,7 +791,7 @@ function renderChannels() {
     const addIcon = node("span", null, "avatar add-channel");
     addIcon.append(icon("plus"));
     add.append(addIcon);
-    add.setAttribute("aria-label", "查找并关注频道");
+    add.setAttribute("aria-label", visibleLabel("查找并关注频道"));
     rail.append(add);
     const displayed = channels.filter((channel) => !selectedChannel || channel.id === selectedChannel);
     const videos = [...new Map(displayed.flatMap((channel) => channel.videos || []).map((item) => [item.id, item])).values()]
@@ -734,7 +809,7 @@ function renderChannels() {
     notice.textContent = "";
     const stale = channels.filter((item) => (!selected || selected === item.id) && now() - (item.refreshedAt || 0) >= feedFreshness);
     if (!stale.length) return;
-    if (!stale.some((channel) => channel.videos?.length)) notice.textContent = "正在刷新频道视频…";
+    if (!stale.some((channel) => channel.videos?.length)) notice.textContent = visibleLabel("正在刷新频道视频…");
     let failed = "";
     // Read channels sequentially so a large subscription list does not flood the API.
     for (const channel of stale) {
@@ -749,9 +824,9 @@ function renderChannels() {
       }
     }
     if (view !== epoch || generation !== previous) return;
-    write("channels", channels);
+    cacheChannels();
     paint();
-    notice.textContent = failed;
+    notice.textContent = failed ? localizedError(failed, "请求失败") : "";
   }
 
   discoverySearch = openDiscovery;
@@ -761,18 +836,93 @@ function renderChannels() {
     const input = node("input", null, "full");
     input.type = "search";
     input.maxLength = 200;
-    input.placeholder = "搜索频道、视频或粘贴链接";
+    input.placeholder = visibleLabel("搜索频道、视频或粘贴链接");
     input.setAttribute("aria-label", input.placeholder);
     const search = node("button", "搜索", "primary");
     form.append(input, search);
-    const filters = node("div", null, "row chips");
+    const filters = node("div", null, "row discovery-filters");
     const results = node("section", null, "feed discovery-results");
     const state = node("p", "", "muted");
     state.setAttribute("role", "status");
-    body.append(form, filters, state, results);
+    const suggestions = node("div", null, "discovery-suggestions");
+    suggestions.setAttribute("role", "group");
+    suggestions.setAttribute("aria-label", visibleLabel("搜索建议"));
+    suggestions.hidden = true;
+    body.append(form, filters, suggestions, state, results);
     let type = initialType;
     let submitted = "";
     let generation = 0;
+    let suggestionTimer;
+    let suggestionRequest;
+    let composing = false;
+    const cache = new Map();
+
+    function stopSuggestions() {
+      clearTimeout(suggestionTimer);
+      suggestionRequest?.abort();
+      suggestionRequest = null;
+      suggestions.replaceChildren();
+      suggestions.hidden = true;
+    }
+    discoveryCleanup = () => { generation++; stopSuggestions(); };
+
+    function showSuggestions(items) {
+      suggestions.replaceChildren(...items.slice(0, 5).map((item) => {
+        const result = button("", () => {
+          stopSuggestions();
+          if (type === "video") {
+            watch(item.id, item.title, item.channel, { ...item, autoplay: true });
+            return;
+          }
+          input.value = item.title;
+          input.blur();
+          submitted = "";
+          generation++;
+          state.textContent = "";
+          results.replaceChildren(channelResult(item));
+        }, "discovery-suggestion");
+        const thumbnail = type === "channel" && !item.thumbnail ? avatar(item) : node("img");
+        if (thumbnail instanceof HTMLImageElement) {
+          thumbnail.alt = "";
+          thumbnail.src = item.thumbnail;
+        }
+        const text = contentNode("span", item.title, "discovery-suggestion-title");
+        if (type === "video" && item.channel) text.append(contentNode("small", item.channel));
+        result.append(thumbnail, text);
+        return result;
+      }));
+      suggestions.hidden = !items.length;
+    }
+
+    function suggest() {
+      stopSuggestions();
+      const query = input.value.trim();
+      generation++;
+      submitted = "";
+      state.textContent = "";
+      results.replaceChildren();
+      if (composing || !query || query.length > 120 || /^https?:\/\//i.test(query) || videoId(query)) return;
+      const category = type;
+      const key = category + ":" + query.toLocaleLowerCase(preferences.uiLanguage);
+      const cached = cache.get(key);
+      if (cached) return showSuggestions(cached.items);
+      const local = (category === "channel" ? channels : channels.flatMap((channel) => channel.videos || []))
+        .filter((item) => [item.title, item.channel].some((value) => value?.toLocaleLowerCase(preferences.uiLanguage).includes(query.toLocaleLowerCase(preferences.uiLanguage))));
+      showSuggestions([...new Map(local.map((item) => [item.id, item])).values()]);
+      suggestionTimer = setTimeout(async () => {
+        const controller = new AbortController();
+        suggestionRequest = controller;
+        try {
+          const data = await discoveryRequest("search", { q: query, type: category }, { signal: controller.signal });
+          if (controller.signal.aborted || !body.isConnected || input.value.trim() !== query || type !== category) return;
+          if (cache.size >= 16) cache.delete(cache.keys().next().value);
+          cache.set(key, data);
+          showSuggestions(data.items);
+        } catch {
+          // Keep local matches and let explicit search report service errors.
+        }
+      }, 500);
+    }
     const setType = (value) => {
       if (type === value) return;
       type = value;
@@ -782,7 +932,17 @@ function renderChannels() {
         control.setAttribute("aria-pressed", String(active));
       }
       if (submitted) void run(submitted);
+      else suggest();
     };
+    input.addEventListener("compositionstart", () => { composing = true; stopSuggestions(); });
+    input.addEventListener("compositionend", () => { composing = false; suggest(); });
+    input.addEventListener("input", suggest);
+    input.addEventListener("keydown", (event) => {
+      if (event.key === "ArrowDown" && !suggestions.hidden) {
+        event.preventDefault();
+        suggestions.querySelector("button")?.focus();
+      }
+    });
     for (const [value, label] of [["channel", "频道"], ["video", "视频"]]) {
       const control = button(label, () => setType(value), value === type ? "active" : "");
       control.dataset.type = value;
@@ -794,25 +954,39 @@ function renderChannels() {
       return button(followed ? "已关注" : "关注", async (event) => {
         const control = event.currentTarget;
         if (followed || channels.some((item) => item.id === channel.id)) return;
+        const owner = account?.userId;
+        if (!owner) return showAuth({ fromApp: true });
         control.disabled = true;
-        channels = [{ ...channel, videos: [] }, ...channels];
-        write("channels", channels);
-        control.textContent = "已关注";
-        await reload(channel.id);
+        try {
+          if (channelLoad?.owner === owner) await channelLoad.task;
+          if (account?.userId !== owner) return;
+          await channelSyncRequest(owner, "POST", [channel]);
+          if (account?.userId !== owner) return;
+          channelChange++;
+          if (!channels.some((item) => item.id === channel.id))
+            channels = [{ ...channelSubscription(channel), videos: [] }, ...channels];
+          cacheChannels();
+          control.textContent = visibleLabel("已关注");
+          if (view === epoch) await reload(channel.id);
+        } catch {
+          control.disabled = false;
+          if (view === epoch) toast("请求失败");
+        }
       }, followed ? "quiet" : "outline");
     };
     function channelResult(channel) {
       const item = node("div", null, "channel-result");
-      item.append(avatar(channel), node("strong", channel.title, "full"), follow(channel));
+      item.append(avatar(channel), contentNode("strong", channel.title, "full"), follow(channel));
       return item;
     }
     async function run(value, page = "") {
+      stopSuggestions();
       const current = ++generation;
       const id = videoId(value);
       const reference = findChannelReference(value);
-      const stillCurrent = () => body.isConnected && current === generation;
+      const stillCurrent = () => sheet.open && body.isConnected && current === generation;
       if (!page) results.replaceChildren();
-      state.textContent = "正在搜索…";
+      state.textContent = visibleLabel("正在搜索…");
       try {
         if (id) {
           if (stillCurrent()) watch(id);
@@ -822,9 +996,10 @@ function renderChannels() {
         if (!reference && value.length > 120) throw new Error("搜索词最多 120 个字符");
         const data = reference
           ? { items: [await discoveryRequest("channel", { channel: reference, view: "summary" })] }
-          : await discoveryRequest("search", { q: value, type, ...(page ? { page } : {}) });
+          : (!page && cache.get(type + ":" + value.toLocaleLowerCase(preferences.uiLanguage))) ||
+            await discoveryRequest("search", { q: value, type, ...(page ? { page } : {}) });
         if (!stillCurrent()) return;
-        state.textContent = data.items.length ? "" : page ? "没有更多结果" : "未找到匹配结果";
+        state.textContent = visibleLabel(data.items.length ? "" : page ? "没有更多结果" : "未找到匹配结果");
         results.querySelector(".more-results")?.remove();
         results.append(...data.items.map(reference || type === "channel" ? channelResult : videoCard));
         if (data.nextPage) results.append(button("加载更多", (event) => {
@@ -833,7 +1008,7 @@ function renderChannels() {
         }, "more-results"));
       } catch (error) {
         if (stillCurrent()) {
-          state.textContent = error.message;
+          state.textContent = visibleLabel(error.message);
           const more = results.querySelector(".more-results");
           if (more) more.disabled = false;
         }
@@ -848,25 +1023,38 @@ function renderChannels() {
     });
     input.focus();
   }
-  void reload(selectedChannel);
+  const owner = account?.userId;
+  paint();
+  if (owner) void loadChannelSubscriptions(owner).then(() => {
+    if (view === epoch) void reload(channels.some((item) => item.id === selectedChannel) ? selectedChannel : "");
+  }).catch(() => {
+    if (view !== epoch) return;
+    notice.replaceChildren(node("span", "请求失败"), button("重试", () => navigate("channels"), "quiet"));
+  });
 }
 
-function mountPlayer(id, seconds = 0) {
+function mountPlayer(id, seconds = 0, autoplay = false, appFullscreen = false) {
   playing = false;
   lastPlaybackSample = undefined;
   heardCues.clear();
   playerControls = [];
   activeCue = -1;
   playbackSeconds = seconds;
+  frame = null;
   if (!code.test(id || "")) return node("p", "没有可播放的视频来源", "message");
   frame = node("iframe", null, "player");
   frame.src =
     playerOrigin +
     "/player.html?" +
-    new URLSearchParams({ v: id, t: String(seconds) });
-  frame.title = "YouTube 视频";
-  frame.allow = "autoplay; fullscreen; encrypted-media; picture-in-picture";
-  frame.allowFullscreen = true;
+    new URLSearchParams({ v: id, t: String(seconds), hl: preferences.uiLanguage, ...(appFullscreen ? { fs: "0" } : {}) });
+  frame.title = visibleLabel("YouTube 视频");
+  frame.allow = appFullscreen ? "autoplay; encrypted-media; picture-in-picture"
+    : "autoplay; fullscreen; encrypted-media; picture-in-picture";
+  frame.allowFullscreen = !appFullscreen;
+  if (autoplay) {
+    frame.dataset.autoplay = "true";
+    frame.dataset.start = String(seconds);
+  }
   return frame;
 }
 
@@ -874,7 +1062,10 @@ function playerMessage(message) {
   frame?.contentWindow?.postMessage(message, playerOrigin);
 }
 
-window.pauseVideo = () => playerMessage({ type: "pause" });
+window.pauseVideo = () => {
+  if (frame) delete frame.dataset.autoplay;
+  playerMessage({ type: "pause" });
+};
 
 window.addEventListener("message", (event) => {
   if (
@@ -886,19 +1077,31 @@ window.addEventListener("message", (event) => {
   const data = event.data;
   if (data?.type === "ready") {
     for (const control of playerControls) control.disabled = false;
+    if (frame.dataset.autoplay) {
+      delete frame.dataset.autoplay;
+      if (!document.hidden) playerMessage(screen === "detail" || sheet.open && sheet.dataset.kind === "practice-video"
+        ? { type: "seek", seconds: Number(frame.dataset.start) || 0, play: true }
+        : { type: "play" });
+    }
   }
-  if (data?.type === "error")
-    toast("此视频无法在 App 内播放，可在 YouTube 打开");
+  if (data?.type === "error") {
+    const status = sheet.open && sheet.dataset.kind === "practice-video" && sheet.querySelector(".practice-video-status");
+    if (status) status.textContent = visibleLabel("没有可播放的视频来源");
+    else toast("此视频无法在 App 内播放，可在 YouTube 打开");
+  }
   if (data?.type === "state") {
     playing = data.playing === true;
-    if (playButton?.isConnected)
-      setIconLabel(playButton, playing ? "pause" : "play", playing ? "暂停" : "播放");
+    if (playButton?.isConnected) {
+      const label = playing ? "暂停" : "播放";
+      setIconLabel(playButton, playing ? "pause" : "play", screen === "detail" ? "" : label);
+      if (screen === "detail") playButton.setAttribute("aria-label", visibleLabel(label));
+    }
   }
   if (data?.type === "time") {
     if (Number.isFinite(data.seconds)) playbackSeconds = data.seconds;
     recordPlayback(data);
     if (rateLabel?.isConnected && Number.isFinite(data.rate))
-      rateLabel.textContent = new Intl.NumberFormat("en", { minimumFractionDigits: 1, maximumFractionDigits: 2 }).format(data.rate) + "×";
+      rateLabel.textContent = localeNumber(data.rate, { minimumFractionDigits: 1, maximumFractionDigits: 2 }) + "×";
     if (screen === "watch" && video?.cues?.length) updateCue(data.seconds);
   }
 });
@@ -985,10 +1188,168 @@ window.receiveYouTubeCaptions = (request, payload) => {
   updateCue(playbackSeconds);
 };
 
+function watchStage(lesson, stage, area, overlay, surface, actions) {
+  let fallback = false;
+  let disposed = false;
+  let requestPending = false;
+  const expanded = () => fallback || document.fullscreenElement === stage;
+  const fullscreen = iconButton("fullscreen", visibleLabel("全屏"), () => {
+    if (lesson.exitFullscreen()) return;
+    if (requestPending) return;
+    if (!stage.requestFullscreen) {
+      fallback = true;
+      updateFullscreen();
+      return;
+    }
+    requestPending = true;
+    stage.requestFullscreen().catch(() => {
+      if (!disposed) {
+        fallback = true;
+        updateFullscreen();
+      }
+    }).finally(() => { requestPending = false; });
+  });
+  fullscreen.classList.add("watch-fullscreen");
+  const mode = iconButton("subtitles", visibleLabel("字幕显示"), () => changeWatchSubtitleMode(lesson));
+  mode.classList.add("watch-fullscreen-subtitles");
+  const controls = node("div", null, "watch-stage-controls");
+  controls.append(mode, fullscreen);
+  area.append(controls);
+  lesson.paintFullscreenMode = () => {
+    const label = { bilingual: "双语字幕", source: "仅原文", hidden: "隐藏字幕" }[lesson.mode];
+    const glyph = { bilingual: "subtitles", source: "subtitleSource", hidden: "subtitleHidden" }[lesson.mode];
+    setIconLabel(mode, glyph);
+    mode.setAttribute("aria-label", visibleLabel("当前：{0}", visibleLabel(label)));
+    mode.setAttribute("aria-pressed", String(lesson.mode === "bilingual"));
+  };
+  lesson.exitFullscreen = () => {
+    if (!expanded()) return false;
+    if (fallback) {
+      fallback = false;
+      updateFullscreen();
+    } else void document.exitFullscreen().catch(() => {});
+    return true;
+  };
+  function updateFullscreen() {
+    const active = expanded();
+    stage.classList.toggle("watch-stage-expanded", active);
+    document.documentElement.classList.toggle("watch-fullscreen-active", active);
+    const container = active ? controls : actions;
+    if (fullscreen.parentElement !== container) container.append(fullscreen);
+    setIconLabel(fullscreen, active ? "exitFullscreen" : "fullscreen");
+    fullscreen.setAttribute("aria-label", visibleLabel(active ? "退出全屏" : "全屏"));
+    fullscreen.setAttribute("aria-pressed", String(active));
+    mode.hidden = !active;
+    paintPosition();
+  }
+
+  const saved = preferences.watchSubtitlePosition;
+  let anchor = Number.isFinite(saved?.x) && Number.isFinite(saved?.y) ? saved : { x: 0.5, y: 0.74 };
+  let drag;
+  let lastDrag = -Infinity;
+  const clamp = (value, low, high) => Math.max(low, Math.min(value, high));
+  function paintPosition() {
+    if (overlay.hidden || !area.clientWidth || !area.clientHeight) return;
+    const width = area.clientWidth;
+    const height = area.clientHeight;
+    const halfWidth = Math.min(width / 2, overlay.offsetWidth / 2 + 4);
+    const halfHeight = Math.min(height / 2, overlay.offsetHeight / 2 + 4);
+    overlay.style.left = clamp(anchor.x * width, halfWidth, width - halfWidth) + "px";
+    overlay.style.top = clamp(anchor.y * height, halfHeight, height - halfHeight) + "px";
+  }
+  function finishDrag(event) {
+    if (!drag || event.pointerId !== drag.id) return;
+    const moved = drag.moved;
+    if (moved) {
+      lastDrag = performance.now();
+      if (event.type === "pointerup" && write("preferences", { ...preferences, watchSubtitlePosition: anchor }))
+        preferences.watchSubtitlePosition = anchor;
+      if (event.type !== "pointerup") anchor = drag.anchor;
+    }
+    drag = null;
+    surface.classList.remove("dragging");
+    if (moved) renderVideoSubtitles();
+    else requestAnimationFrame(renderVideoSubtitles);
+    paintPosition();
+  }
+  surface.addEventListener("pointerdown", (event) => {
+    if (!event.isPrimary || event.button !== 0 || event.target.closest(".video-subtitle-wand")) return;
+    const bounds = overlay.getBoundingClientRect();
+    lastDrag = -Infinity;
+    drag = { id: event.pointerId, x: event.clientX, y: event.clientY,
+      left: bounds.left + bounds.width / 2, top: bounds.top + bounds.height / 2, anchor };
+    if (event.isTrusted) event.target.setPointerCapture(event.pointerId);
+  });
+  area.addEventListener("pointermove", (event) => {
+    if (!drag || event.pointerId !== drag.id) return;
+    const dx = event.clientX - drag.x;
+    const dy = event.clientY - drag.y;
+    if (!drag.moved) {
+      if (Math.hypot(dx, dy) < 7) return;
+      drag.moved = true;
+      if (event.isTrusted) surface.setPointerCapture(event.pointerId);
+      surface.classList.add("dragging");
+    }
+    const bounds = area.getBoundingClientRect();
+    if (!bounds.width || !bounds.height) return;
+    anchor = { x: clamp((drag.left + dx - bounds.left) / bounds.width, 0, 1),
+      y: clamp((drag.top + dy - bounds.top) / bounds.height, 0, 1) };
+    paintPosition();
+  });
+  area.addEventListener("pointerup", finishDrag);
+  area.addEventListener("pointercancel", finishDrag);
+  surface.addEventListener("lostpointercapture", (event) => {
+    // A word relinquishes its implicit capture when the surface takes over the drag.
+    if (event.target === surface || !drag?.moved) finishDrag(event);
+  });
+  surface.addEventListener("click", (event) => {
+    if (event.detail && performance.now() - lastDrag < 400) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }
+  }, true);
+  const resize = new ResizeObserver(paintPosition);
+  resize.observe(area);
+  resize.observe(overlay);
+  document.addEventListener("fullscreenchange", updateFullscreen);
+  lesson.paintSubtitlePosition = paintPosition;
+  lesson.isDraggingSubtitle = () => Boolean(drag);
+  disposeWatchStage = () => {
+    disposed = true;
+    lesson.exitFullscreen();
+    document.documentElement.classList.remove("watch-fullscreen-active");
+    resize.disconnect();
+    document.removeEventListener("fullscreenchange", updateFullscreen);
+    disposeWatchStage = null;
+  };
+  updateFullscreen();
+  lesson.paintFullscreenMode();
+}
+
 function renderWatch() {
   const lesson = video;
   $("bar").replaceChildren();
-  main.append(mountPlayer(lesson.id));
+  const stage = node("div", null, "watch-player-stage");
+  const area = node("div", null, "watch-player-area");
+  const overlay = node("div", null, "video-subtitles");
+  overlay.hidden = true;
+  overlay.setAttribute("aria-label", visibleLabel("视频字幕"));
+  const surface = node("div", null, "video-subtitle-surface");
+  const original = node("p", null, "video-subtitle-original");
+  original.dir = "auto";
+  const translation = node("p", null, "video-subtitle-translation");
+  translation.dir = "auto";
+  const wand = iconButton("wand", visibleLabel("解析视频字幕"), () => {
+    const cue = lesson.cues[activeCue];
+    if (cue && video === lesson) void openAnalysis(cue);
+  });
+  wand.classList.add("video-subtitle-wand");
+  surface.append(original, translation, wand);
+  overlay.append(surface);
+  area.append(mountPlayer(lesson.id, 0, lesson.autoplay, true), overlay);
+  stage.append(area);
+  main.append(stage);
+  lesson.overlay = { root: overlay, original, translation };
   const details = node("section", null, "watch-details");
   const title = node("h1", null, "watch-title");
   const logo = node("img", null, "watch-channel-logo");
@@ -999,26 +1360,29 @@ function renderWatch() {
   const metadata = node("p", null, "watch-metadata");
   const comments = button("评论", () => {
     const body = openSheet("评论", "comments");
-    commentList(lesson, body);
+    commentsSession = { lesson, controller: new AbortController(), tail: Promise.resolve() };
+    commentList(commentsSession, body);
   }, "quiet watch-action");
   const more = button("更多", () => {
-    const body = openSheet(lesson.title, "video-details");
+    const body = openSheet(lesson.title, "video-details", undefined, { rawTitle: true });
     body.append(node("p", [lesson.channel, metadata.textContent].filter(Boolean).join(" · "), "muted"));
-    if (lesson.description) body.append(node("p", lesson.description, "video-description"));
+    if (lesson.description) body.append(contentNode("p", lesson.description, "video-description"));
     body.append(link("在 YouTube 打开 ↗", "https://www.youtube.com/watch?v=" + lesson.id));
   }, "quiet watch-action");
-  details.append(title, row(logo, metadata, comments, more));
+  const actions = row(logo, metadata, comments, more);
+  details.append(title, actions);
   main.append(details);
+  watchStage(lesson, stage, area, overlay, surface, actions);
   lesson.paintChannelLogo = (url) => { logo.src = url; };
   lesson.paintMetadata = () => {
     title.textContent = lesson.title;
-    const format = new Intl.NumberFormat("zh-CN", { notation: "compact", maximumFractionDigits: 1 });
+    const format = (value) => localeNumber(Number(value), { notation: "compact", maximumFractionDigits: 1 });
     const date = new Date(lesson.published);
-    metadata.textContent = [
-      lesson.views && format.format(Number(lesson.views)) + "次观看",
-      lesson.likes && format.format(Number(lesson.likes)) + " 次赞",
-      Number.isFinite(date.getTime()) && date.toLocaleDateString("zh-CN"),
-    ].filter(Boolean).join(" · ");
+    metadata.textContent = visibleLabel([
+      lesson.views && visibleLabel("{0} 次观看", format(lesson.views)),
+      lesson.likes && visibleLabel("{0} 次赞", format(lesson.likes)),
+      Number.isFinite(date.getTime()) && date.toLocaleDateString(preferences.uiLanguage),
+    ].filter(Boolean).join(" · "));
   };
   lesson.paintMetadata();
 
@@ -1066,7 +1430,8 @@ function renderWatch() {
   void requestAutomaticCaptions(lesson);
 }
 
-function commentList(lesson, container, parent) {
+function commentList(session, container, parent) {
+  const { lesson, controller } = session;
   const list = node("div", null, parent ? "comment-replies" : "comment-list");
   const status = node("p", "", "muted");
   status.setAttribute("role", "status");
@@ -1079,28 +1444,46 @@ function commentList(lesson, container, parent) {
     if (loading) return;
     loading = true;
     more.hidden = true;
-    status.textContent = "正在加载评论…";
+    status.textContent = visibleLabel("正在加载评论…");
     try {
       const response = await discoveryRequest("comments", {
         video: lesson.id, ...(parent ? { parent } : {}), ...(page ? { page } : {}),
-      });
-      if (screen !== "watch" || video !== lesson || !list.isConnected) return;
+      }, { signal: controller.signal });
+      if (screen !== "watch" || video !== lesson || controller.signal.aborted) return;
       for (const comment of response.items) {
         if (ids.has(comment.id)) continue;
         ids.add(comment.id);
         const item = node("article", null, "watch-comment");
         const content = node("div", null, "comment-content");
         const date = new Date(comment.published);
-        content.append(node("p", [comment.author, Number.isFinite(date.getTime()) && date.toLocaleDateString("zh-CN")]
-          .filter(Boolean).join(" · "), "muted"), node("p", comment.text, "comment-text"));
-        if (comment.likes) content.append(node("p", comment.likes + " 次赞", "muted"));
+        const text = String(comment.text || "");
+        const cue = { text, origin: "comment" };
+        const byline = node("div", null, "comment-byline");
+        const author = node("span", null, "comment-author");
+        author.textContent = comment.author || "";
+        byline.append(author);
+        if (Number.isFinite(date.getTime())) {
+          const time = node("time", date.toLocaleDateString(document.documentElement.lang));
+          time.dateTime = date.toISOString();
+          byline.append(time);
+        }
+        if (text.trim()) byline.append(iconButton("wand", visibleLabel("解析这条评论"), () => void openAnalysis(cue)));
+        const original = node("p", null, "comment-text");
+        original.dir = "auto";
+        original.append(...cueWords(cue));
+        const translated = node("p", null, "comment-translation");
+        translated.dir = "auto";
+        translated.hidden = !text.trim();
+        content.append(byline, original, translated);
+        if (text.trim()) translateComment(session, cue, translated);
+        if (comment.likes) content.append(node("p", visibleLabel("{0} 次赞", localeNumber(comment.likes)), "muted"));
         if (comment.replies) {
           const replies = node("div");
           replies.hidden = true;
-          const toggle = button(comment.replies + " 条回复", () => {
+          const toggle = button(visibleLabel("{0} 条回复", localeNumber(comment.replies)), () => {
             replies.hidden = !replies.hidden;
             toggle.setAttribute("aria-expanded", String(!replies.hidden));
-            if (!replies.hidden && !replies.childElementCount) commentList(lesson, replies, comment.id);
+            if (!replies.hidden && !replies.childElementCount) commentList(session, replies, comment.id);
           }, "quiet");
           toggle.setAttribute("aria-expanded", "false");
           content.append(toggle, replies);
@@ -1109,19 +1492,72 @@ function commentList(lesson, container, parent) {
         list.append(item);
       }
       page = response.nextPage || "";
-      status.textContent = ids.size ? "" : parent ? "暂无回复" : "暂无评论";
-      more.textContent = "加载更多";
+      status.textContent = visibleLabel(ids.size ? "" : parent ? "暂无回复" : "暂无评论");
+      more.textContent = visibleLabel("加载更多");
       more.hidden = !page;
     } catch (error) {
-      if (screen !== "watch" || video !== lesson || !list.isConnected) return;
-      status.textContent = error.message || "评论暂时无法加载";
-      more.textContent = "重试";
+      if (screen !== "watch" || video !== lesson || controller.signal.aborted) return;
+      status.textContent = localizedError(error.message, "评论暂时无法加载");
+      more.textContent = visibleLabel("重试");
       more.hidden = error.message === "该视频已关闭评论";
     } finally {
       loading = false;
     }
   }
   void load();
+}
+
+function commentChunks(value) {
+  const chunks = [];
+  let remaining = value.trim();
+  while (remaining.length > 1100) {
+    // Split at whitespace when possible and keep UTF-16 surrogate pairs intact.
+    const prefix = remaining.slice(0, 1100);
+    const whitespace = prefix.search(/\s+\S*$/u);
+    let boundary = whitespace > 480 ? whitespace : 1100;
+    const code = remaining.charCodeAt(boundary - 1);
+    if (code >= 0xD800 && code <= 0xDBFF) boundary--;
+    chunks.push(remaining.slice(0, boundary));
+    remaining = remaining.slice(boundary).trimStart();
+  }
+  if (remaining) chunks.push(remaining);
+  return chunks;
+}
+
+function translateComment(session, cue, target) {
+  const signal = session.controller.signal;
+  target.textContent = visibleLabel("正在翻译…");
+  target.hidden = false;
+  session.tail = session.tail.then(async () => {
+    if (signal.aborted) return;
+    try {
+      const translated = [];
+      for (const text of commentChunks(cue.text)) {
+        if (signal.aborted) return;
+        translated.push(await translateText(text, "auto", preferences.target, signal));
+      }
+      if (signal.aborted) return;
+      cue.translation = translated.join(" ").trim();
+      target.textContent = cue.translation;
+      target.hidden = !cue.translation || cue.translation === cue.text.trim();
+    } catch {
+      if (!signal.aborted) target.replaceChildren(button("重试翻译", () => translateComment(session, cue, target), "quiet"));
+    }
+  });
+}
+
+function changeWatchSubtitleMode(lesson) {
+  lesson.mode = TubitleWatchTools.nextSubtitleDisplayMode(lesson.mode);
+  preferences.subtitleMode = lesson.mode;
+  write("preferences", preferences);
+  lesson.paintToolbar();
+  lesson.paintFullscreenMode();
+  renderVideoSubtitles();
+  if (lesson.mode === "bilingual") {
+    startVisibleTranslations();
+    void translateVisibleCues(Math.max(0, activeCue));
+  } else stopVisibleTranslations();
+  followActiveCue();
 }
 
 function watchToolbar(lesson) {
@@ -1134,23 +1570,15 @@ function watchToolbar(lesson) {
       void lesson.ai.toggle(lesson.aiInput);
       return;
     }
-    confirmWatchAction("AI 智能翻译", "使用与浏览器插件相同的 AI 翻译额度。此视频预计 " +
-      TubitleWatchTools.subtitleCredits(lesson.aiInput.cues) + " 积分，免费额度以账号为准。", () => {
+    confirmWatchAction("AI 智能翻译", visibleLabel("此视频预计消耗 {0} 积分，免费额度以账号为准。",
+      localeNumber(TubitleWatchTools.subtitleCredits(lesson.aiInput.cues))), "确认翻译", () => {
       if (video === lesson && screen === "watch") void lesson.ai.toggle(lesson.aiInput);
     });
   });
-  const mode = iconButton("subtitles", "字幕显示", () => {
-    lesson.mode = TubitleWatchTools.nextSubtitleDisplayMode(lesson.mode);
-    preferences.subtitleMode = lesson.mode;
-    write("preferences", preferences);
-    lesson.paintToolbar();
-    if (lesson.mode === "bilingual") startVisibleTranslations();
-    else stopVisibleTranslations();
-    followActiveCue();
-  });
+  const mode = iconButton("subtitles", "字幕显示", () => changeWatchSubtitleMode(lesson));
   const pdf = iconButton("download", "下载 PDF", () => {
     if (!account) return requireWatchAccount("登录后可下载旁批 PDF");
-    confirmWatchAction("下载字幕 PDF", "导出原文、已加载译文和本视频的学习旁批，使用 1 积分。", () => void exportWatchPdf(lesson));
+    confirmWatchAction("下载字幕 PDF", "导出原文、已加载译文和本视频的学习旁批，消耗 1 积分。", "确认下载", () => void exportWatchPdf(lesson));
   });
   const follow = iconButton("follow", "自动跟随", () => {
     preferences.autoFollow = preferences.autoFollow === false;
@@ -1161,27 +1589,32 @@ function watchToolbar(lesson) {
   for (const control of [ai, mode, pdf, follow]) control.classList.add("watch-tool");
   toolbar.append(ai, mode, pdf, follow);
   lesson.paintToolbar = () => {
-    const busy = TubitleWatchTools.isAiSubtitleBusy(lesson.ai.state.status);
+    const aiState = lesson.ai.state;
+    const busy = TubitleWatchTools.isAiSubtitleBusy(aiState.status);
+    const translating = busy && aiState.status !== "checking";
     const available = Boolean(lesson.aiInput);
     const followOn = preferences.autoFollow !== false;
     ai.disabled = busy || !available;
-    ai.setAttribute("aria-pressed", String(lesson.ai.state.enabled));
-    ai.setAttribute("aria-busy", String(busy));
-    ai.title = available ? "AI 智能翻译" : "AI 翻译最多支持 10 万有效字符";
+    ai.setAttribute("aria-pressed", String(aiState.status === "completed" && aiState.enabled));
+    ai.setAttribute("aria-busy", String(translating));
+    ai.title = visibleLabel(available ? "AI 智能翻译" : "AI 翻译最多支持 10 万有效字符");
     const modes = { bilingual: "双语字幕", source: "仅原文", hidden: "隐藏字幕" };
-    mode.title = "当前：" + modes[lesson.mode] + "，点击切换";
+    mode.title = visibleLabel("当前：{0}，点击切换", visibleLabel(modes[lesson.mode]));
     mode.setAttribute("aria-label", mode.title);
     mode.setAttribute("aria-pressed", String(lesson.mode === "bilingual"));
-    mode.dataset.mode = lesson.mode;
+    if (mode.dataset.mode !== lesson.mode) {
+      mode.dataset.mode = lesson.mode;
+      const glyph = { bilingual: "subtitles", source: "subtitleSource", hidden: "subtitleHidden" };
+      setIconLabel(mode, glyph[lesson.mode]);
+    }
     pdf.disabled = !lesson.cues.length || lesson.exporting === true;
     pdf.setAttribute("aria-busy", String(lesson.exporting === true));
     follow.setAttribute("aria-pressed", String(followOn));
-    follow.title = followOn ? "关闭自动跟随" : "开启自动跟随";
+    follow.title = visibleLabel(followOn ? "关闭自动跟随" : "开启自动跟随");
     follow.setAttribute("aria-label", follow.title);
-    status.textContent = lesson.exporting ? "正在生成 PDF…" : busy
-      ? "AI 翻译 " + lesson.ai.state.progress + "/" + lesson.ai.state.total
-      : lesson.ai.state.status === "completed" ? lesson.ai.state.enabled ? "AI 译文" : "机器译文"
-        : lesson.mode !== "bilingual" ? modes[lesson.mode] : "";
+    status.textContent = visibleLabel(lesson.exporting ? "正在生成 PDF…" : translating
+      ? visibleLabel("AI 翻译 {0}/{1}", localeNumber(aiState.progress), localeNumber(aiState.total))
+      : "");
     cueList?.classList.toggle("source-only", lesson.mode === "source");
     if (cueList?.isConnected) cueList.hidden = lesson.mode === "hidden" && Boolean(lesson.cues.length);
   };
@@ -1193,12 +1626,17 @@ function requireWatchAccount(message) {
   showAuth({ fromApp: true, message });
 }
 
-function confirmWatchAction(title, message, action) {
+function confirmWatchAction(title, message, confirmLabel, action) {
   const body = openSheet(title, "watch-confirm");
-  body.append(node("p", message, "message"), row(
-    button("取消", closeSheet),
-    button("继续", () => { closeSheet(); action(); }, "primary"),
+  const explanation = node("p", message);
+  explanation.id = "watch-confirm-description";
+  sheet.setAttribute("aria-describedby", explanation.id);
+  const cancel = button("取消", closeSheet);
+  body.append(explanation, row(
+    cancel,
+    button(confirmLabel, () => { closeSheet(); action(); }, "primary"),
   ));
+  cancel.focus();
 }
 
 function restoreWatchAi() {
@@ -1247,6 +1685,17 @@ window.readTranscriptPdf = (token, offset, size) => {
   return bytes ? btoa(String.fromCharCode(...bytes.subarray(offset, offset + size))) : null;
 };
 window.releaseTranscriptPdf = (token) => pendingPdfs.delete(token);
+
+async function saveStudyText(title, text) {
+  const token = crypto.randomUUID();
+  pendingPdfs.set(token, new TextEncoder().encode(text));
+  try {
+    await json("save-transcript?" + new URLSearchParams({ token, title: title.slice(0, 110), format: "text" }));
+  } catch (error) {
+    pendingPdfs.delete(token);
+    throw error;
+  }
+}
 
 function loadPdfRenderer() {
   if (!pdfRenderer) pdfRenderer = new Promise((resolve, reject) => {
@@ -1297,9 +1746,9 @@ async function exportWatchPdf(lesson) {
       const sections = saved?.analysis ? analysisSections(saved.analysis) : [];
       return { startMs, text: cue.text, highlights, words: [...words.values()],
         translation: translationFor(cue, index) || saved?.translation || undefined,
-        explanation: sections.filter((part) => !["翻译", "原句", "语境背景"].includes(part.title))
-          .map((part) => [part.title, ...part.lines].filter(Boolean).join("：")).join("\n") || undefined,
-        contextBackground: sections.find((part) => part.title === "语境背景")?.lines.join("\n"),
+        explanation: sections.filter((part) => !["翻译", "原句", "语境背景"].includes(part.heading))
+          .map((part) => [part.heading, ...part.lines].filter(Boolean).join("：")).join("\n") || undefined,
+        contextBackground: sections.find((part) => part.heading === "语境背景")?.lines.join("\n"),
       };
     });
     const bytes = await renderer.createTranscriptPdf(lesson.title, rows, async (name) => {
@@ -1339,11 +1788,42 @@ function sourceLocale() {
   return video?.sourceLanguage || preferences.source;
 }
 
+function cueWords(cue) {
+  return TubitlePanel.dictionaryTokens(cue.text).map((part) => {
+    if (!part.word) return document.createTextNode(part.value);
+    const word = button("", () => {
+      for (const previous of document.querySelectorAll("#main .selected-word, #sheet .selected-word"))
+        previous.classList.remove("selected-word");
+      word.classList.add("selected-word");
+      void lookupWord(part.value, cue, { pronounce: cue.origin !== "comment" });
+    }, "word");
+    word.textContent = part.value;
+    return word;
+  });
+}
+
+function renderVideoSubtitles() {
+  const overlay = video?.overlay;
+  if (screen !== "watch" || !overlay?.root.isConnected || video.isDraggingSubtitle?.()) return;
+  const cue = video.cues[activeCue];
+  overlay.root.hidden = !cue || video.mode === "hidden";
+  if (overlay.root.hidden) return;
+  if (overlay.cue !== cue) {
+    overlay.cue = cue;
+    overlay.original.replaceChildren(...cueWords(cue));
+  }
+  const translated = video.mode === "bilingual" ? translationFor(cue, activeCue) : "";
+  overlay.translation.hidden = !translated;
+  if (overlay.translation.textContent !== translated) overlay.translation.textContent = translated;
+  video.paintSubtitlePosition?.();
+}
+
 function renderCues() {
   if (!cueList?.isConnected || screen !== "watch") return;
   stopVisibleTranslations();
   cueList.replaceChildren();
   video.paintToolbar();
+  renderVideoSubtitles();
   const options = cueList.nextElementSibling;
   if (options) options.hidden = Boolean(video.cues.length);
   if (!video.cues.length) {
@@ -1362,25 +1842,11 @@ function renderCues() {
     cueList.append(message);
     return;
   }
-  const segmenter = Intl.Segmenter ? new Intl.Segmenter(sourceLocale(), { granularity: "word" }) : null;
   video.cues.forEach((cue, index) => {
     const content = node("div");
     const sentence = node("p");
-    const characters = segmenter
-      ? segmenter.segment(cue.text)
-      : cue.text
-          .split(/([\p{L}\p{M}]+(?:['’-][\p{L}\p{M}]+)*)/u)
-          .map((segment) => ({ segment, isWordLike: /^\p{L}/u.test(segment) }));
-    for (const part of characters) {
-      if (part.isWordLike) {
-        const word = button(part.segment, () => {
-          cueList.querySelector(".selected-word")?.classList.remove("selected-word");
-          word.classList.add("selected-word");
-          void lookupWord(part.segment, cue);
-        }, "word");
-        sentence.append(word);
-      } else sentence.append(document.createTextNode(part.segment));
-    }
+    sentence.dir = "auto";
+    sentence.append(...cueWords(cue));
     content.append(sentence, node("p", translationFor(cue, index), "cue-translation"));
     const item = node(
       "li",
@@ -1414,6 +1880,7 @@ function updateCue(seconds) {
   if (index === activeCue) return;
   cueList.children[activeCue]?.classList.remove("current");
   activeCue = index;
+  renderVideoSubtitles();
   const line = cueList.children[index];
   line?.classList.add("current");
   followActiveCue();
@@ -1451,18 +1918,30 @@ function repaintCueTranslations() {
   if (!cueList?.isConnected) return;
   for (const [index, item] of Array.from(cueList.children).entries()) {
     const caption = item.querySelector(".cue-translation");
-    if (caption) caption.textContent = translationFor(video.cues[index], index);
+    if (caption && video.cues[index]) caption.textContent = translationFor(video.cues[index], index);
   }
+  renderVideoSubtitles();
   void translateVisibleCues(Math.max(0, activeCue));
 }
 
-async function translateText(text, from, to, signal) {
+async function translateText(text, from, to, signal, settings = preferences) {
   if (from === to) return text;
   const nativeTranslate = async (engine) => {
-    const data = await json("translate?" + new URLSearchParams({ from, to, text, engine }), { signal });
+    const headers = {};
+    if (engine === "microsoft") {
+      if (!settings.msKey || !validMsEndpoint(settings.msEndpoint || initialMicrosoftEndpoint))
+        throw new Error("请先配置 Microsoft Translator Key 和 Endpoint");
+      headers["X-Tubitle-Translation-Key"] = settings.msKey;
+      headers["X-Tubitle-Translation-Region"] = settings.msRegion || "";
+      headers["X-Tubitle-Translation-Endpoint"] = settings.msEndpoint || initialMicrosoftEndpoint;
+    } else if (engine === "google") {
+      if (!settings.googleKey) throw new Error("请先配置 Google Translation API Key");
+      headers["X-Tubitle-Translation-Key"] = settings.googleKey;
+    }
+    const data = await json("translate?" + new URLSearchParams({ from, to, text, engine }), { signal, headers });
     return data.translation;
   };
-  if (preferences.engine !== "platform") return nativeTranslate(preferences.engine);
+  if (settings.engine !== "platform") return nativeTranslate(settings.engine);
   const discover = () =>
     json("/api/extension/translation", { headers: identityHeaders(), signal });
   async function translate(config) {
@@ -1475,7 +1954,7 @@ async function translateText(text, from, to, signal) {
       },
       body: JSON.stringify({
         text,
-        source: from,
+        source: from === "auto" ? undefined : from,
         target: to,
         expectedRevision: config.revision,
       }),
@@ -1562,7 +2041,7 @@ async function translateCue(index) {
   }
   const caption = cueList?.children[index]?.querySelector(".cue-translation");
   if (caption && state.pending && index === activeCue)
-    caption.textContent = "正在翻译…";
+    caption.textContent = visibleLabel("正在翻译…");
   await state.pending;
   if (
     screen !== "watch" ||
@@ -1572,17 +2051,20 @@ async function translateCue(index) {
   )
     return;
   if (lesson.ai?.state.enabled) return;
-  if (state.text) caption.textContent = state.text;
-  else if (index === activeCue) {
+  if (state.text) {
+    caption.textContent = state.text;
+    if (index === activeCue) renderVideoSubtitles();
+  } else if (index === activeCue) {
     const retry = button("重试", () => {
       translations.delete(key);
       void translateCue(index);
     });
-    caption.replaceChildren(document.createTextNode(state.error || "翻译暂不可用"), retry);
+    caption.replaceChildren(document.createTextNode(localizedError(state.error, "翻译暂不可用")), retry);
   }
 }
 
 const dictionaryNames = {
+  "free-dictionary": "FreeDictionaryAPI.com",
   bing: "必应词典",
   youdao: "有道词典",
   wordnet: "Open English WordNet",
@@ -1593,7 +2075,7 @@ function dictionarySection(parent, name, href) {
   const heading = row(node("h3", name, "full"));
   if (href) {
     const external = link("↗", href, "quiet button");
-    external.setAttribute("aria-label", "在" + name + "查看");
+    external.setAttribute("aria-label", visibleLabel("在 {0} 查看", name));
     heading.append(external);
   }
   const content = node("div");
@@ -1602,28 +2084,37 @@ function dictionarySection(parent, name, href) {
   return content;
 }
 
-function showSenses(parent, result, word) {
+function showSenses(parent, result, word, { showLemma = false, showTranslations = false } = {}) {
   parent.replaceChildren();
   if (!result?.senses?.length)
     return parent.append(node("p", "此词典未找到词条", "muted"));
-  if (result.lemma && result.lemma !== word)
-    parent.append(node("p", "按原形查到：" + result.lemma, "muted"));
-  if (result.phonetics?.length)
-    parent.append(node("p", result.phonetics.join(" · "), "muted"));
+  if (!showLemma && result.lemma && result.lemma !== word)
+    parent.append(node("p", visibleLabel("按原形查到：{0}", result.lemma), "muted"));
+  const pronunciation = [showLemma && result.lemma, ...(result.phonetics || [])].filter(Boolean);
+  if (pronunciation.length) parent.append(contentNode("p", pronunciation.join(" · "), "muted"));
   const senses = node("ol");
   for (const sense of result.senses) {
     const item = node("li");
     if (sense.partOfSpeech) item.append(node("strong", sense.partOfSpeech));
-    for (const text of sense.definitions || []) item.append(node("p", text));
+    for (const [index, text] of (sense.definitions || []).entries()) {
+      item.append(contentNode("p", text));
+      const translation = showTranslations && sense.definitionTranslations?.[index];
+      if (translation && translation !== text) {
+        const gloss = contentNode("p", translation, "dictionary-definition-translation");
+        gloss.dir = "auto";
+        gloss.lang = result.translationLanguage || "";
+        item.append(gloss);
+      }
+    }
     for (const text of sense.examples || [])
-      item.append(node("blockquote", text));
+      item.append(contentNode("blockquote", text));
     senses.append(item);
   }
   parent.append(senses);
 }
 
 function wordnetCredit() {
-  const credit = node("p", null, "muted");
+  const credit = node("p", null, "muted dictionary-credit");
   credit.append(
     link(
       "Open English WordNet",
@@ -1646,7 +2137,16 @@ function wordnetCredit() {
   return credit;
 }
 
+function freeDictionaryCredit(sourceUrl) {
+  const credit = node("p", null, "muted dictionary-credit");
+  credit.append(link("FreeDictionaryAPI.com", "https://freedictionaryapi.com", "sublink"),
+    document.createTextNode(" · "),
+    link("Wiktionary (CC BY-SA 4.0)", sourceUrl || "https://en.wiktionary.org", "sublink"));
+  return credit;
+}
+
 function dictionaryHref(provider, word) {
+  if (provider === "free-dictionary") return TubitlePanel.wiktionaryEntryUrl(word);
   if (provider === "bing")
     return "https://www.bing.com/dict/search?q=" + encodeURIComponent(word);
   if (provider === "youdao")
@@ -1654,7 +2154,40 @@ function dictionaryHref(provider, word) {
   return "https://en-word.net/lemma/" + encodeURIComponent(word);
 }
 
+async function translateFreeDictionary(result, language, signal) {
+  const cache = new Map();
+  let failed = false;
+  result.translationLanguage = language;
+  for (const sense of result.senses) {
+    sense.definitionTranslations = [];
+    for (const definition of sense.definitions) {
+      signal.throwIfAborted();
+      if (!cache.has(definition)) {
+        let translation = null;
+        try {
+          const text = (await translateText(definition, "en", language, signal))?.trim();
+          if (!text) failed = true;
+          else if (text !== definition && !definition.split(" — ").includes(text)) translation = text;
+        } catch {
+          signal.throwIfAborted();
+          failed = true;
+        }
+        cache.set(definition, translation);
+      }
+      sense.definitionTranslations.push(cache.get(definition));
+    }
+  }
+  return failed;
+}
+
 async function lookupOnline(provider, word, language) {
+  if (provider === "free-dictionary") {
+    const url = "dictionary?" + new URLSearchParams({ provider, word, language: language.split("-")[0] });
+    const response = await localFetch(url);
+    if (response.status === 404) return { lemma: word, senses: [] };
+    if (!response.ok) throw new Error("词典暂不可用");
+    return TubitlePanel.parseFreeDictionary(await response.json(), word);
+  }
   if (provider === "wordnet")
     return json("/api/wordnet?word=" + encodeURIComponent(word));
   const queryLanguage =
@@ -1742,9 +2275,42 @@ async function lookupOnline(provider, word, language) {
   };
 }
 
+let dictionarySpeechSequence = Math.floor(performance.timeOrigin * 1000);
+let dictionarySpeechRequested = false;
+let dictionarySpeechStatus;
+
+window.onDictionarySpeechUnavailable = (id) => {
+  if (String(dictionarySpeechSequence) === id && dictionarySpeechStatus?.isConnected)
+    dictionarySpeechStatus.textContent = visibleLabel("设备无法朗读此语言。");
+};
+
+function speakDictionaryWord(word, source = "", status) {
+  const family = TubitlePanel.dictionaryLanguage(word, source);
+  const language = family === "auto" || family === "und" ? "en"
+    : source.toLowerCase().split("-")[0] === family ? source : family;
+  const sequence = ++dictionarySpeechSequence;
+  dictionarySpeechRequested = true;
+  dictionarySpeechStatus = status;
+  if (status) status.textContent = "";
+  audio?.pause();
+  const params = new URLSearchParams({ sequence: String(sequence), word, language });
+  void localFetch("dictionary-speech?" + params)
+    .then((response) => {
+      if (!response.ok) throw new Error();
+    })
+    .catch(() => window.onDictionarySpeechUnavailable(String(sequence)));
+}
+
+function stopDictionarySpeech() {
+  if (!dictionarySpeechRequested) return;
+  dictionarySpeechRequested = false;
+  dictionarySpeechStatus = undefined;
+  void localFetch("dictionary-speech?sequence=" + ++dictionarySpeechSequence).catch(() => {});
+}
+
 function showOfflineEntry(parent, result, queryEntry) {
   const entry = node("iframe", null, "offline-entry");
-  entry.title = "离线词典释义";
+  entry.title = visibleLabel("离线词典释义");
   entry.setAttribute("sandbox", "allow-same-origin");
   entry.addEventListener(
     "load",
@@ -1768,6 +2334,7 @@ function showOfflineEntry(parent, result, queryEntry) {
         if (target.dataset.entry) return queryEntry(target.dataset.entry);
         if (!audioUrls.includes(target.dataset.audioUrl))
           return toast("请选取配套的 MDD 发音资源");
+        stopDictionarySpeech();
         audio?.pause();
         audio = new Audio(target.dataset.audioUrl);
         void audio.play().catch(() => toast("发音格式暂不支持"));
@@ -1779,18 +2346,27 @@ function showOfflineEntry(parent, result, queryEntry) {
   parent.replaceChildren(entry);
 }
 
-async function lookupWord(word, cue) {
+async function lookupWord(word, cue, { pronounce = false } = {}) {
   const lesson = video;
   const owner = account?.userId;
-  const from = sourceLocale();
+  const comment = cue.origin === "comment";
+  const from = comment ? TubitlePanel.dictionaryLanguage(cue.text, sourceLocale()) : sourceLocale();
   const to = preferences.target;
-  const translation = translationFor(cue);
+  const translation = comment ? cue.translation : translationFor(cue);
   window.pauseVideo();
   const body = openSheet("查词", "dictionary");
+  const controller = dictionaryController = new AbortController();
   const current = lookupEpoch;
-  const record = makeRecord("word", word, cue, lesson, from, to, translation);
-  saveRecord(record, owner, false);
-  const heading = row(node("h2", word, "full"));
+  const record = comment ? null : makeRecord("word", word, cue, lesson, from, to, translation);
+  if (record) saveRecord(record, owner, false);
+  const speechStatus = node("p", null, "dictionary-speech-status muted");
+  speechStatus.setAttribute("role", "status");
+  const speaker = iconButton("audio", "使用设备语音朗读", () => speakDictionaryWord(word, from, speechStatus));
+  speaker.title = visibleLabel("使用设备语音朗读");
+  const headword = row(contentNode("h2", word), speaker);
+  headword.classList.add("dictionary-headword");
+  const heading = row(headword);
+  heading.classList.add("dictionary-lookup-heading");
   if (to === "en")
     heading.append(
       link(
@@ -1799,14 +2375,19 @@ async function lookupWord(word, cue) {
         "sublink",
       ),
     );
-  body.append(heading);
+  body.append(heading, speechStatus);
+  const context = node("section", null, "context");
+  context.append(node("h3", comment ? "评论原文" : "视频原句"), highlightedExpression(cue.text, word));
+  if (translation && translation !== cue.text) context.append(contentNode("p", translation, "muted"));
+  body.append(context);
+  if (pronounce) speakDictionaryWord(word, from, speechStatus);
   const offline = await TubitlePanel.getOfflineDictionaryFile().catch(
     () => undefined,
   );
   if (lookupEpoch !== current) return;
   if (offline) {
     const content = dictionarySection(body, "离线词典");
-    content.textContent = "正在查询…";
+    content.textContent = visibleLabel("正在查询…");
     void TubitlePanel.lookup(word)
       .then((result) => {
         if (lookupEpoch !== current) {
@@ -1814,24 +2395,22 @@ async function lookupWord(word, cue) {
           return;
         }
         if (!result.html)
-          content.textContent = "离线词典中没有找到完全匹配的词条";
+          content.textContent = visibleLabel("离线词典中没有找到完全匹配的词条");
         else {
           audioUrls.push(...result.urls);
           showOfflineEntry(content, result, (entry) => lookupWord(entry, cue));
         }
         if (result.suggestions?.length) {
-          content.append(
-            node("p", "相关词条", "muted"),
-            row(
-              ...result.suggestions.map((entry) =>
-                button(entry, () => lookupWord(entry, cue)),
-              ),
-            ),
-          );
+          const related = dictionarySection(body, "相关词条");
+          related.append(row(...result.suggestions.map((entry) => {
+            const control = button("", () => lookupWord(entry, cue));
+            control.textContent = entry;
+            return control;
+          })));
         }
       })
       .catch((error) => {
-        if (lookupEpoch === current) content.textContent = error.message;
+        if (lookupEpoch === current) content.textContent = visibleLabel(error.message);
       });
   }
   const tasks = Object.keys(dictionaryNames)
@@ -1842,13 +2421,50 @@ async function lookupWord(word, cue) {
         dictionaryNames[provider],
         dictionaryHref(provider, word),
       );
-      target.textContent = "正在查询…";
+      target.textContent = visibleLabel("正在查询…");
+      const free = provider === "free-dictionary";
       async function load() {
+        let result;
+        let translated = false;
+        function snapshot() {
+          if (!result?.senses?.length) return null;
+          return {
+            provider,
+            name: dictionaryNames[provider],
+            language: provider === "wordnet" || free ? "en" : translated ? to : "zh",
+            ...(free ? { sourceUrl: result.sourceUrl, translationLanguage: result.translationLanguage } : {}),
+            lemma: String(result.lemma || word).slice(0, 200),
+            phonetics: result.phonetics?.slice(0, 3).map((value) => value.slice(0, 200)),
+            senses: result.senses.slice(0, free ? 20 : 6).map((sense) => ({
+              partOfSpeech: sense.partOfSpeech.slice(0, 100),
+              definitions: sense.definitions.slice(0, 3).map((value) => value.slice(0, 800)),
+              ...(sense.definitionTranslations ? { definitionTranslations: sense.definitionTranslations
+                .slice(0, 3).map((value) => value ? value.slice(0, 800) : null) } : {}),
+              examples: sense.examples.slice(0, 1).map((value) => value.slice(0, 400)),
+            })),
+          };
+        }
         try {
-          const result = await lookupOnline(provider, word, from);
-          let translated = false;
+          result = await lookupOnline(provider, word, from);
+          if (lookupEpoch !== current) return snapshot();
+          function paintResult() {
+            showSenses(target, result, word, { showTranslations: free });
+            if (provider === "wordnet" && result.senses?.length) target.append(wordnetCredit());
+            if (free && result.senses?.length) target.append(freeDictionaryCredit(result.sourceUrl));
+          }
+          if (free && result.senses?.length && !/^en(?:-|$)/i.test(to)) {
+            paintResult();
+            const progress = node("p", "正在翻译…", "muted");
+            progress.setAttribute("role", "status");
+            target.append(progress);
+            const failed = await translateFreeDictionary(result, to, controller.signal);
+            if (lookupEpoch !== current) return snapshot();
+            paintResult();
+            if (failed) target.append(node("p", "释义翻译失败，显示原文。", "muted"),
+              button("重试", () => void load()));
+          }
           if (
-            provider !== "wordnet" &&
+            provider !== "wordnet" && provider !== "free-dictionary" &&
             !to.startsWith("zh") &&
             result.senses?.length
           ) {
@@ -1872,29 +2488,10 @@ async function lookupWord(word, cue) {
               if (current === lookupEpoch) toast("部分释义翻译失败，显示原文");
             }
           }
-          if (lookupEpoch === current) {
-            showSenses(target, result, word);
-            if (provider === "wordnet" && result.senses?.length)
-              target.append(wordnetCredit());
-          }
-          if (!result.senses?.length) return null;
-          return {
-            provider,
-            name: dictionaryNames[provider],
-            language: provider === "wordnet" ? "en" : translated ? to : "zh",
-            lemma: String(result.lemma || word).slice(0, 200),
-            phonetics: result.phonetics?.slice(0, 3),
-            senses: result.senses.slice(0, 6).map((sense) => ({
-              partOfSpeech: sense.partOfSpeech.slice(0, 100),
-              definitions: sense.definitions
-                .slice(0, 3)
-                .map((value) => value.slice(0, 800)),
-              examples: sense.examples
-                .slice(0, 1)
-                .map((value) => value.slice(0, 400)),
-            })),
-          };
+          if (lookupEpoch === current && (!free || !result.translationLanguage)) paintResult();
+          return snapshot();
         } catch (error) {
+          if (controller.signal.aborted) return snapshot();
           if (lookupEpoch === current)
             target.replaceChildren(
               node(
@@ -1914,11 +2511,10 @@ async function lookupWord(word, cue) {
     const buttons = preferences.custom.flatMap((item) => {
       try {
         const url = new URL(
-          item.url.replaceAll("{word}", encodeURIComponent(word)),
+          item.url.replaceAll("{word}", "WORD"),
         );
-        return url.protocol === "https:"
-          ? [link(item.name + " ↗", url.href)]
-          : [];
+        const template = TubitlePanel.parseCustomDictionaryUrl(url.href);
+        return template ? [link(item.name + " ↗", TubitlePanel.customDictionaryUrl(template, word))] : [];
       } catch {
         return [];
       }
@@ -1926,9 +2522,19 @@ async function lookupWord(word, cue) {
     content.append(row(...buttons));
   }
   const snapshots = (await Promise.all(tasks)).filter(Boolean);
-  if (snapshots.length)
-    record.analysis = snapshotPrefix + JSON.stringify(snapshots);
-  saveRecord(record, owner);
+  if (record) {
+    if (snapshots.length) {
+      let saved = snapshotPrefix + JSON.stringify(snapshots);
+      while (saved.length > 50000) {
+        const largest = snapshots.reduce((entry, next) =>
+          next.senses.length > entry.senses.length ? next : entry);
+        largest.senses.pop();
+        saved = snapshotPrefix + JSON.stringify(snapshots);
+      }
+      record.analysis = saved;
+    }
+    saveRecord(record, owner);
+  }
 }
 
 function makeRecord(
@@ -1962,6 +2568,7 @@ function makeRecord(
 }
 
 function saveRecord(record, owner, schedule = true) {
+  if (deletingRecords.has(recordKey(record, owner))) return;
   if (owner && account?.userId !== owner) return;
   const key = queueKey(owner || "");
   const previous = read(key, []);
@@ -1991,6 +2598,8 @@ async function syncQueue() {
     const key = queueKey(owner);
     for (const record of read(key, []).slice().reverse()) {
       if (account?.userId !== owner) break;
+      if (deletingRecords.has(recordKey(record, owner)) ||
+          !read(key, []).some((item) => item.clientRecordId === record.clientRecordId)) continue;
       if (
         record.waitingForDictionary &&
         now() - Date.parse(record.createdAt) < 120000
@@ -1998,7 +2607,7 @@ async function syncQueue() {
         continue;
       const { createdAt, status, waitingForDictionary, ...body } = record;
       try {
-        await json("/api/extension/learning", {
+        const task = json("/api/extension/learning", {
           method: "POST",
           headers: {
             ...identityHeaders(owner),
@@ -2006,6 +2615,8 @@ async function syncQueue() {
           },
           body: JSON.stringify(body),
         });
+        recordUpload = { key: recordKey(record, owner), task };
+        await task;
         write(
           key,
           read(key, []).filter(
@@ -2017,6 +2628,8 @@ async function syncQueue() {
         if (error.status === 403)
           toast(error.message || "已达到同步额度，记录保留在设备上");
         break;
+      } finally {
+        recordUpload = undefined;
       }
       await new Promise((resolve) => setTimeout(resolve, 250));
     }
@@ -2029,12 +2642,40 @@ function analysisSections(value, language = preferences.target) {
   return TubitlePanel.analysisSections(value, language);
 }
 
-function showAnalysis(target, value) {
-  const sections = analysisSections(value).map((item) => {
+function appendAnalysisText(target, text) {
+  let end = 0;
+  for (const match of text.matchAll(/\*\*([^*]+)\*\*/gu)) {
+    target.append(text.slice(end, match.index));
+    const emphasis = node("strong");
+    emphasis.textContent = match[1];
+    target.append(emphasis);
+    end = match.index + match[0].length;
+  }
+  target.append(text.slice(end));
+}
+
+function showAnalysis(target, value, language = preferences.target) {
+  const sections = analysisSections(value, language).flatMap(({ heading, lines, list }) => {
+    if (!lines.length) return [];
     const block = node("section", null, "analysis-section");
-    if (item.title) block.append(node("h3", item.title));
-    for (const line of item.lines) block.append(node("p", line));
-    return block;
+    if (heading) block.append(node("h3", heading));
+    const entries = list ? node("ul", null, "analysis-entries") : block;
+    for (const text of lines) {
+      const row = node(list ? "li" : "p");
+      row.dir = "auto";
+      row.lang = language || "";
+      const entry = (heading === "词汇" || heading === "短语") &&
+        /^(?:\*\*)?([^:：*]{1,64}?)(?:\*\*)?[:：](?:\*\*)?\s*(.+)$/u.exec(text);
+      if (entry) {
+        const term = node("strong", null, "analysis-term");
+        term.textContent = entry[1].trim();
+        row.append(term, "：");
+        appendAnalysisText(row, entry[2]);
+      } else appendAnalysisText(row, text);
+      entries.append(row);
+    }
+    if (list) block.append(entries);
+    return [block];
   });
   target.replaceChildren(...sections);
 }
@@ -2052,11 +2693,11 @@ async function openAnalysis(cue) {
   window.pauseVideo();
   let result = "";
   const copy = button("复制到笔记", async () => {
-    const sections = analysisSections(result).map((entry) =>
-      [entry.title, ...entry.lines].filter(Boolean).join("\n"),
+    const sections = analysisSections(result, targetLanguage).map((entry) =>
+      [entry.heading, ...entry.lines].filter(Boolean).join("\n"),
     );
     try {
-      const text = ["原句：" + cue.text, ...sections].join("\n\n");
+      const text = [visibleLabel("原句：{0}", cue.text), ...sections].join("\n\n");
       try {
         await navigator.clipboard.writeText(text);
       } catch {
@@ -2080,7 +2721,10 @@ async function openAnalysis(cue) {
   copy.classList.add("outline");
   const body = openSheet("句子解析", "analysis", copy);
   const context = node("section", null, "context");
-  context.append(node("h3", "原句"), node("p", cue.text));
+  const original = node("p");
+  original.textContent = cue.text;
+  original.dir = "auto";
+  context.append(node("h3", cue.origin === "comment" ? "评论原文" : "原句"), original);
   const output = node("div");
   const progress = node("p", "正在获取解析…", "muted");
   body.append(context, output, progress);
@@ -2131,15 +2775,16 @@ async function openAnalysis(cue) {
           result += choice?.delta?.content || "";
           if (result.length > 50000) throw new Error("解析结果过长");
         }
-        showAnalysis(output, result);
-        progress.textContent = "正在生成…";
+        showAnalysis(output, result, targetLanguage);
+        progress.textContent = visibleLabel("正在生成…");
       }
     } finally {
       reader.releaseLock();
     }
     if (!completed || !terminal || !result.trim())
       throw new Error("解析未完整完成");
-    progress.textContent = "解析完成";
+    progress.textContent = visibleLabel("解析完成");
+    if (cue.origin === "comment") return;
     const record = makeRecord(
       "sentence",
       cue.text,
@@ -2153,13 +2798,85 @@ async function openAnalysis(cue) {
     saveRecord(record, owner);
   } catch (error) {
     if (!controller.signal.aborted)
-      progress.textContent = error.message || "解析失败";
+      progress.textContent = localizedError(error.message, "解析失败");
   } finally {
     if (analysisController === controller) analysisController = null;
   }
 }
 
-let libraryList, libraryMore;
+let libraryList, libraryMore, openLibraryRow;
+
+function recordKey(record, owner) {
+  return (owner || "") + ":" + (record.clientRecordId || record.id);
+}
+
+async function deleteLibraryRecord(record, control) {
+  const owner = account?.userId;
+  const key = recordKey(record, owner);
+  if (deletingRecords.has(key)) return;
+  control.disabled = true;
+  deletingRecords.add(key);
+  try {
+    if (recordUpload?.key === key) await recordUpload.task.catch(() => {});
+    if (owner !== account?.userId) return;
+    if (owner) {
+      const params = new URLSearchParams(record.id ? { id: record.id } : { clientRecordId: record.clientRecordId });
+      await json("/api/learning?" + params, {
+        method: "DELETE", headers: { "X-Tubitle-Account": owner },
+      });
+    }
+    if (owner !== account?.userId) return;
+    const queue = queueKey(owner || "");
+    write(queue, read(queue, []).filter((item) => item.clientRecordId !== record.clientRecordId));
+    video?.pdfRecords?.delete(record.clientRecordId);
+    records = records.filter((item) => recordKey(item, owner) !== key);
+    if (screen === "library") void refreshLibrary();
+  } catch {
+    if (owner === account?.userId) toast("删除失败，请重试");
+  } finally {
+    deletingRecords.delete(key);
+    control.disabled = false;
+  }
+}
+
+function librarySwipe(control, record) {
+  const container = node("div", null, "library-swipe");
+  const remove = button("删除", () => void deleteLibraryRecord(record, remove), "library-delete");
+  const reveal = (show) => {
+    if (show && openLibraryRow !== container) openLibraryRow?.classList.remove("revealed");
+    openLibraryRow = show ? container : openLibraryRow === container ? null : openLibraryRow;
+    container.classList.toggle("revealed", show);
+  };
+  let start, moved, suppress = false;
+  control.addEventListener("pointerdown", (event) => {
+    if (!event.isPrimary || event.button !== 0) return;
+    start = { x: event.clientX, y: event.clientY, id: event.pointerId };
+    suppress = moved = false;
+  });
+  control.addEventListener("pointermove", (event) => {
+    if (start?.id !== event.pointerId) return;
+    const dx = start.x - event.clientX;
+    const dy = Math.abs(start.y - event.clientY);
+    if (dy > 14 && dy > Math.abs(dx)) start = null;
+    else if (Math.abs(dx) > Math.max(12, dy)) {
+      if (!moved && event.isTrusted) control.setPointerCapture(event.pointerId);
+      moved = true;
+      reveal(dx > 0);
+    }
+  });
+  control.addEventListener("pointerup", () => { suppress = moved; start = null; });
+  control.addEventListener("pointercancel", () => { start = null; moved = false; });
+  control.addEventListener("click", (event) => {
+    if (suppress || container.classList.contains("revealed")) {
+      event.stopImmediatePropagation();
+      if (!suppress) reveal(false);
+      suppress = false;
+    }
+  }, true);
+  remove.addEventListener("focus", () => reveal(true));
+  container.append(remove, control);
+  return container;
+}
 function allRecords() {
   const server = new Set(records.map((record) => record.clientRecordId));
   const local = read(queueKey(), []).filter(
@@ -2179,60 +2896,64 @@ function allRecords() {
 
 function renderLibrary() {
   renderHeader("学习库", false);
+  $("bar").classList.add("study-bar");
+
+  const toolbar = node("div", null, "library-toolbar");
+  const searchBox = node("div", null, "library-search-field");
   const search = node("input");
   search.type = "search";
-  search.placeholder = "搜索词句";
-  search.setAttribute("aria-label", "搜索词句");
+  search.placeholder = visibleLabel("搜索词句");
+  search.setAttribute("aria-label", visibleLabel("搜索词句"));
   search.maxLength = 100;
   search.value = query;
-  let timer;
-  search.addEventListener("input", () => {
-    clearTimeout(timer);
-    timer = setTimeout(() => {
-      if (screen !== "library") return;
-      query = search.value.trim();
-      libraryScroll = 0;
-      void refreshLibrary();
-    }, 250);
+  const clear = iconButton("close", visibleLabel("清空搜索"), () => {
+    search.value = "";
+    clear.hidden = true;
+    search.focus({ preventScroll: true });
+    applyCriteria(filter);
   });
-  const filters = row();
-  filters.classList.add("chips");
-  const setFilter = (value) => {
+  clear.hidden = !search.value;
+  searchBox.append(icon("search"), search, clear);
+
+  let timer;
+  const filters = node("div", null, "library-filters");
+  filters.setAttribute("role", "group");
+  filters.setAttribute("aria-label", visibleLabel("记录类型"));
+  function applyCriteria(value) {
+    clearTimeout(timer);
+    if (!search.isConnected || (query === search.value.trim() && filter === value)) return;
+    query = search.value.trim();
     filter = value;
     libraryScroll = 0;
-    for (const control of filters.children) {
-      control.classList.toggle("active", control.dataset.filter === filter);
-      control.setAttribute(
-        "aria-pressed",
-        String(control.dataset.filter === filter),
-      );
-    }
+    main.scrollTop = 0;
+    for (const control of filters.children)
+      control.setAttribute("aria-pressed", String(control.dataset.filter === filter));
     void refreshLibrary();
-  };
-  for (const [value, label] of [
-    ["", "全部"],
-    ["word", "单词"],
-    ["sentence", "句子"],
-  ]) {
-    const control = button(
-      label,
-      () => setFilter(value),
-      filter === value ? "active" : "",
-    );
+  }
+  search.addEventListener("input", () => {
+    clear.hidden = !search.value;
+    clearTimeout(timer);
+    timer = setTimeout(() => applyCriteria(filter), 250);
+  });
+  search.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      applyCriteria(filter);
+      search.blur();
+    }
+  });
+  for (const [value, label] of [["", "全部"], ["word", "单词"], ["sentence", "句子"]]) {
+    const control = button(label, () => applyCriteria(value));
     control.dataset.filter = value;
     control.setAttribute("aria-pressed", String(filter === value));
     filters.append(control);
   }
-  libraryList = node("div");
-  libraryMore = button("加载更多", () => void loadPage());
-  main.append(node("div", null, "stack"));
-  const searchBox = node("div", null, "library-search");
-  searchBox.append(icon("search"), search);
-  main.firstChild.append(searchBox, filters);
-  if (!account)
-    main.append(
-      button("登录以同步学习记录", () => showAuth({ fromApp: true })),
-    );
+  toolbar.append(searchBox, filters);
+  main.append(toolbar);
+  if (!account) main.append(studyCard(studyRow("登录以同步学习记录", () => showAuth({ fromApp: true }), { glyph: "user" })));
+
+  libraryList = node("div", null, "library-records");
+  libraryMore = button("加载更多", () => void loadPage(), "library-more");
   main.append(libraryList, libraryMore);
   redrawLibrary();
   main.scrollTop = libraryScroll;
@@ -2242,55 +2963,78 @@ function renderLibrary() {
 function redrawLibrary() {
   if (screen !== "library" || !libraryList?.isConnected) return;
   const items = allRecords();
-  const timeline = node("div", null, "timeline");
-  let currentDay;
-  items.forEach((record, index) => {
+  openLibraryRow = null;
+  const groups = document.createDocumentFragment();
+  const locale = document.documentElement.lang || "zh-CN";
+  const dayFormat = new Intl.DateTimeFormat(locale, { month: "long", day: "numeric" });
+  const timeFormat = new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit", hour12: false });
+  let currentDay, entries;
+  for (const [index, record] of items.entries()) {
     const date = new Date(record.createdAt);
-    const day = new Intl.DateTimeFormat("zh-CN", {
-      month: "long",
-      day: "numeric",
-    }).format(date);
+    const validDate = Number.isFinite(date.getTime());
+    const day = validDate ? date.toDateString() : "";
     if (day !== currentDay) {
-      timeline.append(node("h2", day, "day"));
+      const group = node("section", null, "library-group");
+      entries = studyCard();
+      group.append(node("h2", validDate ? dayFormat.format(date) : "日期未知", "library-date"), entries);
+      groups.append(group);
       currentDay = day;
     }
-    const control = button(
-      "",
-      () => {
-        libraryScroll = main.scrollTop;
-        recordIndex = index;
-        reviewPrior = false;
-        navigate("detail");
-      },
-      "entry",
-    );
-    const time = new Intl.DateTimeFormat("zh-CN", {
-      hour: "2-digit",
-      minute: "2-digit",
-      hour12: false,
-    }).format(date);
-    control.append(
-      node("time", time, "muted"),
-      node("span", record.kind === "word" ? "单词" : "句子", "tag"),
-      node("span", record.text),
-      node("span", "›"),
-    );
-    timeline.append(control);
-  });
-  libraryList.replaceChildren(
-    items.length
-      ? timeline
-      : node("p", libraryBusy ? "正在加载…" : "暂无学习记录", "message"),
-  );
-  libraryMore.hidden =
-    !account || (libraryPage > 0 && records.length >= libraryTotal);
-  libraryMore.classList.toggle("hide", libraryMore.hidden);
+
+    const word = record.kind === "word";
+    const control = button("", () => {
+      libraryScroll = main.scrollTop;
+      recordIndex = index;
+      navigate("detail");
+    }, "library-record");
+    const type = node("span", word ? "单词" : "句子", "library-kind" + (word ? " is-word" : ""));
+    const content = node("span", null, "library-record-copy");
+    const title = node("strong", null, "library-record-title");
+    title.textContent = record.text;
+    title.dir = "auto";
+    content.append(title);
+    const preview = [record.translation, ...savedSnapshots(record).slice(0, 1).flatMap((entry) =>
+      entry.senses?.[0]?.definitions?.slice(0, 1) || []), record.context]
+      .find((value) => typeof value === "string" && value.trim() && value.trim() !== record.text?.trim());
+    if (preview) {
+      const note = node("span", null, "library-record-preview");
+      note.textContent = preview.trim();
+      note.dir = "auto";
+      content.append(note);
+    }
+    const meta = node("span", null, "library-record-meta");
+    if (validDate) {
+      const time = node("time", timeFormat.format(date));
+      time.dateTime = date.toISOString();
+      meta.append(time);
+    }
+    meta.append(icon("chevron"));
+    control.append(type, content, meta);
+    entries.append(librarySwipe(control, record));
+  }
+  if (items.length) libraryList.replaceChildren(groups);
+  else if (libraryBusy) {
+    const loading = studyNote("正在加载…");
+    loading.setAttribute("role", "status");
+    libraryList.replaceChildren(studyCard(studyInset(loading)));
+  } else {
+    libraryList.replaceChildren(studyEmpty(
+      libraryLoadFailed ? "info" : query || filter ? "search" : "book",
+      libraryLoadFailed ? "暂时无法加载学习记录" : query || filter ? "没有符合条件的记录" : "暂无学习记录",
+      libraryLoadFailed ? "" : query ? "试试其他关键词" : filter ? "可以切换到全部记录" : "收藏的单词和句子会出现在这里",
+      libraryLoadFailed ? studyAction("重试", () => void loadPage()) : null,
+    ));
+  }
+  libraryMore.hidden = !account || (!items.length && (libraryBusy || libraryLoadFailed))
+    || (libraryPage > 0 && records.length >= libraryTotal);
   libraryMore.disabled = libraryBusy;
+  libraryMore.textContent = visibleLabel(libraryBusy ? "正在加载…" : libraryLoadFailed ? "重试" : "加载更多");
 }
 
 async function refreshLibrary() {
   libraryGeneration++;
   libraryBusy = false;
+  libraryLoadFailed = false;
   records = [];
   libraryPage = 0;
   libraryTotal = 0;
@@ -2308,6 +3052,7 @@ async function loadPage() {
   const generation = libraryGeneration;
   const owner = account.userId;
   libraryBusy = true;
+  libraryLoadFailed = false;
   redrawLibrary();
   try {
     const params = new URLSearchParams({ page: String(libraryPage + 1) });
@@ -2319,8 +3064,10 @@ async function loadPage() {
     libraryTotal = data.total;
     libraryPage++;
   } catch (error) {
-    if (generation === libraryGeneration)
-      toast(error.message || "学习库加载失败");
+    if (generation === libraryGeneration) {
+      libraryLoadFailed = true;
+      if (allRecords().length) toast(error.message || "学习库加载失败");
+    }
   } finally {
     if (generation === libraryGeneration) {
       libraryBusy = false;
@@ -2335,7 +3082,7 @@ function highlightedExpression(context, expression) {
   if (index < 0) {
     line.textContent = context;
   } else {
-    line.append(context.slice(0, index), node("strong", context.slice(index, index + expression.length), "highlighted"),
+    line.append(context.slice(0, index), contentNode("strong", context.slice(index, index + expression.length), "highlighted"),
       context.slice(index + expression.length));
   }
   return line;
@@ -2352,69 +3099,91 @@ function savedSnapshots(record) {
 }
 
 function renderDetail() {
-  const items = reviewPrior ? reviewPrior.items : allRecords();
+  const items = allRecords();
   const record = items[recordIndex];
-  renderHeader("学习详情", true);
-  if (!record) return main.append(node("p", "该学习记录暂不可用", "message"));
-  $("bar").append(
-    node(
-      "span",
-      recordIndex +
-        1 +
-        " / " +
-        (reviewPrior ? items.length : Math.max(libraryTotal, items.length)),
-      "muted",
-    ),
-  );
-  main.append(mountPlayer(record.videoId, record.startSeconds));
-  const player = node("div", null, "player-tools stack");
-  playButton = setIconLabel(button("", () => playerMessage({ type: "toggle" }), "outline"), "play", "播放");
-  const replay = setIconLabel(button("", () => {
-    playerMessage({ type: "seek", seconds: record.startSeconds, play: true });
-  }, "outline"), "replay", "重播");
-  rateLabel = node("span", "1.0×", "speed");
-  const slower = button("减速", () =>
-    playerMessage({ type: "rate", delta: -1 }),
-  );
-  const faster = button("加速", () =>
-    playerMessage({ type: "rate", delta: 1 }),
-  );
+  if (!record) {
+    main.append(node("p", "该学习记录暂不可用", "message"),
+      button("返回学习库", navigateBack, "quiet"));
+    return;
+  }
+
+  const start = Math.max(0, Number(record.startSeconds) || 0);
+  main.append(mountPlayer(record.videoId, start, true));
+  const controls = node("div", null, "detail-player-controls");
+  controls.setAttribute("role", "group");
+  controls.setAttribute("aria-label", visibleLabel("播放器控件"));
+  const back = iconButton("back", visibleLabel("返回学习库"), navigateBack);
+  playButton = iconButton("play", visibleLabel("播放"), () => playerMessage({ type: "toggle" }));
+  playButton.classList.add("detail-play");
+  const replay = iconButton("replay", visibleLabel("重播"), () => {
+    playerMessage({ type: "seek", seconds: start, play: true });
+  });
+  const transport = node("div", null, "detail-transport");
+  transport.append(playButton, replay);
+
+  rateLabel = node("span", "1.0×", "detail-speed");
+  rateLabel.setAttribute("role", "status");
+  const slower = iconButton("minus", visibleLabel("减速"), () => playerMessage({ type: "rate", delta: -1 }));
+  const faster = iconButton("plus", visibleLabel("加速"), () => playerMessage({ type: "rate", delta: 1 }));
   playerControls = [playButton, replay, slower, faster];
   for (const control of playerControls) control.disabled = true;
-  const speedTools = row(slower, rateLabel, faster);
-  speedTools.classList.add("speed-tools");
-  player.append(row(playButton, replay), speedTools);
-  main.append(player);
-  const details = node("article", null, "detail pane");
-  details.append(
-    node(
-      "p",
-      (record.kind === "word" ? "单词" : "句子") +
-        " · " +
-        formatTime(record.startSeconds),
-      "muted",
-    ),
-  );
-  const expression = node("h2", record.text, "record-expression");
-  details.append(expression);
-  let sourceContext;
-  if (record.context && record.context !== record.text) {
-    sourceContext = node("section", null, "source-context");
+  const speedTools = node("div", null, "detail-speed-tools");
+  speedTools.setAttribute("role", "group");
+  speedTools.setAttribute("aria-label", visibleLabel("播放速度"));
+  speedTools.append(slower, rateLabel, faster);
+  controls.append(back, transport, speedTools);
+  $("footer").append(controls);
+
+  const sentence = record.kind === "sentence";
+  const details = node("article", null, "detail pane" + (sentence ? " sentence-detail" : ""));
+  detailSwipe(details, record);
+  const expression = node("h2", null, "record-expression");
+  expression.textContent = record.text;
+  expression.dir = "auto";
+  if (!sentence && record.context && record.context !== record.text) {
+    const sourceContext = node("section", null, "source-context");
     const quote = node("div", null, "context");
     quote.append(highlightedExpression(record.context, record.text));
-    if (record.translation) quote.append(node("p", record.translation));
-    sourceContext.append(node("h3", "视频原句"), quote);
-  } else if (record.translation) details.append(node("p", record.translation));
-  if (record.kind === "sentence" && record.analysis) {
-    const explained = node("div");
-    showAnalysis(explained, record.analysis);
-    details.append(explained);
+    if (record.translation) quote.append(contentNode("p", record.translation));
+    sourceContext.append(quote);
+    details.append(sourceContext);
+  }
+  if (sentence) details.append(expression);
+  else {
+    const status = node("p", null, "dictionary-speech-status muted");
+    status.setAttribute("role", "status");
+    const heading = row(expression, iconButton("audio", "使用设备语音朗读", () =>
+      speakDictionaryWord(record.text, record.sourceLanguage || "", status)));
+    heading.classList.add("detail-headword");
+    details.append(heading, status);
+    if ((!record.context || record.context === record.text) && record.translation)
+      details.append(contentNode("p", record.translation));
+  }
+  if (sentence) {
+    const language = record.targetLanguage || preferences.target;
+    const explanation = node("div", null, "sentence-explanation");
+    const translation = record.translation?.trim();
+    const parsedTranslation = record.analysis && analysisSections(record.analysis, language)
+      .find((part) => part.heading === "翻译")?.lines.join(" ");
+    if (translation && !parsedTranslation) {
+      const translated = node("section", null, "analysis-section");
+      const text = node("p");
+      text.textContent = translation;
+      text.dir = "auto";
+      translated.append(node("h3", "译文"), text);
+      details.append(translated);
+    }
+    if (record.analysis?.trim()) {
+      showAnalysis(explanation, record.analysis, language);
+      if (explanation.childElementCount) details.append(explanation);
+    }
   } else if (record.kind === "word") {
     const snapshots = savedSnapshots(record);
     for (const entry of snapshots) {
       const content = dictionarySection(details, entry.name);
-      showSenses(content, entry, record.text);
+      showSenses(content, entry, record.text, { showTranslations: entry.provider === "free-dictionary" });
       if (entry.provider === "wordnet") content.append(wordnetCredit());
+      if (entry.provider === "free-dictionary") content.append(freeDictionaryCredit(TubitlePanel.wiktionaryEntryUrl(entry.lemma)));
     }
     if (!snapshots.length && account) {
       const content = dictionarySection(
@@ -2429,64 +3198,59 @@ function renderDetail() {
           if (result.senses?.length) content.append(wordnetCredit());
         })
         .catch(() => {
-          content.textContent = "词典暂不可用";
+          content.textContent = visibleLabel("词典暂不可用");
         });
     }
   }
-  if (sourceContext) details.append(sourceContext);
-  if (code.test(record.videoId))
-    details.append(
-      link(
-        "在 YouTube 打开 ↗",
-        "https://www.youtube.com/watch?" +
-          new URLSearchParams({
-            v: record.videoId,
-            t: record.startSeconds + "s",
-          }),
-        "sublink",
-      ),
-    );
   main.append(details);
-  const previous = button("上一条", () => {
-    recordIndex--;
-    navigate("detail");
-  }, "outline");
-  setIconLabel(previous, "back", "上一条");
-  previous.disabled = recordIndex === 0;
-  const next = button(
-    "下一条",
-    async () => {
-      if (
-        !reviewPrior &&
-        recordIndex + 1 >= items.length &&
-        records.length < libraryTotal
-      ) {
-        next.disabled = true;
+}
+
+function detailSwipe(article, record) {
+  article.tabIndex = 0;
+  article.setAttribute("aria-label", visibleLabel("学习内容"));
+  article.setAttribute("aria-keyshortcuts", "ArrowLeft ArrowRight");
+  let gesture;
+  let switching = false;
+  const sameRecord = (item) => (item.id || item.clientRecordId) === (record.id || record.clientRecordId);
+  async function move(direction) {
+    if (switching) return;
+    switching = true;
+    try {
+      let items = allRecords();
+      let current = items.findIndex(sameRecord);
+      if (current < 0 || current + direction < 0) return;
+      if (direction > 0 && current === items.length - 1 && records.length < libraryTotal) {
         await loadPage();
-        if (screen !== "detail") return;
+        if (screen !== "detail" || !article.isConnected) return;
+        items = allRecords();
+        current = items.findIndex(sameRecord);
       }
-      const list = reviewPrior ? reviewPrior.items : allRecords();
-      const current = list.findIndex(
-        (item) =>
-          (item.id || item.clientRecordId) ===
-          (record.id || record.clientRecordId),
-      );
-      if (current < 0 || current + 1 >= list.length) {
-        next.disabled = false;
-        return;
-      }
-      recordIndex = current + 1;
+      const next = current + direction;
+      if (current < 0 || !items[next]) return;
+      recordIndex = next;
       navigate("detail");
-    },
-    "primary",
-  );
-  next.append(icon("forward"));
-  next.disabled =
-    recordIndex + 1 >= items.length &&
-    (reviewPrior || records.length >= libraryTotal);
-  const controls = row(previous, next);
-  controls.classList.add("bottom-controls");
-  $("footer").append(controls);
+    } finally {
+      switching = false;
+    }
+  }
+  article.addEventListener("pointerdown", (event) => {
+    if (!event.isPrimary || event.pointerType === "mouse" || event.target.closest("button, a, input, select")) return;
+    gesture = { id: event.pointerId, x: event.clientX, y: event.clientY };
+  });
+  article.addEventListener("pointercancel", () => { gesture = null; });
+  article.addEventListener("pointerup", (event) => {
+    if (!gesture || event.pointerId !== gesture.id) return;
+    const horizontal = event.clientX - gesture.x;
+    const vertical = event.clientY - gesture.y;
+    gesture = null;
+    if (Math.abs(horizontal) >= 60 && Math.abs(horizontal) > 1.5 * Math.abs(vertical))
+      void move(horizontal < 0 ? 1 : -1);
+  });
+  article.addEventListener("keydown", (event) => {
+    if (event.target !== article || !["ArrowLeft", "ArrowRight"].includes(event.key)) return;
+    event.preventDefault();
+    void move(event.key === "ArrowLeft" ? 1 : -1);
+  });
 }
 
 function mergeReview(schedule, remote) {
@@ -2500,18 +3264,6 @@ function mergeReview(schedule, remote) {
     due,
     days: Math.round((due - at) / 86400000),
   };
-}
-
-async function hydrateReview(items, owner) {
-  const params = new URLSearchParams();
-  for (const item of items) params.append("id", item.id);
-  if (!items.length) return;
-  const fresh = await json("/api/learning/flashcards?" + params);
-  if (account?.userId !== owner) return;
-  const key = reviewKey();
-  const schedule = read(key, {});
-  for (const entry of fresh) mergeReview(schedule, entry);
-  write(key, schedule);
 }
 
 async function syncReview() {
@@ -2623,181 +3375,6 @@ async function syncActivity() {
     /* Retain cumulative totals for the next sync. */
   } finally {
     activitySyncing = false;
-  }
-}
-
-function dueReview(items) {
-  const schedule = read(reviewKey(), {});
-  return items.filter(
-    (record) =>
-      record.status !== "mastered" &&
-      (schedule[record.clientRecordId]?.due || 0) <= now(),
-  );
-}
-
-async function fetchReviewItems() {
-  if (!account) return read(queueKey(""), []);
-  const owner = account.userId;
-  const items = [];
-  for (let page = 1; page <= 100; page++) {
-    const data = await json(
-      "/api/learning?" + new URLSearchParams({ page: String(page) }),
-    );
-    if (account?.userId !== owner) return [];
-    try {
-      await hydrateReview(data.items, owner);
-    } catch {
-      /* Use the local schedule offline. */
-    }
-    items.push(...data.items);
-    if (
-      !data.items.length ||
-      items.length >= data.total ||
-      dueReview(items).length >= 30
-    )
-      break;
-  }
-  return items;
-}
-
-function renderReview() {
-  renderHeader("闪卡复习", false);
-  if (review?.owner !== (account?.userId || "")) review = null;
-  const area = node("section", null, "stack review-area");
-  main.append(area);
-  if (review) return showReview(area);
-  const begin = button(
-    "开始复习",
-    async () => {
-      const view = epoch;
-      const owner = account?.userId || "";
-      begin.disabled = true;
-      try {
-        const items = dueReview(await fetchReviewItems());
-        if (view !== epoch || owner !== (account?.userId || "")) return;
-        review = { items: items.slice(0, 30), index: 0, flipped: false, owner };
-        showReview(area);
-      } catch (error) {
-        toast(error.message || "复习记录暂不可用");
-      } finally {
-        begin.disabled = false;
-      }
-    },
-    "primary",
-  );
-  area.append(
-    node("p", "回忆单词或句意，翻面后按记忆程度评分。", "message"),
-    begin,
-  );
-}
-
-function showReview(area) {
-  const record = review.items[review.index];
-  area.replaceChildren();
-  if (!record) {
-    area.append(
-      node(
-        "p",
-        review.items.length ? "本轮复习已完成" : "暂无待复习词句",
-        "message",
-      ),
-      button("返回复习", () => {
-        review = null;
-        navigate("review");
-      }),
-    );
-    return;
-  }
-  renderHeader("闪卡复习", false);
-  $("bar").prepend(iconButton("back", "返回复习首页", () => {
-    review = null;
-    navigate("review");
-  }));
-  $("bar").append(node("span", review.index + 1 + " / " + review.items.length, "progress-count"));
-  $("tabs").replaceChildren();
-  const card = node("article", null, "card");
-  card.append(node("h2", record.text));
-  if (review.flipped) {
-    const snapshots = savedSnapshots(record);
-    const definition = snapshots[0]?.senses?.[0]?.definitions?.[0];
-    const analysisTranslation = analysisSections(record.analysis || "")
-      .find((part) => part.title === "翻译")
-      ?.lines.join(" ");
-    const meaning =
-      record.kind === "word"
-        ? definition
-        : analysisTranslation || record.translation;
-    card.append(node("p", meaning || "在学习详情查看释义", "card-meaning"));
-    if (record.context && record.context !== record.text)
-      card.append(highlightedExpression(record.context, record.text));
-    card.append(
-      setIconLabel(button("", () => {
-        reviewPrior = { items: review.items };
-        recordIndex = review.index;
-        navigate("detail");
-      }, "outline"), "play", "回到原片 · " + formatTime(record.startSeconds)),
-    );
-  } else
-    card.append(
-      button(
-        "翻面",
-        () => {
-          review.flipped = true;
-          showReview(area);
-        },
-        "primary",
-      ),
-    );
-  area.append(card);
-  if (review.flipped) {
-    const choices = row();
-    choices.classList.add("review-choices");
-    for (const [rating, label] of [
-      ["again", "忘了"],
-      ["hard", "模糊"],
-      ["good", "记住"],
-    ]) {
-      choices.append(
-        button(
-          label,
-          async () => {
-            const key = reviewKey();
-            const schedule = read(key, {});
-            const previous = schedule[record.clientRecordId];
-            const days =
-              rating === "again"
-                ? 0
-                : rating === "hard"
-                  ? 1
-                  : Math.min(365, Math.max(3, (previous?.days || 1) * 2));
-            const at = Math.floor(now() / 1000) * 1000;
-            schedule[record.clientRecordId] = {
-              days,
-              at,
-              due: at + (days ? days * 86400000 : 10 * 60000),
-            };
-            if (!write(key, schedule)) return;
-            review.index++;
-            review.flipped = false;
-            showReview(area);
-            if (!record.id || !account) return;
-            const queue = "reviewQueue:" + account.userId;
-            const waiting = read(queue, []).filter(
-              (event) => event.recordId !== record.id,
-            );
-            if (
-              write(queue, [
-                ...waiting,
-                { recordId: record.id, reviewedAt: at, days },
-              ])
-            )
-              void syncReview();
-          },
-          rating === "good" ? "full primary" : "full",
-        ),
-      );
-    }
-    area.append(choices);
   }
 }
 

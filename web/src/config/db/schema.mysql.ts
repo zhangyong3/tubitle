@@ -9,6 +9,7 @@
 import {
   boolean,
   index,
+  primaryKey,
   int,
   longtext,
   mysqlTable,
@@ -679,6 +680,18 @@ export type UserEvent = typeof userEvent.$inferSelect;
 export type NewUserEvent = typeof userEvent.$inferInsert;
 
 // Tubitle personal learning library.
+export const channelSubscription = table(
+  'channel_subscription',
+  {
+    userId: varchar191('user_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
+    channelId: varchar191('channel_id').notNull(),
+    title: text('title').notNull(),
+    avatar: text('avatar').notNull(),
+    createdAt: timestamp('created_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.channelId] })]
+);
+
 export const learningRecord = table(
   'learning_record',
   {

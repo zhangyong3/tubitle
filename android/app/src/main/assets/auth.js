@@ -42,7 +42,7 @@ function loadAuthConfig() {
 }
 
 function showAuth({ fromApp = false, message = "" } = {}) {
-  closeSheet();
+  closeSheet({ restoreComments: false });
   window.pauseVideo?.();
   authFlow = { fromApp, message, step: "email", email: "", busy: false };
   document.body.classList.add("auth-active");
@@ -115,7 +115,7 @@ function renderAuth(focus = false) {
     email: flow.message || "在不同设备上同步词句和学习记录。",
     signin: flow.email,
     signup: flow.email,
-    verify: "请打开寄往 " + flow.email + " 的邮件，验证后返回 App 登录。",
+    verify: visibleLabel("请打开寄往 {0} 的邮件，验证后返回 App 登录。", flow.email),
   }[step], "auth-description"));
 
   const status = node("p", "", "auth-status");
@@ -195,9 +195,12 @@ function renderAuth(focus = false) {
   if (step === "email") {
     const footer = node("div", null, "auth-footer");
     footer.append(button(flow.fromApp ? "暂不登录" : "以游客身份继续", leaveAuth, "quiet"));
-    const legal = node("p", "继续即表示你同意");
-    legal.append(link("服务条款", "/zh/terms-of-service", "auth-legal"),
-      document.createTextNode("和"), link("隐私政策", "/zh/privacy-policy", "auth-legal"));
+    const legal = node("p");
+    const legalLabel = visibleLabel("继续即表示你同意 {0} 和 {1}。");
+    const terms = link("服务条款", androidWebPath("terms-of-service"), "auth-legal");
+    const privacy = link("隐私政策", androidWebPath("privacy-policy"), "auth-legal");
+    for (const part of legalLabel.split(/(\{[01]\})/u))
+      legal.append(part === "{0}" ? terms : part === "{1}" ? privacy : part);
     footer.append(legal);
     page.append(footer);
   }
@@ -212,7 +215,7 @@ function setAuthBusy(busy, message = "") {
   for (const control of authView.querySelectorAll("button, input")) control.disabled = busy;
   const google = authView.querySelector(".auth-google");
   if (google) google.setAttribute("aria-disabled", String(busy));
-  authView.querySelector(".auth-status").textContent = message;
+  authView.querySelector(".auth-status").textContent = visibleLabel(message);
 }
 
 function authError(error, message) {
@@ -223,7 +226,7 @@ function authError(error, message) {
 async function sendAuthVerification() {
   setAuthBusy(true, "正在发送验证邮件…");
   try {
-    await authPost("/api/auth/send-verification-email", { email: authFlow.email, callbackURL: "/zh" });
+    await authPost("/api/auth/send-verification-email", { email: authFlow.email, callbackURL: androidWebPath() });
     setAuthBusy(false, "验证邮件已发送，请检查收件箱及垃圾邮件。");
   } catch (error) {
     setAuthBusy(false, authError(error, "发送失败，请检查网络后重试"));

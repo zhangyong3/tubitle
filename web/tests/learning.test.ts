@@ -744,3 +744,41 @@ test('practice groups saved expressions, shares the review schedule, and counts 
   assert.equal(await submitPractice(account, { ...first, id: randomUUID() }, later), false);
   assert.equal((await handlePractice(new Request('http://localhost:3000/api/learning/practice'))).status, 401);
 });
+
+test('channel subscriptions persist across requests and stay scoped to their owner', async () => {
+  const { testLogin } = await import('./helpers/login');
+  const { handleChannelSubscriptions } = await import('../src/routes/api/learning/channels');
+  const owner = await testLogin('channel-owner');
+  const stranger = await testLogin('channel-stranger');
+  const channel = { id: 'UC' + 'c'.repeat(22), title: 'Subscribed channel', avatar: '' };
+  let address = 30;
+  function request(login: typeof owner, method: string, expected = login.userId) {
+    const url = new URL('http://localhost:3000/api/learning/channels');
+    if (method === 'DELETE') url.searchParams.set('id', channel.id);
+    return new Request(url, {
+      method,
+      headers: {
+        cookie: login.cookie,
+        origin: url.origin,
+        'content-type': 'application/json',
+        'x-tubitle-account': expected,
+        'cf-connecting-ip': '192.0.2.' + address++,
+      },
+      ...(method === 'POST' ? { body: JSON.stringify([channel, channel]) } : {}),
+    });
+  }
+
+  const added = await handleChannelSubscriptions(request(owner, 'POST'));
+  assert.equal(added.status, 200);
+  await new Promise(resolve => setTimeout(resolve, 160));
+  const fetched = await handleChannelSubscriptions(request(owner, 'GET'));
+  assert.deepEqual((await fetched.json()).data, [channel]);
+  const otherList = await handleChannelSubscriptions(request(stranger, 'GET'));
+  assert.deepEqual((await otherList.json()).data, []);
+  await new Promise(resolve => setTimeout(resolve, 160));
+  assert.equal((await handleChannelSubscriptions(request(stranger, 'DELETE', owner.userId))).status, 409);
+  assert.equal((await handleChannelSubscriptions(request(owner, 'DELETE'))).status, 200);
+  await new Promise(resolve => setTimeout(resolve, 160));
+  const removed = await handleChannelSubscriptions(request(owner, 'GET'));
+  assert.deepEqual((await removed.json()).data, []);
+});

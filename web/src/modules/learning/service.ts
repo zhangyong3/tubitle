@@ -170,6 +170,12 @@ export async function updateStatus(
     .limit(1);
   return row ?? null;
 }
+export async function findRecordId(userId: string, clientRecordId: string) {
+  const [record] = await db().select({ id: learningRecord.id }).from(learningRecord)
+    .where(and(owned(userId), eq(learningRecord.clientRecordId, clientRecordId))).limit(1);
+  return record?.id;
+}
+
 export async function remove(userId: string, id: string) {
   // Retain a tombstone for retry protection, while removing the saved content itself.
   const [record] = await db().select({

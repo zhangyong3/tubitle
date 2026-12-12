@@ -20,8 +20,9 @@ export function normalizeCustomDictionaries(value: unknown, legacyUrls?: unknown
 export function parseCustomDictionaryUrl(value: string): URL | undefined {
   const template = value.trim();
   const authority = /^https?:\/\/([^/?#]+)(.*)$/i.exec(template);
-  const url = URL.canParse(template) ? new URL(template) : undefined;
-  if (!authority || !url || /[\s\\]/.test(template) || url.username || url.password ||
+  let url: URL;
+  try { url = new URL(template); } catch { return undefined; }
+  if (!authority || /[\s\\]/.test(template) || url.username || url.password ||
       authority[1]!.includes("WORD") || !authority[2]!.includes("WORD")) return undefined;
   return url;
 }
