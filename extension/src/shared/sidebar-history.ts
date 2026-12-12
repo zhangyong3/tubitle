@@ -2,7 +2,12 @@ import type { AnalysisQuery } from "./analysis-stream";
 import { normalizeDictionaryWord } from "./dictionary-lookup";
 import type { WordNetLookup, WordNetSense } from "./wordnet";
 
-export const SIDEBAR_HISTORY_KEY = "sidebarHistory";
+import type { LearningOwner } from "./learning-sync";
+
+const HISTORY_PREFIX = "sidebarHistory:";
+export function sidebarHistoryKey(owner: LearningOwner): string {
+  return owner === null ? `${HISTORY_PREFIX}guest` : `${HISTORY_PREFIX}account:${owner}`;
+}
 export { DEFAULT_HISTORY_RETENTION_DAYS } from "./history-retention";
 import { historyCutoff, historyDateKey } from "./history-retention";
 import { getSettings } from "./settings";
@@ -94,21 +99,26 @@ export function groupHistoryByDate(entries: SidebarHistoryEntry[]): Array<{ date
 
 export async function pruneSidebarHistory(days: number): Promise<void> {
   await enqueueWrite(async () => {
-    const stored = await chrome.storage.local.get(SIDEBAR_HISTORY_KEY);
-    const current = parseSidebarHistory(stored[SIDEBAR_HISTORY_KEY]);
-    const next = filterRecentHistory(current, days);
-    if (Array.isArray(stored[SIDEBAR_HISTORY_KEY]) && next.length !== stored[SIDEBAR_HISTORY_KEY].length) await chrome.storage.local.set({ [SIDEBAR_HISTORY_KEY]: next });
+    const stored = await chrome.storage.local.get(null);
+    const expired: Record<string, SidebarHistoryEntry[]> = {};
+    for (const [key, entries] of Object.entries(stored)) {
+      if (!key.startsWith(HISTORY_PREFIX) || !Array.isArray(entries)) continue;
+      const next = filterRecentHistory(parseSidebarHistory(entries), days);
+      if (next.length !== entries.length) expired[key] = next;
+    }
+    if (Object.keys(expired).length) await chrome.storage.local.set(expired);
   });
 }
 
-export async function getSidebarHistory(): Promise<SidebarHistoryEntry[]> {
-  const stored = await chrome.storage.local.get(SIDEBAR_HISTORY_KEY);
-  return filterRecentHistory(parseSidebarHistory(stored[SIDEBAR_HISTORY_KEY]), (await getSettings()).historyRetentionDays);
+export async function getSidebarHistory(owner: LearningOwner): Promise<SidebarHistoryEntry[]> {
+  const key = sidebarHistoryKey(owner);
+  const stored = await chrome.storage.local.get(key);
+  return filterRecentHistory(parseSidebarHistory(stored[key]), (await getSettings()).historyRetentionDays);
 }
 
-export function recordDictionaryHistory(word: string, days: number, source: Pick<HistoryBase, "videoId" | "videoTitle" | "startMs" | "context"> = {}): Promise<SidebarHistoryEntry[]> {
+export function recordDictionaryHistory(word: string, days: number, source: Pick<HistoryBase, "videoId" | "videoTitle" | "startMs" | "context">, owner: LearningOwner): Promise<SidebarHistoryEntry[]> {
   const normalized = normalizeDictionaryWord(word);
-  if (!normalized) return getSidebarHistory();
+  if (!normalized) return getSidebarHistory(owner);
   const entry: DictionaryHistoryEntry = {
     ...source,
     type: "dictionary",
@@ -124,13 +134,14 @@ export function recordDictionaryHistory(word: string, days: number, source: Pick
       { ...entry, wordNet: previous?.wordNet, wordNetLemma: previous?.wordNetLemma, dictionarySnapshots: freeDictionary ? [freeDictionary] : undefined },
       ...current.filter((item) => item.type !== "dictionary" || normalizeDictionaryWord(item.word) !== normalized)
     ];
-  }, days);
+  }, days, owner);
 }
 
 export function recordAnalysisHistory(
   query: AnalysisQuery,
   result: string,
-  days: number
+  days: number,
+  owner: LearningOwner
 ): Promise<SidebarHistoryEntry[]> {
   const entry: AnalysisHistoryEntry = {
     type: "analysis",
@@ -144,53 +155,56 @@ export function recordAnalysisHistory(
     startMs: query.startMs,
     createdAt: Date.now()
   };
-  if (!entry.sentence || !entry.result) return getSidebarHistory();
+  if (!entry.sentence || !entry.result) return getSidebarHistory(owner);
   return writeHistory((current) => [
     entry,
     ...current.filter((item) => item.type !== "analysis" || item.requestId !== query.requestId)
-  ], days);
+  ], days, owner);
 }
 
-export function saveWordNetLookup(word: string, lookup: WordNetLookup, days: number): Promise<SidebarHistoryEntry[]> {
+export function saveWordNetLookup(recordId: string, word: string, lookup: WordNetLookup, days: number, owner: LearningOwner): Promise<SidebarHistoryEntry[]> {
   return writeHistory((current) => current.map((entry) =>
-    entry.type === "dictionary" && normalizeDictionaryWord(entry.word) === word
+    entry.type === "dictionary" && entry.id === recordId
       ? { ...entry, wordNet: lookup.senses, wordNetLemma: lookup.lemma === word ? undefined : lookup.lemma }
       : entry
-  ), days);
+  ), days, owner);
 }
 
 export function recordTranslationHistory(
   note: Pick<TranslationHistoryEntry, "videoId" | "videoTitle" | "startMs" | "sentence" | "result">,
-  days: number
+  days: number,
+  owner: LearningOwner
 ): Promise<SidebarHistoryEntry[]> {
   const entry: TranslationHistoryEntry = { ...note, type: "translation", id: createId("translation"), createdAt: Date.now() };
   return writeHistory((current) => [
     entry,
     ...current.filter((item) => item.type !== "translation" || historyDateKey(item.createdAt) !== historyDateKey(entry.createdAt) || item.videoId !== note.videoId ||
       item.startMs !== note.startMs || item.sentence !== note.sentence)
-  ], days);
+  ], days, owner);
 }
 
-export async function deleteSidebarHistory(id: string): Promise<SidebarHistoryEntry[]> {
-  return writeHistory((current) => current.filter((entry) => entry.id !== id), (await getSettings()).historyRetentionDays);
+export async function deleteSidebarHistory(id: string, owner: LearningOwner): Promise<SidebarHistoryEntry[]> {
+  return writeHistory((current) => current.filter((entry) => entry.id !== id), (await getSettings()).historyRetentionDays, owner);
 }
 
-export async function clearSidebarHistory(): Promise<void> {
+export async function clearSidebarHistory(owner: LearningOwner): Promise<void> {
   await enqueueWrite(async () => {
-    await chrome.storage.local.remove(SIDEBAR_HISTORY_KEY);
+    await chrome.storage.local.remove(sidebarHistoryKey(owner));
   });
 }
 
 function writeHistory(
   update: (current: SidebarHistoryEntry[]) => SidebarHistoryEntry[],
-  days: number
+  days: number,
+  owner: LearningOwner
 ): Promise<SidebarHistoryEntry[]> {
   let next: SidebarHistoryEntry[] = [];
   return enqueueWrite(async () => {
-    const stored = await chrome.storage.local.get(SIDEBAR_HISTORY_KEY);
-    const current = parseSidebarHistory(stored[SIDEBAR_HISTORY_KEY]);
+    const key = sidebarHistoryKey(owner);
+    const stored = await chrome.storage.local.get(key);
+    const current = parseSidebarHistory(stored[key]);
     next = filterRecentHistory(update(current), days);
-    await chrome.storage.local.set({ [SIDEBAR_HISTORY_KEY]: next });
+    await chrome.storage.local.set({ [key]: next });
   }).then(() => next);
 }
 
@@ -205,7 +219,7 @@ function createId(prefix: string): string {
 }
 
 
-export function saveDictionarySnapshot(recordId: string, snapshot: import("./dictionary-snapshots").DictionarySnapshot, days: number): Promise<SidebarHistoryEntry[]> {
+export function saveDictionarySnapshot(recordId: string, snapshot: import("./dictionary-snapshots").DictionarySnapshot, days: number, owner: LearningOwner): Promise<SidebarHistoryEntry[]> {
   return writeHistory(current => current.map(entry => {
     if (entry.type !== "dictionary" || entry.id !== recordId) return entry;
     const otherSnapshots = (entry.dictionarySnapshots || []).filter(item => item.provider !== snapshot.provider);
@@ -220,5 +234,5 @@ export function saveDictionarySnapshot(recordId: string, snapshot: import("./dic
     }
     if (JSON.stringify(dictionarySnapshots).length > 48000) return entry;
     return { ...entry, dictionarySnapshots };
-  }), days);
+  }), days, owner);
 }

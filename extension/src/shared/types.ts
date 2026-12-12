@@ -131,7 +131,7 @@ export type TranscriptPanelHostMessage =
   | { source: "tubitle-host"; type: "TRANSCRIPT_ACTIVE"; activeIndex: number; currentTimeMs: number; durationMs: number }
   | { source: "tubitle-host"; type: "PANEL_PLAYBACK"; playing: boolean }
   | { source: "tubitle-host"; type: "TRANSCRIPT_TRANSLATION"; sentenceId: string; translation?: string; error?: string }
-  | { source: "tubitle-host"; type: "STUDY_TRANSLATION"; videoId: string; sentence: CaptionSentence; translation?: string; error?: string }
+  | { source: "tubitle-host"; type: "STUDY_TRANSLATION"; owner: import("./learning-sync").LearningOwner; videoId: string; sentence: CaptionSentence; translation?: string; error?: string }
   | { source: "tubitle-host"; type: "OPEN_PANEL_TAB"; tab: TranscriptPanelTab }
   | { source: "tubitle-host"; type: "LOOKUP_WORD"; word: string; subtitle?: SubtitleLookupSource };
 
@@ -156,11 +156,12 @@ export interface SentenceAnalysis {
 
 export type ExtensionMessage =
   | { type: "AI_SUBTITLES"; request: import("./ai-subtitles").AiSubtitleRequest }
-  | { type: "LEARNING_ACTIVITY"; activity: import("./learning-activity").LearningActivity; synchronize?: boolean }
+  | { type: "LEARNING_ACTIVITY"; owner: string; activity: import("./learning-activity").LearningActivity; synchronize?: boolean }
+  | { type: "GET_LEARNING_OWNER" }
   | { type: "LEARNING_SYNC_STATUS"; cached?: boolean }
   | { type: "CHECK_TRANSCRIPT_PDF_ACCESS" }
   | { type: "CHARGE_TRANSCRIPT_PDF"; userId: string; requestId: string; videoId?: string; videoTitle?: string }
-  | { type: "LEARNING_SYNC_ENQUEUE"; record: import("./learning-sync").SyncRecord }
+  | { type: "LEARNING_SYNC_ENQUEUE"; owner: string; record: import("./learning-sync").SyncRecord }
   | { type: "OPEN_TRANSLATION_SETTINGS" }
   | { type: "GET_SETTINGS" }
   | { type: "UPDATE_SETTINGS"; settings: Partial<ExtensionSettings> }

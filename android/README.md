@@ -1,6 +1,6 @@
 # Tubitle Android
 
-[首版设计稿](docs/Tubitle-Android-Design-v2.docx)与本目录的代码一起保存。Android 端登录方式仅为 Google，账号和学习数据沿用 Tubitle。
+[首版设计稿](docs/Tubitle-Android-Design-v2.docx)与本目录的代码一起保存。Android 端支持使用邮箱注册和登录，也可在 App 内使用 Google 账号登录。账号和学习数据与 Tubitle 网站共用。
 
 ## 构建
 
@@ -19,8 +19,10 @@ cd android
 
 ## 服务端接入
 
-- 在现有 Tubitle Google OAuth Web 应用中添加重定向 URI `https://tubitle.com/api/auth/android-google`。App 打开系统浏览器授权，用户点击「返回 Tubitle App」后，App 使用一次性 Google 授权码及设备持有的随机验证参数换取现有 Tubitle 会话。Google 客户端密钥由服务端持有。
-- 发布网站新增的 Google 登录及闪卡 API。为实际使用的数据库应用 `web/migrations/<driver>/20261204_android_flashcards.sql`。现有学习库记录中的复习日期字段可以为空。
+- 在网站后台启用 Google 登录并配置 Web OAuth 客户端。App 从 `/api/config/public` 读取该 Web 客户端 ID，使用 Android Credential Manager 调出系统账号选择器，再通过现有 Better Auth 接口换取 Tubitle 会话。
+- 在同一个 Google Cloud 项目中为 `com.tubitle.android` 创建 Android 类型的 OAuth 客户端，填入 APK 实际签名证书的 SHA-1。通过 `./gradlew :app:signingReport` 查看本地构建的指纹。使用 Google Play 应用签名时，另登记 Play 使用的应用签名证书 SHA-1。Google OAuth 仍处于测试模式时，使用已加入测试名单的 Google 账户。
+- 邮箱注册和登录使用网站的 Better Auth 配置。网站启用邮箱验证时，用户需要点击验证邮件中的链接，然后返回 App 登录。
+- 发布网站的公开配置、Better Auth 及闪卡 API。为实际使用的数据库应用 `web/migrations/<driver>/20261204_android_flashcards.sql`。现有学习库记录中的复习日期字段可以为空。
 - 通过可访问的服务端验证字幕学习时长统计、词句写入、历史读取和复习回传，并验证已有 Google 用户的账号 ID 保持一致。
 
 ## 首版学习流程

@@ -103,6 +103,82 @@ function providers(fail = false) {
 async function complete(id: string) {
   for (let i = 0; i < 12; i++) await runner.runEpisode(id, {}, providers());
 }
+test('publishing a podcast sends one Resend notification after it becomes ready', async () => {
+  const userId = 'podcast-ready-email';
+  await seed(userId);
+  await db().update(schema.user)
+    .set({ locale: 'zh' })
+    .where(eq(schema.user.id, userId));
+  const row = await service.createEpisode(userId);
+  const config = {
+    app_url: 'https://app.example.test',
+    resend_api_key: 'test-only-resend-key',
+    resend_sender_email: 'Tubitle <notices@example.test>',
+  };
+  const originalFetch = globalThis.fetch;
+  const sent: { to: string[]; subject: string; text: string; html: string }[] = [];
+  globalThis.fetch = async (url, init) => {
+    assert.equal(String(url), 'https://api.resend.com/emails');
+    assert.equal((await service.ownedEpisode(userId, row.id)).status, 'ready');
+    sent.push(JSON.parse(String(init?.body)));
+    return Response.json({ id: 'mock-delivery' });
+  };
+  try {
+    for (let i = 0; i < 13; i++) await runner.runEpisode(row.id, config, providers());
+    assert.equal(sent.length, 1);
+    assert.deepEqual(sent[0].to, [`${userId}@example.test`]);
+    assert.equal(sent[0].subject, '你的学习播客《New situations》已生成');
+    assert.match(sent[0].html, /linear-gradient/);
+    assert.match(sent[0].html, />Tubitle</);
+    assert.match(sent[0].html, /时长 4:10/);
+    assert.match(sent[0].html, /立即收听/);
+    assert.ok(sent[0].html.includes(`href="https://app.example.test/zh/settings/podcasts?episode=${row.id}"`));
+    assert.doesNotMatch(sent[0].text, /https?:\/\//);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('podcast email uses the recipient locale and links to an available language', async () => {
+  const { sendPodcastReadyEmail } = await import('../src/server/podcasts/notification');
+  const originalFetch = globalThis.fetch;
+  const sent: { subject: string; text: string; html: string }[] = [];
+  globalThis.fetch = async (_url, init) => {
+    sent.push(JSON.parse(String(init?.body)));
+    return Response.json({ id: 'mock-delivery' });
+  };
+  const config = {
+    app_url: 'http://127.0.0.1:3100',
+    resend_api_key: 'test-only-resend-key',
+    resend_sender_email: 'Tubitle <notices@example.test>',
+  };
+  try {
+    for (const locale of ['zh-CN', 'ja-JP', 'en', 'de', null, 'zh-Hant']) {
+      assert.equal((await sendPodcastReadyEmail(config, {
+        email: 'podcast-email@example.test', locale,
+      }, { id: 'sample', title: 'First steps', durationMs: 82000 }))?.success, true);
+    }
+    assert.deepEqual(sent.map(({ subject }) => subject), [
+      '你的学习播客《First steps》已生成',
+      '学習ポッドキャスト「First steps」ができました',
+      'Your learning podcast “First steps” is ready',
+      'Deine Lernpodcast-Folge „First steps“ ist fertig',
+      'Your learning podcast “First steps” is ready',
+      '你的學習播客《First steps》已產生',
+    ]);
+    assert.match(sent[0].text, /即可收听/);
+    assert.match(sent[1].text, /音声を聴いたり/);
+    assert.ok(sent[0].html.includes('href="https://tubitle.com/zh/settings/podcasts?episode=sample"'));
+    assert.ok(sent.slice(1, -1).every(({ html }) =>
+      html.includes('href="https://tubitle.com/settings/podcasts?episode=sample"')
+    ));
+    assert.ok(sent[5].html.includes('href="https://tubitle.com/zh/settings/podcasts?episode=sample"'));
+    assert.ok(sent.every(({ text, html }) => !text.includes('https://') && !html.includes('127.0.0.1')));
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test('language support and script validation protect coverage, ownership and bytes', () => {
   assert.equal(ttsLanguage('ja'), 'ja-JP');
   assert.equal(ttsLanguage('zh-TW'), 'cmn-TW');
@@ -203,6 +279,7 @@ test('failed segment is resumed without regenerating script or previous audio; c
   await runner.runEpisode(row.id, {}, providers(true));
   const failed = await service.ownedEpisode('failure', row.id);
   assert.equal(failed.status, 'retry');
+  assert.equal(failed.errorCode, 'TTS_PROVIDER_FAILED');
   assert.ok(failed.script);
   const membership = await getMembershipCredits('failure');
   assert.equal(membership.balance, 100);
@@ -212,10 +289,10 @@ test('failed segment is resumed without regenerating script or previous audio; c
     .set({ retryAt: null })
     .where(eq(schema.podcastEpisode.id, row.id));
   await runner.runEpisode(row.id, {}, providers());
-  assert.equal(
-    JSON.parse((await service.ownedEpisode('failure', row.id)).manifest).length,
-    1
-  );
+  const resumed = await service.ownedEpisode('failure', row.id);
+  assert.equal(resumed.status, 'queued');
+  assert.equal(resumed.errorCode, null);
+  assert.equal(JSON.parse(resumed.manifest).length, 1);
 });
 test('pro cancellation retains entitlement until paid end; 72-hour and fresh material rules apply', async () => {
   await seed('pro', true);
@@ -427,6 +504,7 @@ test('registration snapshots webpage language rather than Accept-Language, and i
     .from(schema.user)
     .where(eq(schema.user.id, payload.user.id));
   assert.equal(account.podcastLanguage, 'zh');
+  assert.equal(account.locale, 'ja-JP');
   const cookie = response.headers
     .getSetCookie()
     .map((s: string) => s.split(';')[0])
@@ -438,6 +516,13 @@ test('registration snapshots webpage language rather than Accept-Language, and i
     }),
     /not allowed/
   );
+  await service.setPreference(account.id, { language: 'ja' });
+  const [updated] = await db()
+    .select()
+    .from(schema.user)
+    .where(eq(schema.user.id, account.id));
+  assert.equal(updated.podcastLanguage, 'ja');
+  assert.equal(updated.locale, 'ja-JP');
 });
 
 test('expired Pro tasks block without consuming a free experience and can resume after renewal', async () => {
@@ -563,11 +648,56 @@ test('scheduled cleanup enqueues deletions while immediately scrubbing expired s
   await runner.cleanupEpisode(row.id, {}, async () => {});
 });
 
+test('script provider repairs harmless formatting and announces the example in its source language', async () => {
+  const { generateScript } = await import('../src/server/podcasts/provider');
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => Response.json({ choices: [{
+    finish_reason: 'stop',
+    message: { content: '\x60\x60\x60json\n' + JSON.stringify({
+      lessons: [
+        { recordId: 'unrequested', explanation: 'Ignore this.' },
+        { recordId: 'word', explanation: 'This entry has no example.' },
+        { recordId: ' word ', explanation: 'Hier bedeutet es umsonst.', examples: [
+          { original: '', explanation: '' },
+          { original: 'Le musée est gratuit le dimanche.', explanation: 'Der Eintritt ist sonntags kostenlos.' },
+          { original: 'Ce guide est gratuit.', explanation: 'Dieser Reiseführer ist kostenlos.' },
+        ] },
+      ],
+    }) + '\n\x60\x60\x60' },
+  }] });
+  try {
+    const script = await generateScript(
+      [{ id: 'word', kind: 'word', text: 'gratuit', context: 'Le repas est gratuit.' }],
+      'fr', 'de', { openai_api_key: 'test-only-key', podcast_model: 'test-model' }
+    );
+    assert.equal(script.title, 'gratuit');
+    assert.deepEqual(script.segments.map(({ spokenText }) => spokenText), [
+      'Le repas est gratuit.',
+      'Hier bedeutet es umsonst.',
+      'Par exemple, Le musée est gratuit le dimanche.',
+      'Der Eintritt ist sonntags kostenlos.',
+    ]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test('script provider assembles mixed materials in their input order from teaching pairs', async () => {
   const { generateScript } = await import('../src/server/podcasts/provider');
   const sources = [
     { id: 'word', kind: 'word', text: 'go', context: 'It is time to go.' },
-    { id: 'sentence', kind: 'sentence', text: 'He called it a day.' },
+    {
+      id: 'sentence',
+      kind: 'sentence',
+      text: 'He called it a day and headed out after wrapping things up for the time being.',
+      analysis: '短语：\n- call it a day\n- head out\n- wrap things up\n- for the time being',
+    },
+  ];
+  const phraseExamples = [
+    { phrase: 'Call it a day', original: 'Let’s call it a day at five.', explanation: '表示结束今天的工作。' },
+    { phrase: 'Head out', original: 'I’m going to head out soon.', explanation: '表示出发或离开。' },
+    { phrase: 'Wrap things up', original: 'We should wrap things up before lunch.', explanation: '表示把手头的事收尾。' },
+    { phrase: 'For the time being', original: 'We’ll stay here for the time being.', explanation: '表示暂时。' },
   ];
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async () => Response.json({ choices: [{
@@ -575,13 +705,12 @@ test('script provider assembles mixed materials in their input order from teachi
     message: { content: JSON.stringify({
       title: 'Word and sentence',
       lessons: [
-        { recordId: 'sentence', explanation: '他决定收工。', examples: [] },
+        { recordId: 'sentence', explanation: '他决定收工。', examples: phraseExamples },
         {
           recordId: 'word',
           explanation: '这里的 go 表示离开。',
           examples: [
-            { original: 'We should go now.', explanation: '我们该走了。' },
-            { original: 'She has to go early.', explanation: '她得早些走。' },
+            { original: 'For example, We should go now.', explanation: '我们该走了。' },
           ],
         },
       ],
@@ -592,11 +721,41 @@ test('script provider assembles mixed materials in their input order from teachi
       openai_api_key: 'test-only-key', podcast_model: 'test-model',
     });
     assert.deepEqual(script.segments.map((s) => [s.sourceRecordIds[0], s.language]), [
-      ['word', 'en'], ['word', 'zh'], ['word', 'en'], ['word', 'zh'], ['word', 'en'], ['word', 'zh'],
-      ['sentence', 'en'], ['sentence', 'zh'],
+      ['word', 'en'], ['word', 'zh'], ['word', 'en'], ['word', 'zh'],
+      ...Array.from({ length: 5 }, () => [['sentence', 'en'], ['sentence', 'zh']]).flat(),
     ]);
     assert.equal(script.segments[0].spokenText, sources[0].context);
-    assert.equal(script.segments[6].spokenText, sources[1].text);
+    assert.equal(script.segments[2].spokenText, 'For example, We should go now.');
+    assert.equal(script.segments[4].spokenText, sources[1].text);
+    assert.deepEqual(
+      script.segments.slice(6).map((segment) => segment.spokenText),
+      phraseExamples.flatMap(({ phrase, original, explanation }) => [
+        `${phrase}. For example, ${original}`,
+        explanation,
+      ])
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('script provider accepts a single example object and reports missing teaching content', async () => {
+  const { generateScript } = await import('../src/server/podcasts/provider');
+  const sources = [{ id: 'sample', kind: 'word', text: '見る', context: '映画を見る。' }];
+  const config = { openai_api_key: 'test-only-key', podcast_model: 'test-model' };
+  const originalFetch = globalThis.fetch;
+  let examples: unknown = { original: 'テレビを見る。', explanation: '这里是看电视。' };
+  globalThis.fetch = async () => Response.json({ choices: [{
+    finish_reason: 'stop',
+    message: { content: JSON.stringify([{
+      recordId: 'sample', explanation: '这里的「見る」表示观看。', examples,
+    }]) },
+  }] });
+  try {
+    const script = await generateScript(sources, 'ja', 'zh-TW', config);
+    assert.equal(script.segments[2].spokenText, '例えば、テレビを見る。');
+    examples = [];
+    await assert.rejects(generateScript(sources, 'ja', 'zh-TW', config), /SCRIPT_COVERAGE/);
   } finally {
     globalThis.fetch = originalFetch;
   }
@@ -636,10 +795,10 @@ test('script provider uses the supported completion-token parameter', async () =
               lessons: sources.map((row) => ({
                 recordId: row.id,
                 explanation: 'A short explanation.',
-                examples: Array.from({ length: 2 }, () => ({
+                examples: [{
                   original: 'A teaching segment.',
                   explanation: 'A short explanation.',
-                })),
+                }],
               })),
             }),
           },
@@ -654,10 +813,10 @@ test('script provider uses the supported completion-token parameter', async () =
         podcast_model: 'test-model',
         openai_base_url: base,
       });
-      assert.equal(script.segments.length, 30);
+      assert.equal(script.segments.length, 20);
       sources.forEach((row, index) => {
-        assert.equal(script.segments[index * 6].spokenText, row.kind === 'word' ? row.context : row.text);
-        assert.equal(script.segments[index * 6 + 2].spokenText, 'A teaching segment.');
+        assert.equal(script.segments[index * 4].spokenText, row.kind === 'word' ? row.context : row.text);
+        assert.equal(script.segments[index * 4 + 2].spokenText, 'For example, A teaching segment.');
       });
     }
   } finally {
@@ -800,8 +959,8 @@ test('record-specific teaching reads full word context and permits sentence phra
       context: '',
     },
   ];
-  const segments = records.flatMap((r, index) =>
-    Array.from({ length: 6 }, (_, i) => ({
+  const segments = records.flatMap((r) =>
+    Array.from({ length: r.kind === 'word' ? 4 : 10 }, (_, i) => ({
       language: i % 2 === 0 ? 'en' : 'zh',
       sourceRecordIds: [r.id],
       spokenText:
@@ -816,9 +975,9 @@ test('record-specific teaching reads full word context and permits sentence phra
   );
   assert.equal(
     validateTeachingOrder(script, 'en', 'zh', records).segments.length,
-    12
+    14
   );
-  assert.throws(
+  assert.doesNotThrow(
     () =>
       validateTeachingOrder(
         {
@@ -830,8 +989,7 @@ test('record-specific teaching reads full word context and permits sentence phra
         'en',
         'zh',
         records
-      ),
-    /SCRIPT_EXPLANATION_TOO_LONG/
+      )
   );
   assert.throws(
     () =>
@@ -843,7 +1001,7 @@ test('record-specific teaching reads full word context and permits sentence phra
       ),
     /SCRIPT_TEACHING_ORDER/
   );
-  assert.throws(
+  assert.doesNotThrow(
     () =>
       validateTeachingOrder(
         {
@@ -855,8 +1013,7 @@ test('record-specific teaching reads full word context and permits sentence phra
         'en',
         'zh',
         records
-      ),
-    /SCRIPT_EXPLANATION_TOO_LONG/
+      )
   );
   assert.throws(
     () =>
@@ -876,7 +1033,7 @@ test('record-specific teaching reads full word context and permits sentence phra
   assert.throws(
     () =>
       validateTeachingOrder(
-        { ...script, segments: segments.filter((_, i) => i !== 4 && i !== 5) },
+        { ...script, segments: segments.filter((_, i) => i !== 2 && i !== 3) },
         'en',
         'zh',
         records

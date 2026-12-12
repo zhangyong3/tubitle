@@ -1,4 +1,4 @@
-import { locales } from '@/paraglide/runtime.js';
+import { baseLocale, isLocale, locales } from '@/paraglide/runtime.js';
 
 // Locale display names for the language switcher UI.
 // Locales themselves are defined in project.inlang/settings.json and
@@ -10,3 +10,9 @@ export const localeNames: Record<string, string> = {
 };
 
 export const applicationLocales = locales.filter((locale) => locale !== 'ja');
+
+export function accountMessageLocale(value: unknown) {
+  const language =
+    typeof value === 'string' ? value.trim().toLowerCase().split('-')[0] : '';
+  return isLocale(language) ? language : baseLocale;
+}

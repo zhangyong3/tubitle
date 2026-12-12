@@ -91,6 +91,20 @@ const minutes = (ms: number) =>
   `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`;
 const episodeStatus = (status: string) =>
   tDynamic(`podcast.${status === 'retry' ? 'retryStatus' : status}`);
+function episodeError(code: string, admin: boolean) {
+  switch (code) {
+    case 'INSUFFICIENT_CREDITS':
+      return m['podcast.INSUFFICIENT_CREDITS']();
+    case 'PODCAST_MONTHLY_LIMIT':
+      return m['podcast.PODCAST_MONTHLY_LIMIT']();
+    case 'SCRIPT_TEACHING_ORDER':
+      return admin ? code : m['podcast.scriptFormatError']();
+    case 'SCRIPT_COVERAGE':
+      return admin ? code : m['podcast.scriptIncompleteError']();
+    default:
+      return code;
+  }
+}
 function showError(error: Error) {
   const key = `podcast.${error.message}`;
   toast.error(
@@ -229,7 +243,9 @@ export function PodcastRegistrationNotice() {
     </div>
   );
 }
-export function PodcastLibrary() {
+export function PodcastLibrary({
+  linkedEpisodeId,
+}: { linkedEpisodeId?: string } = {}) {
   const [page, setPage] = useState(1);
   const query = useQuery({
     queryKey: ['podcasts', page],
@@ -237,11 +253,14 @@ export function PodcastLibrary() {
     refetchInterval: 10000,
   });
   const client = useQueryClient();
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string | null>(
+    linkedEpisodeId ?? null
+  );
   const detail = useRef<HTMLDivElement>(null);
   const episodes = query.data?.episodes ?? [];
   const active = episodes.find((row) => row.id === selected) ?? episodes[0];
-  const activeId = active?.id;
+  const activeId = selected === linkedEpisodeId ? linkedEpisodeId : active?.id;
+  const activeDetail = usePodcastDetail(activeId);
   useEffect(() => {
     if (activeId && activeId !== selected) setSelected(activeId);
   }, [activeId, selected]);
@@ -315,63 +334,69 @@ export function PodcastLibrary() {
                 </h2>
                 {episodes.length ? (
                   <ul className="max-h-[min(24rem,55dvh)] divide-y overflow-y-auto border-t">
-                    {episodes.map((row) => (
-                      <li key={row.id}>
-                        <button
-                          type="button"
-                          aria-current={
-                            active?.id === row.id ? 'true' : undefined
-                          }
-                          aria-controls="podcast-current-episode"
-                          className="hover:bg-muted/50 aria-[current=true]:bg-primary/10 focus-visible:ring-ring grid w-full cursor-pointer grid-cols-[1rem_minmax(0,1fr)_auto] items-center gap-2 px-3.5 py-2.5 text-start text-sm focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset"
-                          onClick={(event) => {
-                            setSelected(row.id);
-                            const panel = detail.current;
-                            if (
-                              panel &&
-                              panel.getBoundingClientRect().top >=
-                                event.currentTarget.getBoundingClientRect()
-                                  .bottom
-                            ) {
-                              panel.scrollIntoView({ block: 'start' });
+                    {episodes.map((summary) => {
+                      const row =
+                        activeDetail.data?.episode.id === summary.id
+                          ? activeDetail.data.episode
+                          : summary;
+                      return (
+                        <li key={row.id}>
+                          <button
+                            type="button"
+                            aria-current={
+                              activeId === row.id ? 'true' : undefined
                             }
-                          }}
-                        >
-                          {row.completedAt ? (
-                            <Check
-                              className="text-primary size-4"
-                              aria-hidden="true"
-                            />
-                          ) : (
-                            <Headphones
-                              className="text-primary size-4"
-                              aria-hidden="true"
-                            />
-                          )}
-                          <span className="min-w-0">
-                            <span className="block leading-snug font-medium wrap-anywhere">
-                              {row.title || m['podcast.title']()}
+                            aria-controls="podcast-current-episode"
+                            className="hover:bg-muted/50 aria-[current=true]:bg-primary/10 focus-visible:ring-ring grid w-full cursor-pointer grid-cols-[1rem_minmax(0,1fr)_auto] items-center gap-2 px-3.5 py-2.5 text-start text-sm focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset"
+                            onClick={(event) => {
+                              setSelected(row.id);
+                              const panel = detail.current;
+                              if (
+                                panel &&
+                                panel.getBoundingClientRect().top >=
+                                  event.currentTarget.getBoundingClientRect()
+                                    .bottom
+                              ) {
+                                panel.scrollIntoView({ block: 'start' });
+                              }
+                            }}
+                          >
+                            {row.completedAt ? (
+                              <Check
+                                className="text-primary size-4"
+                                aria-hidden="true"
+                              />
+                            ) : (
+                              <Headphones
+                                className="text-primary size-4"
+                                aria-hidden="true"
+                              />
+                            )}
+                            <span className="min-w-0">
+                              <span className="block leading-snug font-medium wrap-anywhere">
+                                {row.title || m['podcast.title']()}
+                              </span>
+                              <span className="text-muted-foreground mt-1 block text-xs">
+                                <time dateTime={row.createdAt}>
+                                  {new Date(row.createdAt).toLocaleDateString(
+                                    getLocale()
+                                  )}
+                                </time>
+                                {row.completedAt
+                                  ? ` · ${m['podcast.completed']()}`
+                                  : row.status !== 'ready' &&
+                                    ` · ${episodeStatus(row.status)}`}
+                              </span>
                             </span>
-                            <span className="text-muted-foreground mt-1 block text-xs">
-                              <time dateTime={row.createdAt}>
-                                {new Date(row.createdAt).toLocaleDateString(
-                                  getLocale()
-                                )}
-                              </time>
-                              {row.completedAt
-                                ? ` · ${m['podcast.completed']()}`
-                                : row.status !== 'ready' &&
-                                  ` · ${episodeStatus(row.status)}`}
-                            </span>
-                          </span>
-                          {row.status === 'ready' && (
-                            <span className="text-muted-foreground text-xs tabular-nums">
-                              {minutes(row.durationMs)}
-                            </span>
-                          )}
-                        </button>
-                      </li>
-                    ))}
+                            {row.status === 'ready' && (
+                              <span className="text-muted-foreground text-xs tabular-nums">
+                                {minutes(row.durationMs)}
+                              </span>
+                            )}
+                          </button>
+                        </li>
+                      );
+                    })}
                   </ul>
                 ) : (
                   <p className="text-muted-foreground border-t px-3.5 py-4 text-sm">
@@ -405,13 +430,17 @@ export function PodcastLibrary() {
                   </div>
                 )}
               </section>
-              {active && (
+              {activeId && (
                 <div
                   id="podcast-current-episode"
                   ref={detail}
                   className="min-w-0 scroll-mt-4"
                 >
-                  <PodcastDetail key={active.id} id={active.id} />
+                  <PodcastEpisodeDetail
+                    key={activeId}
+                    id={activeId}
+                    query={activeDetail}
+                  />
                 </div>
               )}
             </div>
@@ -659,18 +688,8 @@ function ManualPodcastMaterials({
   );
 }
 
-export function PodcastDetail({
-  id,
-  adminUserId,
-}: {
-  id: string;
-  adminUserId?: string;
-}) {
-  const admin = !!adminUserId;
-  const base = admin
-    ? `/api/admin/users/podcasts?userId=${encodeURIComponent(adminUserId!)}&id=${encodeURIComponent(id)}`
-    : `/api/podcasts/${id}`;
-  const query = useQuery({
+function usePodcastDetail(id?: string, adminUserId?: string) {
+  return useQuery({
     queryKey: ['podcast-detail', adminUserId, id],
     queryFn: () =>
       apiGet<{
@@ -681,9 +700,39 @@ export function PodcastDetail({
           videoId?: string;
           startSeconds?: number;
         }[];
-      }>(base),
+      }>(
+        adminUserId
+          ? `/api/admin/users/podcasts?userId=${encodeURIComponent(adminUserId)}&id=${encodeURIComponent(id!)}`
+          : `/api/podcasts/${id}`
+      ),
+    enabled: !!id,
     refetchInterval: 10000,
   });
+}
+
+export function PodcastDetail({
+  id,
+  adminUserId,
+}: {
+  id: string;
+  adminUserId?: string;
+}) {
+  const query = usePodcastDetail(id, adminUserId);
+  return (
+    <PodcastEpisodeDetail id={id} adminUserId={adminUserId} query={query} />
+  );
+}
+
+function PodcastEpisodeDetail({
+  id,
+  adminUserId,
+  query,
+}: {
+  id: string;
+  adminUserId?: string;
+  query: ReturnType<typeof usePodcastDetail>;
+}) {
+  const admin = !!adminUserId;
   const row = query.data?.episode;
   const client = useQueryClient();
   const { confirm, dialog } = useConfirm();
@@ -822,7 +871,7 @@ export function PodcastDetail({
   const total = row.manifest.reduce((sum, part) => sum + part.durationMs, 0);
   const url = admin
     ? `/api/admin/podcasts/${id}/audio/${index}`
-    : `${base}/audio/${index}`;
+    : `/api/podcasts/${id}/audio/${index}`;
   const sources = query.data?.sources ?? [];
   const terms = sources.map((source) => source.text);
   const sourceLinks = sources.map((source) => (
@@ -1053,12 +1102,7 @@ export function PodcastDetail({
         )}
         {row.errorCode && (
           <p role="status" className="text-muted-foreground text-sm">
-            {episodeStatus(row.status)} ·{' '}
-            {row.errorCode === 'INSUFFICIENT_CREDITS'
-              ? m['podcast.INSUFFICIENT_CREDITS']()
-              : row.errorCode === 'PODCAST_MONTHLY_LIMIT'
-                ? m['podcast.PODCAST_MONTHLY_LIMIT']()
-                : row.errorCode}
+            {episodeStatus(row.status)} · {episodeError(row.errorCode, admin)}
           </p>
         )}
         {!admin && row.status !== 'ready' && !row.errorCode && (

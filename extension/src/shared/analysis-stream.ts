@@ -1,4 +1,8 @@
-export const ANALYSIS_QUERY_KEY = "sentenceAnalysisQuery";
+import type { LearningOwner } from "./learning-sync";
+
+export function analysisQueryKey(owner: LearningOwner): string {
+  return owner === null ? "sentenceAnalysisQuery:guest" : `sentenceAnalysisQuery:account:${owner}`;
+}
 
 export interface AnalysisQuery {
   sentence: string;
@@ -19,7 +23,7 @@ export function analysisQueryForPanel(
   return query?.sentence && query.panelId === panelId ? query : undefined;
 }
 
-export type AnalysisStreamRequest = Pick<AnalysisQuery, "sentence" | "requestId" | "targetLanguage" | "videoId" | "videoTitle">;
+export type AnalysisStreamRequest = Pick<AnalysisQuery, "sentence" | "requestId" | "targetLanguage" | "videoId" | "videoTitle"> & { owner?: LearningOwner };
 
 export async function streamSentenceAnalysis(
   request: AnalysisStreamRequest,

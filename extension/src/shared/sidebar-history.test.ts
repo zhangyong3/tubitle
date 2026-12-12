@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { filterRecentHistory, groupHistoryByDate, parseSidebarHistory, saveDictionarySnapshot, recordDictionaryHistory, recordAnalysisHistory, pruneSidebarHistory, deleteSidebarHistory, SIDEBAR_HISTORY_KEY, type SidebarHistoryEntry } from './sidebar-history';
+import { filterRecentHistory, groupHistoryByDate, parseSidebarHistory, saveDictionarySnapshot, recordDictionaryHistory, recordAnalysisHistory, pruneSidebarHistory, deleteSidebarHistory, getSidebarHistory, sidebarHistoryKey, clearSidebarHistory, type SidebarHistoryEntry } from './sidebar-history';
 import { getSettings, updateSettings } from './settings';
 import { historyCutoff, normalizeHistoryDays } from './history-retention';
 import { historyNavigationAction, historyVideoTarget } from './history-navigation';
 
+const SIDEBAR_HISTORY_KEY = sidebarHistoryKey(null);
 let stored: Record<string, unknown>;
 beforeEach(() => {
   stored = {};
@@ -15,6 +16,19 @@ beforeEach(() => {
 });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 const word = (id: string, createdAt: number): SidebarHistoryEntry => ({ id, type: 'dictionary', word: id, createdAt });
+it('opens only the verified account history when switching accounts in the same browser', async () => {
+  stored.sidebarHistory = [word('unowned', Date.now())];
+  await recordDictionaryHistory('alice-word', 30, {}, 'alice');
+  expect(await getSidebarHistory('bob')).toEqual([]);
+  await recordDictionaryHistory('bob-word', 30, {}, 'bob');
+  expect(await getSidebarHistory('alice')).toMatchObject([{ word: 'alice-word' }]);
+  expect(await getSidebarHistory('bob')).toMatchObject([{ word: 'bob-word' }]);
+  expect(await getSidebarHistory(null)).toEqual([]);
+  await clearSidebarHistory('bob');
+  expect(await getSidebarHistory('bob')).toEqual([]);
+  expect(await getSidebarHistory('alice')).toMatchObject([{ word: 'alice-word' }]);
+  expect(stored.sidebarHistory).toEqual([expect.objectContaining({ id: 'unowned' })]);
+});
 describe('history by calendar day', () => {
   it('retains all entries within the configured local days, with no per-type count cap', () => {
     const now = new Date(2026, 10, 16, 15).getTime();
@@ -52,22 +66,22 @@ describe('history by calendar day', () => {
   });
   it('deduplicates repeated words and keeps the latest date and video position', async () => {
     vi.useFakeTimers(); vi.setSystemTime(new Date(2026, 10, 15, 10));
-    await recordDictionaryHistory('show', 30, { videoId: 'abcdefghijk', startMs: 1234, videoTitle: 'First video' });
+    await recordDictionaryHistory('show', 30, { videoId: 'abcdefghijk', startMs: 1234, videoTitle: 'First video' }, null);
     vi.setSystemTime(new Date(2026, 10, 16, 10));
-    const entries = await recordDictionaryHistory('show', 30, { videoId: 'lmnopqrstuv', startMs: 4567 });
+    const entries = await recordDictionaryHistory('show', 30, { videoId: 'lmnopqrstuv', startMs: 4567 }, null);
     expect(entries).toHaveLength(1);
     expect(entries[0]).toMatchObject({ videoId: 'lmnopqrstuv', startMs: 4567 });
     expect(groupHistoryByDate(entries)).toHaveLength(1);
-    await recordAnalysisHistory({ requestId: 'qa', sentence: 'Show up.', createdAt: Date.now(), videoId: 'abcdefghijk', videoTitle: 'A video', startMs: 9900 }, 'A full analysis', 30);
+    await recordAnalysisHistory({ requestId: 'qa', sentence: 'Show up.', createdAt: Date.now(), videoId: 'abcdefghijk', videoTitle: 'A video', startMs: 9900 }, 'A full analysis', 30, null);
     expect((stored[SIDEBAR_HISTORY_KEY] as SidebarHistoryEntry[])[0]).toMatchObject({ type: 'analysis', videoTitle: 'A video', startMs: 9900 });
   });
   it('deduplicates sentence analyses and manually deletes local history', async () => {
-    await recordAnalysisHistory({ requestId: 'a', sentence: 'Show   up.', createdAt: Date.now() }, 'First', 30);
-    const entries = await recordAnalysisHistory({ requestId: 'b', sentence: 'show up.', createdAt: Date.now() + 1 }, 'Latest', 30);
+    await recordAnalysisHistory({ requestId: 'a', sentence: 'Show   up.', createdAt: Date.now() }, 'First', 30, null);
+    const entries = await recordAnalysisHistory({ requestId: 'b', sentence: 'show up.', createdAt: Date.now() + 1 }, 'Latest', 30, null);
     expect(entries).toHaveLength(1);
     expect(entries[0]).toMatchObject({ result: 'Latest' });
     stored.learningSyncState = { queue: [{ clientRecordId: 'pending' }] };
-    expect(await deleteSidebarHistory(entries[0]!.id)).toEqual([]);
+    expect(await deleteSidebarHistory(entries[0]!.id, null)).toEqual([]);
     expect(stored.learningSyncState).toEqual({ queue: [{ clientRecordId: 'pending' }] });
   });
   it('physically removes expired local history without touching the upload queue', async () => {
@@ -98,14 +112,14 @@ describe('history playback', () => {
 });
 
 it('merges dictionary results on the exact saved lookup without overwriting a newer lookup', async () => {
- const first=await recordDictionaryHistory('actually',30,{videoId:'abcdefghijk'});
+ const first=await recordDictionaryHistory('actually',30,{videoId:'abcdefghijk'}, null);
  const id=first[0]!.id;
  const source={provider:'youdao',name:'有道词典',language:'en',lemma:'actually',senses:[{partOfSpeech:'adv.',definitions:['实际上'],examples:[]}]};
- await Promise.all([saveDictionarySnapshot(id,source,30),saveDictionarySnapshot(id,{...source,provider:'wordnet',name:'WordNet'},30)]);
+ await Promise.all([saveDictionarySnapshot(id,source,30, null),saveDictionarySnapshot(id,{...source,provider:'wordnet',name:'WordNet'},30, null)]);
  const entries=parseSidebarHistory(stored[SIDEBAR_HISTORY_KEY]);
  expect(entries[0]?.type==='dictionary' && entries[0].dictionarySnapshots).toHaveLength(2);
- const next=await recordDictionaryHistory('actually',30);
- await saveDictionarySnapshot(id,{...source,lemma:'stale'},30);
+ const next=await recordDictionaryHistory('actually',30,{}, null);
+ await saveDictionarySnapshot(id,{...source,lemma:'stale'},30, null);
  const latest=parseSidebarHistory(stored[SIDEBAR_HISTORY_KEY])[0];
  expect(latest?.id).toBe(next[0]?.id);
  expect(latest?.type==='dictionary' && latest.dictionarySnapshots).toBeUndefined();
@@ -125,20 +139,20 @@ it('upgrades the previous single WordNet default while keeping other dictionary 
 });
 
 it('keeps all ordinary Free Dictionary senses and bounds oversized entries without dropping the lookup', async () => {
-  const [entry] = await recordDictionaryHistory('charge', 30);
+  const [entry] = await recordDictionaryHistory('charge', 30, {}, null);
   const snapshot = {
     provider: 'free-dictionary', name: 'FreeDictionaryAPI.com', language: 'en', lemma: 'charge',
     senses: Array.from({ length: 20 }, (_, index) => ({
       partOfSpeech: 'noun', definitions: [`Definition ${index}`], examples: ['First example', 'Second example'],
     })),
   };
-  const [normal] = await saveDictionarySnapshot(entry!.id, snapshot, 30);
+  const [normal] = await saveDictionarySnapshot(entry!.id, snapshot, 30, null);
   expect(normal?.type === 'dictionary' && normal.dictionarySnapshots?.[0]).toEqual(snapshot);
 
   const [large] = await saveDictionarySnapshot(entry!.id, {
     ...snapshot,
     senses: snapshot.senses.map(sense => ({ ...sense, examples: Array(3).fill('x'.repeat(2000)) })),
-  }, 30);
+  }, 30, null);
   const retained = large?.type === 'dictionary' ? large.dictionarySnapshots?.[0]?.senses : undefined;
   expect(retained?.length).toBeGreaterThan(0);
   expect(retained!.length).toBeLessThan(20);

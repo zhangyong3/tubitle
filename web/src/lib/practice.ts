@@ -3,6 +3,8 @@ import { z } from 'zod';
 import { readDictionarySnapshots, type DictionarySnapshot } from './dictionary-snapshots';
 
 export const practiceRatings = ['again', 'hard', 'remembered'] as const;
+const analysisTranslationLine =
+  /^[ \t]*(?:#{1,6}[ \t]+)?(?:\*\*)?翻译(?:\*\*)?[：:](?:\*\*)?[ \t]*(?:\r?\n[ \t]*)?([^\r\n]+)/mu;
 export const practiceSubmission = z
   .object({
     id: z.string().uuid(),
@@ -24,6 +26,7 @@ export interface PracticeCard {
   text: string;
   context: string;
   meaning: string;
+  sentenceAnalysis?: string;
   contextTranslation?: string;
   partOfSpeech?: string;
   sourceLanguage: string | null;
@@ -104,8 +107,18 @@ export function toPracticeCard(
     contextTranslation,
   };
   const translation = record.translation.trim();
-  const dictionaries =
-    kind === 'word' ? readDictionarySnapshots(record.analysis) : [];
+  if (kind === 'sentence') {
+    const analysis = record.analysis?.trim();
+    // Older records may only have a translation embedded in the analysis.
+    const embeddedTranslation = analysis?.match(analysisTranslationLine)?.[1].trim();
+    const meaning = translation || embeddedTranslation;
+    if (!meaning) return null;
+    const sentenceAnalysis = analysis && embeddedTranslation === meaning
+      ? analysis.replace(analysisTranslationLine, '').trim()
+      : analysis;
+    return { ...base, meaning, sentenceAnalysis: sentenceAnalysis || undefined, answerLanguage: targetLanguage };
+  }
+  const dictionaries = readDictionarySnapshots(record.analysis);
   const dictionaryEntry = dictionaries.find(
     (entry) => (entry.provider === 'free-dictionary' || entry.provider === 'wordnet') && entry.senses.some(
       (sense) => sense.definitions.some((definition) => definition.trim())
@@ -140,16 +153,6 @@ export function toPracticeCard(
       answerLanguage: languageTag(dictionary?.language),
       wordnet: dictionary?.provider === 'wordnet',
     };
-  }
-  // Older sentence analyses can contain a translation only inside the analysis.
-  if (kind === 'sentence') {
-    const extracted = record.analysis
-      ?.match(
-        /^(?:#{1,6}\s+)?(?:\*\*)?翻译(?:\*\*)?[：:](?:\*\*)?[ \t]*(?:\r?\n[ \t]*)?([^\r\n]+)/mu
-      )?.[1]
-      ?.trim();
-    if (extracted)
-      return { ...base, meaning: extracted, answerLanguage: targetLanguage };
   }
   return null;
 }

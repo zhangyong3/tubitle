@@ -394,6 +394,16 @@
 .tt-practice .meaning p {
   margin-top: 4px;
 }
+.tt-practice .meaning .context-translation {
+  margin-bottom: 12px;
+}
+.tt-practice .flash-analysis {
+  margin-top: 14px;
+  white-space: pre-wrap;
+  text-align: start;
+  font-size: 14px;
+  line-height: 1.65;
+}
 .tt-practice .flash-dictionary { text-align: start; }
 .tt-practice .flash-dictionary .tt-study-wordnet {
   border-top: 0;

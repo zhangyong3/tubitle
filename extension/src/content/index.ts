@@ -21,7 +21,8 @@ import { findSentenceIndex, navigationTargetIndex, type NavigationDirection } fr
 import { requestSubtitleTranslation } from "../shared/subtitle-translation";
 import { sendMessage } from "../shared/messaging";
 import { getSettings, updateSettings } from "../shared/settings";
-import { ANALYSIS_QUERY_KEY } from "../shared/analysis-stream";
+import { LEARNING_OWNER_KEY, type LearningOwner } from "../shared/learning-sync";
+import { analysisQueryKey } from "../shared/analysis-stream";
 import { normalizeDictionaryText } from "../shared/dictionary-lookup";
 import { speakDictionaryWord } from "../shared/dictionary-speech";
 import type {
@@ -498,14 +499,16 @@ async function studySentenceTranslation(videoId: string, id: string): Promise<vo
   const sentence = sentences.find((item) => item.id === id);
   if (!sentence) return;
   const version = loadVersion;
+  let owner: LearningOwner | undefined;
   try {
+    owner = await sendMessage<LearningOwner>({ type: "GET_LEARNING_OWNER" });
     const translation = await getSentenceTranslation(sentence, settings.provider, true);
     if (signal.aborted || !isCurrentCaptionLoad(version)) return;
     learningPanel.studyTranslation({
-      videoId, sentence, translation: translation || undefined, error: translation ? undefined : "这句没有可保存的译文"
+      owner, videoId, sentence, translation: translation || undefined, error: translation ? undefined : "这句没有可保存的译文"
     });
   } catch (error) {
-    if (!stopIfExtensionDisconnected(error) && !signal.aborted && isCurrentCaptionLoad(version)) learningPanel.studyTranslation({ videoId, sentence, error: errorMessage(error) });
+    if (!stopIfExtensionDisconnected(error) && owner !== undefined && !signal.aborted && isCurrentCaptionLoad(version)) learningPanel.studyTranslation({ owner, videoId, sentence, error: errorMessage(error) });
   }
 }
 
@@ -514,8 +517,9 @@ async function analyzeCurrentSentence(): Promise<void> {
   const sentence = sentences[activeIndex];
   if (!sentence) return;
   try {
+    const owner = await sendMessage<LearningOwner>({ type: "GET_LEARNING_OWNER" });
     await chrome.storage.local.set({
-      [ANALYSIS_QUERY_KEY]: {
+      [analysisQueryKey(owner)]: {
         sentence: sentence.text,
         panelId: learningPanel.analysisPanelId,
         sourceLanguage: sourceLanguage(sentence.text, captionLanguage) || undefined,
@@ -737,15 +741,37 @@ function finishCaptionPlayback(event: Event): boolean {
   return true;
 }
 
-const playbackActivity = new PlaybackActivity(async (activity, synchronize) => {
+let playbackOwner: LearningOwner | undefined;
+let playbackActivity: PlaybackActivity | undefined;
+
+function setPlaybackOwner(owner: LearningOwner | undefined): void {
+  if (owner === playbackOwner) return;
+  playbackOwner = owner;
+  // A pending sample may span a login change. Start a fresh playback interval.
+  playbackActivity = owner ? new PlaybackActivity(async (activity, synchronize) => {
+    if (stopIfExtensionDisconnected()) return;
+    try {
+      await chrome.runtime.sendMessage({ type: "LEARNING_ACTIVITY", owner, activity, synchronize });
+    } catch (error) {
+      stopIfExtensionDisconnected(error);
+    }
+  }) : undefined;
+}
+
+let ownerCheck = 0;
+function checkPlaybackOwner(): void {
   if (stopIfExtensionDisconnected()) return;
-  try {
-    await chrome.runtime.sendMessage({ type: "LEARNING_ACTIVITY", activity, synchronize });
-  } catch (error) {
+  const check = ++ownerCheck;
+  void sendMessage<LearningOwner>({ type: "GET_LEARNING_OWNER" }).then(owner => {
+    if (check === ownerCheck) setPlaybackOwner(owner);
+  }).catch(error => {
+    if (check === ownerCheck) setPlaybackOwner(undefined);
     stopIfExtensionDisconnected(error);
-  }
-});
-window.addEventListener("pagehide", () => playbackActivity.flush(true), pageEvents);
+  });
+}
+checkPlaybackOwner();
+window.addEventListener("focus", checkPlaybackOwner, pageEvents);
+window.addEventListener("pagehide", () => playbackActivity?.flush(true), pageEvents);
 
 function tick(timestamp: number): void {
   if (stopIfExtensionDisconnected()) return;
@@ -791,7 +817,7 @@ function tick(timestamp: number): void {
   learningPanel.setPlaybackActive(Boolean(panelVisible && video && !video.paused && !video.seeking && !video.ended &&
     video.playbackRate > 0 && video.readyState >= video.HAVE_FUTURE_DATA &&
     !video.closest(".ad-showing, .ad-interrupting")));
-  playbackActivity.update({
+  playbackActivity?.update({
     at: timestamp, position: (video?.currentTime ?? 0) * 1000, videoId: captionVideoId || "",
     sentenceId: sentences[activeIndex]?.id,
     playing: Boolean(captionSession && sentences.length > 0 && !positionPending && video && !video.paused && !video.seeking && !video.ended &&
@@ -833,6 +859,11 @@ window.addEventListener("keydown", handleShortcut, mediaEvents);
 window.addEventListener("keyup", handleShortcutRelease, mediaEvents);
 window.addEventListener("blur", () => { ownsSpacePress = false; }, pageEvents);
 chrome.storage.onChanged.addListener((changes, area) => {
+  const ownerChange = changes[LEARNING_OWNER_KEY];
+  if (area === "local" && ownerChange && ownerChange.oldValue !== ownerChange.newValue) {
+    ownerCheck++;
+    setPlaybackOwner(ownerChange.newValue as LearningOwner | undefined);
+  }
   if (area !== "local" || !settings || stopIfExtensionDisconnected()) return;
   const accountChange = changes[SYNC_STATE_KEY];
   if (accountChange?.oldValue?.account?.userId !== accountChange?.newValue?.account?.userId) {

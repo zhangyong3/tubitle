@@ -15,9 +15,13 @@
     <link rel="stylesheet" href="app.css" />
     <script src="shared-panel.js" defer></script>
     <script src="watch-tools.js" defer></script>
+    <script src="auth.js" defer></script>
     <script src="app.js" defer></script>
   </head>
-  <body>
+  <body class="auth-active">
+    <section id="auth" aria-labelledby="auth-title">
+      <p id="auth-title" class="auth-loading" role="status">正在检查登录状态…</p>
+    </section>
     <header id="bar"></header>
     <main id="main" tabindex="-1"></main>
     <div id="footer"></div>

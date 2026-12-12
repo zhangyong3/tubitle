@@ -1,4 +1,6 @@
 export const SYNC_STATE_KEY = 'learningSyncStateV2';
+export const LEARNING_OWNER_KEY = 'learningOwner';
+export type LearningOwner = string | null; // null is a verified signed-out session
 export const SYNC_ALARM = 'learning-sync';
 declare const __TUBITLE_SITE_URL__: string | undefined;
 // Set by the release build; local development requires no user configuration.
@@ -18,6 +20,7 @@ export interface SyncRecord {
   startSeconds: number;
 }
 export interface SyncStatus {
+  owner?: LearningOwner;
   today?: import("./learning-activity").DailyLearningStats;
   connected: boolean;
   name?: string;

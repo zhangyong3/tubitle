@@ -502,6 +502,8 @@ export async function claim(id: string, now = new Date()) {
       leaseToken: token,
       leaseUntil: new Date(now.getTime() + 150000),
       status: 'working',
+      errorCode: null,
+      retryAt: null,
     })
     .where(
       and(

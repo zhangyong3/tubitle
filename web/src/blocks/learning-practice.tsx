@@ -21,6 +21,7 @@ import { useTheme } from 'next-themes';
 import { useSession } from '@/core/auth/client';
 import { Link } from '@/core/i18n/navigation';
 import { apiGet, apiPost } from '@/lib/api-client';
+import { localizeAnalysisHeadings } from '@/lib/analysis-headings';
 import { formatVideoTime } from '@/lib/learning';
 import {
   practiceRatings,
@@ -718,13 +719,24 @@ function Flashcards({
                 )}
               {flipped && (
                 <div className="meaning">
-                  {!hasRepeatedMeaning && <strong dir="auto" lang={card.answerLanguage ?? undefined}>{card.meaning}</strong>}
-                  {dictionary && <div className="flash-dictionary"><SavedDictionarySource source={dictionary} /></div>}
                   {card.contextTranslation && (
-                    <p className="small muted" dir="auto">
+                    <p className="context-translation small muted" dir="auto">
                       {card.contextTranslation}
                     </p>
                   )}
+                  {!hasRepeatedMeaning && <strong dir="auto" lang={card.answerLanguage ?? undefined}>{card.meaning}</strong>}
+                  {card.sentenceAnalysis && (
+                    <div className="flash-analysis" dir="auto" lang={card.answerLanguage ?? undefined}>
+                      {localizeAnalysisHeadings(card.sentenceAnalysis, {
+                        翻译: m['tubitle.library.analysis.translation'](),
+                        结构: m['tubitle.library.analysis.structure'](),
+                        词汇: m['tubitle.library.analysis.vocabulary'](),
+                        短语: m['tubitle.library.analysis.phrases'](),
+                        语境背景: m['tubitle.library.analysis.context'](),
+                      })}
+                    </div>
+                  )}
+                  {dictionary && <div className="flash-dictionary"><SavedDictionarySource source={dictionary} /></div>}
                   {card.wordnet && (
                     <p className="small muted">
                       <a href={WORDNET_TERMS} target="_blank" rel="noreferrer">

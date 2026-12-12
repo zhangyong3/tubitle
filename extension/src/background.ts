@@ -1,4 +1,4 @@
-import { requestAccountAiSubtitles } from "./learning-sync";
+import { refreshAccount, flushTargetLanguage, queueTargetLanguage, requestAccountAiSubtitles } from "./learning-sync";
 import { readAnalysisResponse } from "./shared/read-analysis";
 import { handleInstallStatus } from "./shared/install-status";
 import { requestSentenceAnalysis } from "./analysis-provider";
@@ -8,7 +8,7 @@ import { SYNC_ALARM } from "./shared/learning-sync";
 import { sourceLanguage, shouldSkipTranslation } from "./shared/languages";
 import { getSettings, updateSettings } from "./shared/settings";
 import type { ExtensionMessage, MessageResponse, TranslationProvider } from "./shared/types";
-import { ANALYSIS_QUERY_KEY, type AnalysisStreamRequest } from "./shared/analysis-stream";
+import { analysisQueryKey, type AnalysisStreamRequest } from "./shared/analysis-stream";
 import { cacheTranslation, getCachedTranslation } from "./background-cache";
 import { getTubitleModel, MicrosoftRateLimitError, requestAnalysis, translateLocally } from "./local-providers";
 import { SmoothRateLimit } from "./shared/smooth-rate-limit";
@@ -303,11 +303,20 @@ chrome.runtime.onMessage.addListener((message: ExtensionMessage, _sender, sendRe
       }
       switch (message.type) {
         case "AI_SUBTITLES": sendResponse({ ok: true, data: await requestAccountAiSubtitles(message.request) }); break;
-        case "LEARNING_ACTIVITY": if (_sender.tab?.id !== undefined) learningTabs.add(_sender.tab.id); await recordLearningActivity(message.activity); if (message.synchronize) await syncLearningActivity(true); sendResponse({ ok: true, data: null }); break;
+        case "LEARNING_ACTIVITY": {
+          if (_sender.tab?.id !== undefined) learningTabs.add(_sender.tab.id);
+          if (message.owner && (await refreshAccount().catch(() => undefined))?.userId === message.owner) {
+            await recordLearningActivity(message.activity, message.owner);
+            if (message.synchronize) await syncLearningActivity(true);
+          }
+          sendResponse({ ok: true, data: null });
+          break;
+        }
         case "CHECK_TRANSCRIPT_PDF_ACCESS": sendResponse({ ok: true, data: await requireTranscriptPdfAccess() }); break;
         case "CHARGE_TRANSCRIPT_PDF": await chargeTranscriptPdf(message.userId, message.requestId, message.videoId ? { videoId: message.videoId, videoTitle: message.videoTitle || "" } : undefined); sendResponse({ ok: true, data: null }); break;
+        case "GET_LEARNING_OWNER": sendResponse({ ok: true, data: (await refreshAccount())?.userId ?? null }); break;
         case "LEARNING_SYNC_STATUS": sendResponse({ ok: true, data: await syncStatus(message.cached) }); break;
-        case "LEARNING_SYNC_ENQUEUE": await enqueueLearning(message.record); sendResponse({ ok: true, data: null }); break;
+        case "LEARNING_SYNC_ENQUEUE": await enqueueLearning(message.record, message.owner); sendResponse({ ok: true, data: null }); break;
         case "OPEN_TRANSLATION_SETTINGS":
           await chrome.tabs.create({ url: chrome.runtime.getURL("options.html#services") });
           sendResponse({ ok: true, data: null });
@@ -332,8 +341,9 @@ chrome.runtime.onMessage.addListener((message: ExtensionMessage, _sender, sendRe
         case "OPEN_ANALYSIS": {
           const sentence = message.sentence.trim();
           if (!sentence) throw new Error("当前没有可解析的句子");
+          const owner = (await refreshAccount())?.userId ?? null;
           const { targetLanguage } = await getSettings();
-          await chrome.storage.local.set({ [ANALYSIS_QUERY_KEY]: { sentence, targetLanguage, requestId: crypto.randomUUID(), createdAt: Date.now() } });
+          await chrome.storage.local.set({ [analysisQueryKey(owner)]: { sentence, targetLanguage, requestId: crypto.randomUUID(), createdAt: Date.now() } });
           sendResponse({ ok: true, data: null });
           break;
         }
@@ -392,7 +402,7 @@ async function streamAnalysis(request: AnalysisStreamRequest, signal: AbortSigna
   const settings = await getSettings();
   const response = await requestSentenceAnalysis(request.sentence, request.requestId || crypto.randomUUID(), {
     ...settings, targetLanguage: request.targetLanguage || settings.targetLanguage
-  }, signal, request.videoId ? { videoId: request.videoId, videoTitle: request.videoTitle || "" } : undefined);
+  }, signal, request.videoId ? { videoId: request.videoId, videoTitle: request.videoTitle || "" } : undefined, request.owner);
   await readAnalysisResponse(response, (delta) => emit({ delta }), signal);
   emit({ done: true });
 }
@@ -406,9 +416,14 @@ async function scheduleLearningSync(resumeActivity = false) {
   await chrome.alarms.create("history-retention", { periodInMinutes: 60 });
   await cleanHistory();
   await flushLearning();
+  await flushTargetLanguage();
   if (resumeActivity) await syncLearningActivity();
 }
-chrome.alarms.onAlarm.addListener((alarm) => { if (alarm.name === SYNC_ALARM) void flushLearning().catch(() => undefined); });
+chrome.alarms.onAlarm.addListener((alarm) => {
+  if (alarm.name !== SYNC_ALARM) return;
+  void flushLearning().catch(() => undefined);
+  void flushTargetLanguage().catch(() => undefined);
+});
 chrome.runtime.onStartup.addListener(() => { void scheduleLearningSync(true).catch(() => undefined); });
 chrome.runtime.onInstalled.addListener(({ reason }) => {
   void getSettings().catch(() => undefined);
@@ -422,6 +437,10 @@ void scheduleLearningSync().catch(() => undefined);
 chrome.alarms.onAlarm.addListener((alarm) => { if (alarm.name === "history-retention") void cleanHistory().catch(() => undefined); });
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === "local" && changes.settings && changes.settings.newValue?.historyRetentionDays !== changes.settings.oldValue?.historyRetentionDays) void cleanHistory().catch(() => undefined);
+  const previous = changes.settings?.oldValue?.targetLanguage;
+  const current = changes.settings?.newValue?.targetLanguage;
+  if (area === "local" && previous && current && current !== previous)
+    void queueTargetLanguage(current).catch(() => undefined);
 });
 
 chrome.alarms.onAlarm.addListener(alarm => {

@@ -130,7 +130,12 @@ export function guessLocaleFromAcceptLanguage(
   acceptLanguage: string | undefined
 ) {
   if (!acceptLanguage) return '';
-  const first = acceptLanguage.split(',')[0]?.trim() ?? '';
-  const lang = first.split('-')[0]?.trim() ?? '';
-  return lang.replace(/[^\w-]/g, '').slice(0, 10);
+  const first = acceptLanguage.split(',')[0]?.split(';')[0]?.trim();
+  if (!first) return '';
+  try {
+    const [locale] = Intl.getCanonicalLocales(first);
+    return locale.length <= 20 ? locale : locale.split('-')[0];
+  } catch {
+    return '';
+  }
 }

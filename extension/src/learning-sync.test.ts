@@ -25,9 +25,41 @@ beforeEach(() => {
 });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 describe('automatic session sync', () => {
+  it('retries the latest target language for its original account after an offline change', async () => {
+    account = { userId: 'alice', name: 'Alice' };
+    offlineUpload = true;
+    let sync = await import('./learning-sync');
+    await sync.queueTargetLanguage('fr');
+    await sync.queueTargetLanguage('zh-TW');
+    expect(stored[SYNC_STATE_KEY]).toMatchObject({ pendingTargetLanguage: 'zh-TW' });
+    vi.resetModules();
+    sync = await import('./learning-sync');
+    offlineUpload = false;
+    request.mockClear();
+    await sync.flushTargetLanguage();
+    const [url, init] = request.mock.calls[0]!;
+    expect(url).toBe(`${TUBITLE_SITE_URL}/api/extension/preferences`);
+    expect(init?.headers).toMatchObject({ 'X-Tubitle-Account': 'alice' });
+    expect(JSON.parse(String(init?.body))).toEqual({ targetLanguage: 'zh-TW' });
+    expect((stored[SYNC_STATE_KEY] as { pendingTargetLanguage?: string }).pendingTargetLanguage).toBeUndefined();
+  });
+  it('never uploads a queued target language to a different signed-in account', async () => {
+    account = { userId: 'alice', name: 'Alice' };
+    offlineUpload = true;
+    const sync = await import('./learning-sync');
+    await sync.queueTargetLanguage('fr');
+    account = { userId: 'bob', name: 'Bob' };
+    offlineUpload = false;
+    request.mockClear();
+    await sync.flushTargetLanguage();
+    expect(request.mock.calls.filter(([, init]) => init?.method === 'POST').map(([, init]) => init?.headers))
+      .toEqual([expect.objectContaining({ 'X-Tubitle-Account': 'alice' })]);
+    expect(stored[SYNC_STATE_KEY]).toMatchObject({ account: { userId: 'bob' } });
+    expect((stored[SYNC_STATE_KEY] as { pendingTargetLanguage?: string }).pendingTargetLanguage).toBeUndefined();
+  });
   it('keeps anonymous queries local and never backfills them after login', async () => {
     const sync = await import('./learning-sync');
-    await sync.enqueueLearning(record);
+    await sync.enqueueLearning(record, 'alice');
     expect((await sync.syncStatus()).pending).toBe(0);
     account = { userId: 'alice', name: 'Alice' };
     await sync.flushLearning();
@@ -36,7 +68,7 @@ describe('automatic session sync', () => {
   it('uploads after website login with cookies and a server-checked queue owner', async () => {
     account = { userId: 'alice', name: 'Alice' };
     const sync = await import('./learning-sync');
-    await sync.enqueueLearning(record); await sync.flushLearning();
+    await sync.enqueueLearning(record, 'alice'); await sync.flushLearning();
     const [, init] = request.mock.calls.find(([, init]) => init?.method === 'POST')!;
     expect(init?.credentials).toBe('include');
     expect(init?.headers).toMatchObject({ 'X-Tubitle-Account': 'alice', 'X-Tubitle-Extension': '1' });
@@ -46,7 +78,7 @@ describe('automatic session sync', () => {
   it('preserves a failed upload across worker restarts and retries its stable key', async () => {
     account = { userId: 'alice', name: 'Alice' }; offlineUpload = true;
     let sync = await import('./learning-sync');
-    await sync.enqueueLearning(record); await sync.flushLearning();
+    await sync.enqueueLearning(record, 'alice'); await sync.flushLearning();
     expect((await sync.syncStatus()).pending).toBe(1);
     vi.resetModules(); sync = await import('./learning-sync'); offlineUpload = false;
     await sync.flushLearning();
@@ -54,23 +86,41 @@ describe('automatic session sync', () => {
     const uploads = request.mock.calls.filter(([, init]) => init?.method === 'POST');
     expect(uploads.every(([, init]) => JSON.parse(init!.body as string).clientRecordId === record.clientRecordId)).toBe(true);
   });
-  it('stops on logout and discards the old account queue on account switch', async () => {
+  it('holds unsynced records for their owner across account switches', async () => {
     account = { userId: 'alice', name: 'Alice' }; offlineUpload = true;
     const sync = await import('./learning-sync');
-    await sync.enqueueLearning(record); await sync.flushLearning();
+    await sync.enqueueLearning(record, 'alice'); await sync.flushLearning();
     expect((await sync.syncStatus()).pending).toBe(1);
+
     account = { userId: 'bob', name: 'Bob' }; offlineUpload = false;
-    request.mockClear(); await sync.flushLearning();
-    expect((stored[SYNC_STATE_KEY] as {queue: unknown[]}).queue).toEqual([]);
+    expect(await sync.syncStatus()).toMatchObject({ owner: 'bob', pending: 0, today: { sentences: 0, durationMs: 0 } });
+    request.mockClear();
+    await sync.enqueueLearning({ ...record, analysis: 'late definition' }, 'alice');
+    await sync.flushLearning();
+    expect(request.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false);
+
     account = undefined;
-    expect(await sync.syncStatus()).toMatchObject({ connected: false, pending: 0 });
-  });
-  it('rejects an upload if the cookie account changes after validation', async () => {
+    expect(await sync.syncStatus()).toMatchObject({ owner: null, connected: false, pending: 0 });
     account = { userId: 'alice', name: 'Alice' };
-    request.mockImplementation(async (_url, init) => init?.method === 'GET' ? ok(account) : new Response('{}', { status: 401 }));
+    expect(await sync.syncStatus()).toMatchObject({ owner: 'alice', pending: 1 });
+    await sync.flushLearning();
+    expect(request.mock.calls.find(([, init]) => init?.method === 'POST')?.[1]?.headers)
+      .toMatchObject({ 'X-Tubitle-Account': 'alice' });
+    expect((await sync.syncStatus()).pending).toBe(0);
+  });
+  it('keeps the queue with its original owner if cookies change during upload', async () => {
+    account = { userId: 'alice', name: 'Alice' };
+    request.mockImplementation(async (_url, init) => {
+      if (init?.method === 'GET') return ok(account);
+      account = { userId: 'bob', name: 'Bob' };
+      return new Response('{}', { status: 401 });
+    });
     const sync = await import('./learning-sync');
-    await sync.enqueueLearning(record); await sync.flushLearning();
-    expect((stored[SYNC_STATE_KEY] as {queue: unknown[]}).queue).toEqual([]);
+    await sync.enqueueLearning(record, 'alice'); await sync.flushLearning();
+    expect(stored[SYNC_STATE_KEY]).toMatchObject({
+      account: { userId: 'bob' }, queue: [],
+      inactive: { 'account:alice': { queue: [record] } },
+    });
   });
   it('removes legacy manual credentials without uploading their old queue', async () => {
     stored.learningSyncState = { connection: { token: 'old-secret' }, queue: [record] };
@@ -78,6 +128,14 @@ describe('automatic session sync', () => {
     const sync = await import('./learning-sync');
     await sync.flushLearning();
     expect(stored.learningSyncState).toBeUndefined();
+    expect(request.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false);
+  });
+  it('does not send a queued sentence analysis under another account', async () => {
+    account = { userId: 'bob', name: 'Bob' };
+    const sync = await import('./learning-sync');
+    const signal = new AbortController().signal;
+    await expect(sync.requestAccountAnalysis('Hello.', 'analysis-a', signal, 'zh', undefined, 'alice'))
+      .rejects.toThrow('账户已切换');
     expect(request.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false);
   });
   it('provides login and upgrade actions using the configured website', async () => {
@@ -217,14 +275,16 @@ describe('daily learning totals in the account bar', () => {
     const sync = await import('./learning-sync');
     const { learningDay } = await import('./shared/learning-activity');
     const activity = { day: learningDay(), sentences: 3, durationMs: 15000 };
-    await sync.recordLearningActivity(activity);
+    await sync.recordLearningActivity(activity, 'alice');
     account = { userId: 'alice', name: 'Alice' };
     expect((await sync.syncStatus()).today).toEqual({ sentences: 0, durationMs: 0 });
-    await sync.recordLearningActivity(activity);
+    await sync.recordLearningActivity(activity, 'alice');
     expect((await sync.syncStatus()).today).toEqual({ sentences: 3, durationMs: 15000 });
     account = { userId: 'bob', name: 'Bob' };
     expect((await sync.syncStatus()).today).toEqual({ sentences: 0, durationMs: 0 });
-    await sync.recordLearningActivity({ ...activity, sentences: 1 });
+    await sync.recordLearningActivity(activity, 'alice'); // Alice's delayed batch arrives after Bob's login.
+    expect((await sync.syncStatus()).today).toEqual({ sentences: 0, durationMs: 0 });
+    await sync.recordLearningActivity({ ...activity, sentences: 1 }, 'bob');
     account = { userId: 'alice', name: 'Alice' };
     expect((await sync.syncStatus()).today).toEqual({ sentences: 3, durationMs: 15000 });
   });
@@ -277,9 +337,9 @@ it('keeps enriched dictionary payloads queued when an older upload finishes', as
     }
     return base(url, init);
   });
-  await sync.enqueueLearning(record);
+  await sync.enqueueLearning(record, 'alice');
   await vi.waitFor(() => expect(uploads).toHaveLength(1));
-  await sync.enqueueLearning({ ...record, analysis: 'saved dictionary content' });
+  await sync.enqueueLearning({ ...record, analysis: 'saved dictionary content' }, 'alice');
   release();
   await sync.flushLearning();
   expect(uploads).toHaveLength(2);
@@ -297,7 +357,7 @@ for (const queued of [false, true]) {
     ]) };
     if (queued) stored[SYNC_STATE_KEY] = { account, queue: [mixed] };
     const sync = await import('./learning-sync');
-    if (!queued) await sync.enqueueLearning(mixed);
+    if (!queued) await sync.enqueueLearning(mixed, 'alice');
     await sync.flushLearning();
     const uploads = request.mock.calls.filter(([, init]) => init?.method === 'POST');
     expect(uploads).toHaveLength(1);
@@ -344,7 +404,7 @@ it('shows library quota messages and retains the unsynced record for a later ret
   account = { userId: 'alice', name: 'Alice' };
   request.mockImplementation(async (_url, init) => init?.method === 'GET' ? ok(account) : Response.json({code: -1, message: '免费版每天可新增 5 条学习库记录，请明日再试或升级 Pro'}, {status: 403}));
   const sync = await import('./learning-sync');
-  await sync.enqueueLearning(record);
+  await sync.enqueueLearning(record, 'alice');
   await sync.flushLearning();
   expect(await sync.syncStatus()).toMatchObject({pending: 1, error: '免费版每天可新增 5 条学习库记录，请明日再试或升级 Pro'});
 });
@@ -358,7 +418,7 @@ it('keeps playback updates and repeated account-bar polling local until the ten-
   request.mockClear();
   for(let i=0;i<40;i++) {
     vi.advanceTimersByTime(15000);
-    await sync.recordLearningActivity({day:learningDay(),sentences:1,durationMs:15000});
+    await sync.recordLearningActivity({day:learningDay(),sentences:1,durationMs:15000}, 'alice');
     expect(await sync.syncStatus(true)).toMatchObject({connected:true});
   }
   expect(request).not.toHaveBeenCalled();
@@ -380,7 +440,7 @@ it('preserves failed activity uploads across worker restarts and retries with st
   const {learningDay}=await import('./shared/learning-activity');
   account={userId:'alice',name:'Alice'};
   await sync.refreshAccount();
-  await sync.recordLearningActivity({day:learningDay(),sentences:2,durationMs:15000});
+  await sync.recordLearningActivity({day:learningDay(),sentences:2,durationMs:15000}, 'alice');
   request.mockRejectedValue(new Error('offline'));
   await sync.syncLearningActivity();
   const first = request.mock.calls.at(-1)![1]!.body;
@@ -398,12 +458,12 @@ it('does not let a completed upload discard playback accumulated while it was in
   const {learningDay}=await import('./shared/learning-activity');
   account={userId:'alice',name:'Alice'};
   await sync.refreshAccount();
-  await sync.recordLearningActivity({day:learningDay(),sentences:1,durationMs:10000});
+  await sync.recordLearningActivity({day:learningDay(),sentences:1,durationMs:10000}, 'alice');
   let release!: (response:Response)=>void;
   request.mockImplementation(async()=>new Promise<Response>(resolve=>{release=resolve;}));
   const upload=sync.syncLearningActivity();
   await vi.waitFor(()=>expect(request.mock.calls.some(([,init])=>init?.method==='POST')).toBe(true));
-  await sync.recordLearningActivity({day:learningDay(),sentences:1,durationMs:10000});
+  await sync.recordLearningActivity({day:learningDay(),sentences:1,durationMs:10000}, 'alice');
   release(ok(account)); await upload;
   request.mockImplementation(async()=>ok(account));
   await sync.syncLearningActivity();
@@ -429,7 +489,7 @@ it('bounds unsynced offline playback statistics to seven UTC days', async () => 
   offlineUpload = true;
   for (let day = 0; day < 40; day++) {
     vi.setSystemTime(start + day * 86400000);
-    await sync.recordLearningActivity({day:new Date().toISOString().slice(0,10),sentences:1,durationMs:1000});
+    await sync.recordLearningActivity({day:new Date().toISOString().slice(0,10),sentences:1,durationMs:1000}, 'retention-check');
   }
   const state = stored[SYNC_STATE_KEY] as {activity:Record<string,unknown>};
   expect(Object.keys(state.activity)).toHaveLength(7);

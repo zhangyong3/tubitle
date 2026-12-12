@@ -8,6 +8,7 @@ import {
   podcastEpisode,
   podcastPreference,
   podcastSource,
+  user,
 } from '@/config/db/schema';
 import { getAllConfigs } from '@/modules/config/service';
 import * as service from '@/modules/podcasts/service';
@@ -21,6 +22,7 @@ import {
 } from '@/lib/podcast';
 import { sqlTime } from '@/lib/podcast-db';
 
+import { sendPodcastReadyEmail } from './notification';
 import { generateScript, synthesize, ttsLanguage } from './provider';
 import {
   deleteEpisodeAudio,
@@ -48,6 +50,7 @@ export async function runEpisode(
 ) {
   const row = await service.claim(id);
   if (!row) return;
+  let readyEpisode: { id: string; title: string; durationMs: number };
   try {
     ttsLanguage(row.sourceLanguage);
     ttsLanguage(row.translationLanguage);
@@ -111,6 +114,7 @@ export async function runEpisode(
     if (duration <= 0 || duration > 360000)
       throw new Error('AUDIO_DURATION_OUT_OF_RANGE');
     await service.publish(row, script, manifest);
+    readyEpisode = { id, title: script.title, durationMs: duration };
   } catch (error) {
     const code = error instanceof Error ? error.message : 'GENERATION_FAILED';
     const safe = /^[A-Z_]{3,60}$/.test(code) ? code : 'GENERATION_FAILED';
@@ -137,6 +141,27 @@ export async function runEpisode(
         retryAt: new Date(Date.now() + 60000 * 2 ** row.attempts),
       })
       .catch(() => undefined);
+    return;
+  }
+
+  if (config.resend_api_key && config.resend_sender_email) {
+    try {
+      const [recipient] = await db()
+        .select({ email: user.email, locale: user.locale })
+        .from(user)
+        .where(eq(user.id, row.userId));
+      if (recipient) {
+        const result = await sendPodcastReadyEmail(
+          config,
+          recipient,
+          readyEpisode
+        );
+        if (result?.success === false)
+          console.warn('[podcast] ready email rejected', id);
+      }
+    } catch {
+      console.warn('[podcast] ready email failed', id);
+    }
   }
 }
 export async function cleanupEpisode(

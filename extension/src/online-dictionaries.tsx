@@ -7,6 +7,7 @@ import { customDictionaryUrl, parseCustomDictionaryUrl, type CustomDictionary } 
 import { FREE_DICTIONARY_LICENSE, FREE_DICTIONARY_NAME, FREE_DICTIONARY_SITE } from './shared/free-dictionary';
 import { languageFamily } from './shared/languages';
 import { DEFAULT_ONLINE_DICTIONARY, ONLINE_DICTIONARIES, dictionaryQueryLanguage, dictionaryUrl, lookupDictionaryWithFallback, type OnlineDictionary, type OnlineDictionaryResult } from './shared/online-dictionaries';
+import type { LearningOwner } from './shared/learning-sync';
 import { saveWordNetLookup } from './shared/sidebar-history';
 import { WORDNET_NAME, WORDNET_TERMS, WORDNET_LICENSE, PRINCETON_LICENSE } from './shared/wordnet';
 import { lookupWiktionaryRecording, type WiktionaryRecording } from './shared/wiktionary-audio';
@@ -18,7 +19,7 @@ interface State {
   translationError?: string;
   recording?: WiktionaryRecording | null;
 }
-export function OnlineDictionaries({word,language,targetLanguage,providers,customDictionaries = [],offlineConfigured,historyDays,recordId}:{word:string;language:string;targetLanguage:string;providers:OnlineDictionary[];customDictionaries?:CustomDictionary[];offlineConfigured?:boolean;historyDays:number;recordId?:string}) {
+export function OnlineDictionaries({word,language,targetLanguage,providers,customDictionaries = [],offlineConfigured,historyDays,recordId,owner}:{word:string;language:string;targetLanguage:string;providers:OnlineDictionary[];customDictionaries?:CustomDictionary[];offlineConfigured?:boolean;historyDays:number;recordId?:string;owner?:LearningOwner}) {
   const [states,setStates]=useState<Partial<Record<OnlineDictionary,State>>>({});
   const [retry,setRetry]=useState(0);
   const [failedPopupHref, setFailedPopupHref] = useState("");
@@ -36,8 +37,8 @@ export function OnlineDictionaries({word,language,targetLanguage,providers,custo
           phonetics: raw.phonetics?.map(text => text.slice(0, 200)),
           senses: raw.senses,
         } : undefined;
-        const savedFreeDictionary = recordId && freeDictionarySnapshot
-          ? persistDictionarySnapshot(word, freeDictionarySnapshot, historyDays, recordId).catch(() => undefined)
+        const savedFreeDictionary = recordId && owner !== undefined && freeDictionarySnapshot
+          ? persistDictionarySnapshot(word, freeDictionarySnapshot, historyDays, recordId, owner).catch(() => undefined)
           : undefined;
         if (provider === 'free-dictionary' && raw.sourceUrl && raw.sourceLanguageName) {
           void lookupWiktionaryRecording(raw.sourceUrl, raw.sourceLanguageName, controller.signal)
@@ -46,14 +47,14 @@ export function OnlineDictionaries({word,language,targetLanguage,providers,custo
               if (!controller.signal.aborted) setStates(current => ({ ...current, [provider]: { ...current[provider], recording: recording ?? null } }));
             });
         }
-        if (provider === 'wordnet') void saveWordNetLookup(word, raw, historyDays).catch(() => undefined);
+        if (provider === 'wordnet' && recordId && owner !== undefined) void saveWordNetLookup(recordId, word, raw, historyDays, owner).catch(() => undefined);
         // English Wiktionary defines words in English, including entries for other languages.
         const { result: localized, translationError } = await presentDictionaryResult(raw, targetLanguage, controller.signal, {
           glossLanguage: provider === 'wordnet' || provider === 'free-dictionary' ? 'en' : undefined,
         });
         controller.signal.throwIfAborted();
         setStates(current => ({ ...current, [provider]: { ...current[provider], localized, translationError } }));
-        if (recordId && freeDictionarySnapshot) {
+        if (recordId && owner !== undefined && freeDictionarySnapshot) {
           const senses = freeDictionarySnapshot.senses.map((sense, senseIndex) => ({
             ...sense,
             definitionTranslations: sense.definitions.map((definition, index) => {
@@ -66,14 +67,14 @@ export function OnlineDictionaries({word,language,targetLanguage,providers,custo
             controller.signal.throwIfAborted();
             await persistDictionarySnapshot(word, {
               ...freeDictionarySnapshot, translationLanguage: targetLanguage, senses,
-            }, historyDays, recordId).catch(() => undefined);
+            }, historyDays, recordId, owner).catch(() => undefined);
           }
         }
-        if (provider !== 'free-dictionary' && recordId && (provider === 'wordnet' || !translationError)) {
+        if (provider !== 'free-dictionary' && recordId && owner !== undefined && (provider === 'wordnet' || !translationError)) {
           const result = provider === 'wordnet' ? raw : localized;
           const name = ONLINE_DICTIONARIES.find(([id]) => id === provider)![1];
           const senses = result.senses.slice(0, 6).map(sense => ({ partOfSpeech: sense.partOfSpeech, definitions: sense.definitions.slice(0, 3).map(text => text.slice(0, 300)), examples: sense.examples.slice(0, 1).map(text => text.slice(0, 300)) }));
-          await persistDictionarySnapshot(word, { provider, name, language: provider === "wordnet" ? "en" : targetLanguage, lemma: result.lemma, phonetics: result.phonetics?.map(text => text.slice(0, 200)), senses }, historyDays, recordId).catch(() => undefined);
+          await persistDictionarySnapshot(word, { provider, name, language: provider === "wordnet" ? "en" : targetLanguage, lemma: result.lemma, phonetics: result.phonetics?.map(text => text.slice(0, 200)), senses }, historyDays, recordId, owner).catch(() => undefined);
         }
       })().catch(error => {
         if (!controller.signal.aborted && !(error instanceof DOMException && error.name === 'AbortError')) {
@@ -82,7 +83,7 @@ export function OnlineDictionaries({word,language,targetLanguage,providers,custo
       });
     }
     return ()=>controller.abort();
-  },[word,language,targetLanguage,providers,historyDays,retry,recordId]);
+  },[word,language,targetLanguage,providers,historyDays,retry,recordId,owner]);
   const customLinks = customDictionaries.flatMap(({ id, name, url }) => {
     const template = parseCustomDictionaryUrl(url);
     return template && name.trim() ? [{ id, name: name.trim(), href: customDictionaryUrl(template, word), host: template.host }] : [];

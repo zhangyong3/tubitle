@@ -8,12 +8,13 @@ vi.mock('./shared/service-mode', async (importOriginal) => ({
   ...await importOriginal<typeof import('./shared/service-mode')>(), TUBITLE_SUBTITLE_SERVICE_ENABLED: true,
 }));
 
-const platform = vi.hoisted(() => ({ discover: vi.fn(), translate: vi.fn(), activity: vi.fn(), syncActivity: vi.fn() }));
+const platform = vi.hoisted(() => ({ refreshAccount: vi.fn(), discover: vi.fn(), translate: vi.fn(), activity: vi.fn(), syncActivity: vi.fn(), queueTargetLanguage: vi.fn() }));
 
 vi.mock("./learning-sync", () => ({
   getAccountTranslationSelection: platform.discover, requestAccountTranslation: platform.translate,
-  recordLearningActivity: platform.activity, syncLearningActivity: platform.syncActivity,
+  refreshAccount: platform.refreshAccount, recordLearningActivity: platform.activity, syncLearningActivity: platform.syncActivity,
   syncStatus: async () => ({ connected: false, pending: 0 }), flushLearning: async () => undefined,
+  flushTargetLanguage: async () => undefined, queueTargetLanguage: platform.queueTargetLanguage,
   enqueueLearning: async () => undefined, requestAccountAnalysis: vi.fn(), AnalysisAccessError: class extends Error {},
 }));
 
@@ -35,6 +36,7 @@ describe("subtitle translation from the extension background", () => {
   let targetLanguage: string;
   let alarmListeners: Array<(alarm: {name:string}) => void>;
   let removedListeners: Array<(tabId:number) => void>;
+  let onStorageChanged: (changes: Record<string, chrome.storage.StorageChange>, area: string) => void;
   let onInstalled: (details: { reason: string }) => void;
   const createTab = vi.fn();
   const createAlarm = vi.fn();
@@ -43,8 +45,10 @@ describe("subtitle translation from the extension background", () => {
     alarmListeners = []; removedListeners = [];
     createAlarm.mockReset().mockResolvedValue(undefined);
     createTab.mockReset().mockResolvedValue(undefined);
+    platform.refreshAccount.mockReset().mockResolvedValue({ userId: "alice", name: "Alice" });
     platform.activity.mockReset().mockResolvedValue(undefined);
     platform.syncActivity.mockReset().mockResolvedValue(undefined);
+    platform.queueTargetLanguage.mockReset().mockResolvedValue(undefined);
     mode = "custom";
     targetLanguage = "zh";
     cache.rows.clear();
@@ -92,7 +96,7 @@ describe("subtitle translation from the extension background", () => {
           };
         }
       },
-      storage: { onChanged: { addListener() {} }, local: { get: async () => ({ settings: { ...DEFAULT_SETTINGS, targetLanguage, serviceMode: mode, provider: mode === "tubitle" ? "hy-mt-local" : "microsoft", microsoftTranslatorKey: "test-key" } }) } }
+      storage: { onChanged: { addListener: (handler: typeof onStorageChanged) => { onStorageChanged = handler; } }, local: { get: async () => ({ settings: { ...DEFAULT_SETTINGS, targetLanguage, serviceMode: mode, provider: mode === "tubitle" ? "hy-mt-local" : "microsoft", microsoftTranslatorKey: "test-key" } }) } }
     });
     await import("./background");
   });
@@ -110,6 +114,13 @@ describe("subtitle translation from the extension background", () => {
     expect(createTab).toHaveBeenCalledWith({ url: "chrome-extension://qa-extension/options.html#services" });
   });
 
+  it("uploads changes to the saved target language without uploading defaults", () => {
+    onStorageChanged({ settings: { newValue: { targetLanguage: "en" } } }, "local");
+    onStorageChanged({ settings: { oldValue: { targetLanguage: "en" }, newValue: { targetLanguage: "en", uiLanguage: "ja" } } }, "local");
+    onStorageChanged({ settings: { oldValue: { targetLanguage: "en" }, newValue: { targetLanguage: "fr" } } }, "local");
+    expect(platform.queueTargetLanguage).toHaveBeenCalledExactlyOnceWith("fr");
+  });
+
   it("syncs playback every ten minutes and on YouTube exit, rather than on worker wake or the one-minute record timer", async () => {
     await vi.waitFor(() => expect(createAlarm).toHaveBeenCalledWith('learning-activity-sync', {periodInMinutes:10}));
     expect(platform.syncActivity).not.toHaveBeenCalled();
@@ -117,14 +128,23 @@ describe("subtitle translation from the extension background", () => {
     expect(platform.syncActivity).not.toHaveBeenCalled();
     for (const listener of alarmListeners) listener({name:'learning-activity-sync'});
     expect(platform.syncActivity).toHaveBeenCalledTimes(1);
-    await send({type:'LEARNING_ACTIVITY',activity:{day:'2026-11-26',sentences:1,durationMs:1000}}, {tab:{id:7}});
+    await send({type:'LEARNING_ACTIVITY',owner:'alice',activity:{day:'2026-11-26',sentences:1,durationMs:1000}}, {tab:{id:7}});
     expect(platform.syncActivity).toHaveBeenCalledTimes(1);
-    await send({type:'LEARNING_ACTIVITY',activity:{day:'2026-11-26',sentences:0,durationMs:0},synchronize:true}, {tab:{id:7}});
+    await send({type:'LEARNING_ACTIVITY',owner:'alice',activity:{day:'2026-11-26',sentences:0,durationMs:0},synchronize:true}, {tab:{id:7}});
     expect(platform.syncActivity).toHaveBeenCalledTimes(2);
     for (const listener of removedListeners) listener(8);
     expect(platform.syncActivity).toHaveBeenCalledTimes(2);
     for (const listener of removedListeners) listener(7);
     expect(platform.syncActivity).toHaveBeenCalledTimes(3);
+  });
+
+  it("checks the live account before accepting delayed playback samples", async () => {
+    platform.refreshAccount.mockResolvedValue({ userId: "bob", name: "Bob" });
+    const activity = { day: "2026-11-26", sentences: 2, durationMs: 1000 };
+    await send({ type: "LEARNING_ACTIVITY", owner: "alice", activity }, { tab: { id: 7 } });
+    expect(platform.activity).not.toHaveBeenCalled();
+    await send({ type: "LEARNING_ACTIVITY", owner: "bob", activity }, { tab: { id: 7 } });
+    expect(platform.activity).toHaveBeenCalledExactlyOnceWith(activity, "bob");
   });
 
   it("opens language settings on first install only", () => {
@@ -137,6 +157,7 @@ describe("subtitle translation from the extension background", () => {
   it("translates dictionary definitions even when their language does not match the learning language", async () => {
     alarmListeners = []; removedListeners = [];
     createAlarm.mockReset().mockResolvedValue(undefined);
+    platform.refreshAccount.mockReset().mockResolvedValue({ userId: "alice", name: "Alice" });
     platform.activity.mockReset().mockResolvedValue(undefined);
     platform.syncActivity.mockReset().mockResolvedValue(undefined);
     mode = "custom";

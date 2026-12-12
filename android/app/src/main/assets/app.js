@@ -175,19 +175,28 @@ async function json(path, options) {
   if (!response.ok || (typeof data.code === "number" && data.code !== 0))
     throw Object.assign(new Error(data.message || "请求失败"), {
       status: response.status,
+      authCode: typeof data.code === "string" ? data.code : undefined,
     });
   return data.data ?? data;
 }
 
-async function refreshAccount() {
-  const old = account?.userId;
+async function refreshAccount({ signal } = {}) {
+  const previous = account;
+  let user;
   try {
-    account = await json("/api/extension/learning", {
-      headers: identityHeaders(),
-    });
-  } catch (error) {
-    if (error.status === 401 || !account) account = null;
+    const response = await fetch("/api/auth/get-session?disableCookieCache=true", { signal, cache: "no-store" });
+    if (!response.ok && response.status !== 401) return;
+    user = response.ok ? (await response.json())?.user : null;
+  } catch {
+    return;
   }
+  if (account === previous) applyAccount(user);
+}
+window.refreshAccount = refreshAccount;
+
+function applyAccount(user) {
+  const old = account?.userId;
+  account = user?.id ? { userId: user.id, name: user.name } : null;
   if (old !== account?.userId) {
     translationConfig = undefined;
     libraryGeneration++;
@@ -198,7 +207,6 @@ async function refreshAccount() {
     review = null;
     if (screen === "watch" && video?.ai) {
       video.pdfRecords.clear();
-      if (account && sheet.open && sheet.dataset.kind === "login") closeSheet();
       restoreWatchAi();
       repaintCueTranslations();
     }
@@ -215,7 +223,6 @@ async function refreshAccount() {
   void syncReview();
   void syncActivity();
 }
-window.refreshAccount = refreshAccount;
 
 function renderHeader(title, back) {
   const parts = [];
@@ -276,6 +283,7 @@ function navigate(where) {
 }
 
 function navigateBack() {
+  if (document.body.classList.contains("auth-active")) return authBack();
   if (sheet.open) return closeSheet();
   if (screen === "watch") return navigate("channels");
   if (screen === "detail") {
@@ -373,6 +381,7 @@ function openSettings() {
             records = [];
             review = null;
             navigate("channels");
+            showAuth();
           } catch {
             toast("退出失败，请重试");
           }
@@ -380,13 +389,7 @@ function openSettings() {
       ),
     );
   else
-    body.append(
-      link(
-        "使用 Google 登录",
-        "com.tubitle.android://action/signin",
-        "button primary",
-      ),
-    );
+    body.append(button("登录或注册", () => showAuth({ fromApp: true }), "primary"));
   body.append(node("h3", "字幕与解析语言", "section"));
   const languages = [
     ["en", "英语"],
@@ -589,6 +592,10 @@ async function loadWatchMetadata(lesson, hasTitle) {
 }
 
 window.receiveSharedVideo = (text) => {
+  if (document.body.classList.contains("auth-active")) {
+    pendingSharedVideo = text;
+    return;
+  }
   const id = videoId(text);
   if (id) watch(id);
   else toast("未找到 YouTube 视频链接");
@@ -1183,9 +1190,7 @@ function watchToolbar(lesson) {
 }
 
 function requireWatchAccount(message) {
-  const body = openSheet("登录 Tubitle", "login");
-  body.append(node("p", message, "message"),
-    link("使用 Google 登录", "com.tubitle.android://action/signin", "button primary"));
+  showAuth({ fromApp: true, message });
 }
 
 function confirmWatchAction(title, message, action) {
@@ -2037,7 +2042,7 @@ function showAnalysis(target, value) {
 async function openAnalysis(cue) {
   const owner = account?.userId;
   if (!owner) {
-    requireWatchAccount("使用 Google 登录后可解析句子");
+    requireWatchAccount("登录后可解析句子");
     return;
   }
   if (cue.text.length > 2000) return toast("句子过长");
@@ -2226,10 +2231,7 @@ function renderLibrary() {
   main.firstChild.append(searchBox, filters);
   if (!account)
     main.append(
-      link(
-        "使用 Google 登录以同步学习记录",
-        "com.tubitle.android://action/signin",
-      ),
+      button("登录以同步学习记录", () => showAuth({ fromApp: true })),
     );
   main.append(libraryList, libraryMore);
   redrawLibrary();
@@ -2808,5 +2810,7 @@ setInterval(() => {
   void syncActivity();
 }, 60000);
 navigate("channels");
-void refreshAccount();
-
+void checkAuthAccount(5000).then(() => {
+  if (account) leaveAuth();
+  else showAuth();
+});

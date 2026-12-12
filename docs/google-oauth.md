@@ -1,6 +1,6 @@
 # Google 账号登录配置记录
 
-更新日期：2026-11-27
+更新日期：2026-12-12
 
 ## 云端注册
 
@@ -15,6 +15,13 @@
 - 创建时间：2026-11-27 10:58:52（Asia/Shanghai）。
 - 凭据保存在 `web/data/google-oauth-client.local.json`，文件权限 `0600`，已确认被 Git 忽略；包含 Client Secret，请勿分享或提交。
 - 控制台：https://console.cloud.google.com/auth/overview?project=tubitle
+
+## Android 调试客户端
+
+- 已在同一 `tubitle` 项目创建 Android 类型的 OAuth 客户端 `Tubitle Android Debug`。
+- 软件包名称为 `com.tubitle.android`，调试 APK 签名证书 SHA-1 为 `60:29:2B:87:58:D6:C2:8F:C6:E7:78:9E:18:75:F6:B1:F5:4D:BE:DD`。
+- Android 的 Credential Manager 仍用网站的 Web 客户端 ID 作为 ID Token 的受众。Android 客户端用于登记实际调用的包名和签名。
+- 使用不同签名构建 APK 时，需要为对应签名登记 Android OAuth 客户端。通过 Google Play 分发时使用 Play 的应用签名证书。
 
 ## 项目接入
 

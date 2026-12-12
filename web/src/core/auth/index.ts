@@ -1,3 +1,4 @@
+import { createElement } from 'react';
 import { betterAuth, type BetterAuthOptions } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { oneTap } from 'better-auth/plugins';
@@ -10,6 +11,7 @@ import { ResendProvider } from '@/core/email/resend';
 import { VerifyEmail } from '@/core/email/templates/verify-email';
 import { AUTH_SECRET_PLACEHOLDER, envConfigs } from '@/config';
 import * as schema from '@/config/db/schema';
+import { accountMessageLocale } from '@/config/locale';
 import { getAllConfigs } from '@/modules/config/service';
 import { grantForNewUser } from '@/modules/credits/service';
 import { grantRoleForNewUser } from '@/modules/rbac/service';
@@ -28,6 +30,7 @@ import {
   normalizeQuotaTimeZone,
   REGISTRATION_TIME_ZONE_COOKIE,
 } from '@/lib/quota-timezone';
+import { m } from '@/paraglide/messages.js';
 
 function assertProductionAuthSecret() {
   // Only enforce at runtime in production.
@@ -336,14 +339,25 @@ export function getAuth(configs?: Record<string, string>) {
               } catch {}
               return sanitizeUtm(value);
             };
+            const registrationLanguageCookie = getCookieFromCtx(
+              ctx,
+              'tubitle_registration_language'
+            );
+            let registrationLanguage: string | undefined;
+            try {
+              if (registrationLanguageCookie) {
+                registrationLanguage = Intl.getCanonicalLocales(
+                  decodeURIComponent(registrationLanguageCookie)
+                )[0];
+              }
+            } catch {
+              // Clients without a valid page language use the registration fallback.
+            }
 
             return {
               data: {
                 ...userData,
-                podcastLanguage: (() => {
-                  try { return Intl.getCanonicalLocales(decodeURIComponent(getCookieFromCtx(ctx, 'tubitle_registration_language') || 'en'))[0] || 'en'; }
-                  catch { return 'en'; }
-                })(),
+                podcastLanguage: registrationLanguage || 'en',
                 podcastLanguageNotice: 1,
                 registrationTimeZone: (() => {
                   try {
@@ -431,15 +445,32 @@ export function getAuth(configs?: Record<string, string>) {
           return;
         }
         const appName = all.app_name || envConfigs.app_name;
-        const greeting = user.name ? `Hi ${user.name},` : 'Hi,';
+        const options = {
+          locale: accountMessageLocale(
+            'locale' in user ? user.locale : undefined
+          ),
+        };
+        const greeting = user.name
+          ? m['email.greeting']({ name: user.name }, options)
+          : '';
+        const body = m['email.reset.body']({ appName }, options);
+        const action = m['email.reset.action']({}, options);
+        const expiry = m['email.reset.expiry']({}, options);
+        const ignore = m['email.ignore']({}, options);
         const result = await emailCtx.provider.sendEmail({
           to: user.email,
-          subject: `Reset your ${appName} password`,
-          text: `${greeting}\n\nYou recently requested to reset your password for ${appName}. Use the link below to choose a new one:\n\n${url}\n\nThis link will expire in 1 hour. If you didn't request a password reset, you can safely ignore this email.`,
-          html: `<p>${greeting}</p>
-<p>You recently requested to reset your password for <strong>${appName}</strong>. Click the link below to choose a new one:</p>
-<p><a href="${url}">Reset your password</a></p>
-<p>This link will expire in 1 hour. If you didn't request a password reset, you can safely ignore this email.</p>`,
+          subject: m['email.reset.subject']({ appName }, options),
+          text: [greeting, body, url, `${expiry} ${ignore}`]
+            .filter(Boolean)
+            .join('\n\n'),
+          react: createElement(
+            'div',
+            { lang: options.locale },
+            greeting && createElement('p', null, greeting),
+            createElement('p', null, body),
+            createElement('p', null, createElement('a', { href: url }, action)),
+            createElement('p', null, expiry, ' ', ignore)
+          ),
         });
         if (!result.success) {
           console.error('[auth] sendResetPassword failed:', result.error);
@@ -481,6 +512,7 @@ export function getAuth(configs?: Record<string, string>) {
                   return;
                 }
                 const appName = all.app_name || envConfigs.app_name;
+                const locale = accountMessageLocale(user.locale);
                 // Email clients don't render SVG <img>; only embed a raster logo,
                 // otherwise fall back to the text brand in the template.
                 const rawLogo = all.app_logo || '';
@@ -492,8 +524,8 @@ export function getAuth(configs?: Record<string, string>) {
                     : undefined;
                 const result = await emailCtx.provider.sendEmail({
                   to: user.email,
-                  subject: `Verify your email - ${appName}`,
-                  react: VerifyEmail({ appName, logoUrl, url }),
+                  subject: m['email.verify.subject']({ appName }, { locale }),
+                  react: VerifyEmail({ appName, logoUrl, url, locale }),
                 });
                 if (!result.success) {
                   console.error(

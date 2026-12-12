@@ -1,7 +1,5 @@
-import { useEffect, useState } from 'react';
 import { t, getUiLanguage } from './shared/i18n';
 import { useI18n } from './shared/use-i18n';
-import { sendMessage } from './shared/messaging';
 import { TUBITLE_SITE_URL, type SyncStatus } from './shared/learning-sync';
 
 export function learningDuration(durationMs = 0): string {
@@ -12,6 +10,7 @@ export function learningDuration(durationMs = 0): string {
 interface IndicatorProps { loginNotice?: string }
 
 export function LearningSyncStatusView({ status, loginNotice }: IndicatorProps & { status?: SyncStatus }) {
+  useI18n();
   const base = `${TUBITLE_SITE_URL}${getUiLanguage().startsWith('zh') ? '/zh' : ''}`;
   return <div className={`learning-sync-indicator${status?.connected ? ' connected' : loginNotice ? ' login-required' : ''}`} role={!status?.connected && loginNotice ? 'alert' : 'status'}>
     <div className="learning-sync-content">
@@ -29,18 +28,4 @@ export function LearningSyncStatusView({ status, loginNotice }: IndicatorProps &
       </>}
     </div>
   </div>;
-}
-
-export function LearningSyncIndicator({ loginNotice }: IndicatorProps) {
-  useI18n();
-  const [status, setStatus] = useState<SyncStatus>();
-  useEffect(() => {
-    let active = true;
-    const refresh = () => { void sendMessage<SyncStatus>({ type: 'LEARNING_SYNC_STATUS', cached: true }).then(value => { if (active) setStatus(value); }).catch(() => { if (active) setStatus({ connected: false, pending: 0, error: '暂时无法连接 Tubitle，请稍后重试' }); }); };
-    refresh();
-    const timer = window.setInterval(refresh, 15000);
-    window.addEventListener('focus', refresh);
-    return () => { active = false; window.clearInterval(timer); window.removeEventListener('focus', refresh); };
-  }, [loginNotice]);
-  return <LearningSyncStatusView status={status} loginNotice={loginNotice} />;
 }

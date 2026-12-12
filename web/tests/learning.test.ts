@@ -162,6 +162,88 @@ test('request reader rejects oversized and non-JSON bodies', async () => {
   );
 });
 
+test('extension target language changes only the authenticated account preference', async () => {
+  const { testLogin } = await import('./helpers/login');
+  const { eq } = await import('drizzle-orm');
+  const { updateExtensionPreferences } = await import('../src/routes/api/extension/preferences');
+  const login = await testLogin('target-language');
+  await db().update(user).set({ locale: 'en-US', podcastLanguage: 'ja' }).where(eq(user.id, login.userId));
+  const request = (body: unknown, account = login.userId, cookie = login.cookie) => new Request(
+    'http://localhost:3000/api/extension/preferences',
+    {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        cookie,
+        origin: 'chrome-extension://' + 'a'.repeat(32),
+        'x-tubitle-extension': '1',
+        'x-tubitle-account': account,
+      },
+      body: JSON.stringify(body),
+    }
+  );
+  assert.equal((await updateExtensionPreferences(request({ targetLanguage: 'fr' }, 'bob'))).status, 401);
+  assert.equal((await updateExtensionPreferences(request({ targetLanguage: 'unknown' }))).status, 400);
+  assert.equal((await updateExtensionPreferences(request({ targetLanguage: 'zh-TW' }))).status, 200);
+  const [account] = await db().select().from(user).where(eq(user.id, login.userId));
+  assert.equal(account.locale, 'zh-TW');
+  assert.equal(account.podcastLanguage, 'ja');
+  const podcasts = await import('../src/modules/podcasts/service');
+  assert.equal((await podcasts.preference(login.userId)).language, 'ja');
+  const legacy = await testLogin('target-language-legacy');
+  await db().update(user).set({ locale: 'fr', podcastLanguage: null }).where(eq(user.id, legacy.userId));
+  const legacyRequest = request({ targetLanguage: 'ko' }, legacy.userId, legacy.cookie);
+  assert.equal((await updateExtensionPreferences(legacyRequest)).status, 200);
+  assert.equal((await podcasts.preference(legacy.userId)).language, 'fr');
+});
+
+test('account emails use the saved account language', async () => {
+  const { testLogin } = await import('./helpers/login');
+  const { eq } = await import('drizzle-orm');
+  const { getAuth } = await import('../src/core/auth');
+  const { saveConfigs } = await import('../src/modules/config/service');
+  const login = await testLogin('account-email-locale');
+  const [account] = await db()
+    .update(user)
+    .set({ locale: 'ja' })
+    .where(eq(user.id, login.userId))
+    .returning();
+  const config = {
+    email_provider: 'resend',
+    email_verification_enabled: 'true',
+    resend_api_key: 'test-only-resend-key',
+    resend_sender_email: 'Tubitle <notices@example.test>',
+  };
+  const originalFetch = globalThis.fetch;
+  const sent: { subject: string; html: string; text?: string }[] = [];
+  globalThis.fetch = async (_url, init) => {
+    sent.push(JSON.parse(String(init?.body)));
+    return Response.json({ id: 'test-email' });
+  };
+  try {
+    await saveConfigs(config);
+    const auth = getAuth(config);
+    const headers = new Headers({ 'accept-language': 'en-US' });
+    await auth.api.requestPasswordReset({
+      body: { email: account.email, redirectTo: 'http://localhost:3000/reset-password' },
+      headers,
+    });
+    await auth.api.sendVerificationEmail({
+      body: { email: account.email, callbackURL: 'http://localhost:3000/settings' },
+      headers,
+    });
+    assert.equal(sent.length, 2);
+    assert.match(sent[0].subject, /パスワードを再設定/);
+    assert.match(sent[0].text ?? '', /このリンクの有効期限は1時間/);
+    assert.match(sent[1].subject, /メールアドレスを確認/);
+    assert.match(sent[1].html, /lang="ja"/);
+  } finally {
+    globalThis.fetch = originalFetch;
+    await saveConfigs({ email_verification_enabled: 'false', resend_api_key: '', resend_sender_email: '' });
+    getAuth({ email_verification_enabled: 'false' });
+  }
+});
+
 test('extension upload API authenticates account, persists analysis and acknowledges deleted retries', async () => {
   const { testLogin } = await import('./helpers/login');
   const { handleExtensionLearning } =
@@ -550,6 +632,30 @@ test('flashcard sync is account scoped and ignores duplicate or older reviews', 
   assert.equal((await learning.list(owner.userId)).items[0].status, 'learning');
   await learning.remove(owner.userId, record.id);
   assert.equal((await handleFlashcards(request(owner.cookie, review))).status, 404);
+});
+
+test('sentence flashcards carry saved analysis for both older and newer records', async () => {
+  const { toPracticeCard } = await import('../src/lib/practice');
+  const sections = [
+    '结构：主语和谓语',
+    '词汇：semester',
+    '短语：finish up',
+    '句型分析：现在进行时',
+    '语境背景：学期将结束',
+  ].join('\n\n');
+  const saved = {
+    ...input, id: 'sentence-card', kind: 'sentence', text: 'I am finishing up the semester.',
+    sourceLanguage: 'en', targetLanguage: 'zh', videoTitle: '', context: '', note: '',
+    analysis: `翻译：我快结束这个学期了。\n\n${sections}`,
+  };
+  for (const translation of ['', '我快结束这个学期了。']) {
+    const card = toPracticeCard({ ...saved, translation });
+    assert.equal(card?.meaning, '我快结束这个学期了。');
+    assert.equal(card?.sentenceAnalysis, sections);
+  }
+  const translationOnly = toPracticeCard({ ...saved, translation: '学期快结束了。', analysis: null });
+  assert.equal(translationOnly?.meaning, '学期快结束了。');
+  assert.equal(translationOnly?.sentenceAnalysis, undefined);
 });
 
 test('practice groups saved expressions, shares the review schedule, and counts retries once', async () => {

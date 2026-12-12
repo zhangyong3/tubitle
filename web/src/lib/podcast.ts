@@ -4,6 +4,8 @@ export const DAY_MS = 86400000;
 export const RETENTION_MS = 30 * DAY_MS;
 export const PODCAST_INTERVAL_MS = 3 * DAY_MS;
 export const MAX_PODCAST_SOURCES = 8;
+export const PODCAST_WORD_EXAMPLES = 1;
+export const MAX_PODCAST_SENTENCE_PHRASES = 4;
 export const MAX_PODCAST_SEGMENTS = 96;
 export const podcastLanguages = [
   'en',
@@ -55,7 +57,12 @@ export function validateTeachingOrder(
   script: PodcastScript,
   source: string,
   target: string,
-  records?: { id: string; kind?: string; text?: string; context?: string }[]
+  records?: {
+    id: string;
+    kind?: string;
+    text?: string;
+    context?: string | null;
+  }[]
 ) {
   if (!records) {
     // Compatibility for callers validating the earlier six-part format.
@@ -79,7 +86,6 @@ export function validateTeachingOrder(
   }
   const known = new Map(records.map((record) => [record.id, record]));
   const seen = new Set<string>();
-  const sentences = new Intl.Segmenter(target, { granularity: 'sentence' });
   const normalize = (text: string) =>
     text
       .normalize('NFKC')
@@ -107,23 +113,15 @@ export function validateTeachingOrder(
           ((end - start) % 2 === 0 ? source : target).toLowerCase()
       )
         throw new Error('SCRIPT_TEACHING_ORDER');
-      if (
-        (end - start) % 2 === 1 &&
-        ([...sentences.segment(segment.spokenText)].filter((s) =>
-          s.segment.trim()
-        ).length > 2 ||
-          (/^zh(?:-|$)/i.test(target) &&
-            (segment.spokenText.match(/\p{Script=Han}/gu)?.length || 0) > 45))
-      )
-        throw new Error('SCRIPT_EXPLANATION_TOO_LONG');
       end++;
     }
     const count = end - start;
     if (
       count < 2 ||
       count % 2 !== 0 ||
-      (record.kind === 'word' && count !== 6) ||
-      (record.kind === 'sentence' && count > 6)
+      (record.kind === 'word' && count !== 2 + 2 * PODCAST_WORD_EXAMPLES) ||
+      (record.kind === 'sentence' &&
+        count > 2 + 2 * MAX_PODCAST_SENTENCE_PHRASES)
     )
       throw new Error('SCRIPT_TEACHING_ORDER');
     const original =

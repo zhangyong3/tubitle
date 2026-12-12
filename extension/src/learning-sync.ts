@@ -1,21 +1,42 @@
 import { addDailyLearning, readDailyLearning, type LearningActivity } from "./shared/learning-activity";
-import { SYNC_STATE_KEY, TUBITLE_SITE_URL, syncRecordWithoutOfflineDictionary, type SyncRecord, type SyncStatus } from './shared/learning-sync';
+import { LEARNING_OWNER_KEY, SYNC_STATE_KEY, TUBITLE_SITE_URL, syncRecordWithoutOfflineDictionary, type LearningOwner, type SyncRecord, type SyncStatus } from './shared/learning-sync';
 interface Account { userId: string; name: string; plan?: 'free' | 'pro' }
 export const ACTIVITY_SYNC_INTERVAL_MS = 10 * 60 * 1000;
 interface ActivityTotals { sentences: number; durationMs: number; syncedSentences?: number; syncedDurationMs?: number }
-interface State { accountCheckedAt?: number; activityClientId?: string; activity?: Record<string, ActivityTotals>; account?: Account; queue: SyncRecord[]; lastSyncedAt?: number; error?: string }
+interface AccountData {
+  activityClientId?: string;
+  activity?: Record<string, ActivityTotals>;
+  queue: SyncRecord[];
+  lastSyncedAt?: number;
+  error?: string;
+  pendingTargetLanguage?: string;
+}
+interface State extends AccountData {
+  accountCheckedAt?: number;
+  account?: Account;
+  inactive?: Record<string, AccountData>;
+}
 let writes = Promise.resolve();
 let flushing: Promise<void> | undefined;
 let activityFlushing: Promise<void> | undefined;
 let finalActivityFlush = false;
 let refreshing: Promise<Account | undefined> | undefined;
+let targetLanguageWrite = Promise.resolve();
+let targetLanguageUpload: Promise<void> | undefined;
 async function read(): Promise<State> {
   // Discard retired manual credentials/queues; local query history is separate.
   await chrome.storage.local.remove?.('learningSyncState');
   return (await chrome.storage.local.get(SYNC_STATE_KEY))[SYNC_STATE_KEY] as State || { queue: [] };
 }
-function mutate(fn: (state: State) => void): Promise<void> {
-  const next = writes.then(async () => { const state = await read(); fn(state); await chrome.storage.local.set({ [SYNC_STATE_KEY]: state }); });
+function mutate(fn: (state: State) => void | Promise<void>, verified = false): Promise<void> {
+  const next = writes.then(async () => {
+    const state = await read();
+    await fn(state);
+    await chrome.storage.local.set({
+      [SYNC_STATE_KEY]: state,
+      ...(verified ? { [LEARNING_OWNER_KEY]: state.account?.userId ?? null } : {}),
+    });
+  });
   writes = next.catch(() => undefined);
   return next;
 }
@@ -39,25 +60,85 @@ async function request(path: string, data?: unknown, userId?: string, signal?: A
   }
   return response;
 }
-async function signedOut() {
-  await mutate(state => { state.account = undefined; state.queue = []; state.activity = {}; state.accountCheckedAt = Date.now(); state.error = undefined; state.lastSyncedAt = undefined; });
+function switchAccount(state: State, account?: Account) {
+  if (state.account?.userId !== account?.userId) {
+    const { queue, activity, activityClientId, pendingTargetLanguage, lastSyncedAt, error } = state;
+    const inactive = state.inactive ??= {};
+    if (state.account) inactive[`account:${state.account.userId}`] = { queue, activity, activityClientId, pendingTargetLanguage, lastSyncedAt, error };
+    const key = account && `account:${account.userId}`;
+    const saved = key === undefined ? undefined : inactive[key];
+    if (key) delete inactive[key];
+    Object.assign(state, {
+      queue: saved?.queue ?? [],
+      activity: saved?.activity,
+      activityClientId: saved?.activityClientId,
+      pendingTargetLanguage: saved?.pendingTargetLanguage,
+      lastSyncedAt: saved?.lastSyncedAt,
+      error: saved?.error,
+    });
+  }
+  state.account = account;
+  state.accountCheckedAt = Date.now();
 }
 export function refreshAccount(): Promise<Account | undefined> {
   if (refreshing) return refreshing;
   refreshing = (async () => {
     const response = await request('learning');
-    if (response.status === 401) { await signedOut(); return undefined; }
+    if (response.status === 401) {
+      await mutate(state => switchAccount(state), true);
+      return undefined;
+    }
     const payload = await response.json() as { code: number; data?: Account };
     if (!response.ok || payload.code !== 0 || !payload.data?.userId) throw new Error('暂时无法确认登录状态');
     const account = payload.data;
     await mutate(state => {
-      if (state.account?.userId !== account.userId) { state.queue = []; state.activity = {}; state.lastSyncedAt = undefined; }
-      state.accountCheckedAt = Date.now();
-      state.account = account; if (!state.queue.length) state.error = undefined;
-    });
+      switchAccount(state, account);
+      if (!state.queue.length) state.error = undefined;
+    }, true);
     return account;
   })().finally(() => { refreshing = undefined; });
   return refreshing;
+}
+
+export async function queueTargetLanguage(targetLanguage: string): Promise<void> {
+  const pending = targetLanguageWrite.then(async () => {
+    await writes;
+    const cachedOwner = (await read()).account;
+    const owner = await refreshAccount().catch(() => cachedOwner);
+    if (!owner) return;
+    await mutate(state => {
+      if (state.account?.userId === owner.userId) state.pendingTargetLanguage = targetLanguage;
+    });
+  });
+  targetLanguageWrite = pending.catch(() => undefined);
+  await pending;
+  await flushTargetLanguage();
+}
+
+export function flushTargetLanguage(): Promise<void> {
+  if (targetLanguageUpload) return targetLanguageUpload;
+  targetLanguageUpload = (async () => {
+    for (;;) {
+      await writes;
+      const { account, pendingTargetLanguage } = await read();
+      if (!account || !pendingTargetLanguage) return;
+      try {
+        const response = await request('preferences', { targetLanguage: pendingTargetLanguage }, account.userId);
+        if (response.status === 401) {
+          await refreshAccount();
+          return;
+        }
+        if (!response.ok || (await response.json()).code !== 0) return;
+        await mutate(state => {
+          if (state.account?.userId === account.userId && state.pendingTargetLanguage === pendingTargetLanguage)
+            state.pendingTargetLanguage = undefined;
+        });
+      } catch {
+        return; // The next sync alarm retries the pending setting for the same owner.
+      }
+    }
+  })().finally(() => { targetLanguageUpload = undefined; });
+  return targetLanguageUpload;
 }
 export async function syncStatus(cached = false): Promise<SyncStatus> {
   let verified = false;
@@ -74,13 +155,16 @@ export async function syncStatus(cached = false): Promise<SyncStatus> {
   }
   await writes;
   const state = await read();
-  return { today: verified && state.account ? await readDailyLearning(state.account.userId) : undefined, connected: verified && !!state.account, name: state.account?.name, pending: state.queue.length, lastSyncedAt: state.lastSyncedAt, error: connectionError || state.error };
+  if (!verified) return { connected: false, pending: 0, error: connectionError };
+  const owner = state.account?.userId ?? null;
+  return { owner, today: owner ? await readDailyLearning(owner) : undefined, connected: !!owner, name: state.account?.name, pending: state.queue.length, lastSyncedAt: state.lastSyncedAt, error: state.error };
 }
-export async function enqueueLearning(record: SyncRecord) {
+export async function enqueueLearning(record: SyncRecord, owner: string) {
+  if (!owner) return;
   record = syncRecordWithoutOfflineDictionary(record);
   let account: Account | undefined;
   try { account = await refreshAccount(); } catch { return; }
-  if (!account) return; // Anonymous queries stay local and are never backfilled.
+  if (!account || account.userId !== owner) return;
   await mutate(state => {
     if (state.account?.userId !== account.userId) return;
     const index = state.queue.findIndex(item => item.clientRecordId === record.clientRecordId);
@@ -108,7 +192,7 @@ async function drain() {
       // Server compares this queue owner against the live cookie session atomically
       // with authentication. A newly signed-in account cannot receive old records.
       const response = await request('learning', syncRecordWithoutOfflineDictionary(record), account.userId);
-      if (response.status === 401) { await signedOut(); return; }
+      if (response.status === 401) { await refreshAccount(); return; }
       const payload = await response.json() as { code?: number; message?: string };
       if (!response.ok || payload.code !== 0) throw new Error(payload.message || '上传暂未成功，稍后自动重试');
       await mutate(current => {
@@ -156,7 +240,7 @@ export async function getAccountTranslationSelection(): Promise<AccountTranslati
   const discovery = (async () => {
     const response = await request('translation');
     const payload = await response.json() as { code?: number; message?: string; data?: AccountTranslationSelection };
-    if (response.status === 401) await signedOut();
+    if (response.status === 401) await refreshAccount().catch(() => undefined);
     if (!response.ok || payload.code !== 0 || typeof payload.data?.userId !== 'string' || !/^[a-f0-9]{64}$/.test(payload.data.revision)) {
       throw translationFailure(response, payload.message || '字幕翻译暂不可用，请先登录 Tubitle 并确认服务已启用');
     }
@@ -178,11 +262,12 @@ export async function requestAccountTranslation(text: string, source: string, ta
   signal?.throwIfAborted();
   return payload.data.translation;
 }
-export async function requestAccountAnalysis(sentence: string, requestId: string, signal: AbortSignal, targetLanguage?: string, video?: import("../../web/src/lib/credit-video").CreditVideo): Promise<Response> {
+export async function requestAccountAnalysis(sentence: string, requestId: string, signal: AbortSignal, targetLanguage?: string, video?: import("../../web/src/lib/credit-video").CreditVideo, owner?: LearningOwner): Promise<Response> {
   signal.throwIfAborted();
   // The analysis endpoint checks the current cookie against this owner before
   // invoking the provider. A known owner doesn't need a separate network lookup.
   const account = (await read()).account ?? await refreshAccount();
+  if (owner !== undefined && owner !== (account?.userId ?? null)) throw new Error('账户已切换，请重新发起解析');
   signal.throwIfAborted();
   if (!account) throw new AnalysisAccessError('请先登录 Tubitle 后使用 AI 解析', 'LOGIN_REQUIRED', `${TUBITLE_SITE_URL}/zh/sign-in`);
   const response = await request('analysis', { sentence, requestId, targetLanguage, ...(video || {}) }, account.userId, signal);
@@ -225,14 +310,12 @@ function pruneActivity(state: State): void {
   for (const day of Object.keys(state.activity || {})) if (!recentActivityDay(day)) delete state.activity![day];
 }
 
-export async function recordLearningActivity(activity: LearningActivity): Promise<void> {
+export async function recordLearningActivity(activity: LearningActivity, userId: string): Promise<void> {
   if (!recentActivityDay(activity.day) || !Number.isInteger(activity.sentences) || activity.sentences < 0 || activity.sentences > 20000 || !Number.isFinite(activity.durationMs) || activity.durationMs < 0 || activity.durationMs > 30000 || (!activity.sentences && !activity.durationMs)) return;
-  await writes;
-  const owner = (await read()).account;
-  if (!owner) return; // Never backfill anonymous playback into a later account.
-  await addDailyLearning(owner.userId, activity);
-  await mutate(state => {
-    if (state.account?.userId !== owner.userId) return;
+  if (!userId) return;
+  await mutate(async state => {
+    if (state.account?.userId !== userId) return;
+    await addDailyLearning(userId, activity);
     state.activityClientId ||= crypto.randomUUID();
     state.activity ||= {};
     const previous = state.activity[activity.day] || { sentences: 0, durationMs: 0 };
@@ -263,7 +346,7 @@ async function uploadLearningActivity(): Promise<void> {
   if (!days.length) return;
   try {
     const response = await request('learning', { type: 'activity', clientId: state.activityClientId, days }, owner.userId);
-    if (response.status === 401) { await signedOut(); return; }
+    if (response.status === 401) { await refreshAccount(); return; }
     const payload = await response.json() as { code?: number; data?: Account };
     if (!response.ok || payload.code !== 0 || payload.data?.userId !== owner.userId) return;
     await mutate(current => {

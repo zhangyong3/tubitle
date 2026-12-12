@@ -12,7 +12,8 @@ import { TUBITLE_SITE_URL } from "./shared/learning-sync";
 import { playbackShortcutFromEvent, shortcutsMatch } from "./content/shortcuts";
 import { WAND_PATHS } from "./content/wand-icon";
 import { historyVideoTarget } from "./shared/history-navigation";
-import { LearningSyncIndicator } from "./learning-sync-indicator";
+import { LearningSyncStatusView } from "./learning-sync-indicator";
+import { LEARNING_OWNER_KEY, type LearningOwner, type SyncStatus } from "./shared/learning-sync";
 import { sendMessage } from "./shared/messaging";
 import { memo, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -35,7 +36,7 @@ import { sanitizeDictionaryHtml } from "./shared/dictionary-sanitize";
 import { loadDictionaryCss } from "./shared/dictionary-presentation";
 import { prepareDictionaryAudio } from "./shared/dictionary-audio";
 import {
-  ANALYSIS_QUERY_KEY,
+  analysisQueryKey,
   analysisQueryForPanel,
   streamSentenceAnalysis,
   type AnalysisQuery
@@ -50,7 +51,7 @@ import {
   recordAnalysisHistory,
   recordDictionaryHistory,
   recordTranslationHistory,
-  SIDEBAR_HISTORY_KEY,
+  sidebarHistoryKey,
   filterRecentHistory,
   groupHistoryByDate,
   type AnalysisHistoryEntry,
@@ -248,7 +249,7 @@ function App() {
   transcriptRef.current = transcript;
   const [transcriptAutoFollow, setTranscriptAutoFollow] = useState(true);
   const [result, setResult] = useState<LookupResult>();
-  const [lookup, setLookup] = useState<{ word: string; recordId?: string; sourceLanguage?: string }>();
+  const [lookup, setLookup] = useState<{ word: string; recordId?: string; owner?: LearningOwner; sourceLanguage?: string }>();
   const [onlineProviders, setOnlineProviders] = useState<OnlineDictionary[]>(DEFAULT_SETTINGS.onlineDictionaries);
   const [customDictionaries, setCustomDictionaries] = useState<ExtensionSettings["customDictionaries"]>([]);
   const [lookupLanguage, setLookupLanguage] = useState(DEFAULT_SETTINGS.targetLanguage);
@@ -267,6 +268,10 @@ function App() {
   const [analysisAction, setAnalysisAction] = useState<{reason?: string; actionUrl?: string}>({});
   const [copyStatus, setCopyStatus] = useState("复制到笔记");
   const [studyFeedback, setStudyFeedback] = useState<{ videoId: string; text: string; error?: boolean }>();
+  const ownerRef = useRef<LearningOwner | undefined>(undefined);
+  const [owner, setOwner] = useState<LearningOwner>();
+  const [syncStatus, setSyncStatus] = useState<SyncStatus>();
+  const [checkingOwner, setCheckingOwner] = useState(true);
   const [history, setHistory] = useState<SidebarHistoryEntry[]>([]);
   const [historyClock, setHistoryClock] = useState(Date.now());
   useEffect(() => { const timer = window.setInterval(() => setHistoryClock(Date.now()), 60000); return () => window.clearInterval(timer); }, []);
@@ -274,6 +279,70 @@ function App() {
   const analysisController = useRef<AbortController | undefined>(undefined);
   const upstreamText = useRef("");
   const historyRetentionDaysRef = useRef(DEFAULT_HISTORY_RETENTION_DAYS);
+
+  function applyOwner(next: LearningOwner | undefined) {
+    if (ownerRef.current === next) return;
+    const previous = ownerRef.current;
+    ownerRef.current = next;
+    setOwner(next);
+    setHistory([]);
+    setLookup(current => current?.owner === next ? current : undefined);
+    setSyncStatus(current => current?.owner === next ? current : undefined);
+    if (previous === undefined) return;
+    wordNetController.current?.abort();
+    stopAnalysisStream();
+    upstreamText.current = "";
+    setResult(undefined);
+    setPlaybackError("");
+    setAnalysisSentence("");
+    setAnalysisText("");
+    setAnalysisError("");
+    setAnalysisAction({});
+    setSavedTranslation(false);
+    setStudyFeedback(undefined);
+  }
+
+  useEffect(() => {
+    let active = true;
+    let version = 0;
+    const refresh = () => {
+      const request = ++version;
+      void sendMessage<SyncStatus>({ type: "LEARNING_SYNC_STATUS" }).then(status => {
+        if (!active || request !== version) return;
+        applyOwner(status.owner);
+        setSyncStatus(status);
+        setCheckingOwner(false);
+      }).catch(() => {
+        if (!active || request !== version) return;
+        applyOwner(undefined);
+        setSyncStatus({ connected: false, pending: 0, error: "暂时无法连接 Tubitle，请稍后重试" });
+        setCheckingOwner(false);
+      });
+    };
+    const onOwnerChange = (changes: Record<string, chrome.storage.StorageChange>, area: string) => {
+      const change = changes[LEARNING_OWNER_KEY];
+      if (area !== "local" || !change || change.oldValue === change.newValue) return;
+      applyOwner(change.newValue as LearningOwner | undefined);
+      refresh();
+    };
+    function recheckVisibleOwner() {
+      if (document.visibilityState !== "visible") return;
+      setCheckingOwner(true);
+      refresh();
+    }
+    chrome.storage.onChanged.addListener(onOwnerChange);
+    refresh();
+    const timer = window.setInterval(refresh, 15000);
+    window.addEventListener("focus", recheckVisibleOwner);
+    document.addEventListener("visibilitychange", recheckVisibleOwner);
+    return () => {
+      active = false;
+      chrome.storage.onChanged.removeListener(onOwnerChange);
+      window.clearInterval(timer);
+      window.removeEventListener("focus", recheckVisibleOwner);
+      document.removeEventListener("visibilitychange", recheckVisibleOwner);
+    };
+  }, []);
 
   useEffect(() => {
     if (!EMBEDDED || !hostReady) return;
@@ -302,17 +371,20 @@ function App() {
             : sentence)
         } : current);
       } else if (message.type === "STUDY_TRANSLATION") {
-        const { videoId, sentence, translation, error } = message;
+        const { videoId, sentence, translation, error, owner } = message;
+        if (ownerRef.current !== owner) return;
         if (!translation) {
           setStudyFeedback({ videoId, text: error || "这句没有可保存的译文", error: true });
           return;
         }
         void recordTranslationHistory({
           videoId, videoTitle: transcriptRef.current?.videoTitle, sentence: sentence.text, startMs: sentence.startMs, result: translation
-        }, historyRetentionDaysRef.current).then((entries) => {
-          setHistory(entries);
+        }, historyRetentionDaysRef.current, owner).then(() => {
+          if (ownerRef.current !== owner) return;
           setStudyFeedback({ videoId, text: `${formatCaptionTime(sentence.startMs)} 的译文已加入 PDF 旁批` });
-        }).catch(() => setStudyFeedback({ videoId, text: "无法保存句子译文", error: true }));
+        }).catch(() => {
+          if (ownerRef.current === owner) setStudyFeedback({ videoId, text: "无法保存句子译文", error: true });
+        });
       } else if (message.type === "LOOKUP_WORD") {
         void search(message.word, true, message.subtitle);
       } else if (message.type === "OPEN_PANEL_TAB") {
@@ -350,7 +422,7 @@ function App() {
     analysisController.current = undefined;
   }
 
-  function analyze(query: AnalysisQuery) {
+  function analyze(query: AnalysisQuery, owner: LearningOwner) {
     stopAnalysisStream();
     setActiveTab("analysis");
     setSavedTranslation(false);
@@ -367,7 +439,7 @@ function App() {
     const controller = new AbortController();
     analysisController.current = controller;
     void streamSentenceAnalysis(
-      { sentence: query.sentence, requestId: query.requestId, targetLanguage: analysisTargetLanguage, videoId: query.videoId, videoTitle: query.videoTitle },
+      { owner, sentence: query.sentence, requestId: query.requestId, targetLanguage: analysisTargetLanguage, videoId: query.videoId, videoTitle: query.videoTitle },
       (delta) => {
         if (controller.signal.aborted || analysisController.current !== controller) return;
         setAnalysisText((current) => current + delta);
@@ -377,13 +449,13 @@ function App() {
     ).then(() => {
       if (analysisController.current !== controller) return;
       setAnalysisStatus("done");
-      void sendMessage({ type: "LEARNING_SYNC_ENQUEUE", record: {
+      if (owner) void sendMessage({ type: "LEARNING_SYNC_ENQUEUE", owner, record: {
         clientRecordId: `analysis-${query.requestId}`, kind: "sentence", text: query.sentence,
         sourceLanguage: analysisSourceLanguage || undefined, targetLanguage: analysisTargetLanguage,
         analysis: upstreamText.current, videoId: query.videoId || "", videoTitle: query.videoTitle,
         startSeconds: Math.max(0, Math.floor((query.startMs || 0) / 1000))
       } }).catch(() => undefined);
-      void recordAnalysisHistory({ ...query, targetLanguage: analysisTargetLanguage }, upstreamText.current, historyRetentionDaysRef.current).then(setHistory);
+      void recordAnalysisHistory({ ...query, targetLanguage: analysisTargetLanguage }, upstreamText.current, historyRetentionDaysRef.current, owner).catch(() => undefined);
     }).catch((error: unknown) => {
       if (controller.signal.aborted || analysisController.current !== controller) return;
       setAnalysisAction(error instanceof Error ? error as Error & {reason?: string; actionUrl?: string} : {});
@@ -414,27 +486,26 @@ function App() {
       context: lookupSentence?.text,
       translation: lookupSentence?.translation
     };
-    try {
-      const entries = await (saveToHistory
-        ? recordDictionaryHistory(word, historyRetentionDaysRef.current, { videoId: source.videoId, videoTitle: source.videoTitle, startMs: source.startMs, context: source.context })
-        : getSidebarHistory()).catch(() => []);
-      if (!controller.signal.aborted) {
-        const saved = entries.find(item => item.type === "dictionary" && normalizeDictionaryWord(item.word) === normalizeDictionaryWord(word));
-        setLookup({ word, recordId: saveToHistory ? saved?.id : undefined, sourceLanguage: source.sourceLanguage });
-      }
-      if (saveToHistory) {
-        const entry = entries.find((item) => item.type === "dictionary" && normalizeDictionaryWord(item.word) === normalizeDictionaryWord(word));
-        void sendMessage({ type: "LEARNING_SYNC_ENQUEUE", record: {
-          clientRecordId: entry?.id || crypto.randomUUID(), kind: "word", text: word,
-          sourceLanguage: ((language) => language === "auto" ? undefined : language)(dictionaryLanguage(word, source.sourceLanguage)), targetLanguage: lookupTargetLanguage,
-          context: source.context || "", note: source.translation ? `语境译文：${source.translation}` : "",
-          videoId: source.videoId || "", videoTitle: source.videoTitle || "",
-          startSeconds: Math.max(0, Math.floor((source.startMs ?? 0) / 1000))
-        } }).catch(() => undefined);
-      }
-      if (controller.signal.aborted) return;
-    } catch {
-      // Online and offline lookups remain independent of history persistence.
+    const owner = saveToHistory
+      ? await sendMessage<LearningOwner>({ type: "GET_LEARNING_OWNER" }).catch(() => undefined)
+      : ownerRef.current;
+    if (controller.signal.aborted || (!saveToHistory && owner === undefined)) return;
+    const entries = saveToHistory && owner !== undefined
+      ? await recordDictionaryHistory(word, historyRetentionDaysRef.current, {
+          videoId: source.videoId, videoTitle: source.videoTitle, startMs: source.startMs, context: source.context,
+        }, owner).catch(() => [])
+      : [];
+    if (controller.signal.aborted) return;
+    const entry = entries.find(item => item.type === "dictionary" && normalizeDictionaryWord(item.word) === normalizeDictionaryWord(word));
+    setLookup({ word, recordId: entry?.id, owner, sourceLanguage: source.sourceLanguage });
+    if (saveToHistory && owner) {
+      void sendMessage({ type: "LEARNING_SYNC_ENQUEUE", owner, record: {
+        clientRecordId: entry?.id || crypto.randomUUID(), kind: "word", text: word,
+        sourceLanguage: ((language) => language === "auto" ? undefined : language)(dictionaryLanguage(word, source.sourceLanguage)), targetLanguage: lookupTargetLanguage,
+        context: source.context || "", note: source.translation ? `语境译文：${source.translation}` : "",
+        videoId: source.videoId || "", videoTitle: source.videoTitle || "",
+        startSeconds: Math.max(0, Math.floor((source.startMs ?? 0) / 1000))
+      } }).catch(() => undefined);
     }
   }
 
@@ -462,26 +533,47 @@ function App() {
   useEffect(() => () => stopAnalysisStream(), []);
 
   useEffect(() => {
-    let handledLiveAnalysis = false;
+    if (owner === undefined) return;
+    const historyKey = sidebarHistoryKey(owner);
+    const queryKey = analysisQueryKey(owner);
+    let active = true;
+    let historyChanged = false;
     let lastAnalysisRequestId: string | undefined;
     const canReceiveAnalysis = !LOOKUP_POPUP && (!EMBEDDED || Boolean(ANALYSIS_PANEL_ID));
-    function receiveAnalysis(value: unknown, savedHistory?: ReturnType<typeof parseSidebarHistory>, targetLanguage?: string) {
-      if (!canReceiveAnalysis) return false;
+    function receiveAnalysis(value: unknown, savedHistory: SidebarHistoryEntry[]) {
+      if (!canReceiveAnalysis || owner === undefined || ownerRef.current !== owner) return;
       const query = analysisQueryForPanel(value as AnalysisQuery | undefined, ANALYSIS_PANEL_ID);
-      if (!query || query.requestId === lastAnalysisRequestId) return false;
+      if (!query || query.requestId === lastAnalysisRequestId) return;
       lastAnalysisRequestId = query.requestId;
-      const saved = savedHistory?.find((entry): entry is AnalysisHistoryEntry =>
+      const saved = savedHistory.find((entry): entry is AnalysisHistoryEntry =>
         entry.type === "analysis" && entry.requestId === query.requestId
       );
       if (saved) openSavedAnalysis(saved);
-      else analyze({ ...query, targetLanguage: query.targetLanguage || targetLanguage });
-      return true;
+      else analyze(query, owner);
     }
+    const listener = (changes: Record<string, chrome.storage.StorageChange>, area: string) => {
+      if (area !== "local" || ownerRef.current !== owner) return;
+      if (changes[historyKey]) {
+        historyChanged = true;
+        setHistory(parseSidebarHistory(changes[historyKey].newValue));
+      }
+      if (changes[queryKey]) receiveAnalysis(changes[queryKey].newValue, []);
+    };
+    chrome.storage.onChanged.addListener(listener);
+    void chrome.storage.local.get([historyKey, queryKey]).then(stored => {
+      if (!active || ownerRef.current !== owner) return;
+      const saved = parseSidebarHistory(stored[historyKey]);
+      if (!historyChanged) setHistory(saved);
+      receiveAnalysis(stored[queryKey], saved);
+    }).catch(() => undefined);
+    return () => {
+      active = false;
+      chrome.storage.onChanged.removeListener(listener);
+    };
+  }, [owner]);
 
-    void Promise.all([
-      chrome.storage.local.get([ANALYSIS_QUERY_KEY, SIDEBAR_HISTORY_KEY]),
-      getSettings()
-    ]).then(([stored, settings]) => {
+  useEffect(() => {
+    void getSettings().then(settings => {
       shortcutsRef.current = settings.shortcuts;
       setOfflineConfigured(settings.offlineDictionary.configured);
       setOnlineProviders(settings.onlineDictionaries);
@@ -490,17 +582,12 @@ function App() {
       setAutoReturnSeconds(settings.autoReturnToSubtitlesSeconds);
       historyRetentionDaysRef.current = settings.historyRetentionDays;
       setHistoryRetentionDays(settings.historyRetentionDays);
-      const savedHistory = parseSidebarHistory(stored[SIDEBAR_HISTORY_KEY]);
-      setHistory(savedHistory);
       if (LOOKUP_POPUP) setHostReady(true);
-      if (!handledLiveAnalysis) receiveAnalysis(stored[ANALYSIS_QUERY_KEY], savedHistory, settings.targetLanguage);
     }).catch(() => {
       if (LOOKUP_POPUP) setHostReady(true);
     });
     const listener = (changes: Record<string, chrome.storage.StorageChange>, area: string) => {
       if (area !== "local") return;
-      if (receiveAnalysis(changes[ANALYSIS_QUERY_KEY]?.newValue)) handledLiveAnalysis = true;
-      if (changes[SIDEBAR_HISTORY_KEY]) setHistory(parseSidebarHistory(changes[SIDEBAR_HISTORY_KEY].newValue));
       if (changes.settings) {
         const previous = changes.settings.oldValue as ExtensionSettings | undefined;
         const next = changes.settings.newValue as ExtensionSettings | undefined;
@@ -563,8 +650,13 @@ function App() {
   }
 
   async function clearHistory() {
-    await clearSidebarHistory();
-    setHistory([]);
+    if (owner === undefined) return;
+    if (await sendMessage<LearningOwner>({ type: "GET_LEARNING_OWNER" }) === owner) await clearSidebarHistory(owner);
+  }
+
+  async function deleteHistory(id: string) {
+    if (owner === undefined) return;
+    if (await sendMessage<LearningOwner>({ type: "GET_LEARNING_OWNER" }) === owner) await deleteSidebarHistory(id, owner);
   }
 
   const tabs = <>
@@ -583,7 +675,7 @@ function App() {
         </button>
       </div>}
     </header>
-    <LearningSyncIndicator loginNotice={analysisAction.reason === "LOGIN_REQUIRED" ? analysisError : undefined} />
+    <LearningSyncStatusView status={checkingOwner ? undefined : syncStatus} loginNotice={!checkingOwner && analysisAction.reason === "LOGIN_REQUIRED" ? analysisError : undefined} />
   </>;
 
   if (activeTab === "subtitles") {
@@ -613,7 +705,7 @@ function App() {
           visible={false}
         />
         <main className="analysis-page" id="analysis-panel" role="tabpanel" aria-labelledby="analysis-tab">
-        {analysisSentence.trim() ? <>
+        {checkingOwner ? null : analysisSentence.trim() ? <>
         {savedTranslation && <header className="analysis-header"><h1>{t("句子译文")}</h1></header>}
         <section className="analysis-original">
           <div className="analysis-header">
@@ -644,7 +736,7 @@ function App() {
   }
 
   if (activeTab === "history") {
-    const visibleHistory = filterRecentHistory(history, historyRetentionDays, historyClock);
+    const visibleHistory = checkingOwner ? [] : filterRecentHistory(history, historyRetentionDays, historyClock);
     return (
       <div className="sidepanel-shell">
         {tabs}
@@ -660,7 +752,7 @@ function App() {
             {visibleHistory.length > 0 && <HistoryDeleteButton clearAll label={t("清空")} onDelete={() => clearHistory().catch(() => setPlaybackError("删除失败，请重试"))} />}
           </header>
           {playbackError && <p className="error" role="alert">{t(playbackError)}</p>}
-          {visibleHistory.length > 0 ? (
+          {checkingOwner ? null : visibleHistory.length > 0 ? (
             <div className="history-tree">
               {groupHistoryByDate(visibleHistory).map((group, dateIndex) => (
                 <details className="history-date" key={group.date} open={dateIndex === 0}>
@@ -683,7 +775,7 @@ function App() {
                               </button>
                               <div className="history-record-actions">
                                 <time dateTime={new Date(entry.createdAt).toISOString()}>{formatHistoryTime(entry.createdAt)}</time>
-                                <HistoryDeleteButton label={t("删除记录：{0}", entry.type === "dictionary" ? entry.word : entry.sentence)} onDelete={() => deleteSidebarHistory(entry.id).then(setHistory).catch(() => setPlaybackError("删除失败，请重试"))} />
+                                <HistoryDeleteButton label={t("删除记录：{0}", entry.type === "dictionary" ? entry.word : entry.sentence)} onDelete={() => deleteHistory(entry.id).catch(() => setPlaybackError("删除失败，请重试"))} />
                               </div>
                             </article>;
                           })}
@@ -715,7 +807,7 @@ function App() {
         role={LOOKUP_POPUP ? undefined : "tabpanel"}
         aria-labelledby={LOOKUP_POPUP ? undefined : "dictionary-tab"}
       >
-        {lookup ? (
+        {checkingOwner ? null : lookup ? (
           <>
             <div className="dictionary-heading">
               <DictionaryHeadword key={lookup.word} word={lookup.word} language={lookup.sourceLanguage} />
@@ -738,7 +830,7 @@ function App() {
                   ) : <div className="status empty">{t("离线词典中没有找到完全匹配的词条。")}</div>}
               </section>
             )}
-            <OnlineDictionaries word={lookup.word} language={dictionaryLanguage(lookup.word, transcript?.sourceLanguage)} targetLanguage={lookupLanguage} providers={onlineProviders} customDictionaries={customDictionaries} offlineConfigured={offlineConfigured} historyDays={historyRetentionDays} recordId={lookup.recordId} />
+            <OnlineDictionaries word={lookup.word} language={dictionaryLanguage(lookup.word, transcript?.sourceLanguage)} targetLanguage={lookupLanguage} providers={onlineProviders} customDictionaries={customDictionaries} offlineConfigured={offlineConfigured} historyDays={historyRetentionDays} recordId={lookup.recordId} owner={lookup.owner} />
             {offlineConfigured && !!result?.suggestions.length && (
               <div className="suggestions"><div className="brand">{t("相关词条")}</div>{result.suggestions.map((word) => (
                 <button type="button" key={word} onClick={() => void search(word)}>{word}</button>
@@ -819,7 +911,7 @@ function TranscriptPage({ snapshot, autoFollow, onAutoFollowChange, studyFeedbac
     try {
       const userId = await sendMessage<string>({ type: "CHECK_TRANSCRIPT_PDF_ACCESS" });
       const requestId = crypto.randomUUID();
-      const [{ downloadTranscriptPdf }, history] = await Promise.all([import("./shared/transcript-pdf"), getSidebarHistory()]);
+      const [{ downloadTranscriptPdf }, history] = await Promise.all([import("./shared/transcript-pdf"), getSidebarHistory(userId)]);
       await downloadTranscriptPdf(snapshot.videoTitle, buildTranscriptNotes(snapshot, history),
         () => sendMessage({ type: "CHARGE_TRANSCRIPT_PDF", userId, requestId, videoId: snapshot.videoId, videoTitle: snapshot.videoTitle }));
     } catch (error) {

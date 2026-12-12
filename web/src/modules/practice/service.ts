@@ -103,6 +103,7 @@ export async function loadPractice(
         mastered: record.status === 'mastered',
       });
     } else {
+      const sentenceAnalysis = group.card.sentenceAnalysis ?? card.sentenceAnalysis;
       if (
         record.reviewedAt &&
         (!group.review || record.reviewedAt > group.review)
@@ -111,6 +112,7 @@ export async function loadPractice(
         group.review = record.reviewedAt;
         group.due = record.reviewDueAt;
       }
+      if (sentenceAnalysis) group.card.sentenceAnalysis = sentenceAnalysis;
       group.mastered &&= record.status === 'mastered';
     }
   }

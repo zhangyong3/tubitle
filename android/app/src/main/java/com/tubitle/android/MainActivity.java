@@ -7,6 +7,7 @@ import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.CancellationSignal;
 import android.util.Base64;
 import android.view.View;
 import android.webkit.CookieManager;
@@ -19,6 +20,17 @@ import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 import android.widget.Toast;
 
+import androidx.credentials.CredentialManager;
+import androidx.credentials.CredentialManagerCallback;
+import androidx.credentials.CustomCredential;
+import androidx.credentials.GetCredentialRequest;
+import androidx.credentials.GetCredentialResponse;
+import androidx.credentials.exceptions.GetCredentialCancellationException;
+import androidx.credentials.exceptions.GetCredentialException;
+
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption;
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential;
+
 import org.json.JSONObject;
 
 import java.io.ByteArrayInputStream;
@@ -28,10 +40,11 @@ import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.List;
+import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -51,7 +64,7 @@ public final class MainActivity extends Activity {
     private ValueCallback<Uri[]> fileCallback;
     private String sharedText = "";
     private boolean appReady;
-    private boolean loginPending;
+    private CancellationSignal googleSignIn;
 
     @Override
     public void onCreate(Bundle savedState) {
@@ -147,13 +160,7 @@ public final class MainActivity extends Activity {
         if (Intent.ACTION_SEND.equals(intent.getAction())) {
             sharedText = intent.getStringExtra(Intent.EXTRA_TEXT);
             deliverSharedText();
-            return;
         }
-        Uri uri = intent.getData();
-        if (uri == null || !PLAYER.equals(uri.getScheme()) || !"google".equals(uri.getHost())
-                || !"/callback".equals(uri.getPath())) return;
-        String ticket = uri.getQueryParameter("ticket");
-        if (ticket != null && ticket.length() <= 3600 && !loginPending) redeem(ticket);
     }
 
     private void deliverSharedText() {
@@ -163,48 +170,99 @@ public final class MainActivity extends Activity {
     }
 
     private void startGoogle() {
-        try {
-            byte[] bytes = new byte[32];
-            new SecureRandom().nextBytes(bytes);
-            String verifier = base64(bytes);
-            String challenge = base64(MessageDigest.getInstance("SHA-256").digest(verifier.getBytes(StandardCharsets.US_ASCII)));
-            getPreferences(MODE_PRIVATE).edit().putString("googleVerifier", verifier).apply();
-            openBrowser(Uri.parse(SITE + "/api/auth/android-google?challenge=" + challenge));
-        } catch (Exception exception) {
-            showLoginError();
-        }
-    }
-
-    private void redeem(String ticket) {
-        String verifier = getPreferences(MODE_PRIVATE).getString("googleVerifier", "");
-        if (verifier.isEmpty()) return;
-        loginPending = true;
+        if (googleSignIn != null) return;
+        googleSignIn = new CancellationSignal();
         workers.execute(() -> {
             try {
-                JSONObject body = new JSONObject().put("ticket", ticket).put("verifier", verifier);
-                Remote response = request(SITE + "/api/auth/android-google", body.toString(), 16384);
-                if (response.status != 200 || response.cookie == null) throw new IOException("Login rejected");
-                runOnUiThread(() -> CookieManager.getInstance().setCookie(SITE, response.cookie, success -> {
-                    loginPending = false;
-                    if (!success) {
-                        showLoginError();
-                        return;
-                    }
-                    getPreferences(MODE_PRIVATE).edit().remove("googleVerifier").apply();
-                    CookieManager.getInstance().flush();
-                    if (appReady) web.evaluateJavascript("window.refreshAccount()", null);
-                }));
+                Remote result = request(SITE + "/api/config/public", null, 16384);
+                if (result.status != 200) throw new IOException("Sign-in configuration unavailable");
+                JSONObject config = new JSONObject(result.body).getJSONObject("data");
+                String clientId = config.optString("google_client_id");
+                if (!"true".equals(config.optString("google_auth_enabled")) || clientId.isEmpty()) {
+                    runOnUiThread(() -> finishGoogle("unavailable"));
+                    return;
+                }
+                runOnUiThread(() -> selectGoogleAccount(clientId));
             } catch (Exception exception) {
-                runOnUiThread(() -> {
-                    loginPending = false;
-                    showLoginError();
-                });
+                runOnUiThread(() -> finishGoogle("network"));
             }
         });
     }
 
-    private void showLoginError() {
-        Toast.makeText(this, "Google 登录未完成，请重试", Toast.LENGTH_LONG).show();
+    private void selectGoogleAccount(String clientId) {
+        if (isDestroyed()) return;
+        byte[] bytes = new byte[32];
+        new SecureRandom().nextBytes(bytes);
+        String nonce = Base64.encodeToString(bytes, Base64.NO_WRAP | Base64.NO_PADDING | Base64.URL_SAFE);
+        GetSignInWithGoogleOption option = new GetSignInWithGoogleOption.Builder(clientId)
+                .setNonce(nonce).build();
+        GetCredentialRequest request = new GetCredentialRequest.Builder().addCredentialOption(option).build();
+        CredentialManager.create(this).getCredentialAsync(this, request, googleSignIn, this::runOnUiThread,
+                new CredentialManagerCallback<GetCredentialResponse, GetCredentialException>() {
+                    @Override
+                    public void onResult(GetCredentialResponse result) {
+                        if (isDestroyed()) return;
+                        if (!(result.getCredential() instanceof CustomCredential credential)
+                                || !GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL.equals(credential.getType())) {
+                            finishGoogle("failed");
+                            return;
+                        }
+                        try {
+                            String token = GoogleIdTokenCredential.createFrom(credential.getData()).getIdToken();
+                            workers.execute(() -> exchangeGoogleToken(token, nonce));
+                        } catch (Exception exception) {
+                            finishGoogle("failed");
+                        }
+                    }
+
+                    @Override
+                    public void onError(GetCredentialException error) {
+                        finishGoogle(error instanceof GetCredentialCancellationException ? "cancelled" : "device");
+                    }
+                });
+    }
+
+    private void exchangeGoogleToken(String token, String nonce) {
+        try {
+            JSONObject body = new JSONObject().put("provider", "google")
+                    .put("idToken", new JSONObject().put("token", token).put("nonce", nonce));
+            Remote result = request(SITE + "/api/auth/sign-in/social", body.toString(), 16384, Collections.singletonMap("Origin", SITE));
+            boolean hasSession = false;
+            for (String cookie : result.cookies) {
+                if (cookie.matches("^[^=]+\\.session_token=.*")) hasSession = true;
+            }
+            if (result.status != 200 || !hasSession) {
+                runOnUiThread(() -> finishGoogle("rejected"));
+                return;
+            }
+            JSONObject user = new JSONObject(result.body).getJSONObject("user");
+            JSONObject profile = new JSONObject().put("id", user.getString("id"))
+                    .put("name", user.optString("name"));
+            runOnUiThread(() -> storeGoogleCookies(result.cookies, 0, profile));
+        } catch (Exception exception) {
+            runOnUiThread(() -> finishGoogle("network"));
+        }
+    }
+
+    private void storeGoogleCookies(List<String> cookies, int index, JSONObject profile) {
+        if (isDestroyed()) return;
+        CookieManager manager = CookieManager.getInstance();
+        if (index == cookies.size()) {
+            manager.flush();
+            googleSignIn = null;
+            web.evaluateJavascript("window.onGoogleSignIn('success', JSON.parse("
+                    + JSONObject.quote(profile.toString()) + "))", null);
+            return;
+        }
+        manager.setCookie(SITE, cookies.get(index), accepted -> {
+            if (accepted) storeGoogleCookies(cookies, index + 1, profile);
+            else finishGoogle("failed");
+        });
+    }
+
+    private void finishGoogle(String result) {
+        googleSignIn = null;
+        if (!isDestroyed()) web.evaluateJavascript("window.onGoogleSignIn(" + JSONObject.quote(result) + ")", null);
     }
 
     private void openBrowser(Uri uri) {
@@ -238,6 +296,7 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (googleSignIn != null) googleSignIn.cancel();
         workers.shutdownNow();
         if (youtubeCaptions != null) youtubeCaptions.cancel();
         new Thread(translator::close).start();
@@ -269,7 +328,8 @@ public final class MainActivity extends Activity {
             if (!request.isForMainFrame()) return false;
             Uri uri = request.getUrl();
             if (PLAYER.equals(uri.getScheme()) && "action".equals(uri.getHost())) {
-                if (request.hasGesture() && "/signin".equals(uri.getPath())) startGoogle();
+                if (request.hasGesture() && (SITE + PREFIX + "index.html").equals(view.getUrl())
+                        && "/signin".equals(uri.getPath())) startGoogle();
                 return true;
             }
             if ("https".equals(uri.getScheme()) && request.hasGesture()) openBrowser(uri);
@@ -285,7 +345,7 @@ public final class MainActivity extends Activity {
             if (!"https".equals(uri.getScheme()) || !Uri.parse(SITE).getHost().equals(uri.getHost())
                     || path == null || !path.startsWith(PREFIX)) return null;
             String name = path.substring(PREFIX.length());
-            if (Arrays.asList("index.html", "app.js", "app.css", "shared-panel.js", "watch-tools.js", "transcript-pdf.js").contains(name)
+            if (Arrays.asList("index.html", "app.js", "app.css", "auth.js", "google.svg", "shared-panel.js", "watch-tools.js", "transcript-pdf.js").contains(name)
                     || name.matches("pdf-fonts/[a-zA-Z0-9_.-]+")) return asset(name);
             boolean appRequest = false;
             for (java.util.Map.Entry<String, String> header : request.getRequestHeaders().entrySet()) {
@@ -324,6 +384,7 @@ public final class MainActivity extends Activity {
     private WebResourceResponse asset(String name) {
         String mime = name.endsWith(".html") ? "text/html" : name.endsWith(".js") ? "text/javascript"
                 : name.endsWith(".css") ? "text/css" : name.endsWith(".json") ? "application/json"
+                : name.endsWith(".svg") ? "image/svg+xml"
                 : name.endsWith(".png") ? "image/png" : "application/octet-stream";
         try {
             return new WebResourceResponse(mime, "UTF-8", getAssets().open(name));
@@ -443,10 +504,13 @@ public final class MainActivity extends Activity {
                 try (java.io.OutputStream output = connection.getOutputStream()) { output.write(bytes); }
             }
             int status = connection.getResponseCode();
-            String cookie = connection.getHeaderField("Set-Cookie");
+            List<String> cookies = Collections.emptyList();
+            for (Map.Entry<String, List<String>> header : connection.getHeaderFields().entrySet()) {
+                if ("Set-Cookie".equalsIgnoreCase(header.getKey())) cookies = header.getValue();
+            }
             boolean successful = status >= 200 && status < 300;
             InputStream response = successful ? connection.getInputStream() : connection.getErrorStream();
-            if (response == null) return new Remote(status, "", null);
+            if (response == null) return new Remote(status, "", cookies);
             try (InputStream stream = response; ByteArrayOutputStream output = new ByteArrayOutputStream()) {
                 byte[] buffer = new byte[8192];
                 int size;
@@ -454,7 +518,7 @@ public final class MainActivity extends Activity {
                     if (output.size() + size > maxBytes) throw new IOException("Response too large");
                     output.write(buffer, 0, size);
                 }
-                return new Remote(status, new String(output.toByteArray(), StandardCharsets.UTF_8), cookie);
+                return new Remote(status, new String(output.toByteArray(), StandardCharsets.UTF_8), cookies);
             }
         } finally {
             connection.disconnect();
@@ -464,11 +528,11 @@ public final class MainActivity extends Activity {
     static final class Remote {
         final int status;
         final String body;
-        final String cookie;
-        Remote(int status, String body, String cookie) {
+        final List<String> cookies;
+        Remote(int status, String body, List<String> cookies) {
             this.status = status;
             this.body = body;
-            this.cookie = cookie;
+            this.cookies = cookies;
         }
     }
 
@@ -482,7 +546,4 @@ public final class MainActivity extends Activity {
                 Collections.singletonMap("Cache-Control", "no-store"), new ByteArrayInputStream(data.getBytes(StandardCharsets.UTF_8)));
     }
 
-    private static String base64(byte[] bytes) {
-        return Base64.encodeToString(bytes, Base64.NO_WRAP | Base64.NO_PADDING | Base64.URL_SAFE);
-    }
 }

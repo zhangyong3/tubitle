@@ -41,8 +41,8 @@ npm run package         # 本地调试 ZIP
 npm run package:chrome  # Chrome 应用商店 ZIP
 ```
 
-- 本地调试用 `npm run package`，生成 `extension/tubitle-v<版本号>-local.zip`。网站和独立翻译服务默认分别使用 `http://127.0.0.1:3100` 和 `http://127.0.0.1:18081`。可用 `TUBITLE_SITE_URL` 和 `TUBITLE_TRANSLATION_URL` 覆盖本地构建地址。解压后在 `chrome://extensions` 开启开发者模式，选择「加载已解压的扩展程序」。
-- 发布到 Chrome 应用商店用 `npm run package:chrome`，生成 `extension/tubitle-v<版本号>.zip`。Tubitle 服务固定使用 `https://tubitle.com`，本地环境变量不会覆盖它。ZIP 根目录包含 `manifest.json`，可以直接上传。
+- 本地调试用 `npm run package`，生成 `extension/tubitle-v<版本号>-local.zip`。网站和独立翻译服务默认分别使用 `http://127.0.0.1:3100` 和 `http://127.0.0.1:18081`。可用 `TUBITLE_SITE_URL` 和 `TUBITLE_TRANSLATION_URL` 指定其他开发服务地址。解压后在 `chrome://extensions` 开启开发者模式，选择「加载已解压的扩展程序」。
+- 发布到 Chrome 应用商店用 `npm run package:chrome`，生成 `extension/tubitle-v<版本号>.zip`。Tubitle 服务固定使用 `https://tubitle.com`，本地环境变量不会覆盖它。发布构建在临时目录生成，`extension/dist` 继续用于本地调试。ZIP 根目录包含 `manifest.json`，可以直接上传。
 
 日常开发可用 `npm run dev:extension` 监听源码变化，并加载 `extension/dist`。
 
