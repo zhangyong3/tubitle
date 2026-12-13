@@ -34,10 +34,6 @@ export const DEFAULT_SETTINGS: ExtensionSettings = {
   microsoftTranslatorRegion: "",
   microsoftTranslatorEndpoint: "https://api.cognitive.microsofttranslator.com",
   googleTranslateApiKey: "",
-  tencentSecretId: "",
-  tencentSecretKey: "",
-  tencentRegion: "ap-guangzhou",
-  tencentConcurrency: 3,
   llmBaseUrl: "https://api.openai.com/v1",
   llmApiKey: "",
   llmModel: "gpt-4.1-mini",
@@ -150,7 +146,6 @@ export async function getSettings(): Promise<ExtensionSettings> {
     subtitleAppearance: legacyAppearance,
     shortcuts: restoreShortcuts(saved)
   };
-  settings.tencentConcurrency = Math.min(5, Math.max(1, Math.round(settings.tencentConcurrency) || 3));
   if (raw && ((raw.settingsVersion as number | undefined) ?? 0) < DEFAULT_SETTINGS.settingsVersion) {
     settings.settingsVersion = DEFAULT_SETTINGS.settingsVersion;
     await chrome.storage.local.set({ [STORAGE_KEY]: settings });

@@ -11,7 +11,6 @@ import type { ExtensionMessage, MessageResponse, TranslationProvider } from "./s
 import { analysisQueryKey, type AnalysisStreamRequest } from "./shared/analysis-stream";
 import { cacheTranslation, getCachedTranslation } from "./background-cache";
 import { getTubitleModel, MicrosoftRateLimitError, requestAnalysis, translateLocally } from "./local-providers";
-import { SmoothRateLimit } from "./shared/smooth-rate-limit";
 import { SUBTITLE_TRANSLATION_PORT, type SubtitleTranslationRequest } from "./shared/subtitle-translation";
 import { tubitleConnection } from "./shared/tubitle-connection";
 import { MAX_ANALYSIS_TEXT_LENGTH } from "../../web/src/lib/analysis-prompt";
@@ -80,7 +79,7 @@ function promoteTranslation(group: PendingTranslation, priority: "current" | "pr
   if (!group.job) return;
   group.job.priority = 'current';
   const index = queue.indexOf(group.job);
-  if (index >= 0) { queue.splice(index, 1); queue.unshift(group.job); void drainTranslationQueue(); }
+  if (index >= 0) { queue.splice(index, 1); queue.unshift(group.job); drainTranslationQueue(); }
 }
 const queue: TranslationJob[] = [];
 let activeTranslations = 0;
@@ -92,9 +91,8 @@ const MICROSOFT_MIN_INTERVAL_MS = 250;
 // Leave headroom under the F0 guideline of roughly 33,300 characters per minute.
 const MICROSOFT_CHARACTERS_PER_SECOND = 400;
 const MICROSOFT_RETRY_BUDGET_MS = 10_000;
-const TENCENT_REQUEST_INTERVAL_MS = 240;
+const TRANSLATION_SLOTS = 6;
 const LOCAL_TRANSLATION_SLOTS = 3;
-const tencentRateLimit = new SmoothRateLimit(TENCENT_REQUEST_INTERVAL_MS);
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : "发生未知错误";
@@ -129,12 +127,6 @@ async function waitForDelay(delay: number, signal?: AbortSignal): Promise<void> 
   });
 }
 
-async function waitForTencentSlot(signal?: AbortSignal): Promise<void> {
-  signal?.throwIfAborted();
-  const delay = tencentRateLimit.reserve();
-  await waitForDelay(delay, signal);
-}
-
 async function runMicrosoftTranslation(job: TranslationJob): Promise<string> {
   if (Date.now() < microsoftBlockedUntil) {
     throw new MicrosoftRateLimitError(microsoftBlockedUntil - Date.now());
@@ -164,30 +156,14 @@ async function runMicrosoftTranslation(job: TranslationJob): Promise<string> {
   }
 }
 
-function isTencentRateLimit(error: unknown): boolean {
-  const message = errorMessage(error).toLowerCase();
-  return message.includes("frequency limit") || message.includes("requestlimitexceeded") || message.includes("请求过于频繁");
-}
-
 async function runTranslation(job: TranslationJob): Promise<string> {
   if (job.settings.serviceMode === "tubitle") {
     const selection = job.accountSelection ?? await getAccountTranslationSelection();
     return requestAccountTranslation(job.text, job.source, job.settings.targetLanguage, selection, job.signal);
   }
   if (job.provider === "microsoft") return runMicrosoftTranslation(job);
-  const attempts = job.provider === "tencent" ? 3 : 1;
-  for (let attempt = 0; attempt < attempts; attempt += 1) {
-    if (job.provider === "tencent") await waitForTencentSlot(job.signal);
-    job.signal?.throwIfAborted();
-    try {
-      return await translateLocally(job.provider, job.text, job.settings, job.source, job.signal, job.expectedModel);
-    } catch (error) {
-      job.signal?.throwIfAborted();
-      if (!isTencentRateLimit(error) || attempt === attempts - 1) throw error;
-      await waitForDelay(600 * (attempt + 1), job.signal);
-    }
-  }
-  throw new Error("翻译请求失败");
+  job.signal?.throwIfAborted();
+  return translateLocally(job.provider, job.text, job.settings, job.source, job.signal, job.expectedModel);
 }
 
 async function enqueueTranslation(text: string, provider: TranslationProvider, priority: "current" | "prefetch" = "prefetch", trackLanguage = "", signal?: AbortSignal, purpose?: SubtitleTranslationRequest["purpose"], expectedTarget?: string): Promise<string> {
@@ -254,13 +230,11 @@ function scheduleTranslation(input: Omit<TranslationJob, "resolve" | "reject">, 
     };
     signal?.addEventListener("abort", abort, { once: true });
     if (job.priority === "current") queue.unshift(job); else queue.push(job);
-    void drainTranslationQueue();
+    drainTranslationQueue();
   }).finally(() => { if (abort) signal?.removeEventListener("abort", abort); });
 }
 
-async function drainTranslationQueue(): Promise<void> {
-  const settings = await getSettings();
-  const limit = Math.min(8, Math.max(1, settings.provider === "tencent" ? settings.tencentConcurrency : 6));
+function drainTranslationQueue(): void {
   for (;;) {
     const index = queue.findIndex((job) => {
       if (job.provider === "microsoft") return !microsoftActive;
@@ -268,7 +242,7 @@ async function drainTranslationQueue(): Promise<void> {
         // Reserve one model slot for a subtitle that is already on screen.
         return localActiveTranslations < LOCAL_TRANSLATION_SLOTS - (job.priority === "prefetch" ? 1 : 0);
       }
-      return activeTranslations < limit;
+      return activeTranslations < TRANSLATION_SLOTS;
     });
     if (index < 0) return;
     const [job] = queue.splice(index, 1) as [TranslationJob];
@@ -288,7 +262,7 @@ async function drainTranslationQueue(): Promise<void> {
       if (microsoft) microsoftActive = false;
       else if (local) localActiveTranslations -= 1;
       else activeTranslations -= 1;
-      void drainTranslationQueue();
+      drainTranslationQueue();
     });
   }
 }
@@ -332,7 +306,6 @@ chrome.runtime.onMessage.addListener((message: ExtensionMessage, _sender, sendRe
           } else if (message.provider === "microsoft" || message.provider === "hy-mt-local") {
             await scheduleTranslation({ provider: message.provider, text: "This is a connection test.", priority: "current", settings, source: "" });
           } else {
-            if (message.provider === "tencent") await waitForTencentSlot();
             await translateLocally(message.provider, "This is a connection test.", settings);
           }
           sendResponse({ ok: true, data: null });

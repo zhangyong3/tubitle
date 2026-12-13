@@ -902,11 +902,7 @@ chrome.storage.onChanged.addListener((changes, area) => {
       settings.microsoftTranslatorKey !== next.microsoftTranslatorKey ||
       settings.microsoftTranslatorRegion !== next.microsoftTranslatorRegion ||
       settings.microsoftTranslatorEndpoint !== next.microsoftTranslatorEndpoint ||
-      settings.googleTranslateApiKey !== next.googleTranslateApiKey ||
-      settings.tencentSecretId !== next.tencentSecretId ||
-      settings.tencentSecretKey !== next.tencentSecretKey ||
-      settings.tencentRegion !== next.tencentRegion ||
-      settings.tencentConcurrency !== next.tencentConcurrency;
+      settings.googleTranslateApiKey !== next.googleTranslateApiKey;
     const displayChanged = subtitleDisplayMode(settings) !== subtitleDisplayMode(next);
     if (displayChanged || languagesChanged || connectionChanged) {
       const hadSession = Boolean(captionSession);

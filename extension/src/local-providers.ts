@@ -7,7 +7,6 @@ import { DEFAULT_SETTINGS } from "./shared/settings";
 import { tubitleConnection } from "./shared/tubitle-connection";
 import { analysisPrompt } from "../../web/src/lib/analysis-prompt";
 
-const tencentHost = "tmt.tencentcloudapi.com";
 export { LOCAL_TRANSLATION_ORIGIN } from "./shared/tubitle-connection";
 
 export class MicrosoftRateLimitError extends Error {
@@ -143,69 +142,12 @@ async function tubitle(text: string, settings: ExtensionSettings, source: string
   return payload.translation.trim();
 }
 
-async function sha256(value: string): Promise<string> {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
-  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
-}
-
-async function hmac(key: ArrayBuffer | Uint8Array | string, value: string): Promise<ArrayBuffer> {
-  const source = typeof key === "string" ? new TextEncoder().encode(key) : new Uint8Array(key);
-  const bytes = Uint8Array.from(source).buffer;
-  const cryptoKey = await crypto.subtle.importKey("raw", bytes, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  return crypto.subtle.sign("HMAC", cryptoKey, new TextEncoder().encode(value));
-}
-
-async function tencent(text: string, settings: ExtensionSettings, source = "", signal?: AbortSignal): Promise<string> {
-  const secretId = required(settings.tencentSecretId, "请先配置腾讯云 Secret ID");
-  const secretKey = required(settings.tencentSecretKey, "请先配置腾讯云 Secret Key");
-  const body = JSON.stringify({ SourceText: text, Source: source ? providerLanguage(source, "tencent") : "auto", Target: providerLanguage(settings.targetLanguage, "tencent"), ProjectId: 0 });
-  const now = new Date();
-  const timestamp = Math.floor(now.getTime() / 1000);
-  const date = now.toISOString().slice(0, 10);
-  const canonicalHeaders = "content-type:application/json; charset=utf-8\nhost:tmt.tencentcloudapi.com\nx-tc-action:texttranslate\n";
-  const signedHeaders = "content-type;host;x-tc-action";
-  const canonicalRequest = `POST\n/\n\n${canonicalHeaders}\n${signedHeaders}\n${await sha256(body)}`;
-  const scope = `${date}/tmt/tc3_request`;
-  const stringToSign = `TC3-HMAC-SHA256\n${timestamp}\n${scope}\n${await sha256(canonicalRequest)}`;
-  const dateKey = await hmac(`TC3${secretKey}`, date);
-  const serviceKey = await hmac(dateKey, "tmt");
-  const signingKey = await hmac(serviceKey, "tc3_request");
-  const signatureBytes = await hmac(signingKey, stringToSign);
-  const signature = [...new Uint8Array(signatureBytes)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
-  signal?.throwIfAborted();
-  const response = await fetch(`https://${tencentHost}`, {
-    method: "POST",
-    headers: {
-      "Authorization": `TC3-HMAC-SHA256 Credential=${secretId}/${scope}, SignedHeaders=${signedHeaders}, Signature=${signature}`,
-      "Content-Type": "application/json; charset=utf-8",
-      "X-TC-Action": "TextTranslate",
-      "X-TC-Timestamp": String(timestamp),
-      "X-TC-Version": "2018-03-21",
-      "X-TC-Region": settings.tencentRegion.trim() || "ap-guangzhou"
-    },
-    body,
-    signal: translationSignal(signal)
-  });
-  const payload = await responseJson(response, "腾讯翻译") as {
-    Response?: { TargetText?: string; Error?: { Code?: string; Message?: string } };
-  };
-  if (payload.Response?.Error) {
-    const { Code: code, Message: message } = payload.Response.Error;
-    if (code?.includes("RequestLimitExceeded") || message?.toLowerCase().includes("frequency limit")) {
-      throw new Error(`腾讯翻译请求过于频繁（${code ?? "RequestLimitExceeded"}）`);
-    }
-    throw new Error(`腾讯翻译失败：${message ?? code ?? "未知错误"}`);
-  }
-  if (!payload.Response?.TargetText) throw new Error("腾讯翻译返回的数据不完整");
-  return decodeTextEntities(payload.Response.TargetText);
-}
-
 export function translateLocally(provider: TranslationProvider, text: string, settings: ExtensionSettings, source = "", signal?: AbortSignal, expectedModel?: string): Promise<string> {
   if (isKeylessProvider(provider)) return translateKeyless(provider, text, source, settings.targetLanguage, signal);
   if (provider === "microsoft") return microsoft(text, settings, source, signal);
   if (provider === "google") return google(text, settings, source, signal);
   if (provider === "hy-mt-local") return tubitle(text, settings, source, signal, expectedModel);
-  return tencent(text, settings, source, signal);
+  return Promise.reject(new Error("不支持的翻译引擎"));
 }
 
 export async function requestAnalysis(sentence: string, settings: ExtensionSettings, signal?: AbortSignal): Promise<Response> {

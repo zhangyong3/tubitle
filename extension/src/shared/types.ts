@@ -1,4 +1,4 @@
-export type TranslationProvider = "microsoft" | "google" | "tencent" | "hy-mt-local" | "edge-free" | "google-free" | "volcengine-free" | "tencent-free" | "chrome-local";
+export type TranslationProvider = "microsoft" | "google" | "hy-mt-local" | "edge-free" | "google-free" | "volcengine-free" | "tencent-free" | "chrome-local";
 
 export interface ShortcutSettings {
   previous: string;
@@ -46,10 +46,6 @@ export interface ExtensionSettings {
   microsoftTranslatorRegion: string;
   microsoftTranslatorEndpoint: string;
   googleTranslateApiKey: string;
-  tencentSecretId: string;
-  tencentSecretKey: string;
-  tencentRegion: string;
-  tencentConcurrency: number;
   llmBaseUrl: string;
   llmApiKey: string;
   llmModel: string;

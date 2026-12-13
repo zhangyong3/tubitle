@@ -7,7 +7,7 @@ Tubitle 是一个在浏览器扩展中运行的 YouTube 英语学习工具，不
 - 英文、中文双行字幕，自动优先选择英文人工字幕
 - 使用 YouTube 播放器的字幕按钮控制双语字幕和学习面板；关闭字幕会停止字幕翻译。
 - 视频正常播放时，学习面板在其他标签页停留 10 秒后会自动返回「字幕」。可在设置的「字幕交互」调整秒数，填 0 可关闭。
-- Microsoft、Google Cloud、腾讯云机器翻译、Tubitle 自研翻译服务
+- 字幕翻译支持 Microsoft 和 Google Cloud 的自备 API，以及 Microsoft Edge、Google、火山引擎、腾讯交互翻译和 Chrome 本机翻译等免密钥选项
 - 当前句优先、受控并发、逐句显示与本地持久缓存
 - 按标点和停顿整理字幕，支持上一句、下一句、重复当前句与自定义快捷键
 - 默认通过 [FreeDictionaryAPI.com](https://freedictionaryapi.com/) 查询 Wiktionary 的释义、音标和例句，无需密钥。在「词典 → 在线词典」中可选择其他词典。配置 MDX/MDD 后，同一页还会显示离线释义与发音。
@@ -72,7 +72,7 @@ curl -fsS -o /dev/null -w '配置接口 HTTP %{http_code}\n' https://tubitle.com
 
 ```text
 extension/src/background.ts       本地任务调度与消息处理
-extension/src/local-providers.ts  翻译、腾讯云签名与大模型请求
+extension/src/local-providers.ts  字幕翻译与大模型请求
 extension/src/background-cache.ts IndexedDB 翻译缓存
 extension/src/content/            YouTube 字幕与学习面板宿主
 extension/src/shared/             设置、词典、历史与共享类型

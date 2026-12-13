@@ -298,7 +298,7 @@ describe("cuesToSentences", () => {
     expect(result.sentences.map((item) => result.officialTranslations.get(item.id)))
       .toEqual(["Première traduction.", "Deuxième traduction."]);
   });
-  it.each(["hy-mt-local", "microsoft", "google", "tencent"] as const)("uses official bilingual tracks with provider %s", async (provider) => {
+  it.each(["hy-mt-local", "microsoft", "google", "tencent-free"] as const)("uses official bilingual tracks with provider %s", async (provider) => {
     const { fetchBilingualCaptions } = await import("./captions");
     const { DEFAULT_SETTINGS } = await import("../shared/settings");
     const fetchMock = vi.fn(async (url: string) => Response.json({ events: [{
