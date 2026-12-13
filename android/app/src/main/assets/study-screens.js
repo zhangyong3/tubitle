@@ -448,7 +448,10 @@ function openFlashVideo(card) {
   const body = openSheet(card.videoTitle || "YouTube 视频", "practice-video", undefined, { rawTitle: Boolean(card.videoTitle) });
   const status = node("p", null, "practice-video-status muted");
   status.setAttribute("role", "status");
-  body.append(mountPlayer(card.videoId, Math.max(0, Number(card.startSeconds) || 0), true), status);
+  const area = node("div", null, "player-viewport");
+  area.append(mountPlayer(card.videoId, Math.max(0, Number(card.startSeconds) || 0), true));
+  addPlayerBack(area);
+  body.append(area, status);
 }
 
 async function submitPracticeAttempt(round, recordId, result, done, failed) {
@@ -511,10 +514,18 @@ function renderMatching(round) {
       const control = button("", () => choose(side, card.id), "study-choice");
       control.textContent = side === "word" ? card.text : meanings[0] || card.meaning;
       if (side === "meaning" && source) {
-        for (const clue of [
-          ...(source.phonetics || []), ...meanings.slice(1),
-          ...source.senses.flatMap((sense) => [sense.partOfSpeech, ...(sense.examples || [])]).filter(Boolean),
-        ]) control.append(contentNode("span", clue, "match-clue"));
+        for (const clue of [...(source.phonetics || []), ...meanings.slice(1)])
+          control.append(contentNode("span", clue, "match-clue"));
+        for (const sense of source.senses) {
+          if (sense.partOfSpeech)
+            control.append(contentNode("span", sense.partOfSpeech, "match-clue"));
+          for (const text of sense.examples || []) {
+            if (!text) continue;
+            const example = contentNode("i", text, "match-clue");
+            example.dir = "auto";
+            control.append(example);
+          }
+        }
       }
       control.disabled = round.pairs.has(card.id) || round.saving || Boolean(round.pending);
       control.setAttribute("aria-pressed", String(round.selected[side] === card.id));

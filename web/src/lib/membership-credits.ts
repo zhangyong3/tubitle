@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { and, count, eq, gte, like, lt, sql } from 'drizzle-orm';
 
+import { envConfigs } from '@/config';
 import { db } from '@/core/db';
 import {
   atomic,
@@ -52,13 +53,18 @@ type MembershipCycle = Pick<
 >;
 
 function podcastCharges(userId: string, grantId: string) {
+  const grantReference = `"creditId":"${grantId}"`;
+  // A SHA-256 grant reference exceeds D1's 50-byte LIKE pattern limit.
+  const referencesGrant =
+    envConfigs.database_provider === 'd1'
+      ? sql`instr(${credit.consumedDetail}, ${grantReference}) > 0`
+      : like(credit.consumedDetail, `%${grantReference}%`);
   return and(
     eq(credit.userId, userId),
     eq(credit.transactionType, CreditTransactionType.CONSUME),
     eq(credit.transactionScene, 'podcast'),
     eq(credit.status, CreditStatus.ACTIVE),
-    // The existing charge ledger identifies the source monthly grant in its detail.
-    like(credit.consumedDetail, `%"creditId":"${grantId}"%`)
+    referencesGrant
   );
 }
 

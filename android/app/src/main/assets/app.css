@@ -483,7 +483,6 @@ nav button.active { color: #5a25a3; background: #ece2fc; }
 .record-expression { color: var(--brand); }
 .detail .dictionary-source { padding-block: 7px; }
 .detail .dictionary-source:first-of-type { border-top: 0; }
-.source-context { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); }
 .highlighted { color: var(--brand); }
 #footer:empty { display: none; }
 #footer { flex: none; }
@@ -536,6 +535,8 @@ dialog .result .dictionary-source strong { color: #56229b; background: var(--pal
 .watch-subtitle-header { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 8px; }
 .watch-subtitle-header h2 { font-size: 20px; font-weight: 760; }
 .watch-subtitles .transcript { margin-top: 4px; }
+.transcript.center-current { overflow-anchor: none; }
+.transcript.center-current::after { content: ""; display: block; height: var(--cue-end-gap, 0px); }
 .watch-toolbar { display: flex; flex: none; align-items: center; gap: 5px; }
 .watch-tool { width: 32px; height: 34px; min-height: 34px; border-radius: 8px; border: 1px solid transparent; color: var(--muted); }
 .watch-tool .icon { width: 17px; height: 17px; }

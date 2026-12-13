@@ -10,7 +10,9 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.CancellationSignal;
 import android.util.Base64;
+import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewConfiguration;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.webkit.CookieManager;
@@ -71,10 +73,14 @@ public final class MainActivity extends Activity {
     private String sharedText = "";
     private boolean appReady;
     private CancellationSignal googleSignIn;
+    private float tapStartX, tapStartY;
+    private int tapSlop;
+    private boolean trackingTap;
 
     @Override
     public void onCreate(Bundle savedState) {
         super.onCreate(savedState);
+        tapSlop = ViewConfiguration.get(this).getScaledTouchSlop();
         web = new WebView(this);
         dictionarySpeech = new DictionarySpeech(this, id -> {
             if (!isDestroyed()) web.evaluateJavascript("window.onDictionarySpeechUnavailable?.(" + JSONObject.quote(id) + ")", null);
@@ -320,6 +326,41 @@ public final class MainActivity extends Activity {
             startActivity(new Intent(Intent.ACTION_VIEW, uri));
         } catch (ActivityNotFoundException exception) {
             showWebNotice("未找到可以打开此链接的应用");
+        }
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent event) {
+        int action = event.getActionMasked();
+        float x = event.getRawX();
+        float y = event.getRawY();
+        if (action == MotionEvent.ACTION_DOWN) {
+            tapStartX = x;
+            tapStartY = y;
+            trackingTap = true;
+        }
+        if (action == MotionEvent.ACTION_CANCEL || event.getPointerCount() != 1
+                || Math.hypot(x - tapStartX, y - tapStartY) > tapSlop) trackingTap = false;
+        boolean tapped = trackingTap && action == MotionEvent.ACTION_UP
+                && event.getEventTime() - event.getDownTime() < ViewConfiguration.getLongPressTimeout();
+        if (action == MotionEvent.ACTION_UP) trackingTap = false;
+        boolean handled = super.dispatchTouchEvent(event);
+        if (handled && tapped && appReady) reportPlayerTap(x, y);
+        return handled;
+    }
+
+    private void reportPlayerTap(float x, float y) {
+        // The player iframe is cross-origin and its touch events do not bubble to the page.
+        View viewport = fullscreen != null ? fullscreen : web;
+        int[] location = new int[2];
+        viewport.getLocationOnScreen(location);
+        int width = viewport.getWidth();
+        int height = viewport.getHeight();
+        if (width == 0 || height == 0) return;
+        float localX = (x - location[0]) / width;
+        float localY = (y - location[1]) / height;
+        if (localX >= 0 && localX < 1 && localY >= 0 && localY < 1) {
+            web.evaluateJavascript("window.onNativePlayerTap?.(" + localX + "," + localY + ")", null);
         }
     }
 

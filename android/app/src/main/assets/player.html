@@ -39,9 +39,14 @@
           origin: location.origin,
         },
         events: {
-          onReady: () => send({ type: "ready" }),
-          onStateChange: (event) =>
-            send({ type: "state", playing: event.data === 1 }),
+          onReady: ({ target }) => send({
+            type: "ready", rates: target.getAvailablePlaybackRates(), rate: target.getPlaybackRate(),
+          }),
+          onStateChange: ({ target, data }) => send({
+            type: "state", playing: data === 1, ended: data === 0,
+            ...(data === 1 ? { rates: target.getAvailablePlaybackRates() } : {}),
+          }),
+          onPlaybackRateChange: ({ data }) => send({ type: "rate", rate: data }),
           onError: () => send({ type: "error" }),
         },
       });
@@ -66,10 +71,7 @@
       }
       if (message?.type === "rate") {
         const rates = player.getAvailablePlaybackRates();
-        const current = player.getPlaybackRate();
-        const index = rates.indexOf(current);
-        const next = rates[index + message.delta];
-        if (next) player.setPlaybackRate(next);
+        if (rates.includes(message.rate)) player.setPlaybackRate(message.rate);
       }
     });
     setInterval(() => {

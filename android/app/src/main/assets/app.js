@@ -47,10 +47,9 @@ let video,
   cueList,
   activeCue = -1,
   playbackSeconds = 0,
-  playing = false,
-  playButton,
-  rateLabel;
-let playerControls = [];
+  playing = false;
+let detailTransport;
+let playerBack, playerBackTimer, playerBackUntil = 0;
 let filter = "",
   query = "",
   epoch = 0,
@@ -152,6 +151,8 @@ const glyphs = {
   play: "M7 4l13 8-13 8Z",
   pause: "M8 5v14 M16 5v14",
   replay: "M4 4v6h6 M4 10a8 8 0 1 1 0 5",
+  previousRecord: "M5 6v12M18 6l-9 6 9 6Z",
+  nextRecord: "M19 6v12M6 6l9 6-9 6Z",
   copy: "M8 6V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-2 M6 7h8a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2Z",
   analysis: "M10 3l2.2 5.8L18 11l-5.8 2.2L10 19l-2.2-5.8L2 11l5.8-2.2Z M19 2v6m-3-3h6 M19 15v6m-3-3h6",
   external: "M13 4h7v7 M20 4l-9 9 M9 5H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-3",
@@ -361,7 +362,7 @@ function navigate(where, { data, keepHistory = false, scroll = 0 } = {}) {
   if (where === "channels") renderChannels();
   if (where === "watch") renderWatch();
   if (where === "library") renderLibrary();
-  if (where === "detail") renderDetail();
+  if (where === "detail") renderDetail(data);
   if (studyRoutes[where]) studyPage(where, scroll);
   if (scroll) main.scrollTop = scroll;
 }
@@ -1034,10 +1035,13 @@ function renderChannels() {
 }
 
 function mountPlayer(id, seconds = 0, autoplay = false, appFullscreen = false) {
+  clearTimeout(playerBackTimer);
+  playerBack = null;
+  playerBackUntil = 0;
   playing = false;
   lastPlaybackSample = undefined;
   heardCues.clear();
-  playerControls = [];
+  detailTransport = null;
   activeCue = -1;
   playbackSeconds = seconds;
   frame = null;
@@ -1058,6 +1062,29 @@ function mountPlayer(id, seconds = 0, autoplay = false, appFullscreen = false) {
   return frame;
 }
 
+function addPlayerBack(area, label = "返回") {
+  playerBack = iconButton("back", label, navigateBack);
+  playerBack.classList.add("player-back");
+  area.append(playerBack);
+}
+
+function updatePlayerBack() {
+  clearTimeout(playerBackTimer);
+  if (!playerBack?.isConnected) return;
+  const remaining = playerBackUntil - performance.now();
+  playerBack.hidden = playing && remaining <= 0;
+  if (playing && remaining > 0) playerBackTimer = setTimeout(updatePlayerBack, remaining + 1);
+}
+
+window.onNativePlayerTap = (x, y) => {
+  if (!frame?.isConnected || !playerBack?.isConnected) return;
+  const viewport = window.visualViewport;
+  const target = document.elementFromPoint(x * (viewport?.width || innerWidth), y * (viewport?.height || innerHeight));
+  if (target !== frame) return;
+  playerBackUntil = performance.now() + 2500;
+  updatePlayerBack();
+};
+
 function playerMessage(message) {
   frame?.contentWindow?.postMessage(message, playerOrigin);
 }
@@ -1076,7 +1103,7 @@ window.addEventListener("message", (event) => {
     return;
   const data = event.data;
   if (data?.type === "ready") {
-    for (const control of playerControls) control.disabled = false;
+    detailTransport?.ready(data);
     if (frame.dataset.autoplay) {
       delete frame.dataset.autoplay;
       if (!document.hidden) playerMessage(screen === "detail" || sheet.open && sheet.dataset.kind === "practice-video"
@@ -1091,17 +1118,14 @@ window.addEventListener("message", (event) => {
   }
   if (data?.type === "state") {
     playing = data.playing === true;
-    if (playButton?.isConnected) {
-      const label = playing ? "暂停" : "播放";
-      setIconLabel(playButton, playing ? "pause" : "play", screen === "detail" ? "" : label);
-      if (screen === "detail") playButton.setAttribute("aria-label", visibleLabel(label));
-    }
+    detailTransport?.state(data);
+    updatePlayerBack();
   }
+  if (data?.type === "rate") detailTransport?.updateRate(data.rate);
   if (data?.type === "time") {
     if (Number.isFinite(data.seconds)) playbackSeconds = data.seconds;
+    detailTransport?.time(data);
     recordPlayback(data);
-    if (rateLabel?.isConnected && Number.isFinite(data.rate))
-      rateLabel.textContent = localeNumber(data.rate, { minimumFractionDigits: 1, maximumFractionDigits: 2 }) + "×";
     if (screen === "watch" && video?.cues?.length) updateCue(data.seconds);
   }
 });
@@ -1319,6 +1343,7 @@ function watchStage(lesson, stage, area, overlay, surface, actions) {
     lesson.exitFullscreen();
     document.documentElement.classList.remove("watch-fullscreen-active");
     resize.disconnect();
+    lesson.cueListResize?.disconnect();
     document.removeEventListener("fullscreenchange", updateFullscreen);
     disposeWatchStage = null;
   };
@@ -1330,7 +1355,7 @@ function renderWatch() {
   const lesson = video;
   $("bar").replaceChildren();
   const stage = node("div", null, "watch-player-stage");
-  const area = node("div", null, "watch-player-area");
+  const area = node("div", null, "watch-player-area player-viewport");
   const overlay = node("div", null, "video-subtitles");
   overlay.hidden = true;
   overlay.setAttribute("aria-label", visibleLabel("视频字幕"));
@@ -1347,6 +1372,7 @@ function renderWatch() {
   surface.append(original, translation, wand);
   overlay.append(surface);
   area.append(mountPlayer(lesson.id, 0, lesson.autoplay, true), overlay);
+  addPlayerBack(area);
   stage.append(area);
   main.append(stage);
   lesson.overlay = { root: overlay, original, translation };
@@ -1427,6 +1453,8 @@ function renderWatch() {
   );
   cueList = node("ol", null, "transcript");
   panel.append(cueList, options);
+  lesson.cueListResize = new ResizeObserver(scheduleCueFollow);
+  lesson.cueListResize.observe(cueList);
   void requestAutomaticCaptions(lesson);
 }
 
@@ -1822,6 +1850,7 @@ function renderCues() {
   if (!cueList?.isConnected || screen !== "watch") return;
   stopVisibleTranslations();
   cueList.replaceChildren();
+  cueList.classList.remove("center-current");
   video.paintToolbar();
   renderVideoSubtitles();
   const options = cueList.nextElementSibling;
@@ -1865,6 +1894,7 @@ function renderCues() {
   });
   void translateVisibleCues(Math.max(0, activeCue));
   startVisibleTranslations();
+  followActiveCue();
 }
 
 function updateCue(seconds) {
@@ -1888,13 +1918,31 @@ function updateCue(seconds) {
 }
 
 function followActiveCue() {
-  const line = cueList.children[activeCue];
-  if (line && preferences.autoFollow !== false && !cueList.hidden && !sheet.open) {
-    const bounds = cueList.getBoundingClientRect();
-    const item = line.getBoundingClientRect();
-    if (item.top < bounds.top) cueList.scrollTop += item.top - bounds.top;
-    else if (item.bottom > bounds.bottom) cueList.scrollTop += item.bottom - bounds.bottom;
+  if (screen !== "watch" || !cueList?.isConnected) return;
+  if (preferences.autoFollow === false) {
+    cueList.classList.remove("center-current");
+    return;
   }
+  const line = cueList.children[activeCue];
+  const height = cueList.clientHeight;
+  if (!line || cueList.hidden || !height || sheet.open) return;
+
+  cueList.classList.add("center-current");
+  cueList.style.setProperty("--cue-end-gap", Math.max(0, (height - cueList.lastElementChild.offsetHeight) / 2) + "px");
+  const viewport = cueList.getBoundingClientRect();
+  const item = line.getBoundingClientRect();
+  const offset = item.top + item.height / 2 - viewport.top - height / 2;
+  const target = Math.max(0, cueList.scrollTop + offset);
+  if (Math.abs(target - cueList.scrollTop) > 1) cueList.scrollTop = target;
+}
+
+function scheduleCueFollow() {
+  if (screen !== "watch" || video.cueFollowFrame || preferences.autoFollow === false) return;
+  const lesson = video;
+  lesson.cueFollowFrame = requestAnimationFrame(() => {
+    lesson.cueFollowFrame = 0;
+    if (video === lesson) followActiveCue();
+  });
 }
 
 function translationKey(cue) {
@@ -1921,6 +1969,7 @@ function repaintCueTranslations() {
     if (caption && video.cues[index]) caption.textContent = translationFor(video.cues[index], index);
   }
   renderVideoSubtitles();
+  scheduleCueFollow();
   void translateVisibleCues(Math.max(0, activeCue));
 }
 
@@ -2061,6 +2110,7 @@ async function translateCue(index) {
     });
     caption.replaceChildren(document.createTextNode(localizedError(state.error, "翻译暂不可用")), retry);
   }
+  if (index <= activeCue || index === lesson.cues.length - 1) scheduleCueFollow();
 }
 
 const dictionaryNames = {
@@ -2106,8 +2156,13 @@ function showSenses(parent, result, word, { showLemma = false, showTranslations 
         item.append(gloss);
       }
     }
-    for (const text of sense.examples || [])
-      item.append(contentNode("blockquote", text));
+    for (const text of sense.examples || []) {
+      const quote = node("blockquote");
+      const example = contentNode("i", text);
+      example.dir = "auto";
+      quote.append(example);
+      item.append(quote);
+    }
     senses.append(item);
   }
   parent.append(senses);
@@ -3098,7 +3153,7 @@ function savedSnapshots(record) {
   }
 }
 
-function renderDetail() {
+function renderDetail({ direction = 0, rate = 1, focus } = {}) {
   const items = allRecords();
   const record = items[recordIndex];
   if (!record) {
@@ -3108,35 +3163,18 @@ function renderDetail() {
   }
 
   const start = Math.max(0, Number(record.startSeconds) || 0);
-  main.append(mountPlayer(record.videoId, start, true));
-  const controls = node("div", null, "detail-player-controls");
-  controls.setAttribute("role", "group");
-  controls.setAttribute("aria-label", visibleLabel("播放器控件"));
-  const back = iconButton("back", visibleLabel("返回学习库"), navigateBack);
-  playButton = iconButton("play", visibleLabel("播放"), () => playerMessage({ type: "toggle" }));
-  playButton.classList.add("detail-play");
-  const replay = iconButton("replay", visibleLabel("重播"), () => {
-    playerMessage({ type: "seek", seconds: start, play: true });
-  });
-  const transport = node("div", null, "detail-transport");
-  transport.append(playButton, replay);
-
-  rateLabel = node("span", "1.0×", "detail-speed");
-  rateLabel.setAttribute("role", "status");
-  const slower = iconButton("minus", visibleLabel("减速"), () => playerMessage({ type: "rate", delta: -1 }));
-  const faster = iconButton("plus", visibleLabel("加速"), () => playerMessage({ type: "rate", delta: 1 }));
-  playerControls = [playButton, replay, slower, faster];
-  for (const control of playerControls) control.disabled = true;
-  const speedTools = node("div", null, "detail-speed-tools");
-  speedTools.setAttribute("role", "group");
-  speedTools.setAttribute("aria-label", visibleLabel("播放速度"));
-  speedTools.append(slower, rateLabel, faster);
-  controls.append(back, transport, speedTools);
-  $("footer").append(controls);
+  const page = node("div", null, "detail-page");
+  main.append(page);
+  const area = node("div", null, "player-viewport");
+  area.append(mountPlayer(record.videoId, start, true));
+  addPlayerBack(area, "返回学习库");
+  page.append(area);
 
   const sentence = record.kind === "sentence";
   const details = node("article", null, "detail pane" + (sentence ? " sentence-detail" : ""));
-  detailSwipe(details, record);
+  const end = Number(record.endSeconds);
+  const controls = detailPlayerControls(page, details, record, start, end > start ? end : null, rate);
+  detailSwipe(details, controls.move);
   const expression = node("h2", null, "record-expression");
   expression.textContent = record.text;
   expression.dir = "auto";
@@ -3202,37 +3240,193 @@ function renderDetail() {
         });
     }
   }
-  main.append(details);
+  page.append(details);
+  if (direction) animateDetail(page, direction, true);
+  if (focus) (controls[focus]?.disabled ? details : controls[focus])?.focus({ preventScroll: true });
 }
 
-function detailSwipe(article, record) {
+function detailPlayerControls(page, article, record, start, end, rate) {
+  const shell = node("div", null, "detail-player-shell");
+  const controls = node("div", null, "detail-player-controls");
+  controls.setAttribute("role", "group");
+  controls.setAttribute("aria-label", visibleLabel("播放器控件"));
+  const speed = node("output", null, "detail-speed-notice");
+  speed.setAttribute("role", "status");
+  let rateNotice, rateRequestTimeout;
+  let requestedRate = null;
+  let savedRate = rate;
+  let rates = [];
+  let ready = false;
+  let ended = false;
+  let seekingToStart = false;
+  let switching = false;
+  const previous = iconButton("previousRecord", "上一条", (event) => void move(-1, event.detail === 0 ? "previous" : undefined));
+  const next = iconButton("nextRecord", "下一条", (event) => void move(1, event.detail === 0 ? "next" : undefined));
+  const slower = iconButton("minus", "减速", () => changeRate(-1));
+  const faster = iconButton("plus", "加速", () => changeRate(1));
+  const play = iconButton("play", "播放", () => {
+    if (ended) restart();
+    else playerMessage({ type: "toggle" });
+  });
+  previous.classList.add("detail-skip");
+  next.classList.add("detail-skip");
+  slower.classList.add("detail-change-speed");
+  faster.classList.add("detail-change-speed");
+  play.classList.add("detail-play");
+  controls.append(previous, slower, play, faster, next);
+  shell.append(speed, controls);
+  $("footer").append(shell);
+
+  const keyOf = (item) => item.clientRecordId || item.id;
+  const indexOf = (items, item) => items.findIndex((candidate) => keyOf(candidate) === keyOf(item));
+  const hasMore = () => Boolean(account) && records.length < libraryTotal;
+  function paintNavigation() {
+    const items = allRecords();
+    const index = indexOf(items, record);
+    previous.disabled = switching || index <= 0;
+    next.disabled = switching || index < 0 || (index === items.length - 1 && !hasMore());
+  }
+
+  function paintPlayback() {
+    const action = ended ? "replay" : playing ? "pause" : "play";
+    if (play.dataset.action !== action) {
+      const label = visibleLabel({ play: "播放", pause: "暂停", replay: "重播" }[action]);
+      setIconLabel(play, action);
+      play.dataset.action = action;
+      play.setAttribute("aria-label", label);
+      play.title = label;
+    }
+    const current = requestedRate ?? rate;
+    play.disabled = !ready;
+    slower.disabled = !ready || !rates.some((value) => value < current);
+    faster.disabled = !ready || !rates.some((value) => value > current);
+  }
+
+  function changeRate(direction) {
+    const current = requestedRate ?? rate;
+    const target = direction < 0 ? rates.findLast((value) => value < current) : rates.find((value) => value > current);
+    if (target === undefined) return;
+    savedRate = null;
+    requestedRate = target;
+    playerMessage({ type: "rate", rate: target });
+    paintPlayback();
+    clearTimeout(rateRequestTimeout);
+    rateRequestTimeout = setTimeout(() => {
+      requestedRate = null;
+      paintPlayback();
+    }, 1000);
+  }
+
+  function updateRate(value) {
+    if (!Number.isFinite(value) || rate === value) return;
+    rate = value;
+    if (requestedRate !== null) {
+      if (value === requestedRate) {
+        clearTimeout(rateRequestTimeout);
+        requestedRate = null;
+      }
+      speed.textContent = localeNumber(value, { minimumFractionDigits: 1, maximumFractionDigits: 2 }) + "×";
+      clearTimeout(rateNotice);
+      rateNotice = setTimeout(() => { speed.textContent = ""; }, 1000);
+    }
+    paintPlayback();
+  }
+
+  function updateRates(values) {
+    if (!Array.isArray(values) || !values.length) return;
+    rates = values.filter(Number.isFinite);
+    if (savedRate !== null && rates.includes(savedRate)) {
+      if (savedRate !== rate) playerMessage({ type: "rate", rate: savedRate });
+      savedRate = null;
+    }
+  }
+
+  function restart() {
+    ended = false;
+    seekingToStart = end !== null;
+    playerMessage({ type: "seek", seconds: start, play: true });
+    paintPlayback();
+  }
+
+  detailTransport = {
+    ready(data) {
+      ready = true;
+      rate = Number.isFinite(data.rate) ? data.rate : 1;
+      updateRates(data.rates);
+      paintPlayback();
+    },
+    state(data) {
+      updateRates(data.rates);
+      if (data.ended) ended = true;
+      else if (playing && ended) restart();
+      paintPlayback();
+    },
+    updateRate,
+    time(data) {
+      updateRate(data.rate);
+      if (end === null || !Number.isFinite(data.seconds)) return;
+      if (data.seconds < end) seekingToStart = false;
+      if (!playing || seekingToStart || ended || data.seconds < end) return;
+      ended = true;
+      playing = false;
+      playerMessage({ type: "pause" });
+      paintPlayback();
+      updatePlayerBack();
+    },
+  };
+
+  async function move(direction, focus) {
+    if (switching) return;
+    switching = true;
+    paintNavigation();
+    try {
+      let items = allRecords();
+      let current = indexOf(items, record);
+      if (current < 0 || current + direction < 0) return;
+      if (direction > 0 && current === items.length - 1 && hasMore()) {
+        await loadPage();
+        if (screen !== "detail" || !article.isConnected) return;
+        items = allRecords();
+        current = indexOf(items, record);
+      }
+      const target = items[current + direction];
+      if (current < 0 || !target) return;
+      const outgoing = animateDetail(page, direction, false);
+      if (outgoing) await outgoing.finished.catch(() => {});
+      if (screen !== "detail" || !article.isConnected) return;
+      const index = indexOf(allRecords(), target);
+      if (index < 0) {
+        outgoing?.cancel();
+        return;
+      }
+      recordIndex = index;
+      navigate("detail", { data: { direction, rate, focus } });
+    } finally {
+      switching = false;
+      if (article.isConnected) paintNavigation();
+    }
+  }
+  paintNavigation();
+  paintPlayback();
+  return { move, previous, next };
+}
+
+function animateDetail(page, direction, entering) {
+  if (!page.animate || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const still = { transform: "translateX(0)", opacity: 1 };
+  const shifted = { transform: "translateX(" + direction * (entering ? 34 : -24) + "px)", opacity: 0 };
+  return page.animate(entering ? [shifted, still] : [still, shifted], {
+    duration: entering ? 210 : 120,
+    easing: entering ? "cubic-bezier(.2,.75,.3,1)" : "ease-in",
+    fill: entering ? "none" : "forwards",
+  });
+}
+
+function detailSwipe(article, move) {
   article.tabIndex = 0;
   article.setAttribute("aria-label", visibleLabel("学习内容"));
   article.setAttribute("aria-keyshortcuts", "ArrowLeft ArrowRight");
   let gesture;
-  let switching = false;
-  const sameRecord = (item) => (item.id || item.clientRecordId) === (record.id || record.clientRecordId);
-  async function move(direction) {
-    if (switching) return;
-    switching = true;
-    try {
-      let items = allRecords();
-      let current = items.findIndex(sameRecord);
-      if (current < 0 || current + direction < 0) return;
-      if (direction > 0 && current === items.length - 1 && records.length < libraryTotal) {
-        await loadPage();
-        if (screen !== "detail" || !article.isConnected) return;
-        items = allRecords();
-        current = items.findIndex(sameRecord);
-      }
-      const next = current + direction;
-      if (current < 0 || !items[next]) return;
-      recordIndex = next;
-      navigate("detail");
-    } finally {
-      switching = false;
-    }
-  }
   article.addEventListener("pointerdown", (event) => {
     if (!event.isPrimary || event.pointerType === "mouse" || event.target.closest("button, a, input, select")) return;
     gesture = { id: event.pointerId, x: event.clientX, y: event.clientY };
