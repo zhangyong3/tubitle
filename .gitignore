@@ -30,3 +30,6 @@ generated_images/
 /web/public/_ios/
 /ios/DerivedData/
 xcuserdata/
+
+# Local credentials for iOS packaging
+/ios/Secrets.local.xcconfig

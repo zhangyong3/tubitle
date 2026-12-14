@@ -51,6 +51,7 @@ let video,
   playing = false;
 let detailTransport;
 let playerBack, playerBackTimer, playerBackUntil = 0;
+let autoplayRetry;
 let filter = "",
   query = "",
   epoch = 0,
@@ -601,7 +602,7 @@ window.receiveSharedVideo = (text) => {
     return;
   }
   const id = videoId(text);
-  if (id) watch(id);
+  if (id) watch(id, undefined, undefined, { autoplay: Boolean(ios) });
   else toast("未找到 YouTube 视频链接");
 };
 
@@ -992,7 +993,7 @@ function renderChannels() {
       state.textContent = visibleLabel("正在搜索…");
       try {
         if (id) {
-          if (stillCurrent()) watch(id);
+          if (stillCurrent()) watch(id, undefined, undefined, { autoplay: Boolean(ios) });
           return;
         }
         if (!reference && /^https?:\/\//i.test(value)) throw new Error("请输入 YouTube 频道或视频链接");
@@ -1038,6 +1039,7 @@ function renderChannels() {
 
 function mountPlayer(id, seconds = 0, autoplay = false, appFullscreen = false) {
   clearTimeout(playerBackTimer);
+  clearTimeout(autoplayRetry);
   playerBack = null;
   playerBackUntil = 0;
   playing = false;
@@ -1049,7 +1051,10 @@ function mountPlayer(id, seconds = 0, autoplay = false, appFullscreen = false) {
   frame = null;
   if (!code.test(id || "")) return node("p", "没有可播放的视频来源", "message");
   frame = node("iframe", null, "player");
-  const params = new URLSearchParams({ v: id, t: String(seconds), hl: preferences.uiLanguage, ...(appFullscreen ? { fs: "0" } : {}) });
+  const params = new URLSearchParams({ v: id, t: String(seconds), hl: preferences.uiLanguage,
+    ...(appFullscreen ? { fs: "0" } : {}),
+    ...(ios && autoplay && !document.hidden ? { autoplay: "1" } : {}),
+  });
   if (ios?.bundled) {
     const player = frame;
     void ios.playerHTML(params).then((html) => {
@@ -1099,9 +1104,29 @@ function playerMessage(message) {
 }
 
 window.pauseVideo = () => {
+  clearTimeout(autoplayRetry);
   if (frame) delete frame.dataset.autoplay;
   playerMessage({ type: "pause" });
 };
+
+function startRequestedPlayback() {
+  if (!frame?.dataset.autoplay || !frame.dataset.playerReady) return;
+  if (document.hidden && ios) return;
+  const target = frame;
+  delete target.dataset.autoplay;
+  if (document.hidden || playing) return;
+  const command = screen === "detail" || sheet.open && sheet.dataset.kind === "practice-video"
+    ? { type: "seek", seconds: Number(target.dataset.start) || 0, play: true }
+    : { type: "play" };
+  playerMessage(command);
+  if (ios) {
+    autoplayRetry = setTimeout(() => {
+      if (frame === target && target.isConnected && !playing && !document.hidden) playerMessage(command);
+    }, 1800);
+  }
+}
+
+if (ios) document.addEventListener("visibilitychange", startRequestedPlayback);
 
 window.addEventListener("message", (event) => {
   if (
@@ -1113,20 +1138,22 @@ window.addEventListener("message", (event) => {
   const data = event.data;
   if (data?.type === "ready") {
     detailTransport?.ready(data);
-    if (frame.dataset.autoplay) {
-      delete frame.dataset.autoplay;
-      if (!document.hidden) playerMessage(screen === "detail" || sheet.open && sheet.dataset.kind === "practice-video"
-        ? { type: "seek", seconds: Number(frame.dataset.start) || 0, play: true }
-        : { type: "play" });
-    }
+    frame.dataset.playerReady = "true";
+    startRequestedPlayback();
+  }
+  if (data?.type === "autoplay-blocked" && ios) {
+    clearTimeout(autoplayRetry);
+    if (!document.hidden) toast("请点视频上的播放按钮继续");
   }
   if (data?.type === "error") {
+    clearTimeout(autoplayRetry);
     const status = sheet.open && sheet.dataset.kind === "practice-video" && sheet.querySelector(".practice-video-status");
     if (status) status.textContent = visibleLabel("没有可播放的视频来源");
     else toast("此视频无法在 App 内播放，可在 YouTube 打开");
   }
   if (data?.type === "state") {
     playing = data.playing === true;
+    if (playing) clearTimeout(autoplayRetry);
     detailTransport?.state(data);
     updatePlayerBack();
   }
@@ -1181,6 +1208,7 @@ async function requestAutomaticCaptions(lesson) {
   const request = crypto.randomUUID();
   lesson.captionRequest = request;
   lesson.captionState = "loading";
+  lesson.captionError = undefined;
   renderCues();
   try {
     if (ios) {
@@ -1214,6 +1242,7 @@ window.receiveYouTubeCaptions = (request, payload) => {
   if (screen !== "watch" || request !== video?.captionRequest) return;
   const result = JSON.parse(payload);
   if (result.error || !Array.isArray(result.cues) || !result.cues.length) {
+    video.captionError = result.error;
     video.captionState =
       result.error === "NO_CAPTIONS" ? "none" : "unavailable";
     renderCues();
@@ -1232,11 +1261,12 @@ function watchStage(lesson, stage, area, overlay, surface, actions) {
   let fallback = false;
   let disposed = false;
   let requestPending = false;
+  let nativeFullscreen = false;
   const expanded = () => fallback || document.fullscreenElement === stage;
   const fullscreen = iconButton("fullscreen", visibleLabel("全屏"), () => {
     if (lesson.exitFullscreen()) return;
     if (requestPending) return;
-    if (!stage.requestFullscreen) {
+    if (ios || !stage.requestFullscreen) {
       fallback = true;
       updateFullscreen();
       return;
@@ -1274,6 +1304,14 @@ function watchStage(lesson, stage, area, overlay, surface, actions) {
     const active = expanded();
     stage.classList.toggle("watch-stage-expanded", active);
     document.documentElement.classList.toggle("watch-fullscreen-active", active);
+    if (ios) {
+      document.documentElement.classList.toggle("ios-watch-fullscreen", active);
+      if (nativeFullscreen !== active) {
+        nativeFullscreen = active;
+        void json("player-fullscreen?active=" + Number(active)).catch(() => {});
+      }
+      updatePlayerBack();
+    }
     const container = active ? controls : actions;
     if (fullscreen.parentElement !== container) container.append(fullscreen);
     setIconLabel(fullscreen, active ? "exitFullscreen" : "fullscreen");
@@ -1409,6 +1447,7 @@ function renderWatch() {
     const body = openSheet(lesson.title, "video-details", undefined, { rawTitle: true });
     body.append(node("p", [lesson.channel, metadata.textContent].filter(Boolean).join(" · "), "muted"));
     if (lesson.description) body.append(contentNode("p", lesson.description, "video-description"));
+    if (ios) body.append(watchCaptionFile(lesson));
     body.append(button("Google Cloud 字幕", () => openCloudCaptions(lesson)),
       link("在 YouTube 打开 ↗", "https://www.youtube.com/watch?v=" + lesson.id));
   }, "quiet watch-action");
@@ -1447,26 +1486,33 @@ function renderWatch() {
   const subtitleHeader = node("div", null, "watch-subtitle-header");
   subtitleHeader.append(subtitleHeading, toolbar);
   panel.append(subtitleHeader, status);
-  const options = node("details", null, "caption-options");
-  options.append(
-    node("summary", "字幕与播放选项"),
-    row(
-      fileInput("使用自定义字幕", ".srt,.vtt,text/vtt,text/plain,application/x-subrip", (text) => {
-        const cues = parseCaptions(text);
-        if (!cues.length) throw new Error("未找到有效 SRT / VTT 字幕");
-        if (screen !== "watch" || video !== lesson) return;
-        applyImportedCaptions(lesson, cues);
-        write("captions:" + lesson.id, cues);
-      }),
-      button("Google Cloud 字幕", () => openCloudCaptions(lesson)),
-      link("在 YouTube 打开 ↗", "https://www.youtube.com/watch?v=" + lesson.id, "sublink"),
-    ),
-  );
   cueList = node("ol", null, "transcript");
-  panel.append(cueList, options);
+  panel.append(cueList);
+  if (!ios) {
+    const options = node("details", null, "caption-options");
+    options.append(
+      node("summary", "字幕与播放选项"),
+      row(
+        watchCaptionFile(lesson),
+        button("Google Cloud 字幕", () => openCloudCaptions(lesson)),
+        link("在 YouTube 打开 ↗", "https://www.youtube.com/watch?v=" + lesson.id, "sublink"),
+      ),
+    );
+    panel.append(options);
+  }
   lesson.cueListResize = new ResizeObserver(scheduleCueFollow);
   lesson.cueListResize.observe(cueList);
   void requestAutomaticCaptions(lesson);
+}
+
+function watchCaptionFile(lesson) {
+  return fileInput("使用自定义字幕", ".srt,.vtt,text/vtt,text/plain,application/x-subrip", (text) => {
+    const cues = parseCaptions(text);
+    if (!cues.length) throw new Error("未找到有效 SRT / VTT 字幕");
+    if (screen !== "watch" || video !== lesson) return;
+    applyImportedCaptions(lesson, cues);
+    write("captions:" + lesson.id, cues);
+  });
 }
 
 function applyImportedCaptions(lesson, cues, language = null) {
@@ -1947,12 +1993,15 @@ function renderCues() {
   const options = cueList.nextElementSibling;
   if (options) options.hidden = Boolean(video.cues.length);
   if (!video.cues.length) {
-    const text =
-      video.captionState === "loading"
-        ? "正在自动加载 YouTube 字幕…"
-        : video.captionState === "none"
-          ? "这个视频没有可用的 YouTube 字幕。"
-          : "暂时无法读取这个视频的字幕，可以重试。";
+    const unavailable = {
+      CAPTION_TRACKS_FOUND: "YouTube 提供了字幕轨道，但暂时读不到正文。可重试或导入 SRT／VTT。",
+      CAPTIONS_CONSENT_REQUIRED: "YouTube 要求确认观看设置，App 暂时无法读取字幕。可导入 SRT／VTT。",
+      CAPTIONS_TIMEOUT: "读取 YouTube 字幕超时，请重试。",
+      CAPTIONS_NETWORK_ERROR: "无法打开 YouTube 字幕来源，请检查网络后重试。",
+    };
+    const text = video.captionState === "loading" ? "正在自动加载 YouTube 字幕…"
+      : video.captionState === "none" ? "这个视频没有可用的 YouTube 字幕。"
+      : unavailable[video.captionError] || "暂时无法读取这个视频的字幕，可以重试。";
     const message = node("li", text, "message");
     message.setAttribute("role", "status");
     if (video.captionState === "unavailable")

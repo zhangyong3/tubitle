@@ -1,0 +1,4 @@
+ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon
+
+// Optional developer-local credentials. Keep the included file out of Git.
+#include? "Secrets.local.xcconfig"

@@ -1,7 +1,6 @@
 import AuthenticationServices
 import AVFoundation
 import Foundation
-import Security
 import WebKit
 
 struct BridgeError: Error {
@@ -18,52 +17,6 @@ private final class NoRedirects: NSObject, URLSessionTaskDelegate {
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                     newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
         completionHandler(nil)
-    }
-}
-
-private enum YouTubeKey {
-    private static var item: [String: Any] {
-        [kSecClass as String: kSecClassGenericPassword,
-         kSecAttrService as String: Bundle.main.bundleIdentifier ?? "com.tubitle.ios",
-         kSecAttrAccount as String: "YouTubeDataAPI"]
-    }
-
-    static var saved: String? {
-        var query = item
-        query[kSecReturnData as String] = true
-        query[kSecMatchLimit as String] = kSecMatchLimitOne
-        var result: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
-              let data = result as? Data else { return nil }
-        return String(data: data, encoding: .utf8)
-    }
-
-    static var active: String {
-        saved ?? (Bundle.main.infoDictionary?["TubitleYouTubeKey"] as? String ?? "")
-    }
-
-    static func store(_ key: String) throws {
-        let status: OSStatus
-        if key.isEmpty {
-            status = SecItemDelete(item as CFDictionary)
-            if status == errSecItemNotFound { return }
-        } else {
-            let value = [kSecValueData as String: Data(key.utf8)]
-            let update = SecItemUpdate(item as CFDictionary, value as CFDictionary)
-            if update == errSecItemNotFound {
-                var entry = item.merging(value) { _, new in new }
-                entry[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-                status = SecItemAdd(entry as CFDictionary, nil)
-            } else {
-                status = update
-            }
-        }
-        if status == errSecInteractionNotAllowed {
-            throw BridgeError(500, "设备钥匙串当前不可用，请解锁 iPhone 后重试")
-        }
-        guard status == errSecSuccess else {
-            throw BridgeError(500, "无法写入设备钥匙串（错误 \(status)）")
-        }
     }
 }
 
@@ -88,10 +41,12 @@ final class MobileBridge: NSObject, WKScriptMessageHandlerWithReply {
               url.path == "/_ios/index.html",
               let payload = message.body as? [String: Any],
               let path = payload["path"] as? String, path.utf8.count <= 12_000,
-              let components = URLComponents(string: path),
+              var components = URLComponents(string: path),
               components.scheme == nil, components.host == nil else {
             return (nil, "Invalid mobile bridge request")
         }
+        // JavaScript URLSearchParams encodes spaces as "+" and literal plus as "%2B".
+        components.percentEncodedQuery = components.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%20")
         let params = (components.queryItems ?? []).reduce(into: [String: String]()) {
             $0[$1.name] = $1.value
         }
@@ -118,21 +73,29 @@ final class MobileBridge: NSObject, WKScriptMessageHandlerWithReply {
             return try json(["base64": bytes.base64EncodedString()])
         case "google-sign-in":
             guard let controller else { throw BridgeError(503, "Google 登录暂不可用") }
-            return try await json(controller.startGoogleSignIn())
-        case "configure-youtube-key":
-            guard let controller else { throw BridgeError(503, "无法打开密钥设置") }
-            if let key = try await controller.promptForYouTubeKey(configured: YouTubeKey.saved != nil) {
-                if !key.isEmpty {
-                    guard matches(key, "^[A-Za-z0-9_-]{25,120}$") else { throw BridgeError(400, "API Key 格式无效") }
-                    _ = try await youtubeAPI("videos", ["part": "id", "id": "jNQXAC9IVRw"], keyOverride: key)
-                }
-                try YouTubeKey.store(key)
+            guard let credentials = try await controller.startGoogleSignIn() else {
+                return try json(["cancelled": true])
             }
-            return try json(["youtubeConfigured": !YouTubeKey.active.isEmpty])
+            try await finishGoogleSignIn(credentials, controller: controller)
+            return try json(["success": true])
+        case "player-fullscreen":
+            guard let controller, let active = params["active"], active == "0" || active == "1" else {
+                throw BridgeError(400, "全屏请求无效")
+            }
+            controller.setPlayerFullscreen(active == "1")
+            return try json([:])
         case "capabilities":
-            return try json(["youtubeConfigured": !YouTubeKey.active.isEmpty, "localTranslation": false, "version": Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""])
+            return try json(["localTranslation": false, "version": Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""])
         case "youtube-captions-reader":
-            return try await json(captionReader.load(video: videoID(params["video"]), language: params["language"] ?? "en"))
+            guard let view = controller?.view else { throw BridgeError(503, "字幕读取器暂不可用") }
+            let id = try videoID(params["video"])
+            var result = try await captionReader.load(video: id, language: params["language"] ?? "en", in: view)
+            if let error = result["error"] as? String, ["NO_CAPTIONS", "CAPTIONS_UNAVAILABLE", "CAPTIONS_READER_FAILED"].contains(error),
+               let listing = try? await cloudCaptions("youtube-caption-tracks", ["video": id], token: ""),
+               let tracks = listing["tracks"] as? [[String: Any]] {
+                result["error"] = tracks.isEmpty ? "NO_CAPTIONS" : "CAPTION_TRACKS_FOUND"
+            }
+            return try json(result)
         case "youtube-caption-tracks", "youtube-caption-download":
             return try await json(cloudCaptions(action, params, token: headers["X-Tubitle-YouTube-OAuth"] ?? ""))
         case "youtube-channel", "youtube-search", "youtube-video", "youtube-comments":
@@ -154,6 +117,53 @@ final class MobileBridge: NSObject, WKScriptMessageHandlerWithReply {
         default:
             throw BridgeError(404, "此功能在 iOS 上暂不可用")
         }
+    }
+
+    private func finishGoogleSignIn(_ credentials: [String: String], controller: TubitleViewController) async throws {
+        var endpoint = URLComponents(url: TubitleViewController.start, resolvingAgainstBaseURL: false)!
+        endpoint.path = "/api/auth/android-google"
+        var req = URLRequest(url: endpoint.url!)
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        endpoint.path = ""
+        req.setValue(endpoint.url?.absoluteString, forHTTPHeaderField: "Origin")
+        req.httpBody = try JSONSerialization.data(withJSONObject: credentials)
+        let data: Data
+        let response: URLResponse
+        do {
+            (data, response) = try await session.data(for: req)
+        } catch let error as URLError {
+            throw BridgeError(502, error.code == .timedOut
+                ? "Tubitle 登录服务响应超时，请重新发起 Google 登录"
+                : "无法连接 Tubitle 登录服务，请检查网络后重试")
+        }
+        guard let http = response as? HTTPURLResponse else { throw BridgeError(502, "Tubitle 登录服务响应无效") }
+        let reply = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+        guard http.statusCode == 200, reply?["success"] as? Bool == true else {
+            let message: String
+            switch (reply?["code"] ?? reply?["message"]) as? String {
+            case "GOOGLE_INVALID_TICKET", "GOOGLE_TOKEN_EXCHANGE_FAILED", "Invalid login verifier",
+                 "Google login expired or was declined":
+                message = "Google 授权已过期或无法兑换，请重新发起登录"
+            case "GOOGLE_TOKEN_ENDPOINT_UNAVAILABLE":
+                message = "Tubitle 暂时无法连接 Google 授权服务，请稍后重试"
+            case "GOOGLE_EMAIL_NOT_VERIFIED":
+                message = "该邮箱尚未验证，请先验证邮箱，再绑定 Google 登录"
+            case "GOOGLE_SESSION_REJECTED", "Tubitle could not create a Google session":
+                message = "Tubitle 未能为该 Google 账号建立会话，请检查账号绑定"
+            case "Tubitle session unavailable":
+                message = "Tubitle 登录服务未返回会话 Cookie"
+            default:
+                switch http.statusCode {
+                case 400: message = "Tubitle 无法验证这次 Google 授权，请重新发起登录"
+                case 401, 403: message = "Tubitle 未能完成 Google 授权或账号绑定，请重试"
+                case 429: message = "登录请求过于频繁，请稍等后重试"
+                default: message = "Tubitle 登录服务未完成会话创建（HTTP \(http.statusCode)）"
+                }
+            }
+            throw BridgeError(http.statusCode < 400 ? 502 : http.statusCode, message)
+        }
+        try await controller.installGoogleSession(from: http)
     }
 
     private func speak(_ params: [String: String]) throws {
@@ -391,15 +401,15 @@ final class MobileBridge: NSObject, WKScriptMessageHandlerWithReply {
             guard let id = item["id"] as? String, let snippet = item["snippet"] as? [String: Any],
                   let language = snippet["language"] as? String else { return nil }
             return ["id": id, "language": language, "name": snippet["name"] ?? "",
-                    "automatic": snippet["trackKind"] as? String == "ASR"]
+                    "automatic": (snippet["trackKind"] as? String)?.lowercased() == "asr"]
         }
         return ["tracks": tracks]
     }
 
-    private func youtubeAPI(_ endpoint: String, _ query: [String: String], token: String = "", keyOverride: String? = nil) async throws -> [String: Any] {
-        let key = keyOverride ?? YouTubeKey.active
+    private func youtubeAPI(_ endpoint: String, _ query: [String: String], token: String = "") async throws -> [String: Any] {
+        let key = Bundle.main.infoDictionary?["TubitleYouTubeKey"] as? String ?? ""
         guard !key.isEmpty || !token.isEmpty else {
-            throw BridgeError(503, "请在「我的 → 设置」配置 YouTube Data API Key")
+            throw BridgeError(503, "此版本尚未配置 YouTube 服务，请更新 App 或联系支持")
         }
         var request = URLRequest(url: try makeURL("https://youtube.googleapis.com/youtube/v3/" + endpoint, query))
         if token.isEmpty { request.setValue(key, forHTTPHeaderField: "X-Goog-Api-Key") }
@@ -503,6 +513,8 @@ final class MobileBridge: NSObject, WKScriptMessageHandlerWithReply {
     private func makeURL(_ base: String, _ values: [String: String]) throws -> URL {
         guard var parts = URLComponents(string: base) else { throw BridgeError(400, "地址无效") }
         parts.queryItems = values.filter { !$0.value.isEmpty }.map { URLQueryItem(name: $0.key, value: $0.value) }
+        // Preserve literal plus signs for providers that parse the query as form data.
+        parts.percentEncodedQuery = parts.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
         guard let url = parts.url else { throw BridgeError(400, "地址无效") }
         return url
     }

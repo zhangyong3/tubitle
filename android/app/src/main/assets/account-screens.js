@@ -367,32 +367,6 @@ function renderAccountSettings() {
     studyRow("离线词典", () => openStudy("dictionaries", { anchor: "offline" }), { glyph: "book", value: offline }),
     studyRow("用户自定义词典", () => openStudy("dictionaries", { anchor: "custom" }), { glyph: "settings", value: preferences.custom.length ? visibleLabel("{0} 项", localeNumber(preferences.custom.length)) : "未添加" }),
   ));
-  if (ios) {
-    const value = node("span", "…");
-    const update = (data) => {
-      value.textContent = visibleLabel(data.youtubeConfigured ? "已配置" : "未配置");
-    };
-    const feedback = node("p", "", "message");
-    feedback.setAttribute("role", "status");
-    feedback.hidden = true;
-    const configure = studyRow("YouTube Data API Key", async () => {
-      if (configure.disabled) return;
-      configure.disabled = true;
-      feedback.hidden = true;
-      try {
-        update(await json("configure-youtube-key"));
-      } catch (error) {
-        feedback.textContent = visibleLabel(error.status ? error.message : "无法打开 iOS 密钥设置，请关闭应用后重试");
-        feedback.hidden = false;
-      } finally {
-        configure.disabled = false;
-      }
-    }, { glyph: "settings", value });
-    main.append(studyHeading("YouTube"), studyCard(configure, feedback));
-    void json("capabilities", { signal: studyRequest.signal }).then(update).catch(() => {
-      value.textContent = visibleLabel("暂不可用");
-    });
-  }
   void TubitlePanel.getOfflineDictionaryFile().then((file) => {
     offline.textContent = visibleLabel(file ? "已导入" : "未导入");
   }).catch(() => { offline.textContent = visibleLabel("暂不可用"); });

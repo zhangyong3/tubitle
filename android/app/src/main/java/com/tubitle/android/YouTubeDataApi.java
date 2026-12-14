@@ -60,7 +60,7 @@ final class YouTubeDataApi {
             JSONObject snippet = item.getJSONObject("snippet");
             result.put(new JSONObject().put("id", item.getString("id"))
                     .put("language", snippet.getString("language")).put("name", snippet.optString("name"))
-                    .put("automatic", "ASR".equals(snippet.optString("trackKind"))));
+                    .put("automatic", "asr".equalsIgnoreCase(snippet.optString("trackKind"))));
         }
         return new JSONObject().put("tracks", result);
     }

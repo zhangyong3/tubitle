@@ -53,8 +53,8 @@ async function unseal(ticket: string) {
   return state;
 }
 
-function reply(message: string, status: number) {
-  return Response.json({ message }, { headers, status });
+function reply(message: string, status: number, code?: string) {
+  return Response.json({ message, ...(code ? { code } : {}) }, { headers, status });
 }
 
 function redirect(location: string) {
@@ -109,29 +109,46 @@ async function handle(request: Request) {
       ticket: z.string().max(3600),
       verifier: z.string().regex(challengeFormat),
     }).strict().parse(await readLearningBody(request, 4096));
-    const state = await unseal(body.ticket);
+    const state = await unseal(body.ticket).catch(() => null);
+    if (!state) return reply('Invalid or expired login ticket', 400, 'GOOGLE_INVALID_TICKET');
     const challenge = encode(new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(body.verifier))));
-    if (!state.code || challenge !== state.challenge) return reply('Invalid login verifier', 400);
+    if (!state.code || challenge !== state.challenge) return reply('Invalid login verifier', 400, 'GOOGLE_INVALID_TICKET');
     const config = await getDbConfigs();
     if (config.google_auth_enabled !== 'true' || !config.google_client_id || !config.google_client_secret)
       return reply('Google login unavailable', 503);
+    // The production Worker does not support redirect: 'error'. Do not follow
+    // a redirect from the token endpoint, since the form contains a client secret.
     const response = await fetch('https://oauth2.googleapis.com/token', {
-      method: 'POST', signal: AbortSignal.timeout(12_000), redirect: 'error',
+      method: 'POST',
+      signal: AbortSignal.timeout(12_000),
+      redirect: 'manual',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({
         code: state.code, client_id: config.google_client_id, client_secret: config.google_client_secret,
         redirect_uri: redirectUri, grant_type: 'authorization_code',
       }),
-    });
-    if (!response.ok) return reply('Google login expired or was declined', 401);
-    const google = z.object({ id_token: z.string().min(1) }).parse(await response.json());
+    }).catch(() => null);
+    if (!response || (response.status >= 300 && response.status < 400) || response.status >= 500)
+      return reply('Google token endpoint unavailable', 502, 'GOOGLE_TOKEN_ENDPOINT_UNAVAILABLE');
+    if (!response.ok) return reply('Google login expired or was declined', 401, 'GOOGLE_TOKEN_EXCHANGE_FAILED');
+    const google = z.object({ id_token: z.string().min(1) }).safeParse(await response.json().catch(() => null));
+    if (!google.success) return reply('Google token endpoint returned an invalid response', 502, 'GOOGLE_TOKEN_ENDPOINT_UNAVAILABLE');
     const result = await getAuth(config).handler(new Request(origin + '/api/auth/sign-in/social', {
       method: 'POST', headers: { 'content-type': 'application/json', origin },
-      body: JSON.stringify({ provider: 'google', idToken: { token: google.id_token, nonce: state.nonce } }),
+      body: JSON.stringify({ provider: 'google', idToken: { token: google.data.id_token, nonce: state.nonce } }),
     }));
-    if (!result.ok) return reply('Tubitle could not create a Google session', 401);
-    const cookie = result.headers.getSetCookie().find((value) => /^[^=]+\.session_token=/.test(value));
-    if (!cookie) return reply('Tubitle session unavailable', 502);
-    return Response.json({ success: true }, { headers: { ...headers, 'Set-Cookie': cookie } });
+    if (!result.ok) {
+      const failure = await result.json().catch(() => null) as { code?: string } | null;
+      return failure?.code === 'EMAIL_NOT_VERIFIED'
+        ? reply('Email must be verified before linking Google', 403, 'GOOGLE_EMAIL_NOT_VERIFIED')
+        : reply('Tubitle could not create a Google session', 401, 'GOOGLE_SESSION_REJECTED');
+    }
+    const cookies = result.headers.getSetCookie();
+    if (!cookies.some((value) => /^[^=]+\.session_token=/.test(value)))
+      return reply('Tubitle session unavailable', 502);
+    const responseHeaders = new Headers(headers);
+    for (const cookie of cookies) responseHeaders.append('Set-Cookie', cookie);
+    return Response.json({ success: true }, { headers: responseHeaders });
   } catch {
     return reply('Google login could not be completed', 400);
   }

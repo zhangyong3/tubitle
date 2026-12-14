@@ -1,6 +1,11 @@
 #!/bin/bash
 set -euo pipefail
 
+if [[ "${ACTION:-}" == "install" && ! "${TUBITLE_YOUTUBE_API_KEY:-}" =~ ^AIza[A-Za-z0-9_-]{35}$ ]]; then
+    echo "error: Add a valid iOS YouTube Data API key to Secrets.local.xcconfig or set TUBITLE_YOUTUBE_API_KEY before archiving."
+    exit 1
+fi
+
 export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
 if [[ -z "${NODE_BINARY:-}" ]]; then
     if ! command -v node >/dev/null && [[ -s "${NVM_DIR:-$HOME/.nvm}/nvm.sh" ]]; then

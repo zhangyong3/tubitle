@@ -225,13 +225,20 @@ async function signInWithGoogleOnIOS() {
       setAuthBusy(false);
       return;
     }
-    await authPost("/api/auth/android-google", { ticket: result.ticket, verifier: result.verifier });
-    const session = await authRequest("/api/auth/get-session?disableCookieCache=true", { cache: "no-store" });
-    completeAuth(session?.user);
+    if (!result.success) throw new Error();
+    const response = await fetch("/api/auth/get-session?disableCookieCache=true", {
+      cache: "no-store", signal: AbortSignal.timeout(12000),
+    });
+    const session = response.ok ? await response.json() : null;
+    if (!session?.user?.id) {
+      setAuthBusy(false, "Google 已授权，但 App 读取登录会话失败。请重试。");
+      return;
+    }
+    completeAuth(session.user);
   } catch (error) {
     setAuthBusy(false, error.status === 404 || error.status === 503
       ? "Google 登录暂不可用，请使用邮箱继续"
-      : "Google 登录未完成，请重试或使用邮箱");
+      : error.status ? error.message : "Google 登录未完成，请重试或使用邮箱");
   }
 }
 

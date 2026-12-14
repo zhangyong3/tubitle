@@ -34,6 +34,7 @@
         playerVars: {
           start: Math.floor(start),
           playsinline: 1,
+          autoplay: params.get("autoplay") === "1" ? 1 : 0,
           hl: language,
           fs: params.get("fs") === "0" ? 0 : 1,
           origin: location.origin,
@@ -46,6 +47,7 @@
             type: "state", playing: data === 1, ended: data === 0,
             ...(data === 1 ? { rates: target.getAvailablePlaybackRates() } : {}),
           }),
+          onAutoplayBlocked: () => send({ type: "autoplay-blocked" }),
           onPlaybackRateChange: ({ data }) => send({ type: "rate", rate: data }),
           onError: () => send({ type: "error" }),
         },

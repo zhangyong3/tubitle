@@ -619,6 +619,14 @@ button.study-profile:hover{border-color:#d8c6ec}
   flex-direction: column;
   gap: 4px;
 }
+/* The iOS player fills the window while its overlay controls avoid the cutout. */
+.ios-watch-fullscreen .watch-stage-controls {
+  right: max(8px, env(safe-area-inset-right));
+}
+.ios-watch-fullscreen .watch-player-area .player-back {
+  top: max(6px, env(safe-area-inset-top));
+  left: max(6px, env(safe-area-inset-left));
+}
 .watch-player-stage:not(.watch-stage-expanded) .watch-stage-controls { display: none; }
 .watch-details .watch-fullscreen { flex: none; color: var(--brand); }
 .watch-stage-controls .icon-button {

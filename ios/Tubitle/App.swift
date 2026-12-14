@@ -31,7 +31,7 @@ enum MobileAssets {
 
 }
 
-final class TubitleViewController: UIViewController, WKNavigationDelegate, WKUIDelegate, ASWebAuthenticationPresentationContextProviding {
+final class TubitleViewController: UIViewController, WKNavigationDelegate, WKUIDelegate, UIGestureRecognizerDelegate, ASWebAuthenticationPresentationContextProviding {
     static let start: URL = {
         let host = Bundle.main.infoDictionary?["TubitleSiteHost"] as? String ?? ""
         var url = URLComponents()
@@ -43,6 +43,21 @@ final class TubitleViewController: UIViewController, WKNavigationDelegate, WKUID
     private let bridge = MobileBridge()
     private var web: WKWebView!
     private var unavailable: UIButton?
+    private var windowConstraints: [NSLayoutConstraint] = []
+    private var safeAreaConstraints: [NSLayoutConstraint] = []
+    private var playerFullscreen = false
+    private var orientationBeforeFullscreen: UIInterfaceOrientationMask = .portrait
+
+    override var supportedInterfaceOrientations: UIInterfaceOrientationMask {
+        playerFullscreen ? .landscape : .allButUpsideDown
+    }
+
+    override var prefersStatusBarHidden: Bool { playerFullscreen }
+    override var prefersHomeIndicatorAutoHidden: Bool { playerFullscreen }
+    override var preferredScreenEdgesDeferringSystemGestures: UIRectEdge {
+        playerFullscreen ? .all : []
+    }
+
     private var googleSession: ASWebAuthenticationSession?
 
     override func viewDidLoad() {
@@ -52,21 +67,76 @@ final class TubitleViewController: UIViewController, WKNavigationDelegate, WKUID
 
         let configuration = WKWebViewConfiguration()
         configuration.allowsInlineMediaPlayback = true
+        configuration.mediaTypesRequiringUserActionForPlayback = []
         configuration.userContentController.addScriptMessageHandler(bridge, contentWorld: .page, name: "tubitle")
         web = WKWebView(frame: .zero, configuration: configuration)
         web.navigationDelegate = self
         web.uiDelegate = self
         web.scrollView.contentInsetAdjustmentBehavior = .never
+        let playerTap = UITapGestureRecognizer(target: self, action: #selector(reportPlayerTap(_:)))
+        playerTap.cancelsTouchesInView = false
+        playerTap.delaysTouchesEnded = false
+        playerTap.delegate = self
+        web.addGestureRecognizer(playerTap)
         bridge.controller = self
         web.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(web)
-        NSLayoutConstraint.activate([
+        safeAreaConstraints = [
             web.leadingAnchor.constraint(equalTo: safeArea.leadingAnchor),
             web.trailingAnchor.constraint(equalTo: safeArea.trailingAnchor),
             web.topAnchor.constraint(equalTo: safeArea.topAnchor),
             web.bottomAnchor.constraint(equalTo: safeArea.bottomAnchor),
-        ])
+        ]
+        windowConstraints = [
+            web.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            web.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            web.topAnchor.constraint(equalTo: view.topAnchor),
+            web.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+        ]
+        NSLayoutConstraint.activate(safeAreaConstraints)
         loadApp()
+    }
+
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                           shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
+        true
+    }
+
+    @objc private func reportPlayerTap(_ gesture: UITapGestureRecognizer) {
+        guard gesture.state == .ended, web.bounds.width > 0, web.bounds.height > 0 else { return }
+        let position = gesture.location(in: web)
+        guard web.bounds.contains(position) else { return }
+        web.callAsyncJavaScript("window.onNativePlayerTap?.(x, y)",
+                                arguments: ["x": position.x / web.bounds.width, "y": position.y / web.bounds.height],
+                                in: nil, in: .page, completionHandler: nil)
+    }
+
+    func setPlayerFullscreen(_ active: Bool) {
+        guard playerFullscreen != active, let scene = view.window?.windowScene else { return }
+        if active {
+            let orientation: UIInterfaceOrientation
+            if #available(iOS 26.0, *) {
+                orientation = scene.effectiveGeometry.interfaceOrientation
+            } else {
+                orientation = scene.interfaceOrientation
+            }
+            switch orientation {
+            case .landscapeLeft: orientationBeforeFullscreen = .landscapeLeft
+            case .landscapeRight: orientationBeforeFullscreen = .landscapeRight
+            default: orientationBeforeFullscreen = .portrait
+            }
+        }
+        playerFullscreen = active
+        NSLayoutConstraint.deactivate(active ? safeAreaConstraints : windowConstraints)
+        NSLayoutConstraint.activate(active ? windowConstraints : safeAreaConstraints)
+        view.backgroundColor = active ? .black : UIColor(red: 250 / 255, green: 248 / 255, blue: 253 / 255, alpha: 1)
+        setNeedsStatusBarAppearanceUpdate()
+        setNeedsUpdateOfHomeIndicatorAutoHidden()
+        setNeedsUpdateOfScreenEdgesDeferringSystemGestures()
+        setNeedsUpdateOfSupportedInterfaceOrientations()
+        scene.requestGeometryUpdate(.iOS(interfaceOrientations: active ? .landscape : orientationBeforeFullscreen)) { error in
+            NSLog("Tubitle playback orientation request failed: %@", error.localizedDescription)
+        }
     }
 
     @objc private func loadApp() {
@@ -81,6 +151,7 @@ final class TubitleViewController: UIViewController, WKNavigationDelegate, WKUID
     }
 
     private func showUnavailable() {
+        setPlayerFullscreen(false)
         guard unavailable == nil else { return }
         let retry = UIButton(type: .system)
         retry.setTitle("Tubitle 无法加载，轻点重试", for: .normal)
@@ -136,7 +207,7 @@ final class TubitleViewController: UIViewController, WKNavigationDelegate, WKUID
         view.window ?? ASPresentationAnchor()
     }
 
-    func startGoogleSignIn() async throws -> [String: String] {
+    func startGoogleSignIn() async throws -> [String: String]? {
         guard googleSession == nil, view.window != nil else { throw BridgeError(409, "Google 登录已打开") }
         var random = Data(count: 32)
         let status = random.withUnsafeMutableBytes { bytes in
@@ -168,35 +239,26 @@ final class TubitleViewController: UIViewController, WKNavigationDelegate, WKUID
             throw BridgeError(400, "Google 登录回调无效")
         }
         if components.queryItems?.contains(where: { $0.name == "error" && $0.value == "cancelled" }) == true {
-            return ["cancelled": "1"]
+            return nil
         }
         guard let ticket = components.queryItems?.first(where: { $0.name == "ticket" })?.value,
               !ticket.isEmpty, ticket.count <= 3600 else { throw BridgeError(400, "Google 登录凭据无效") }
         return ["ticket": ticket, "verifier": verifier]
     }
 
-    func promptForYouTubeKey(configured: Bool) async throws -> String? {
-        guard presentedViewController == nil else { throw BridgeError(409, "设置窗口已打开") }
-        return await withCheckedContinuation { continuation in
-            let alert = UIAlertController(title: "YouTube Data API Key",
-                message: "请输入限制为 com.tubitle.ios 和 YouTube Data API v3 的密钥。密钥会保存在此设备的钥匙串中。",
-                preferredStyle: .alert)
-            alert.addTextField { field in
-                field.placeholder = "API Key"
-                field.isSecureTextEntry = true
-                field.autocorrectionType = .no
-                field.autocapitalizationType = .none
-            }
-            alert.addAction(UIAlertAction(title: "取消", style: .cancel) { _ in continuation.resume(returning: nil) })
-            if configured {
-                alert.addAction(UIAlertAction(title: "移除本机密钥", style: .destructive) { _ in continuation.resume(returning: "") })
-            }
-            alert.addAction(UIAlertAction(title: "验证并保存", style: .default) { [weak alert] _ in
-                let key = alert?.textFields?.first?.text?.trimmingCharacters(in: .whitespacesAndNewlines)
-                continuation.resume(returning: key?.isEmpty == false ? key : nil)
-            })
-            present(alert, animated: true)
+    func installGoogleSession(from response: HTTPURLResponse) async throws {
+        guard let url = response.url, url.scheme == "https", url.host == Self.start.host else {
+            throw BridgeError(502, "Tubitle 登录服务返回了意外的地址")
         }
+        let fields = response.allHeaderFields.reduce(into: [String: String]()) { headers, field in
+            if let name = field.key as? String, let value = field.value as? String { headers[name] = value }
+        }
+        let cookies = HTTPCookie.cookies(withResponseHeaderFields: fields, for: url)
+        guard cookies.contains(where: { $0.name.hasSuffix(".session_token") && $0.isHTTPOnly && $0.isSecure }) else {
+            throw BridgeError(502, "Tubitle 未返回可保存的登录会话")
+        }
+        let store = web.configuration.websiteDataStore.httpCookieStore
+        for cookie in cookies { await store.setCookie(cookie) }
     }
 
     func export(token: String, title: String, suffix: String) async throws {

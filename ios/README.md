@@ -6,7 +6,7 @@ iPhone 工程使用 Swift 和 WKWebView。页面和样式来自安卓端的同�
 
 1. 在仓库根目录安装现有工作区依赖，并准备 Node.js。若 Xcode 找不到 Node，可将 `NODE_BINARY` 设置为它的绝对路径。
 2. 在 Xcode 打开 `Tubitle.xcodeproj`，选择 iPhone 和团队签名。最低系统版本为 iOS 16.4。
-3. 默认连接 `tubitle.com`。测试环境可在 Build Settings 添加 `TUBITLE_SITE_HOST`，填 HTTPS 域名的主机名。频道、搜索、评论和公开字幕需要 YouTube Data API v3 密钥。可在「我的 → 设置 → YouTube Data API Key」里验证并保存到本机钥匙串。也可在 Build Settings 设置 `TUBITLE_YOUTUBE_API_KEY`，该值会进入 App 包，本机保存的密钥优先。请为 `com.tubitle.ios` 创建单独的 iOS 应用受限密钥，并限制到 YouTube Data API v3。
+3. 默认连接 `tubitle.com`。测试环境可在 Build Settings 添加 `TUBITLE_SITE_HOST`，填 HTTPS 域名的主机名。频道、搜索、评论和公开字幕需要 YouTube Data API v3 密钥。在本机 `ios/Secrets.local.xcconfig` 设置 `TUBITLE_YOUTUBE_API_KEY`，也可以由 CI 作为 Xcode 构建参数提供。Xcode 会把密钥写入 App 包，用户无需自行配置。请使用仅允许 `com.tubitle.ios` 调用 YouTube Data API v3 的专用密钥。发布归档会检查密钥是否已配置。
 4. 在 iPhone 上运行。粘贴 YouTube 链接进入学习页，验证播放、字幕跳转、导入、查词和导出。
 
 本地界面无需部署即可启动。网站构建仍会生成 `/_ios/`，可供仍从网站加载界面的旧测试版使用。部署这些静态文件后，使用内置界面的新版本仍加载安装包自己的界面资源。
@@ -21,7 +21,7 @@ xcodebuild -project ios/Tubitle.xcodeproj -scheme Tubitle \
 
 ## 安卓和 iOS 的 Google Cloud 字幕
 
-视频学习页的「字幕与播放选项」中有「Google Cloud 字幕」。公开轨道查询使用应用的 YouTube Data API Key。要下载正文，请输入拥有视频字幕编辑权限、包含 `https://www.googleapis.com/auth/youtube.force-ssl` 范围的短期创作者 OAuth 访问令牌，查询并选择轨道。令牌只保留在当前面板内存中，由原生请求直接发往 Google。下载结果以 VTT 导入当前学习页。
+在 iOS 视频学习页点「更多」，可以导入自定义字幕或打开「Google Cloud 字幕」。公开轨道查询使用应用的 YouTube Data API Key。要下载正文，请输入拥有视频字幕编辑权限、包含 `https://www.googleapis.com/auth/youtube.force-ssl` 范围的短期创作者 OAuth 访问令牌，查询并选择轨道。令牌只保留在当前面板内存中，由原生请求直接发往 Google。下载结果以 VTT 导入当前学习页。
 
 两端保留原有自动读取流程和 SRT/VTT 文件导入。自动读取依赖 YouTube 页面，iOS 需要真机验证。Google Cloud 的正文权限由 [YouTube 字幕下载接口](https://developers.google.com/youtube/v3/docs/captions/download) 决定。
 
