@@ -8,6 +8,7 @@ import viteReact from '@vitejs/plugin-react';
 import { nitro } from 'nitro/vite';
 import { defineConfig } from 'vite';
 
+import { buildIOSWebAssets } from '../ios/build-web-assets.mjs';
 import { copyPdfFontAssets } from './scripts/pdf-font-assets.mjs';
 import { loadEnvFiles } from './src/lib/env.ts';
 
@@ -74,6 +75,12 @@ export default defineConfig({
       name: 'tubitle-pdf-fonts',
       async configResolved({ root, publicDir }) {
         await copyPdfFontAssets(root, resolve(publicDir, 'pdf-fonts'), null);
+      },
+    },
+    {
+      name: 'tubitle-ios-assets',
+      async configResolved({ publicDir }) {
+        await buildIOSWebAssets(resolve(publicDir, '_ios'));
       },
     },
     // MDX must run before the react plugin so JSX in compiled MDX gets transformed.

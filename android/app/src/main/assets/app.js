@@ -3,7 +3,8 @@
 const $ = (id) => document.getElementById(id);
 const main = $("main");
 const sheet = $("sheet");
-const playerOrigin = "https://com.tubitle.android";
+const ios = window.TubitleIOS;
+const playerOrigin = ios ? window.origin : "https://com.tubitle.android";
 const snapshotPrefix = "tubitle-dictionaries-v1:";
 const code = /^[A-Za-z0-9_-]{11}$/;
 const now = () => Date.now();
@@ -224,6 +225,7 @@ function identityHeaders(owner = account?.userId) {
 }
 
 function localFetch(path, options = {}) {
+  if (ios) return ios.fetch(path, options);
   return fetch(path, {
     ...options,
     headers: { ...options.headers, "X-Tubitle-App": "1" },
@@ -306,7 +308,7 @@ function renderHeader(title, back) {
   const heading = node("h1", title, screen === "channels" ? "brand" : "");
   if (screen === "channels") {
     const logo = node("img", null, "brand-logo");
-    logo.src = "tubitle-logo.svg";
+    logo.src = ios?.logo ?? "tubitle-logo.svg";
     logo.alt = "";
     heading.prepend(logo);
     parts.push(heading, iconButton("search", "搜索 YouTube", () => discoverySearch?.()),
@@ -1047,10 +1049,17 @@ function mountPlayer(id, seconds = 0, autoplay = false, appFullscreen = false) {
   frame = null;
   if (!code.test(id || "")) return node("p", "没有可播放的视频来源", "message");
   frame = node("iframe", null, "player");
-  frame.src =
-    playerOrigin +
-    "/player.html?" +
-    new URLSearchParams({ v: id, t: String(seconds), hl: preferences.uiLanguage, ...(appFullscreen ? { fs: "0" } : {}) });
+  const params = new URLSearchParams({ v: id, t: String(seconds), hl: preferences.uiLanguage, ...(appFullscreen ? { fs: "0" } : {}) });
+  if (ios?.bundled) {
+    const player = frame;
+    void ios.playerHTML(params).then((html) => {
+      if (frame === player) player.srcdoc = html;
+    }).catch(() => {
+      if (frame === player) toast("无法加载播放器");
+    });
+  } else {
+    frame.src = playerOrigin + (ios ? "/_ios/player.html?" : "/player.html?") + params;
+  }
   frame.title = visibleLabel("YouTube 视频");
   frame.allow = appFullscreen ? "autoplay; encrypted-media; picture-in-picture"
     : "autoplay; fullscreen; encrypted-media; picture-in-picture";
@@ -1174,6 +1183,13 @@ async function requestAutomaticCaptions(lesson) {
   lesson.captionState = "loading";
   renderCues();
   try {
+    if (ios) {
+      const result = await json("youtube-captions-reader?" + new URLSearchParams({
+        video: lesson.id, language: preferences.source,
+      }));
+      window.receiveYouTubeCaptions(request, JSON.stringify(result));
+      return;
+    }
     await json(
       "youtube-captions?" +
         new URLSearchParams({
@@ -1393,7 +1409,8 @@ function renderWatch() {
     const body = openSheet(lesson.title, "video-details", undefined, { rawTitle: true });
     body.append(node("p", [lesson.channel, metadata.textContent].filter(Boolean).join(" · "), "muted"));
     if (lesson.description) body.append(contentNode("p", lesson.description, "video-description"));
-    body.append(link("在 YouTube 打开 ↗", "https://www.youtube.com/watch?v=" + lesson.id));
+    body.append(button("Google Cloud 字幕", () => openCloudCaptions(lesson)),
+      link("在 YouTube 打开 ↗", "https://www.youtube.com/watch?v=" + lesson.id));
   }, "quiet watch-action");
   const actions = row(logo, metadata, comments, more);
   details.append(title, actions);
@@ -1438,16 +1455,10 @@ function renderWatch() {
         const cues = parseCaptions(text);
         if (!cues.length) throw new Error("未找到有效 SRT / VTT 字幕");
         if (screen !== "watch" || video !== lesson) return;
-        lesson.captionRequest = null;
-        lesson.captionState = "ready";
-        lesson.sourceLanguage = null;
-        lesson.cues = cues;
+        applyImportedCaptions(lesson, cues);
         write("captions:" + lesson.id, cues);
-        activeCue = -1;
-        restoreWatchAi();
-        renderCues();
-        updateCue(playbackSeconds);
       }),
+      button("Google Cloud 字幕", () => openCloudCaptions(lesson)),
       link("在 YouTube 打开 ↗", "https://www.youtube.com/watch?v=" + lesson.id, "sublink"),
     ),
   );
@@ -1456,6 +1467,71 @@ function renderWatch() {
   lesson.cueListResize = new ResizeObserver(scheduleCueFollow);
   lesson.cueListResize.observe(cueList);
   void requestAutomaticCaptions(lesson);
+}
+
+function applyImportedCaptions(lesson, cues, language = null) {
+  lesson.captionRequest = null;
+  lesson.captionState = "ready";
+  lesson.sourceLanguage = language;
+  lesson.cues = cues;
+  activeCue = -1;
+  restoreWatchAi();
+  renderCues();
+  updateCue(playbackSeconds);
+}
+
+function openCloudCaptions(lesson) {
+  const body = openSheet("Google Cloud 字幕", "cloud-captions");
+  body.append(node("p", "公开轨道可直接查询。下载正文需要有字幕编辑权限的 YouTube OAuth 访问令牌。", "message"));
+  const field = node("input");
+  field.type = "password";
+  field.autocomplete = "off";
+  field.maxLength = 2048;
+  const label = node("label", "创作者 OAuth 访问令牌（可选）", "auth-field");
+  label.append(field);
+  const tracks = node("div");
+  const status = node("p", "", "message");
+  status.setAttribute("role", "status");
+  const fetchTracks = async () => {
+    query.disabled = true;
+    tracks.replaceChildren();
+    status.textContent = visibleLabel("正在查询 YouTube 字幕…");
+    const token = field.value.trim();
+    const headers = token ? { "X-Tubitle-YouTube-OAuth": token } : {};
+    try {
+      const { tracks: results } = await json("youtube-caption-tracks?" + new URLSearchParams({ video: lesson.id }), { headers });
+      status.textContent = results.length ? "" : visibleLabel("未找到字幕轨道");
+      for (const track of results) {
+        const title = [track.language, track.name, track.automatic ? "ASR" : ""].filter(Boolean).join(" · ");
+        if (!token) {
+          tracks.append(contentNode("p", title));
+          continue;
+        }
+        tracks.append(button(title, async (event) => {
+          const control = event.currentTarget;
+          control.disabled = true;
+          try {
+            const { text } = await json("youtube-caption-download?" + new URLSearchParams({ id: track.id }), { headers });
+            if (!body.isConnected || screen !== "watch" || video !== lesson) return;
+            const cues = parseCaptions(text);
+            if (!cues.length) throw new Error("未找到有效 VTT 字幕");
+            applyImportedCaptions(lesson, cues, track.language);
+            closeSheet();
+          } catch (error) {
+            status.textContent = visibleLabel(error.message);
+          } finally {
+            control.disabled = false;
+          }
+        }));
+      }
+    } catch (error) {
+      status.textContent = visibleLabel(error.message);
+    } finally {
+      query.disabled = false;
+    }
+  };
+  const query = button("查询字幕轨道", fetchTracks, "primary");
+  body.append(label, query, status, tracks);
 }
 
 function commentList(session, container, parent) {
@@ -1726,12 +1802,25 @@ async function saveStudyText(title, text) {
 }
 
 function loadPdfRenderer() {
-  if (!pdfRenderer) pdfRenderer = new Promise((resolve, reject) => {
+  if (!pdfRenderer) pdfRenderer = (async () => {
+    const bundled = ios?.bundled
+      ? URL.createObjectURL(new Blob([await ios.readAsset("transcript-pdf.js")], { type: "text/javascript" }))
+      : null;
     const script = node("script");
-    script.src = "transcript-pdf.js";
-    script.onload = () => resolve(TubitleTranscriptPdf);
-    script.onerror = () => { script.remove(); pdfRenderer = null; reject(new Error("无法加载 PDF 导出模块")); };
-    document.head.append(script);
+    try {
+      return await new Promise((resolve, reject) => {
+        script.src = bundled || "transcript-pdf.js";
+        script.onload = () => resolve(TubitleTranscriptPdf);
+        script.onerror = () => reject(new Error("无法加载 PDF 导出模块"));
+        document.head.append(script);
+      });
+    } finally {
+      script.remove();
+      if (bundled) URL.revokeObjectURL(bundled);
+    }
+  })().catch((error) => {
+    pdfRenderer = null;
+    throw error;
   });
   return pdfRenderer;
 }
@@ -1780,7 +1869,9 @@ async function exportWatchPdf(lesson) {
       };
     });
     const bytes = await renderer.createTranscriptPdf(lesson.title, rows, async (name) => {
-      const response = await fetch("pdf-fonts/" + name);
+      const path = "pdf-fonts/" + name;
+      if (ios?.bundled) return ios.readAsset(path);
+      const response = await fetch(path);
       if (!response.ok) throw new Error("无法读取 PDF 字体");
       return response.arrayBuffer();
     }, preferences.target);

@@ -25,3 +25,8 @@ tags
 # Workspace dependency links
 /node_modules
 generated_images/
+
+# Generated shared iOS web assets
+/web/public/_ios/
+/ios/DerivedData/
+xcuserdata/

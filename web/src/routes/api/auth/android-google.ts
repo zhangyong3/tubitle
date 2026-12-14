@@ -9,11 +9,12 @@ import { z } from 'zod';
 
 const challengeFormat = /^[A-Za-z0-9_-]{43}$/;
 const redirectPath = '/api/auth/android-google';
-const appCallback = 'com.tubitle.android://google/callback';
+const appCallbacks = { android: 'com.tubitle.android://google/callback', ios: 'com.tubitle.ios://google/callback' };
 const headers = { 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' };
 const encoder = new TextEncoder();
 
 const stateSchema = z.object({
+  platform: z.enum(['android', 'ios']).default('android'),
   challenge: z.string().regex(challengeFormat),
   nonce: z.string().regex(challengeFormat),
   expires: z.number().int(),
@@ -60,8 +61,9 @@ function redirect(location: string) {
   return new Response(null, { status: 302, headers: { ...headers, Location: location } });
 }
 
-function returnToApp(ticket: string) {
-  const href = appCallback + '?ticket=' + encodeURIComponent(ticket);
+function returnToApp(ticket: string, platform: State['platform']) {
+  const href = appCallbacks[platform] + '?ticket=' + encodeURIComponent(ticket);
+  if (platform === 'ios') return redirect(href);
   return new Response(
     '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Tubitle</title><h1>Tubitle</h1><p>授权已返回，请继续在 App 中完成登录。</p><p><a href="' + href + '">返回 Tubitle App</a></p></html>',
     { headers: { ...headers, 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': "default-src 'none'; base-uri 'none'; frame-ancestors 'none'" } }
@@ -83,8 +85,10 @@ async function handle(request: Request) {
       const config = await getDbConfigs();
       if (config.google_auth_enabled !== 'true' || !config.google_client_id || !config.google_client_secret)
         return reply('Google login unavailable', 503);
+      const platform = url.searchParams.get('platform') ?? 'android';
+      if (platform !== 'ios' && platform !== 'android') return reply('Invalid login platform', 400);
       const nonce = encode(crypto.getRandomValues(new Uint8Array(32)));
-      const state = await seal({ challenge, nonce, expires: Date.now() + 10 * 60_000 });
+      const state = await seal({ platform, challenge, nonce, expires: Date.now() + 10 * 60_000 });
       const parameters = new URLSearchParams({
         client_id: config.google_client_id, redirect_uri: redirectUri, response_type: 'code',
         scope: 'openid email profile', nonce, state, prompt: 'select_account',
@@ -96,9 +100,9 @@ async function handle(request: Request) {
       const state = await unseal(url.searchParams.get('state') ?? '');
       if (state.code) return reply('Invalid Google callback', 400);
       const code = url.searchParams.get('code');
-      if (!code || code.length > 2048) return redirect(appCallback + '?error=cancelled&challenge=' + state.challenge);
+      if (!code || code.length > 2048) return redirect(appCallbacks[state.platform] + '?error=cancelled&challenge=' + state.challenge);
       const ticket = await seal({ ...state, code, expires: Math.min(state.expires, Date.now() + 120_000) });
-      return returnToApp(ticket);
+      return returnToApp(ticket, state.platform);
     }
 
     const body = z.object({

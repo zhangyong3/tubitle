@@ -160,11 +160,12 @@ function renderAuth(focus = false) {
   content.append(form);
   if (step === "email") {
     const divider = node("div", "或", "auth-divider");
-    const google = link("使用 Google 登录", "com.tubitle.android://action/signin", "button auth-google");
+    const google = ios ? button("使用 Google 登录", signInWithGoogleOnIOS, "button auth-google")
+      : link("使用 Google 登录", "com.tubitle.android://action/signin", "button auth-google");
     const googleMark = node("img");
-    Object.assign(googleMark, { src: "google.svg", alt: "", width: 18, height: 18 });
+    Object.assign(googleMark, { src: ios?.googleMark || "google.svg", alt: "", width: 18, height: 18 });
     google.prepend(googleMark);
-    google.addEventListener("click", (event) => {
+    if (!ios) google.addEventListener("click", (event) => {
       if (flow.busy) event.preventDefault();
       else setAuthBusy(true, "正在打开 Google 登录…");
     });
@@ -208,6 +209,30 @@ function renderAuth(focus = false) {
   authView.scrollTop = 0;
   flow.busy = false;
   if (focus || flow.fromApp) heading.focus({ preventScroll: true });
+}
+
+async function signInWithGoogleOnIOS() {
+  if (authFlow.busy) return;
+  setAuthBusy(true, "正在打开 Google 登录…");
+  try {
+    const config = await loadAuthConfig();
+    if (config.google_auth_enabled !== "true" || !config.google_client_id) {
+      setAuthBusy(false, "Google 登录暂不可用，请使用邮箱继续");
+      return;
+    }
+    const result = await json("google-sign-in");
+    if (result.cancelled) {
+      setAuthBusy(false);
+      return;
+    }
+    await authPost("/api/auth/android-google", { ticket: result.ticket, verifier: result.verifier });
+    const session = await authRequest("/api/auth/get-session?disableCookieCache=true", { cache: "no-store" });
+    completeAuth(session?.user);
+  } catch (error) {
+    setAuthBusy(false, error.status === 404 || error.status === 503
+      ? "Google 登录暂不可用，请使用邮箱继续"
+      : "Google 登录未完成，请重试或使用邮箱");
+  }
 }
 
 function setAuthBusy(busy, message = "") {

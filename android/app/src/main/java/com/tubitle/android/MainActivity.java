@@ -503,6 +503,15 @@ public final class MainActivity extends Activity {
                 return switch (name) {
                     case "youtube-channel", "youtube-search", "youtube-video", "youtube-comments" -> youtubeRequest(name, uri);
                     case "youtube-captions" -> requestYouTubeCaptions(uri);
+                    case "youtube-caption-tracks", "youtube-caption-download" -> {
+                        try {
+                            JSONObject result = new YouTubeDataApi(MainActivity.this).cloudCaptions(
+                                    name, uri, requestHeader(request.getRequestHeaders(), "X-Tubitle-YouTube-OAuth"));
+                            yield json(200, result.toString());
+                        } catch (YouTubeDataApi.Failure error) {
+                            yield json(error.status, new JSONObject().put("message", error.getMessage()).toString());
+                        }
+                    }
                     case "save-transcript" -> {
                         String token = uri.getQueryParameter("token");
                         String title = uri.getQueryParameter("title");

@@ -4,6 +4,7 @@ import { copyFile, mkdir } from "node:fs/promises";
 import { copyPdfFontAssets } from "../../scripts/pdf-font-assets.mjs";
 
 const assetRoot = process.argv[2];
+const ios = process.argv.includes("--ios");
 if (!assetRoot)
   throw new Error("Provide the generated Android assets directory");
 await mkdir(assetRoot, { recursive: true });
@@ -13,7 +14,7 @@ await build({
   bundle: true,
   format: "iife",
   globalName: "TubitlePanel",
-  target: "chrome100",
+  target: ios ? "safari16.4" : "chrome100",
   legalComments: "inline",
   alias: {
     "@tubetitle/mdict-browser": fileURLToPath(
@@ -48,7 +49,7 @@ await build({
   bundle: true,
   format: "iife",
   globalName: "TubitleYouTubeCaptions",
-  target: "chrome100",
+  target: ios ? "safari16.4" : "chrome100",
   legalComments: "inline",
 });
 
@@ -59,7 +60,7 @@ await Promise.all([
     bundle: true,
     format: "iife",
     globalName: "TubitleWatchTools",
-    target: "chrome100",
+    target: ios ? "safari16.4" : "chrome100",
   }),
   build({
     stdin: {
@@ -71,7 +72,7 @@ await Promise.all([
     minify: true,
     format: "iife",
     globalName: "TubitleTranscriptPdf",
-    target: "chrome100",
+    target: ios ? "safari16.4" : "chrome100",
   }),
   copyPdfFontAssets(fileURLToPath(new URL("../../", import.meta.url)), assetRoot + "/pdf-fonts",
     fileURLToPath(new URL("../../extension/public/icons/icon-128.png", import.meta.url))),

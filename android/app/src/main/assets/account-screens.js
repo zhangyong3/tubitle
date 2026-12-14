@@ -179,8 +179,9 @@ function drawPlans(data) {
         }), () => { reloadStudy(); toast("已关闭自动续费"); }, "关闭续费失败，请重试"))) : null);
   const upgrade = studyAction("订阅 Pro", () => openStudy("checkout"), "primary");
   upgrade.disabled = !data.checkoutAvailable;
+  if (ios) upgrade.hidden = true;
   const proPlan = plan("Tubitle Pro", pro ? ending ? "已关闭续费" : "当前套餐" : "Pro 月付", true,
-    ["每月 1,500 积分", "按可用积分使用 AI 语句分析", "每个积分周期最多 15 期个性化播客"], pro ? null : upgrade);
+    ["每月 1,500 积分", "按可用积分使用 AI 语句分析", "每个积分周期最多 15 期个性化播客"], pro || ios ? null : upgrade);
   if (pro) main.append(proPlan, studyHeading("调整套餐"), freePlan);
   else {
     main.append(freePlan, studyHeading("升级会员"), proPlan);
@@ -219,6 +220,10 @@ function renderCheckout() {
 
 window.refreshMembershipScreen = () => {
   if (!account) return;
+  if (screen === "checkout" && ios) {
+    main.append(studyNote("iOS 暂未开放应用内订阅。"));
+    return;
+  }
   if (screen === "checkout") {
     const view = epoch;
     void studyJson(membershipPath, "GET").then((data) => {
@@ -295,7 +300,7 @@ function renderTicket() {
 function renderAbout() {
   const version = node("span", "—");
   main.append(studyCard(studyInset(node("h3", "Tubitle"), studyNote("用 YouTube 学英语")),
-    studyRow("安卓版本", null, { value: version })));
+    studyRow(ios ? "iOS 版本" : "安卓版本", null, { value: version })));
   void json("capabilities", { signal: studyRequest.signal }).then((data) => {
     version.textContent = data.version || "—";
   }).catch(() => {});
@@ -362,6 +367,32 @@ function renderAccountSettings() {
     studyRow("离线词典", () => openStudy("dictionaries", { anchor: "offline" }), { glyph: "book", value: offline }),
     studyRow("用户自定义词典", () => openStudy("dictionaries", { anchor: "custom" }), { glyph: "settings", value: preferences.custom.length ? visibleLabel("{0} 项", localeNumber(preferences.custom.length)) : "未添加" }),
   ));
+  if (ios) {
+    const value = node("span", "…");
+    const update = (data) => {
+      value.textContent = visibleLabel(data.youtubeConfigured ? "已配置" : "未配置");
+    };
+    const feedback = node("p", "", "message");
+    feedback.setAttribute("role", "status");
+    feedback.hidden = true;
+    const configure = studyRow("YouTube Data API Key", async () => {
+      if (configure.disabled) return;
+      configure.disabled = true;
+      feedback.hidden = true;
+      try {
+        update(await json("configure-youtube-key"));
+      } catch (error) {
+        feedback.textContent = visibleLabel(error.status ? error.message : "无法打开 iOS 密钥设置，请关闭应用后重试");
+        feedback.hidden = false;
+      } finally {
+        configure.disabled = false;
+      }
+    }, { glyph: "settings", value });
+    main.append(studyHeading("YouTube"), studyCard(configure, feedback));
+    void json("capabilities", { signal: studyRequest.signal }).then(update).catch(() => {
+      value.textContent = visibleLabel("暂不可用");
+    });
+  }
   void TubitlePanel.getOfflineDictionaryFile().then((file) => {
     offline.textContent = visibleLabel(file ? "已导入" : "未导入");
   }).catch(() => { offline.textContent = visibleLabel("暂不可用"); });
@@ -375,7 +406,8 @@ function engineLabel() {
 function renderEngineSettings() {
   const retained = !engines.some(([id]) => id === preferences.engine) ? [[preferences.engine, engineLabel()]] : [];
   const chooser = studyRow("翻译服务商", () => selectStudyOption("翻译服务商", [
-    ...(retained.length ? [["当前服务", retained]] : []), ["免 Key 翻译", engines.slice(0, 5)], ["自备 API Key", engines.slice(5)],
+    ...(ios ? [["Tubitle", [["platform", "Tubitle 在线翻译"]]]] : retained.length ? [["当前服务", retained]] : []),
+    ["免 Key 翻译", engines.slice(0, 5)], ["自备 API Key", engines.slice(5)],
   ], preferences.engine, (key) => changeStudyPreference("engine", key)), { value: engineLabel() });
   const body = studyInset();
   const custom = ["microsoft", "google"].includes(preferences.engine);
@@ -435,9 +467,9 @@ function renderDictionarySettings() {
   const files = node("input");
   files.type = "file";
   files.multiple = true;
-  files.accept = "application/x-tubitle-dictionary-directory";
+  files.accept = ios ? ".mdx,.mdd,.css" : "application/x-tubitle-dictionary-directory";
   files.hidden = true;
-  const importDirectory = studyAction("选择词典目录", () => files.click());
+  const importDirectory = studyAction(ios ? "选择词典文件" : "选择词典目录", () => files.click());
   files.addEventListener("change", async () => {
     const selected = Array.from(files.files);
     if (!selected.length) return;
@@ -456,7 +488,7 @@ function renderDictionarySettings() {
     try {
       const { mdx, css, resources } = await TubitlePanel.androidDictionaryFiles();
       if (!target.isConnected) return;
-      importDirectory.textContent = visibleLabel(mdx ? "重新选择词典目录" : "选择词典目录");
+      importDirectory.textContent = visibleLabel(ios ? "选择词典文件" : mdx ? "重新选择词典目录" : "选择词典目录");
       const size = (file) => file ? visibleLabel("{0}（{1}）", file.name, localeNumber(file.size / (file.size > 1048576 ? 1048576 : 1024), {
         style: "unit", unit: file.size > 1048576 ? "megabyte" : "kilobyte", maximumFractionDigits: 1,
       })) : "未找到";

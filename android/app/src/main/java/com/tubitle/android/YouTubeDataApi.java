@@ -24,6 +24,47 @@ final class YouTubeDataApi {
         this.context = context;
     }
 
+    JSONObject cloudCaptions(String action, Uri uri, String token) throws Exception {
+        if (!token.isEmpty() && !token.matches("[A-Za-z0-9._~+/-]{1,2048}={0,2}"))
+            throw new Failure(400, "OAuth 访问令牌格式无效");
+        boolean download = "youtube-caption-download".equals(action);
+        Uri.Builder endpoint = Uri.parse("https://youtube.googleapis.com/youtube/v3/captions").buildUpon();
+        if (download) {
+            String id = parameter(uri, "id", 256);
+            if (token.isEmpty() || !id.matches("[A-Za-z0-9_-]{1,256}"))
+                throw new Failure(400, "需要 OAuth 访问令牌和有效的字幕轨道");
+            endpoint.appendPath(id).appendQueryParameter("tfmt", "vtt");
+        } else {
+            String video = parameter(uri, "video", 11);
+            if (!video.matches(VIDEO_ID)) throw new Failure(400, "视频 ID 无效");
+            endpoint.appendQueryParameter("part", "snippet").appendQueryParameter("videoId", video);
+        }
+        Map<String, String> headers = new LinkedHashMap<>();
+        if (token.isEmpty()) {
+            if (BuildConfig.YOUTUBE_API_KEY.isEmpty()) throw new Failure(503, "未配置 YouTube Data API Key");
+            headers.put("X-Goog-Api-Key", BuildConfig.YOUTUBE_API_KEY);
+            headers.put("X-Android-Package", context.getPackageName());
+            headers.put("X-Android-Cert", certificateFingerprint());
+        } else {
+            headers.put("Authorization", "Bearer " + token);
+        }
+        MainActivity.Remote response = MainActivity.request(endpoint.build().toString(), null, 2 * 1024 * 1024, headers);
+        if (response.status != 200) {
+            throw new Failure(response.status, download ? "下载失败，请检查令牌和字幕编辑权限" : "YouTube 暂未返回数据");
+        }
+        if (download) return new JSONObject().put("text", response.body);
+        JSONArray result = new JSONArray();
+        JSONArray entries = items(new JSONObject(response.body));
+        for (int index = 0; index < entries.length(); index++) {
+            JSONObject item = entries.getJSONObject(index);
+            JSONObject snippet = item.getJSONObject("snippet");
+            result.put(new JSONObject().put("id", item.getString("id"))
+                    .put("language", snippet.getString("language")).put("name", snippet.optString("name"))
+                    .put("automatic", "ASR".equals(snippet.optString("trackKind"))));
+        }
+        return new JSONObject().put("tracks", result);
+    }
+
     JSONObject channel(Uri uri) throws Exception {
         String input = parameter(uri, "channel", 120);
         String filter = input.matches(CHANNEL_ID) ? "id" : input.startsWith("@") ? "forHandle" : "forUsername";
