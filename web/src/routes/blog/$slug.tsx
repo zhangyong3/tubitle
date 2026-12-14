@@ -13,9 +13,10 @@ import { toast } from 'sonner';
 
 import { Link, useRouter } from '@/core/i18n/navigation';
 import { envConfigs } from '@/config';
+import { localizedPageLinks } from '@/lib/marketing-seo';
 import { cn } from '@/lib/utils';
 import { m } from '@/paraglide/messages.js';
-import { getLocale, localizeUrl } from '@/paraglide/runtime.js';
+import { baseLocale, getLocale } from '@/paraglide/runtime.js';
 import { useGuestPostCheckout } from '@/hooks/use-guest-post-checkout';
 import { formatPrice, guestPostSubmitProblem } from '@/hooks/use-guest-posts';
 import { Footer } from '@/blocks/footer';
@@ -26,6 +27,7 @@ import { PaymentProviderModal } from '@/components/payment-provider-modal';
 import { Button, buttonVariants } from '@/components/ui/button';
 import {
   formatPostDate,
+  getBlogPostLocales,
   loadLocalPost,
   type BlogPostDetail,
 } from '@/content/posts';
@@ -59,15 +61,17 @@ export const Route = createFileRoute('/blog/$slug')({
         ],
       };
     }
-    const canonical = localizeUrl(`${envConfigs.app_url}/blog/${post.slug}`, {
-      locale: locale as any,
-    }).href;
+    const { canonical, alternates } = localizedPageLinks(
+      `/blog/${post.slug}`,
+      locale,
+      getBlogPostLocales(post)
+    );
     return {
       meta: [
         { title: `${post.seoTitle ?? post.title} | ${envConfigs.app_name}` },
         { name: 'description', content: post.description },
       ],
-      links: [{ rel: 'canonical', href: canonical }],
+      links: [{ rel: 'canonical', href: canonical }, ...alternates],
     };
   },
   component: BlogPostPage,
@@ -202,6 +206,10 @@ function siteHost() {
 
 function BlogPostPage() {
   const { locale, post } = Route.useLoaderData();
+  const contentLocale =
+    post.preview || getBlogPostLocales(post).includes(locale)
+      ? locale
+      : baseLocale;
 
   // Local posts render their bundled MDX component; database posts render
   // raw markdown through MarkdownContent.
@@ -219,7 +227,7 @@ function BlogPostPage() {
             content={post.content || ''}
           />
         )}
-        <article>
+        <article lang={contentLocale}>
           <Link
             href="/blog"
             className="text-muted-foreground hover:text-foreground inline-flex items-center gap-2 text-sm font-medium transition-colors"

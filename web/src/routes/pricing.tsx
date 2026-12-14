@@ -3,7 +3,7 @@ import { createFileRoute } from '@tanstack/react-router';
 import { envConfigs } from '@/config';
 import { marketingPageHead } from '@/lib/marketing-seo';
 import { m } from '@/paraglide/messages.js';
-import { getLocale } from '@/paraglide/runtime.js';
+import { getLocale, locales } from '@/paraglide/runtime.js';
 import { FAQ } from '@/blocks/faq';
 import { Footer } from '@/blocks/footer';
 import { Header } from '@/blocks/header';
@@ -20,7 +20,8 @@ export const Route = createFileRoute('/pricing')({
       '/pricing',
       locale,
       `${m['tubitle.pricing.pageTitle']({}, { locale })} | ${envConfigs.app_name}`,
-      m['tubitle.pricing.metaDescription']({}, { locale })
+      m['tubitle.pricing.metaDescription']({}, { locale }),
+      locales
     );
   },
   component: PricingPage,

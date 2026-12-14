@@ -5,6 +5,7 @@ import { applicationLocales, localeNames } from '@/config/locale';
 import { cn } from '@/lib/utils';
 import { m } from '@/paraglide/messages.js';
 import {
+  baseLocale,
   getLocale,
   locales,
   localizeHref,
@@ -25,7 +26,12 @@ export function LocaleSelector({
   className?: string;
 }) {
   const locale = getLocale();
-  const availableLocales = usePathname() === '/' ? locales : applicationLocales;
+  const pathname = usePathname();
+  const japaneseHref = localizeHref(pathname, { locale: 'ja' });
+  const availableLocales =
+    japaneseHref !== localizeHref(pathname, { locale: baseLocale })
+      ? locales
+      : applicationLocales;
 
   return (
     <DropdownMenu>
@@ -57,7 +63,7 @@ export function LocaleSelector({
             key={loc}
             render={
               loc === 'ja' ? (
-                <a href={localizeHref('/', { locale: loc })} hrefLang={loc} />
+                <a href={japaneseHref} hrefLang={loc} />
               ) : undefined
             }
             onClick={loc === 'ja' ? undefined : () => setLocale(loc)}

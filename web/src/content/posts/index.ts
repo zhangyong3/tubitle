@@ -1,6 +1,6 @@
 import type { ComponentType } from 'react';
 
-import { baseLocale } from '@/paraglide/runtime.js';
+import { baseLocale, locales } from '@/paraglide/runtime.js';
 
 /**
  * Local blog posts written as MDX files in this directory.
@@ -71,6 +71,16 @@ const postModules = import.meta.glob<PostModule>('/src/content/posts/*.mdx', {
   eager: true,
 });
 
+export function getBlogPostLocales({
+  slug,
+  source,
+}: Pick<BlogPost, 'slug' | 'source'>) {
+  if (source === 'db') return [baseLocale];
+  return locales.filter((locale) =>
+    Boolean(postModules[`/src/content/posts/${slug}.${locale}.mdx`])
+  );
+}
+
 export function loadLocalPost(slug: string, locale: string): PostModule | null {
   if (!BLOG_POST_SLUGS.includes(slug as (typeof BLOG_POST_SLUGS)[number])) {
     return null;
@@ -124,7 +134,7 @@ export function mergePosts(
 }
 
 export function formatPostDate(dateIso: string, locale: string): string {
-  return new Intl.DateTimeFormat(locale === 'zh' ? 'zh-CN' : 'en-US', {
+  return new Intl.DateTimeFormat(locale === 'en' ? 'en-US' : locale, {
     year: 'numeric',
     month: locale === 'zh' ? 'long' : 'short',
     day: 'numeric',

@@ -1,53 +1,50 @@
 import { createFileRoute } from '@tanstack/react-router';
 
-import { envConfigs } from '@/config';
 import { applicationLocales } from '@/config/locale';
-import { baseLocale, locales, localizeUrl } from '@/paraglide/runtime.js';
-import { getLocalPosts, mergePosts } from '@/content/posts';
+import { localizedPageLinks } from '@/lib/marketing-seo';
+import { baseLocale, locales, type Locale } from '@/paraglide/runtime.js';
+import {
+  getBlogPostLocales,
+  getLocalPosts,
+  mergePosts,
+  type BlogPost,
+} from '@/content/posts';
 
-const STATIC_PATHS = ['', '/pricing', '/offline-dictionary', '/blog'];
-
-function entryLocales(path: string) {
-  if (path === '') return locales;
-  if (path === '/pricing' || path === '/offline-dictionary') {
-    return applicationLocales;
-  }
-  return [baseLocale] as const;
-}
+const STATIC_PATHS = ['/', '/pricing', '/offline-dictionary', '/blog'];
 
 type Entry = {
   path: string;
+  locales: readonly Locale[];
   lastModified?: string;
   changeFrequency: string;
   priority: number;
 };
 
-function urlFor(path: string, locale: (typeof locales)[number]): string {
-  return localizeUrl(new URL(path || '/', envConfigs.app_url), { locale }).href;
-}
-
-function entryXml(e: Entry, locale: (typeof locales)[number]): string {
-  const availableLocales = e.path === '' ? locales : applicationLocales;
-  const alternates = availableLocales
-    .map(
-      (loc) =>
-        `    <xhtml:link rel="alternate" hreflang="${loc}" href="${urlFor(e.path, loc)}"/>`
-    )
-    .join('\n');
-  return [
-    '  <url>',
-    `    <loc>${urlFor(e.path, locale)}</loc>`,
-    alternates,
-    e.path === '' || e.path === '/pricing' || e.path === '/offline-dictionary'
-      ? `    <xhtml:link rel="alternate" hreflang="x-default" href="${urlFor(e.path, baseLocale)}"/>`
-      : null,
-    e.lastModified ? `    <lastmod>${e.lastModified}</lastmod>` : null,
-    `    <changefreq>${e.changeFrequency}</changefreq>`,
-    `    <priority>${e.priority}</priority>`,
-    '  </url>',
-  ]
-    .filter(Boolean)
-    .join('\n');
+function entryXml(entry: Entry): string[] {
+  const { alternates } = localizedPageLinks(
+    entry.path,
+    baseLocale,
+    entry.locales
+  );
+  const alternateXml = alternates.map(
+    ({ hrefLang, href }) =>
+      `    <xhtml:link rel="alternate" hreflang="${hrefLang}" href="${href}"/>`
+  );
+  return alternates
+    .filter(({ hrefLang }) => hrefLang !== 'x-default')
+    .map(({ href }) =>
+      [
+        '  <url>',
+        `    <loc>${href}</loc>`,
+        ...alternateXml,
+        ...(entry.lastModified
+          ? [`    <lastmod>${entry.lastModified}</lastmod>`]
+          : []),
+        `    <changefreq>${entry.changeFrequency}</changefreq>`,
+        `    <priority>${entry.priority}</priority>`,
+        '  </url>',
+      ].join('\n')
+    );
 }
 
 export const Route = createFileRoute('/sitemap.xml')({
@@ -56,49 +53,41 @@ export const Route = createFileRoute('/sitemap.xml')({
       GET: async () => {
         const entries: Entry[] = STATIC_PATHS.map((path) => ({
           path,
+          locales: path === '/offline-dictionary' ? applicationLocales : locales,
           changeFrequency: path === '/blog' ? 'daily' : 'weekly',
-          priority: path === '' ? 1 : 0.8,
+          priority: path === '/' ? 1 : 0.8,
         }));
 
         // Blog posts: db posts merged with local MDX posts.
+        let dbPosts: BlogPost[] = [];
         try {
           const { listPublishedArticles } =
             await import('@/modules/posts/service');
-          const rows = await listPublishedArticles().catch(() => []);
-          const dbPosts = rows.map((row) => ({
+          const rows = await listPublishedArticles();
+          dbPosts = rows.map((row) => ({
             slug: row.slug,
             title: row.title || row.slug,
             description: row.description || '',
             createdAt: new Date(row.createdAt).toISOString(),
             source: 'db' as const,
           }));
-          const posts = mergePosts(dbPosts, getLocalPosts(baseLocale));
-          for (const post of posts) {
-            entries.push({
-              path: `/blog/${post.slug}`,
-              lastModified: post.createdAt,
-              changeFrequency: 'monthly',
-              priority: 0.6,
-            });
-          }
         } catch {
           // Database unreachable — static paths + local posts still listed.
-          for (const post of getLocalPosts(baseLocale)) {
-            entries.push({
-              path: `/blog/${post.slug}`,
-              lastModified: post.createdAt,
-              changeFrequency: 'monthly',
-              priority: 0.6,
-            });
-          }
+        }
+        for (const post of mergePosts(dbPosts, getLocalPosts(baseLocale))) {
+          entries.push({
+            path: `/blog/${post.slug}`,
+            locales: getBlogPostLocales(post),
+            lastModified: post.createdAt,
+            changeFrequency: 'monthly',
+            priority: 0.6,
+          });
         }
 
         const xml = [
           '<?xml version="1.0" encoding="UTF-8"?>',
           '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">',
-          ...entries.flatMap((entry) =>
-            entryLocales(entry.path).map((locale) => entryXml(entry, locale))
-          ),
+          ...entries.flatMap(entryXml),
           '</urlset>',
           '',
         ].join('\n');
