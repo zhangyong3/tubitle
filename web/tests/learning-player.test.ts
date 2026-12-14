@@ -8,6 +8,7 @@ test('record changes seek and replay on one player; video changes load without r
   loadVideoById: value => {calls.push(['load',value]);},
   seekTo: (...args) => {calls.push(['seek',...args]);},
   getPlayerState: () => 2,
+  getCurrentTime: () => 0,
   getPlaybackRate: () => 1, getAvailablePlaybackRates: () => [1], setPlaybackRate: () => {},
   playVideo: () => {calls.push(['play']);}, pauseVideo: () => {calls.push(['pause']);}, destroy: () => {calls.push(['destroy']);},
  };
@@ -26,6 +27,7 @@ test('toggle pauses playing/buffering and resumes paused/cued/ended video withou
  let state = 1;
  const player: StudyPlayer = {
   getPlayerState: () => state,
+  getCurrentTime: () => 0,
   getPlaybackRate: () => 1, getAvailablePlaybackRates: () => [1], setPlaybackRate: () => {},
   playVideo: () => { calls.push('play'); },
   pauseVideo: () => { calls.push('pause'); },
@@ -45,6 +47,7 @@ test('speed steps through supported rates, respects bounds and resets to normal'
  const calls: number[] = [];
  const player: StudyPlayer = {
   getPlayerState: () => 2,
+  getCurrentTime: () => 0,
   getPlaybackRate: () => rate,
   getAvailablePlaybackRates: () => [2, 0.5, 1, 1.5],
   setPlaybackRate: value => { rate = value; calls.push(value); },
@@ -61,4 +64,34 @@ test('speed steps through supported rates, respects bounds and resets to normal'
  player.getAvailablePlaybackRates = () => [];
  playback.changeRate(1);
  assert.equal(calls.length, 5);
+});
+
+test('clip monitoring ignores stale seek positions and pauses once per play request', () => {
+  let seconds = 90;
+  let state = 1;
+  let pauses = 0;
+  const noop = () => {};
+  const playback = new StudyPlayback({
+    cueVideoById: noop, loadVideoById: noop, seekTo: noop, playVideo: noop,
+    pauseVideo: () => { pauses++; }, getPlayerState: () => state,
+    getCurrentTime: () => seconds, getPlaybackRate: () => 1,
+    getAvailablePlaybackRates: () => [1], setPlaybackRate: noop, destroy: noop,
+  });
+  playback.select('abcdefghijk', 20, true);
+  assert.equal(playback.checkClipEnd(24), false);
+  seconds = 21;
+  assert.equal(playback.checkClipEnd(24), false);
+  state = 2;
+  seconds = 24;
+  assert.equal(playback.checkClipEnd(24), false);
+  state = 1;
+  assert.equal(playback.checkClipEnd(24), true);
+  assert.equal(playback.checkClipEnd(24), false);
+  assert.equal(pauses, 1);
+  playback.select('abcdefghijk', 20, true);
+  seconds = 21;
+  assert.equal(playback.checkClipEnd(24), false);
+  state = 0;
+  assert.equal(playback.checkClipEnd(24), true);
+  assert.equal(pauses, 1);
 });

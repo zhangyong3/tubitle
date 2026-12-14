@@ -64,7 +64,7 @@ export const Route = createFileRoute('/blog/$slug')({
     }).href;
     return {
       meta: [
-        { title: `${post.title} | ${envConfigs.app_name}` },
+        { title: `${post.seoTitle ?? post.title} | ${envConfigs.app_name}` },
         { name: 'description', content: post.description },
       ],
       links: [{ rel: 'canonical', href: canonical }],
@@ -211,7 +211,7 @@ function BlogPostPage() {
   return (
     <div className="bg-background text-foreground flex min-h-screen flex-col">
       <Header />
-      <main className="flex-1 px-6 py-12 md:px-8 md:py-16">
+      <main className="tt-container flex-1 py-12 md:py-16">
         {post.preview && (
           <PreviewBanner
             info={post.previewInfo}
@@ -219,7 +219,7 @@ function BlogPostPage() {
             content={post.content || ''}
           />
         )}
-        <article className="mx-auto max-w-3xl">
+        <article>
           <Link
             href="/blog"
             className="text-muted-foreground hover:text-foreground inline-flex items-center gap-2 text-sm font-medium transition-colors"

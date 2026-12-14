@@ -12,10 +12,14 @@ import { m } from '@/paraglide/messages.js';
 import { getLocale } from '@/paraglide/runtime.js';
 import { useConfirm } from '@/hooks/use-confirm';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { LearningPlayer, type LearningPlayerHandle } from './learning-player';
 import { LearningExportDialog } from './learning-export-dialog';
 import { WordNetDefinition } from './wordnet-definition';
+
+type PlaybackMode = 'manual' | 'stop' | 'next';
+const playbackModeKey = 'tubitle.library.playbackMode';
 
 export function LearningLibrary() {
   const { data: session } = useSession();
@@ -25,11 +29,28 @@ export function LearningLibrary() {
   const [status, setStatus] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [playRequest, setPlayRequest] = useState(0);
+  const [playbackMode, setPlaybackMode] = useState<PlaybackMode>('manual');
+  const [bulkIds, setBulkIds] = useState<Set<string> | null>(null);
+  const navigation = useRef(0);
+  const modeRef = useRef<PlaybackMode>('manual');
   const playerRef = useRef<LearningPlayerHandle>(null);
   const [playing, setPlaying] = useState(false);
   const [playbackRate, setPlaybackRate] = useState(1);
   const { confirm, dialog } = useConfirm();
   const queryClient = useQueryClient();
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(playbackModeKey);
+      if (saved === 'stop' || saved === 'next') {
+        modeRef.current = saved;
+        setPlaybackMode(saved);
+      }
+    } catch { /* Playback can still be controlled if storage is unavailable. */ }
+  }, []);
+  useEffect(() => {
+    setBulkIds(null);
+    return () => { navigation.current++; };
+  }, [session?.user?.id, search, kind, status]);
   useEffect(() => {
     const timer = setTimeout(() => setDebounced(search), 250);
     return () => clearTimeout(timer);
@@ -49,6 +70,10 @@ export function LearningLibrary() {
   }, [query.data]);
   const active = items.find(item => item.id === selectedId) || items[0];
   const activeIndex = active ? items.findIndex(item => item.id === active.id) : -1;
+  const selected = bulkIds ? items.filter(item => bulkIds.has(item.id)) : [];
+  const clipEnd = active && playbackMode !== 'manual'
+    ? active.endSeconds ?? active.startSeconds + Math.max(3, Math.min(15, Array.from(active.context || active.text).length / 12))
+    : undefined;
   const groups = useMemo(() => {
     const result = new Map<string, LearningItem[]>();
     for (const item of items) {
@@ -66,14 +91,55 @@ export function LearningLibrary() {
     },
     onError: () => toast.error(m['tubitle.library.saveError']()),
   });
-  const select = (item: LearningItem) => { setSelectedId(item.id); setPlayRequest(value => value + 1); };
-  const next = async () => {
-    if (activeIndex < items.length - 1) select(items[activeIndex + 1]);
-    else if (query.hasNextPage) {
-      const result = await query.fetchNextPage();
-      const item = result.data?.pages.at(-1)?.items[0];
-      if (item) select(item);
+  const batchDelete = useMutation({
+    mutationFn: (ids: string[]) => apiDelete('/api/learning', { ids }),
+    onSuccess: async () => {
+      setBulkIds(null);
+      await queryClient.invalidateQueries({ queryKey: ['learning'] });
+      toast.success(m['tubitle.library.bulkDeleted']());
+    },
+    onError: () => toast.error(m['tubitle.library.bulkDeleteError']()),
+  });
+  const select = (item: LearningItem) => {
+    navigation.current++;
+    setSelectedId(item.id);
+    setPlayRequest(value => value + 1);
+  };
+  const next = async (automatic = false) => {
+    if (!active || batchDelete.isPending) return;
+    const request = ++navigation.current;
+    let item: LearningItem | undefined = items[activeIndex + 1];
+    if (!item && query.hasNextPage) {
+      const result = await query.fetchNextPage({ cancelRefetch: false });
+      if (request !== navigation.current || result.isError || (automatic && modeRef.current !== 'next')) return;
+      const loaded = result.data?.pages.flatMap(page => page.items) ?? [];
+      const from = loaded.findIndex(item => item.id === active.id);
+      if (from < 0) return;
+      const seen = new Set(items.map(item => item.id));
+      item = loaded.slice(from + 1).find(item => !seen.has(item.id));
     }
+    if (item) select(item);
+  };
+  const changeMode = (mode: PlaybackMode) => {
+    if (mode !== modeRef.current) navigation.current++;
+    modeRef.current = mode;
+    setPlaybackMode(mode);
+    try { localStorage.setItem(playbackModeKey, mode); } catch { /* Keep the current session mode. */ }
+  };
+  const deleteSelection = async () => {
+    const ids = selected.map(item => item.id);
+    if (!ids.length || !(await confirm({
+      title: m['tubitle.library.bulkDeleteTitle']({ count: ids.length }),
+      description: m['tubitle.library.bulkDeleteDescription'](),
+      confirmLabel: m['tubitle.library.delete'](),
+      destructive: true,
+    }))) return;
+    if (active && ids.includes(active.id)) {
+      navigation.current++;
+      playerRef.current?.pause();
+      setPlayRequest(0);
+    }
+    batchDelete.mutate(ids);
   };
   const summary = query.data?.pages[0]?.summary;
   return <div className="tt-library tt-study-workspace">
@@ -97,14 +163,47 @@ export function LearningLibrary() {
             {[{ value: '', label: m['tubitle.library.all']() }, { value: 'word', label: m['tubitle.library.word']() }, { value: 'sentence', label: m['tubitle.library.sentence']() }].map(tab => <button type="button" key={tab.value} aria-pressed={kind === tab.value} onClick={() => setKind(tab.value)}>{tab.label}</button>)}
           </div><select aria-label={m['tubitle.library.statusLabel']()} value={status} onChange={event => setStatus(event.target.value)}><option value="">{m['tubitle.library.anyStatus']()}</option>{Object.entries(statusLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></div>
           <div className="tt-study-history-label"><h2>{m['tubitle.library.history']()}</h2><span>{query.data ? m['tubitle.library.count']({ count: query.data.pages[0].total }) : ''}</span></div>
+          {!!items.length && (
+            <div className="tt-study-bulk-actions">
+              {bulkIds ? <>
+                <label>
+                  <Checkbox
+                    aria-label={m['tubitle.library.selectLoaded']()}
+                    checked={selected.length === items.length}
+                    indeterminate={selected.length > 0 && selected.length < items.length}
+                    disabled={batchDelete.isPending}
+                    onCheckedChange={checked => setBulkIds(new Set(checked ? items.map(item => item.id) : []))}
+                  />
+                  {m['tubitle.library.selectLoaded']()}
+                </label>
+                <Button size="xs" variant="destructive" disabled={!selected.length || batchDelete.isPending} onClick={() => void deleteSelection()}>
+                  {m['tubitle.library.bulkDelete']({ count: selected.length })}
+                </Button>
+                <Button size="xs" variant="ghost" disabled={batchDelete.isPending} onClick={() => setBulkIds(null)}>
+                  {m['common.confirm.cancel']()}
+                </Button>
+              </> : (
+                <Button size="xs" variant="outline" disabled={batchDelete.isPending} onClick={() => setBulkIds(new Set())}>
+                  {m['tubitle.library.bulkSelect']()}
+                </Button>
+              )}
+            </div>
+          )}
         </div>
         <div className="tt-study-tree">
           {query.isError && query.data && <div className="tt-study-message" role="alert"><p>{m['tubitle.library.refreshError']()}</p><Button variant="outline" disabled={query.isFetching} onClick={() => void query.refetch()}>{m['tubitle.library.retry']()}</Button></div>}
           {query.isPending ? <p className="tt-study-message" role="status">{m['tubitle.library.loading']()}</p> : query.isError && !query.data ? <div className="tt-study-message" role="alert"><p>{m['tubitle.library.error']()}</p><Button variant="outline" onClick={() => void query.refetch()}>{m['tubitle.library.retry']()}</Button></div> : !items.length ? <div className="tt-study-message"><BookOpen size={24} /><p>{search || kind || status ? m['tubitle.library.noResults']() : m['tubitle.library.empty']()}</p><p>{m['tubitle.library.emptyText']()}</p></div> : groups.map(([date, records]) => <details className="tt-study-date" key={date} open>
             <summary><ChevronDown size={14} /><time dateTime={date}>{new Intl.DateTimeFormat(getLocale(), { dateStyle: 'medium' }).format(new Date(records[0].createdAt))}</time><span>{records.length}</span></summary>
-            <ul>{records.map(item => <li key={item.id}><button type="button" className="tt-study-entry" aria-current={active?.id === item.id ? 'true' : undefined} onClick={() => select(item)}>
+            <ul>{records.map(item => <li key={item.id}>
+              {bulkIds ? <label className="tt-study-entry tt-study-entry-select"><Checkbox aria-label={item.text} checked={bulkIds.has(item.id)} disabled={batchDelete.isPending} onCheckedChange={checked => setBulkIds(current => {
+                if (!current) return current;
+                const next = new Set(current);
+                if (checked) next.add(item.id);
+                else next.delete(item.id);
+                return next;
+              })} /><span className="tt-study-entry-text" lang="en" title={item.text}>{item.text}</span></label> : <button type="button" className="tt-study-entry" aria-current={active?.id === item.id ? 'true' : undefined} onClick={() => select(item)}>
               <span className="tt-study-entry-text" lang="en" title={item.text}>{item.text}</span><time className="tt-study-entry-time" dateTime={item.createdAt} title={new Intl.DateTimeFormat(getLocale(), { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(item.createdAt))}>{new Intl.DateTimeFormat(getLocale(), { hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(item.createdAt))}</time>
-            </button></li>)}</ul>
+            </button>}</li>)}</ul>
           </details>)}
           {query.hasNextPage && <Button className="tt-study-more" variant="ghost" disabled={query.isFetchingNextPage} onClick={() => void query.fetchNextPage()}>{query.isFetchingNextPage ? m['tubitle.library.loading']() : m['tubitle.library.loadMore']()}</Button>}
         </div>
@@ -112,17 +211,38 @@ export function LearningLibrary() {
       <p className="tt-study-privacy">{m['tubitle.library.privacy']()}</p>
     </aside>
     <section className="tt-study-main" id="study-detail" aria-label={m['tubitle.library.review']()}>
-      <LearningPlayer ref={playerRef} videoId={active?.videoId || ''} seconds={active?.startSeconds || 0} playRequest={playRequest} onPlayingChange={setPlaying} onRateChange={setPlaybackRate} />
+      <LearningPlayer
+        ref={playerRef}
+        videoId={active?.videoId || ''}
+        seconds={active?.startSeconds || 0}
+        playRequest={playRequest}
+        onPlayingChange={setPlaying}
+        onRateChange={setPlaybackRate}
+        clipEnd={clipEnd}
+        onClipEnd={() => { if (modeRef.current === 'next') void next(true); }}
+      />
       <div className="tt-study-controls" aria-label={m['tubitle.library.playback']()}>
         <Button variant="outline" disabled={activeIndex <= 0} onClick={() => select(items[activeIndex - 1])}><ChevronLeft size={16} />{m['tubitle.library.previousRecord']()}</Button>
         <Button variant="outline" disabled={!active || (activeIndex === items.length - 1 && !query.hasNextPage) || query.isFetchingNextPage} onClick={() => void next()}>{m['tubitle.library.nextRecord']()}<ChevronRight size={16} /></Button>
         <Button variant="ghost" disabled={!active?.videoId} onClick={() => playerRef.current?.toggle()}>{playing ? <Pause size={15} /> : <Play size={15} />}{playing ? m['tubitle.library.pause']() : m['tubitle.library.play']()}</Button>
-        <Button variant="ghost" disabled={!active?.videoId} onClick={() => setPlayRequest(value => value + 1)}><RotateCcw size={15} />{m['tubitle.library.replay']()}</Button>
+        <Button variant="ghost" disabled={!active?.videoId} onClick={() => { if (active) select(active); }}><RotateCcw size={15} />{m['tubitle.library.replay']()}</Button>
         <div className="tt-study-speed" role="group" aria-label={m['tubitle.library.speed']()}>
           <Button variant="ghost" disabled={!active?.videoId} onClick={() => playerRef.current?.changeRate(-1)}>{m['tubitle.library.slower']()}</Button>
           <Button variant="ghost" disabled={!active?.videoId} onClick={() => playerRef.current?.changeRate(0)}>{m['tubitle.library.normalSpeed']()}</Button>
           <Button variant="ghost" disabled={!active?.videoId} onClick={() => playerRef.current?.changeRate(1)}>{m['tubitle.library.faster']()}</Button>
           <span className="tt-study-rate" role="status">{playbackRate}×</span>
+        </div>
+        <div
+          className="tt-study-playback-modes"
+          role="group"
+          aria-label={m['tubitle.library.playbackMode']()}
+          title={active && clipEnd !== undefined && active.endSeconds == null ? m['tubitle.library.estimatedClipEnd']() : undefined}
+        >
+          {([
+            ['manual', m['tubitle.library.playbackManual']()],
+            ['stop', m['tubitle.library.playbackStop']()],
+            ['next', m['tubitle.library.playbackNext']()],
+          ] as const).map(([mode, label]) => <Button key={mode} variant="ghost" aria-pressed={playbackMode === mode} onClick={() => changeMode(mode)}>{label}</Button>)}
         </div>
         <span className="tt-study-position">{active ? `${activeIndex + 1} / ${query.data?.pages[0].total}` : ''}</span>
       </div>

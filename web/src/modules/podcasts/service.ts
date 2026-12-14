@@ -401,15 +401,17 @@ export async function sourcesFor(id: string) {
     .innerJoin(learningRecord, eq(source.recordId, learningRecord.id))
     .where(eq(source.episodeId, id));
 }
-export async function invalidateForRecord(userId: string, recordId: string) {
-  const links = await db()
-    .select({ id: source.episodeId })
-    .from(source)
-    .where(eq(source.recordId, recordId));
-  for (const link of links) await markDeleting(userId, link.id);
+export function planInvalidateForRecords(q: Pick<ReturnType<typeof db>, 'select' | 'update'>, userId: string, recordIds: string[]) {
+  return markDeletingQuery(q, userId, inArray(
+    episode.id,
+    q.select({ id: source.episodeId }).from(source).where(inArray(source.recordId, recordIds))
+  ));
 }
-export async function markDeleting(userId: string, id: string) {
-  await db()
+export async function invalidateForRecord(userId: string, recordId: string) {
+  await planInvalidateForRecords(db(), userId, [recordId]);
+}
+function markDeletingQuery(q: Pick<ReturnType<typeof db>, 'update'>, userId: string, filter: ReturnType<typeof eq>) {
+  return q
     .update(episode)
     .set({
       status: 'deleting',
@@ -418,7 +420,10 @@ export async function markDeleting(userId: string, id: string) {
       leaseToken: null,
       leaseUntil: null,
     })
-    .where(and(eq(episode.userId, userId), eq(episode.id, id)));
+    .where(and(eq(episode.userId, userId), filter));
+}
+export async function markDeleting(userId: string, id: string) {
+  await markDeletingQuery(db(), userId, eq(episode.id, id));
 }
 export async function updateProgress(
   userId: string,

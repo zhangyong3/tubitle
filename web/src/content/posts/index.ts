@@ -11,10 +11,14 @@ import { baseLocale } from '@/paraglide/runtime.js';
  * fetched through the server functions in ./server.ts and merged with the
  * local posts via the pure helpers below.
  */
-export const BLOG_POST_SLUGS: readonly string[] = [];
+export const BLOG_POST_SLUGS: readonly string[] = [
+  'language-reactor-alternative',
+  'trancy-alternative',
+];
 
 export type BlogPostMeta = {
   title: string;
+  seo_title?: string;
   description: string;
   created_at: string;
   author_name?: string;
@@ -42,6 +46,7 @@ export type BlogPost = {
 };
 
 export type BlogPostDetail = BlogPost & {
+  seoTitle?: string;
   /** Raw markdown — set for database posts */
   content?: string;
   /** An unpublished guest post shown to its author or a reviewer. */

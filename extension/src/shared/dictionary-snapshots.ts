@@ -1,4 +1,4 @@
-import { DICTIONARY_SNAPSHOT_PREFIX, syncRecordWithoutOfflineDictionary, type LearningOwner } from './learning-sync';
+import { DICTIONARY_SNAPSHOT_PREFIX, learningPlaybackPosition, syncRecordWithoutOfflineDictionary, type LearningOwner } from './learning-sync';
 import { sendMessage } from './messaging';
 import { saveDictionarySnapshot } from './sidebar-history';
 export interface DictionarySnapshot {
@@ -23,6 +23,6 @@ export async function persistDictionarySnapshot(word: string, snapshot: Dictiona
     ...(snapshot.translationLanguage ? { targetLanguage: snapshot.translationLanguage } : {}),
     context: entry.context || '', analysis: DICTIONARY_SNAPSHOT_PREFIX + JSON.stringify(entry.dictionarySnapshots),
     videoId: entry.videoId || '', videoTitle: entry.videoTitle || '',
-    startSeconds: Math.max(0, Math.floor((entry.startMs || 0) / 1000)),
+    ...learningPlaybackPosition(entry.startMs, entry.endMs),
   }) });
 }

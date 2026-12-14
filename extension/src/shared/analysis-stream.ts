@@ -14,6 +14,7 @@ export interface AnalysisQuery {
   videoId?: string;
   videoTitle?: string;
   startMs?: number;
+  endMs?: number;
 }
 
 export function analysisQueryForPanel(

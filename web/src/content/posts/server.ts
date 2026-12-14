@@ -80,6 +80,7 @@ export const getBlogPostFn = createServerFn()
     return {
       slug: data.slug,
       title: meta.title,
+      seoTitle: meta.seo_title,
       description: meta.description,
       image: meta.image,
       createdAt: new Date(meta.created_at).toISOString(),

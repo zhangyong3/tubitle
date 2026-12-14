@@ -39,9 +39,11 @@ export function Hero() {
         </div>
         <img
           src="/images/product/workspace-bbc-earth.webp"
+          srcSet="/images/product/workspace-bbc-earth-960.webp 960w, /images/product/workspace-bbc-earth.webp 1765w"
+          sizes="(max-width: 640px) calc(100vw - 40px), (max-width: 1216px) calc(100vw - 64px), 1152px"
           alt={m['tubitle.showcase.workspaceAlt']()}
           width="1765"
-          height="702"
+          height="710"
           fetchPriority="high"
         />
         <figcaption>

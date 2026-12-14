@@ -13,7 +13,7 @@ import { playbackShortcutFromEvent, shortcutsMatch } from "./content/shortcuts";
 import { WAND_PATHS } from "./content/wand-icon";
 import { historyVideoTarget } from "./shared/history-navigation";
 import { LearningSyncStatusView } from "./learning-sync-indicator";
-import { LEARNING_OWNER_KEY, type LearningOwner, type SyncStatus } from "./shared/learning-sync";
+import { LEARNING_OWNER_KEY, learningPlaybackPosition, type LearningOwner, type SyncStatus } from "./shared/learning-sync";
 import { sendMessage } from "./shared/messaging";
 import { memo, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -453,7 +453,7 @@ function App() {
         clientRecordId: `analysis-${query.requestId}`, kind: "sentence", text: query.sentence,
         sourceLanguage: analysisSourceLanguage || undefined, targetLanguage: analysisTargetLanguage,
         analysis: upstreamText.current, videoId: query.videoId || "", videoTitle: query.videoTitle,
-        startSeconds: Math.max(0, Math.floor((query.startMs || 0) / 1000))
+        ...learningPlaybackPosition(query.startMs, query.endMs)
       } }).catch(() => undefined);
       void recordAnalysisHistory({ ...query, targetLanguage: analysisTargetLanguage }, upstreamText.current, historyRetentionDaysRef.current, owner).catch(() => undefined);
     }).catch((error: unknown) => {
@@ -483,6 +483,7 @@ function App() {
       videoTitle: lookupSnapshot?.videoTitle,
       sourceLanguage: lookupSnapshot?.sourceLanguage,
       startMs: lookupSentence?.startMs ?? lookupSnapshot?.currentTimeMs,
+      endMs: lookupSentence?.endMs,
       context: lookupSentence?.text,
       translation: lookupSentence?.translation
     };
@@ -492,7 +493,7 @@ function App() {
     if (controller.signal.aborted || (!saveToHistory && owner === undefined)) return;
     const entries = saveToHistory && owner !== undefined
       ? await recordDictionaryHistory(word, historyRetentionDaysRef.current, {
-          videoId: source.videoId, videoTitle: source.videoTitle, startMs: source.startMs, context: source.context,
+          videoId: source.videoId, videoTitle: source.videoTitle, startMs: source.startMs, endMs: source.endMs, context: source.context,
         }, owner).catch(() => [])
       : [];
     if (controller.signal.aborted) return;
@@ -504,7 +505,7 @@ function App() {
         sourceLanguage: ((language) => language === "auto" ? undefined : language)(dictionaryLanguage(word, source.sourceLanguage)), targetLanguage: lookupTargetLanguage,
         context: source.context || "", note: source.translation ? `语境译文：${source.translation}` : "",
         videoId: source.videoId || "", videoTitle: source.videoTitle || "",
-        startSeconds: Math.max(0, Math.floor((source.startMs ?? 0) / 1000))
+        ...learningPlaybackPosition(source.startMs, source.endMs)
       } }).catch(() => undefined);
     }
   }

@@ -1,0 +1,278 @@
+import { ChromeInstallButton } from '../../components/chrome-install-button';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '../../components/ui/table';
+
+export const meta = {
+  title: 'A Trancy alternative for studying YouTube with your own dictionary',
+  seo_title: 'Trancy Alternative for YouTube',
+  description:
+    'Compare Tubitle and Trancy for YouTube. Translate subtitles in context, use your own MDX dictionary, and turn study history into a podcast. Pro is $5/month.',
+  created_at: '2026-12-14T12:00:00+08:00',
+  image: '/images/product/workspace-bbc-earth-dictionary.webp',
+};
+
+export const installUtm = { source: 'website', medium: 'compare_trancy' };
+
+Watch with bilingual subtitles, look up a word in your own offline dictionary, and use AI to make sense of fast dialogue. The words and sentences you study in Tubitle can become flashcards or a personal review podcast.
+
+<div className="my-4 flex flex-wrap items-center gap-x-4 gap-y-2">
+  <ChromeInstallButton utm={installUtm} />
+  <a
+    href="#tubitle-vs-trancy"
+    className="text-primary font-medium underline-offset-4 hover:underline"
+  >
+    See the feature comparison
+  </a>
+</div>
+
+Start free on desktop Chrome with captioned YouTube videos. **Tubitle Pro is $5/month with 1,500 credits.**
+
+<h2
+  id="tubitle-vs-trancy"
+  className="text-foreground mt-6 mb-2 scroll-mt-24 text-lg font-semibold tracking-tight md:text-xl"
+>
+  Tubitle vs. Trancy
+</h2>
+
+Trancy is a good fit if you use subtitles across several streaming sites, translate web pages, or want pronunciation scores while you shadow. Both tools offer AI translation and grammar help. Tubitle gives you a YouTube workflow built around the dictionary you bring and the lines you want to practice again. [Trancy features](https://www.trancy.org/) · [Trancy plans](https://www.trancy.org/pricing)
+
+<Table className="min-w-[34rem] text-sm leading-6 whitespace-normal">
+  <TableHeader>
+    <TableRow>
+      <TableHead scope="col" className="h-auto py-3 whitespace-normal">
+        What you want to do
+      </TableHead>
+      <TableHead scope="col" className="h-auto py-3 whitespace-normal">
+        Tubitle
+      </TableHead>
+      <TableHead scope="col" className="h-auto py-3 whitespace-normal">
+        Trancy
+      </TableHead>
+    </TableRow>
+  </TableHeader>
+  <TableBody>
+    <TableRow>
+      <TableHead
+        scope="row"
+        className="h-auto w-[25%] py-3 align-top whitespace-normal"
+      >
+        Watch and practice speaking
+      </TableHead>
+      <TableCell className="align-top whitespace-normal">
+        Bilingual YouTube captions, line replay, playback speed, and auto-pause
+        for shadowing
+      </TableCell>
+      <TableCell className="align-top whitespace-normal">
+        Bilingual subtitles across supported services, theater and reading
+        modes, and AI pronunciation feedback on paid plans
+      </TableCell>
+    </TableRow>
+    <TableRow>
+      <TableHead
+        scope="row"
+        className="h-auto w-[25%] py-3 align-top whitespace-normal"
+      >
+        Translate subtitles
+      </TableHead>
+      <TableCell className="align-top whitespace-normal">
+        <strong>Context-aware AI translation</strong> uses the video transcript
+        to help interpret a line. Standard translation remains available while
+        it runs
+      </TableCell>
+      <TableCell className="align-top whitespace-normal">
+        Multiple AI translation engines, smart sentence splitting, and AI
+        transcription on paid plans to create captions from audio
+      </TableCell>
+    </TableRow>
+    <TableRow>
+      <TableHead
+        scope="row"
+        className="h-auto w-[25%] py-3 align-top whitespace-normal"
+      >
+        Look up unfamiliar words
+      </TableHead>
+      <TableCell className="align-top whitespace-normal">
+        <strong>Import a compatible MDX dictionary</strong> and optional MDD
+        files for offline lookup and available pronunciation audio
+      </TableCell>
+      <TableCell className="align-top whitespace-normal">
+        Word lookup, external web dictionaries, and AI word explanations
+      </TableCell>
+    </TableRow>
+    <TableRow>
+      <TableHead
+        scope="row"
+        className="h-auto w-[25%] py-3 align-top whitespace-normal"
+      >
+        Understand the grammar
+      </TableHead>
+      <TableCell className="align-top whitespace-normal">
+        AI breakdown of clauses, vocabulary, and expressions. Completed analyses
+        sync to a <strong>timestamped library</strong> when signed in
+      </TableCell>
+      <TableCell className="align-top whitespace-normal">
+        AI grammar analysis and sentence decomposition on paid plans
+      </TableCell>
+    </TableRow>
+    <TableRow>
+      <TableHead
+        scope="row"
+        className="h-auto w-[25%] py-3 align-top whitespace-normal"
+      >
+        Review from study history
+      </TableHead>
+      <TableCell className="align-top whitespace-normal">
+        <strong>Flashcards and word-to-meaning matching</strong> from synced
+        study records, with replay of the original YouTube clip
+      </TableCell>
+      <TableCell className="align-top whitespace-normal">
+        Learning Center flashcards and spaced repetition for saved words and
+        sentences
+      </TableCell>
+    </TableRow>
+    <TableRow>
+      <TableHead
+        scope="row"
+        className="h-auto w-[25%] py-3 align-top whitespace-normal"
+      >
+        Learn with podcasts
+      </TableHead>
+      <TableCell className="align-top whitespace-normal">
+        <strong>Generate a review episode</strong> from words and sentences in
+        your library
+      </TableCell>
+      <TableCell className="align-top whitespace-normal">
+        Study existing podcast episodes with bilingual subtitles in Trancy's
+        player
+      </TableCell>
+    </TableRow>
+    <TableRow>
+      <TableHead
+        scope="row"
+        className="h-auto w-[25%] py-3 align-top whitespace-normal"
+      >
+        Pay month to month
+      </TableHead>
+      <TableCell className="align-top whitespace-normal">
+        Free plan available.{' '}
+        <strong>Pro is US$5/month with 1,500 credits per cycle</strong>
+      </TableCell>
+      <TableCell className="align-top whitespace-normal">
+        Free plan available. U.S. App Store lists US$3.99 for a monthly
+        subscription and US$8.99 for Premium + AI
+      </TableCell>
+    </TableRow>
+  </TableBody>
+</Table>
+
+[Trancy translation and practice features](https://www.trancy.org/changelog) · [Trancy podcast study](https://www.trancy.org/blog/learn-english-from-podcasts-with-trancy-on-ios-e636c96f3b403cdefb37d0104106441a) · [U.S. App Store prices](https://apps.apple.com/us/app/trancy-ai-language-learning/id6475022743) · [Tubitle plans](/pricing)
+
+## Follow what a short subtitle is referring to
+
+In an interview, “It didn't hold up” could mean a theory fell apart under scrutiny or a piece of equipment broke. If the previous lines are about a finding other researchers couldn't reproduce, the AI translation has that context to work with. It uses the video's captions to help make sense of references and keep recurring terms consistent across lines. If you want to understand the English construction itself, open a sentence analysis for its grammar and expressions. [Tubitle AI subtitle translation and sentence analysis](/pricing)
+
+You can also double-click a word and check the entry in your own dictionary. Import a compatible edition of Longman, Oxford, Collins, or another MDX dictionary you use. Lookup runs locally after import, and a matching MDD can provide pronunciation audio when the entry includes it. Offline lookup is available on Tubitle Free. [Tubitle offline dictionary guide](/offline-dictionary)
+
+## Revisit the line or hear it used in a new sentence
+
+If you were signed in when you studied the interview, you can open a synced lookup or completed analysis and jump back to the original timestamp. Try recalling the meaning with a flashcard, or match expressions from your history to their meanings. The original clip is there when you want to hear the speaker again.
+
+For listening practice later, select words and sentences from your library to make a **personalized podcast**. The episode explains those expressions and uses them in new examples. Trancy's podcast player is useful when you already have an episode you want to study with bilingual subtitles. [Tubitle plans](/pricing) · [Trancy podcast study](https://www.trancy.org/blog/learn-english-from-podcasts-with-trancy-on-ios-e636c96f3b403cdefb37d0104106441a)
+
+## What $5/month covers
+
+<Table className="min-w-[34rem] text-sm leading-6 whitespace-normal">
+  <TableHeader>
+    <TableRow>
+      <TableHead scope="col" className="h-auto py-3 whitespace-normal">
+        What's included
+      </TableHead>
+      <TableHead scope="col" className="h-auto py-3 whitespace-normal">
+        Tubitle Free
+      </TableHead>
+      <TableHead scope="col" className="h-auto py-3 whitespace-normal">
+        Tubitle Pro
+      </TableHead>
+    </TableRow>
+  </TableHeader>
+  <TableBody>
+    <TableRow>
+      <TableHead
+        scope="row"
+        className="h-auto w-[25%] py-3 align-top whitespace-normal"
+      >
+        Monthly price
+      </TableHead>
+      <TableCell className="align-top whitespace-normal">$0</TableCell>
+      <TableCell className="align-top whitespace-normal">
+        <strong>US$5</strong>
+      </TableCell>
+    </TableRow>
+    <TableRow>
+      <TableHead
+        scope="row"
+        className="h-auto w-[25%] py-3 align-top whitespace-normal"
+      >
+        YouTube bilingual subtitles and offline MDX/MDD lookup
+      </TableHead>
+      <TableCell className="align-top whitespace-normal">Included</TableCell>
+      <TableCell className="align-top whitespace-normal">Included</TableCell>
+    </TableRow>
+    <TableRow>
+      <TableHead
+        scope="row"
+        className="h-auto w-[25%] py-3 align-top whitespace-normal"
+      >
+        Included credits
+      </TableHead>
+      <TableCell className="align-top whitespace-normal">
+        100 per cycle, with up to 3 AI sentence analyses per day when signed in
+      </TableCell>
+      <TableCell className="align-top whitespace-normal">
+        <strong>1,500 per cycle</strong>
+      </TableCell>
+    </TableRow>
+    <TableRow>
+      <TableHead
+        scope="row"
+        className="h-auto w-[25%] py-3 align-top whitespace-normal"
+      >
+        Personal learning library
+      </TableHead>
+      <TableCell className="align-top whitespace-normal">
+        Add up to 5 records a day and keep up to 100
+      </TableCell>
+      <TableCell className="align-top whitespace-normal">
+        Unlimited records
+      </TableCell>
+    </TableRow>
+  </TableBody>
+</Table>
+
+A new sentence analysis costs **1 credit**, AI subtitle translation costs **2 credits per 1,000 source characters** rounded up, and a personalized podcast costs **15 credits per episode**. These features and annotated PDF downloads share the same balance. Trancy's listed prices above are U.S. iOS prices. Web checkout and other regions can show different amounts. [Tubitle credit details](/pricing) · [Trancy U.S. App Store listing](https://apps.apple.com/us/app/trancy-ai-language-learning/id6475022743)
+
+## Frequently asked questions
+
+### Can I import my own dictionary on the Free plan?
+
+Yes. Choose a folder containing a compatible MDX dictionary and any matching MDD files. You can look up words in that dictionary offline while studying a captioned YouTube video.
+
+### Does Tubitle work with long YouTube interviews and podcasts?
+
+Yes, if the YouTube video has captions Tubitle can use. You can translate those subtitles, analyze selected lines, and revisit them from your study history. Trancy also offers AI transcription on paid plans if generating captions from the audio is part of your workflow. [Trancy plan comparison](https://www.trancy.org/pricing)
+
+### What if I use all 1,500 credits?
+
+You can keep using basic bilingual subtitles and offline dictionary lookup, and revisit records already in your library. Your monthly credits refresh at the start of the next cycle. [Tubitle pricing and credit details](/pricing)
+
+<div className="mt-5">
+  <ChromeInstallButton utm={installUtm} />
+</div>
+
+Also comparing another extension? [Read Tubitle vs. Language Reactor](/blog/language-reactor-alternative).

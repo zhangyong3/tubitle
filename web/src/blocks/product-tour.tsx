@@ -22,8 +22,8 @@ export function ProductTour() {
       text: m['tubitle.showcase.subText'](),
       detail: m['tubitle.showcase.subDetail'](),
       image: 'subtitles.webp',
-      width: 650,
-      height: 910,
+      width: 460,
+      height: 668,
     },
     {
       icon: Search,
@@ -32,8 +32,8 @@ export function ProductTour() {
       text: m['tubitle.showcase.wordText'](),
       detail: m['tubitle.showcase.wordDetail'](),
       image: 'dictionary.webp',
-      width: 650,
-      height: 910,
+      width: 460,
+      height: 668,
     },
     {
       icon: ScanText,
@@ -42,8 +42,8 @@ export function ProductTour() {
       text: m['tubitle.showcase.sentenceText'](),
       detail: m['tubitle.showcase.sentenceDetail'](),
       image: 'sentence-analysis-panel-v2.webp',
-      width: 650,
-      height: 934,
+      width: 460,
+      height: 668,
     },
     {
       icon: History,
@@ -52,8 +52,8 @@ export function ProductTour() {
       text: m['tubitle.showcase.historyText'](),
       detail: m['tubitle.showcase.historyDetail'](),
       image: 'history-panel.webp',
-      width: 650,
-      height: 925,
+      width: 460,
+      height: 668,
     },
   ];
   return (

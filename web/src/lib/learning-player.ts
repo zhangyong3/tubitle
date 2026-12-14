@@ -5,6 +5,7 @@ export interface StudyPlayer {
   playVideo(): void;
   pauseVideo(): void;
   getPlayerState(): number;
+  getCurrentTime(): number;
   getPlaybackRate(): number;
   getAvailablePlaybackRates(): number[];
   setPlaybackRate(rate: number): void;
@@ -13,8 +14,25 @@ export interface StudyPlayer {
 // Keep one player for the whole study session, including video changes.
 export class StudyPlayback {
   private videoId = '';
+  private startSeconds = 0;
+  private clipStarted = false;
+  private clipFinished = false;
   constructor(private player: StudyPlayer) {}
   pause() { this.player.pauseVideo(); }
+  checkClipEnd(endSeconds: number) {
+    if (!this.videoId || this.clipFinished) return false;
+    const state = this.player.getPlayerState();
+    if (state !== 0 && state !== 1) return false;
+    const seconds = this.player.getCurrentTime();
+    if (state === 1 && seconds >= this.startSeconds - 1 && seconds < endSeconds) {
+      this.clipStarted = true;
+    }
+    // A seek can briefly report the preceding record's time and state.
+    if (!this.clipStarted || (state === 1 && !(seconds >= endSeconds))) return false;
+    this.clipFinished = true;
+    if (state === 1) this.pause();
+    return true;
+  }
   changeRate(direction: -1 | 0 | 1) {
     const rates = [...this.player.getAvailablePlaybackRates()].sort((a, b) => a - b);
     const current = this.player.getPlaybackRate();
@@ -29,13 +47,17 @@ export class StudyPlayback {
     else this.player.playVideo();
   }
   select(videoId: string, seconds: number, play: boolean) {
-    if (!videoId) { this.player.pauseVideo(); return; }
+    this.startSeconds = seconds;
+    this.clipStarted = false;
+    this.clipFinished = false;
+    if (!videoId) { this.videoId = ''; this.pause(); return; }
     if (videoId !== this.videoId) {
       const target = { videoId, startSeconds: seconds };
       if (play) this.player.loadVideoById(target);
       else this.player.cueVideoById(target);
       this.videoId = videoId;
     } else {
+      if (!play) this.pause();
       this.player.seekTo(seconds, true);
       if (play) this.player.playVideo();
     }

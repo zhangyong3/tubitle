@@ -47,17 +47,22 @@ function checkInstalled(): Promise<boolean> {
   });
 }
 
-export function ChromeInstallButton() {
+export function ChromeInstallButton({
+  utm,
+}: { utm?: { source: string; medium: string } } = {}) {
   const { data: installed = false } = useQuery({
     queryKey: ['tubitle-extension-installed'],
     queryFn: checkInstalled,
     refetchInterval: 10000,
     refetchOnWindowFocus: 'always',
   });
+  const href = utm
+    ? `${storeUrl}?${new URLSearchParams({ utm_source: utm.source, utm_medium: utm.medium })}`
+    : storeUrl;
 
   return (
     <a
-      href={storeUrl}
+      href={href}
       target="_blank"
       rel="noopener noreferrer"
       className="tt-button"

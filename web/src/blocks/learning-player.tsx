@@ -27,15 +27,17 @@ function loadPlayerApi() {
   });
   return apiPromise;
 }
-export interface LearningPlayerHandle { toggle(): void; changeRate(direction: -1 | 0 | 1): void }
-export function LearningPlayer({ videoId, seconds, playRequest, idleMessage, ref, onPlayingChange, onRateChange }: { videoId: string; seconds: number; playRequest: number; idleMessage?: string; ref?: Ref<LearningPlayerHandle>; onPlayingChange?: (playing: boolean) => void; onRateChange?: (rate: number) => void }) {
+export interface LearningPlayerHandle { toggle(): void; pause(): void; changeRate(direction: -1 | 0 | 1): void }
+export function LearningPlayer({ videoId, seconds, playRequest, idleMessage, ref, onPlayingChange, onRateChange, clipEnd, onClipEnd }: { videoId: string; seconds: number; playRequest: number; idleMessage?: string; ref?: Ref<LearningPlayerHandle>; onPlayingChange?: (playing: boolean) => void; onRateChange?: (rate: number) => void; clipEnd?: number; onClipEnd?: () => void }) {
   const host = useRef<HTMLDivElement>(null);
   const playback = useRef<StudyPlayback | null>(null);
-  useImperativeHandle(ref, () => ({ toggle: () => playback.current?.toggle(), changeRate: direction => playback.current?.changeRate(direction) }), []);
+  useImperativeHandle(ref, () => ({ toggle: () => playback.current?.toggle(), pause: () => playback.current?.pause(), changeRate: direction => playback.current?.changeRate(direction) }), []);
   const rateChange = useRef(onRateChange);
   rateChange.current = onRateChange;
   const playingChange = useRef(onPlayingChange);
   playingChange.current = onPlayingChange;
+  const clipEndCallback = useRef(onClipEnd);
+  clipEndCallback.current = onClipEnd;
   const latest = useRef({ videoId, seconds, playRequest });
   latest.current = { videoId, seconds, playRequest };
   const [error, setError] = useState(false);
@@ -83,6 +85,13 @@ export function LearningPlayer({ videoId, seconds, playRequest, idleMessage, ref
       playback.current.select(videoId, seconds, playRequest > 0);
     }
   }, [videoId, seconds, playRequest]);
+  useEffect(() => {
+    if (!ready || error || !videoId || clipEnd === undefined) return;
+    const timer = window.setInterval(() => {
+      if (playback.current?.checkClipEnd(clipEnd)) clipEndCallback.current?.();
+    }, 100);
+    return () => window.clearInterval(timer);
+  }, [ready, error, videoId, seconds, playRequest, clipEnd]);
   return <div className="tt-study-player" aria-label={m['tubitle.library.player']()}>
     <div ref={host} className="tt-player-host" hidden={!videoId || error} />
     {(!videoId || error || !ready) && <div className="tt-player-placeholder" role="status">

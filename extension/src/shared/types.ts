@@ -118,6 +118,7 @@ export interface SubtitleLookupSource {
   videoTitle: string;
   sourceLanguage?: string;
   startMs: number;
+  endMs?: number;
   context: string;
   translation?: string;
 }

@@ -138,6 +138,46 @@ test('API refuses anonymous reads and cross-origin writes', async () => {
     403
   );
 });
+test('batch deletion tombstones owned records and invalidates only their linked podcasts', async () => {
+  const { eq } = await import('drizzle-orm');
+  const { testLogin } = await import('./helpers/login');
+  const { podcastEpisode, podcastSource } = await import('../src/config/db/schema');
+  const login = await testLogin('batch-delete');
+  const first = await learning.create(login.userId, { ...input, sourceLanguage: 'en' });
+  const second = await learning.create(login.userId, { ...input, kind: 'word', text: 'keep' });
+  const retained = await learning.create(login.userId, { ...input, text: 'Still in my library.' });
+  const foreign = await learning.create('alice', { ...input, clientRecordId: 'foreign-batch-delete' });
+  const episodeId = 'batch-delete-podcast';
+  const now = new Date();
+  await db().update(learningRecord).set({ lastPodcastAt: now }).where(eq(learningRecord.id, first.id));
+  await db().insert(podcastEpisode).values({
+    id: episodeId, userId: login.userId, kind: 'free', sourceLanguage: 'en', translationLanguage: 'zh',
+    title: 'Saved podcast', status: 'ready', createdAt: now, expiresAt: new Date(now.getTime() + 60000),
+  });
+  await db().insert(podcastSource).values({ id: 'batch-delete-link', episodeId, recordId: first.id });
+  const deleteBatch = (ids: string[]) => {
+    globalThis.__minIntervalRateLimitStore = new Map();
+    return handleLearning(new Request('http://localhost:3000/api/learning', {
+      method: 'DELETE',
+      headers: { 'content-type': 'application/json', origin: 'http://localhost:3000', cookie: login.cookie },
+      body: JSON.stringify({ ids }),
+    }));
+  };
+  assert.equal((await deleteBatch([])).status, 400);
+  for (let i = 0; i < 2; i++) {
+    const response = await deleteBatch([first.id, second.id, first.id, foreign.id]);
+    assert.equal((await response.json()).code, 0);
+  }
+  assert.deepEqual((await learning.list(login.userId)).items.map((item: { id: string }) => item.id), [retained.id]);
+  assert.ok((await learning.exportRecords('alice')).some((item: { id: string }) => item.id === foreign.id));
+  const [deleted] = await db().select().from(learningRecord).where(eq(learningRecord.id, first.id));
+  assert.equal(deleted.text, '');
+  assert.match(deleted.podcastFingerprint, /^[a-f0-9]{64}$/);
+  const [episode] = await db().select().from(podcastEpisode).where(eq(podcastEpisode.id, episodeId));
+  assert.equal(episode.status, 'deleting');
+  assert.equal(episode.title, '');
+});
+
 test('request reader rejects oversized and non-JSON bodies', async () => {
   await assert.rejects(
     () =>

@@ -2,10 +2,28 @@ import { createFileRoute } from '@tanstack/react-router';
 import { authorizeLearning, readLearningBody } from '@/server/learning/api';
 import { z } from 'zod';
 
+import { atomic } from '@/core/db/atomic';
 import * as learning from '@/modules/learning/service';
-import { invalidateForRecord } from '@/modules/podcasts/service';
+import { planInvalidateForRecords } from '@/modules/podcasts/service';
 import { learningUpdate } from '@/lib/learning';
 import { respData, respErr, respOk } from '@/lib/resp';
+
+const recordId = z.string().min(1).max(100);
+const bulkDelete = z.object({ ids: z.array(recordId).min(1) }).strict();
+
+async function deleteRecords(userId: string, ids: string[]) {
+  const uniqueIds = [...new Set(ids)];
+  const chunks: string[][] = [];
+  // Each tombstone update can bind three parameters per ID plus fixed fields.
+  for (let i = 0; i < uniqueIds.length; i += 25) {
+    chunks.push(uniqueIds.slice(i, i + 25));
+  }
+  const removals = await Promise.all(chunks.map(ids => learning.planRemove(userId, ids)));
+  await atomic(q => [
+    ...removals.map(remove => remove(q)),
+    ...chunks.map(ids => planInvalidateForRecords(q, userId, ids)),
+  ]);
+}
 
 export async function handleLearning(request: Request) {
   if (!['GET', 'PATCH', 'DELETE'].includes(request.method))
@@ -47,12 +65,17 @@ export async function handleLearning(request: Request) {
       return respErr('Account changed', { status: 409, headers });
     let id = url.searchParams.get('id');
     const clientRecordId = url.searchParams.get('clientRecordId');
-    if (id ? id.length > 100 : !clientRecordId || clientRecordId.length > 191)
+    if (!id && !clientRecordId && request.body) {
+      const parsed = bulkDelete.safeParse(await readLearningBody(request));
+      if (!parsed.success) return respErr('Invalid learning record IDs', { status: 400, headers });
+      await deleteRecords(userId, parsed.data.ids);
+      return respOk({ headers });
+    }
+    if (id ? !recordId.safeParse(id).success : !clientRecordId || clientRecordId.length > 191)
       return respErr('Invalid ID', { status: 400, headers });
     if (!id && clientRecordId) id = await learning.findRecordId(userId, clientRecordId);
     if (!id) return respOk({ headers });
-    await invalidateForRecord(userId, id);
-    await learning.remove(userId, id);
+    await deleteRecords(userId, [id]);
     return respOk({ headers });
   } catch (error) {
     if (

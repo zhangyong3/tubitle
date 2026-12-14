@@ -5,7 +5,7 @@ import { atomic, AtomicGuardError, guard } from '@/core/db/atomic';
 import { LEARNING_FREE_LIMITS } from '@/config/learning-plans';
 import { planFor } from '@/lib/learning-plan';
 import { readDictionarySnapshots } from '@/lib/dictionary-snapshots';
-import { and, count, desc, eq, gte, lt, isNull, or, sql } from 'drizzle-orm';
+import { and, count, desc, eq, gte, inArray, lt, isNull, or, sql } from 'drizzle-orm';
 
 import { db } from '@/core/db';
 import { learningRecord, user } from '@/config/db/schema';
@@ -176,20 +176,29 @@ export async function findRecordId(userId: string, clientRecordId: string) {
   return record?.id;
 }
 
-export async function remove(userId: string, id: string) {
+export async function planRemove(userId: string, ids: string[]) {
+  const records: { id: string; text: string; sourceLanguage: string | null }[] = await db().select({
+    id: learningRecord.id,
+    text: learningRecord.text,
+    sourceLanguage: learningRecord.sourceLanguage,
+  }).from(learningRecord).where(and(
+    owned(userId), inArray(learningRecord.id, ids),
+    sql`${learningRecord.lastPodcastAt} is not null`,
+    isNull(learningRecord.podcastFingerprint),
+  ));
   // Retain a tombstone for retry protection, while removing the saved content itself.
-  const [record] = await db().select({
-    text: learningRecord.text, sourceLanguage: learningRecord.sourceLanguage,
-    lastPodcastAt: learningRecord.lastPodcastAt,
-  }).from(learningRecord).where(and(owned(userId), eq(learningRecord.id, id)));
-  await db()
+  const now = new Date();
+  const fingerprints = records.map(record =>
+    sql`when ${record.id} then ${podcastFingerprint(record)}`
+  );
+  return (q: Pick<ReturnType<typeof db>, 'update'>) => q
     .update(learningRecord)
     .set({
-      ...(record?.lastPodcastAt ? {
-        podcastFingerprint: sql`coalesce(${learningRecord.podcastFingerprint}, ${podcastFingerprint(record)})`,
+      ...(fingerprints.length ? {
+        podcastFingerprint: sql`coalesce(${learningRecord.podcastFingerprint}, case ${learningRecord.id} ${sql.join(fingerprints, sql` `)} end)`,
       } : {}),
-      deletedAt: new Date(),
-      updatedAt: new Date(),
+      deletedAt: now,
+      updatedAt: now,
       text: '',
       context: '',
       translation: '',
@@ -200,7 +209,12 @@ export async function remove(userId: string, id: string) {
       startSeconds: 0,
       endSeconds: null,
     })
-    .where(and(owned(userId), eq(learningRecord.id, id)));
+    .where(and(owned(userId), inArray(learningRecord.id, ids)));
+}
+
+export async function remove(userId: string, id: string) {
+  const removeRecord = await planRemove(userId, [id]);
+  await removeRecord(db());
 }
 export async function exportRecords(userId: string, range?: { start: Date; end: Date }) {
   return db()

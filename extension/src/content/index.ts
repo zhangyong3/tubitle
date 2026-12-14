@@ -527,6 +527,7 @@ async function analyzeCurrentSentence(): Promise<void> {
         videoId: new URL(location.href).searchParams.get("v") ?? undefined,
         videoTitle: document.title.replace(/ - YouTube$/, ""),
         startMs: sentence.startMs,
+        endMs: sentence.endMs,
         requestId: crypto.randomUUID(),
         createdAt: Date.now()
       }
@@ -548,6 +549,7 @@ function openDictionary(value: string, sentence: CaptionSentence, offset: number
     videoTitle: currentVideoTitle(),
     sourceLanguage: captionLanguage,
     startMs: captionWordStart(sentence, offset),
+    endMs: sentence.endMs,
     context: sentence.text,
     translation: subtitleTranslationEnabled(settings)
       ? aiSentenceTranslation(sentence) || officialTranslations.get(sentence.id) || translations.get(translationKey(sentence, settings.provider))

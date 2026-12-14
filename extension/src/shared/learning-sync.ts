@@ -18,6 +18,14 @@ export interface SyncRecord {
   videoId: string;
   videoTitle?: string;
   startSeconds: number;
+  endSeconds?: number;
+}
+
+export function learningPlaybackPosition(startMs = 0, endMs?: number) {
+  const startSeconds = Math.max(0, Math.floor(startMs / 1000));
+  return endMs !== undefined && Number.isFinite(endMs) && endMs > startMs
+    ? { startSeconds, endSeconds: Math.ceil(endMs / 1000) }
+    : { startSeconds };
 }
 export interface SyncStatus {
   owner?: LearningOwner;

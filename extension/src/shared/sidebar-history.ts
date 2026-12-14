@@ -18,6 +18,7 @@ interface HistoryBase {
   videoId?: string;
   videoTitle?: string;
   startMs?: number;
+  endMs?: number;
   context?: string;
 }
 
@@ -116,7 +117,7 @@ export async function getSidebarHistory(owner: LearningOwner): Promise<SidebarHi
   return filterRecentHistory(parseSidebarHistory(stored[key]), (await getSettings()).historyRetentionDays);
 }
 
-export function recordDictionaryHistory(word: string, days: number, source: Pick<HistoryBase, "videoId" | "videoTitle" | "startMs" | "context">, owner: LearningOwner): Promise<SidebarHistoryEntry[]> {
+export function recordDictionaryHistory(word: string, days: number, source: Pick<HistoryBase, "videoId" | "videoTitle" | "startMs" | "endMs" | "context">, owner: LearningOwner): Promise<SidebarHistoryEntry[]> {
   const normalized = normalizeDictionaryWord(word);
   if (!normalized) return getSidebarHistory(owner);
   const entry: DictionaryHistoryEntry = {
