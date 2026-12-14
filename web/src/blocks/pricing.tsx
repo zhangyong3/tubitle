@@ -26,6 +26,7 @@ export function Pricing() {
           count: MONTHLY_MEMBERSHIP_CREDITS.free,
         }),
         m['tubitle.pricing.free1'](),
+        m['tubitle.pricing.offlineLookup'](),
         m['tubitle.pricing.freeSubtitle'](),
         m['tubitle.pricing.free3']({ count: ANALYSIS_DAILY_LIMITS.free }),
         m['tubitle.pricing.free2'](),
@@ -49,6 +50,8 @@ export function Pricing() {
         m['tubitle.pricing.monthlyCredits']({
           count: MONTHLY_MEMBERSHIP_CREDITS.pro,
         }),
+        m['tubitle.pricing.free1'](),
+        m['tubitle.pricing.offlineLookup'](),
         m['tubitle.pricing.pro1'](),
         m['tubitle.pricing.pro2'](),
         m['tubitle.pricing.pro3'](),
@@ -62,22 +65,22 @@ export function Pricing() {
     },
   ];
   return (
-    <section id="plans" className="tt-section tt-container">
-      <p className="tt-eyebrow">{m['tubitle.pricing.eyebrow']()}</p>
-      <h2>{m['tubitle.pricing.title']()}</h2>
-      <p className="tt-section-description">
-        {m['tubitle.pricing.description']()}
-      </p>
+    <section
+      id="plans"
+      className="tt-section tt-container"
+      aria-labelledby="pricing-title"
+    >
+      <header className="tt-guide-heading !pb-0">
+        <h1 id="pricing-title">{m['tubitle.pricing.pageTitle']()}</h1>
+        <p>{m['tubitle.pricing.description']()}</p>
+      </header>
       <div className="tt-plans">
         {plans.map((plan, i) => (
           <article
             key={plan.title}
             className={i === 1 ? 'tt-plan tt-plan-pro' : 'tt-plan'}
           >
-            <div className="tt-plan-name">
-              {plan.title}
-              <span>0{i + 1}</span>
-            </div>
+            <h2 className="tt-plan-name">{plan.title}</h2>
             <p className="tt-plan-description">{plan.description}</p>
             <p className="tt-plan-price">{plan.price}</p>
             <ul>

@@ -1,11 +1,10 @@
 import { useState } from 'react';
 import {
-  ArrowRight,
+  ArrowUpRight,
   Captions,
   History,
   ScanText,
   Search,
-  ArrowUpRight,
 } from 'lucide-react';
 
 import { Link } from '@/core/i18n/navigation';
@@ -118,10 +117,6 @@ export function ProductTour() {
                   <selected.icon size={20} />
                   <p>{selected.detail}</p>
                 </div>
-                <Link href="/learning-library" className="tt-text-link">
-                  {m['tubitle.showcase.try']()}
-                  <ArrowRight size={17} />
-                </Link>
                 {i === 1 && (
                   <div>
                     <Link href="/offline-dictionary" className="tt-text-link">
@@ -192,17 +187,31 @@ export function ProductTour() {
         <h2>{m['tubitle.showcase.interestsTitle']()}</h2>
         <div className="tt-interest-list">
           {[
-            { text: m['tubitle.showcase.interest1'](), name: "Luke's English Podcast", handle: 'LukesEnglishPodcast' },
-            { text: m['tubitle.showcase.interest2'](), name: 'Stanford Online', handle: 'stanfordonline' },
-            { text: m['tubitle.showcase.interest3'](), name: 'BBC Earth', handle: 'bbcearth' },
+            {
+              text: m['tubitle.showcase.interest1'](),
+              name: "Luke's English Podcast",
+              handle: 'LukesEnglishPodcast',
+            },
+            {
+              text: m['tubitle.showcase.interest2'](),
+              name: 'Stanford Online',
+              handle: 'stanfordonline',
+            },
+            {
+              text: m['tubitle.showcase.interest3'](),
+              name: 'BBC Earth',
+              handle: 'bbcearth',
+            },
           ].map(({ text, name, handle }, i) => (
             <div key={text}>
               <span>
-                {[
-                  m['tubitle.showcase.interest_category1'](),
-                  m['tubitle.showcase.interest_category2'](),
-                  m['tubitle.showcase.interest_category3'](),
-                ][i]}
+                {
+                  [
+                    m['tubitle.showcase.interest_category1'](),
+                    m['tubitle.showcase.interest_category2'](),
+                    m['tubitle.showcase.interest_category3'](),
+                  ][i]
+                }
               </span>
               <h3>{text.split('|')[0]}</h3>
               <p>{text.split('|')[1]}</p>

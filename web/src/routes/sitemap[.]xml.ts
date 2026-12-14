@@ -5,7 +5,15 @@ import { applicationLocales } from '@/config/locale';
 import { baseLocale, locales, localizeUrl } from '@/paraglide/runtime.js';
 import { getLocalPosts, mergePosts } from '@/content/posts';
 
-const STATIC_PATHS = ['', '/offline-dictionary', '/blog'];
+const STATIC_PATHS = ['', '/pricing', '/offline-dictionary', '/blog'];
+
+function entryLocales(path: string) {
+  if (path === '') return locales;
+  if (path === '/pricing' || path === '/offline-dictionary') {
+    return applicationLocales;
+  }
+  return [baseLocale] as const;
+}
 
 type Entry = {
   path: string;
@@ -30,7 +38,7 @@ function entryXml(e: Entry, locale: (typeof locales)[number]): string {
     '  <url>',
     `    <loc>${urlFor(e.path, locale)}</loc>`,
     alternates,
-    e.path === ''
+    e.path === '' || e.path === '/pricing' || e.path === '/offline-dictionary'
       ? `    <xhtml:link rel="alternate" hreflang="x-default" href="${urlFor(e.path, baseLocale)}"/>`
       : null,
     e.lastModified ? `    <lastmod>${e.lastModified}</lastmod>` : null,
@@ -89,9 +97,7 @@ export const Route = createFileRoute('/sitemap.xml')({
           '<?xml version="1.0" encoding="UTF-8"?>',
           '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">',
           ...entries.flatMap((entry) =>
-            (entry.path === '' ? locales : ([baseLocale] as const)).map(
-              (locale) => entryXml(entry, locale)
-            )
+            entryLocales(entry.path).map((locale) => entryXml(entry, locale))
           ),
           '</urlset>',
           '',

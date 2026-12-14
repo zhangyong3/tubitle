@@ -1,3 +1,4 @@
+import { Link } from '@/core/i18n/navigation';
 import {
   ANALYSIS_DAILY_LIMITS,
   LEARNING_FREE_LIMITS,
@@ -5,6 +6,7 @@ import {
   MONTHLY_MEMBERSHIP_CREDITS,
 } from '@/config/learning-plans';
 import { m } from '@/paraglide/messages.js';
+import { getLocale } from '@/paraglide/runtime.js';
 import {
   Accordion,
   AccordionContent,
@@ -13,6 +15,10 @@ import {
 } from '@/components/ui/accordion';
 
 export function FAQ({ billingOnly = false }: { billingOnly?: boolean }) {
+  const format = new Intl.NumberFormat(getLocale());
+  const sentencesPerCycle = Math.floor(
+    MONTHLY_MEMBERSHIP_CREDITS.pro / MEMBERSHIP_CREDIT_COSTS.analysis
+  );
   const creditQuestion = {
     q: m['tubitle.faq.7.q'](),
     a: m['tubitle.faq.7.a']({
@@ -28,7 +34,24 @@ export function FAQ({ billingOnly = false }: { billingOnly?: boolean }) {
   const items = billingOnly
     ? [
         creditQuestion,
+        {
+          q: m['tubitle.faq.analysisBudget.q']({
+            credits: format.format(MONTHLY_MEMBERSHIP_CREDITS.pro),
+          }),
+          a: m['tubitle.faq.analysisBudget.a']({
+            sentences: format.format(sentencesPerCycle),
+            atTen: format.format(Math.floor(sentencesPerCycle / 10)),
+            atThirty: format.format(Math.floor(sentencesPerCycle / 30)),
+          }),
+        },
         { q: m['tubitle.faq.subtitle.q'](), a: m['tubitle.faq.subtitle.a']() },
+        { q: m['tubitle.faq.payment.q'](), a: m['tubitle.faq.payment.a']() },
+        { q: m['tubitle.faq.cancel.q'](), a: m['tubitle.faq.cancel.a']() },
+        {
+          q: m['tubitle.faq.refund.q'](),
+          a: m['tubitle.faq.refund.a'](),
+          terms: true,
+        },
       ]
     : [
         { q: m['tubitle.faq.4.q'](), a: m['tubitle.faq.4.a']() },
@@ -42,7 +65,7 @@ export function FAQ({ billingOnly = false }: { billingOnly?: boolean }) {
         { q: m['tubitle.faq.8.q'](), a: m['tubitle.faq.8.a']() },
       ];
   return (
-    <section className="tt-section tt-container tt-faq">
+    <section className="tt-section tt-container tt-faq" id="faq">
       <div>
         <p className="tt-eyebrow">FAQ</p>
         <h2>
@@ -52,8 +75,8 @@ export function FAQ({ billingOnly = false }: { billingOnly?: boolean }) {
         </h2>
       </div>
       <Accordion>
-        {items.map((item, i) => (
-          <AccordionItem key={i} value={String(i)}>
+        {items.map((item) => (
+          <AccordionItem key={item.q} value={item.q}>
             <AccordionTrigger className="py-5 text-left text-base">
               {item.q}
             </AccordionTrigger>
@@ -61,7 +84,12 @@ export function FAQ({ billingOnly = false }: { billingOnly?: boolean }) {
               keepMounted
               className="text-muted-foreground pb-5 leading-relaxed"
             >
-              {item.a}
+              <p>{item.a}</p>
+              {'terms' in item && (
+                <Link href="/terms-of-service" className="tt-text-link mt-2">
+                  {m['tubitle.faq.refund.link']()}
+                </Link>
+              )}
             </AccordionContent>
           </AccordionItem>
         ))}

@@ -1,39 +1,39 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { BookOpen, FolderOpen, HardDrive, Search } from 'lucide-react';
 
-import { Link } from '@/core/i18n/navigation';
+import { envConfigs } from '@/config';
+import { marketingPageHead } from '@/lib/marketing-seo';
 import { m } from '@/paraglide/messages.js';
 import { getLocale } from '@/paraglide/runtime.js';
 import { Footer } from '@/blocks/footer';
 import { Header } from '@/blocks/header';
+import { ChromeInstallButton } from '@/components/chrome-install-button';
 
 export const Route = createFileRoute('/offline-dictionary')({
   loader: () => {
     const locale = getLocale();
-    return {
-      title: m['tubitle.dictionaryGuide.title']({}, { locale }),
-      description: m['tubitle.dictionaryGuide.description']({}, { locale }),
-    };
+    return { locale };
   },
-  head: ({ loaderData }) => ({
-    meta: loaderData
-      ? [
-          { title: `${loaderData.title} | Tubitle` },
-          { name: 'description', content: loaderData.description },
-        ]
-      : [],
-  }),
+  head: ({ loaderData }) => {
+    const locale = loaderData?.locale ?? 'en';
+    return marketingPageHead(
+      '/offline-dictionary',
+      locale,
+      `${m['tubitle.dictionaryGuide.title']({}, { locale })} | ${envConfigs.app_name}`,
+      m['tubitle.dictionaryGuide.description']({}, { locale })
+    );
+  },
   component: OfflineDictionaryGuide,
 });
 
 function OfflineDictionaryGuide() {
-  const sections = [
-    { id: 'benefits', label: m['tubitle.dictionaryGuide.benefits']() },
-    { id: 'resources', label: m['tubitle.dictionaryGuide.resources']() },
-    { id: 'files', label: m['tubitle.dictionaryGuide.files']() },
-    { id: 'import', label: m['tubitle.dictionaryGuide.import']() },
-    { id: 'troubleshooting', label: m['tubitle.dictionaryGuide.trouble']() },
-  ];
+  const sections = {
+    benefits: m['tubitle.dictionaryGuide.benefits'](),
+    resources: m['tubitle.dictionaryGuide.resources'](),
+    files: m['tubitle.dictionaryGuide.files'](),
+    import: m['tubitle.dictionaryGuide.import'](),
+    troubleshooting: m['tubitle.dictionaryGuide.trouble'](),
+  };
   const benefits = [
     {
       icon: Search,
@@ -89,6 +89,9 @@ function OfflineDictionaryGuide() {
   ];
   return (
     <div className="tt-marketing bg-background text-foreground">
+      <a className="tt-skip" href="#main-content">
+        {m['tubitle.home.skip_to_content']()}
+      </a>
       <Header />
       <main id="main-content" className="tt-container tt-dictionary-guide">
         <header className="tt-guide-heading">
@@ -100,7 +103,7 @@ function OfflineDictionaryGuide() {
           <aside>
             <nav aria-label={m['tubitle.dictionaryGuide.toc']()}>
               <p className="tt-eyebrow">{m['tubitle.dictionaryGuide.toc']()}</p>
-              {sections.map(({ id, label }) => (
+              {Object.entries(sections).map(([id, label]) => (
                 <a key={id} href={`#${id}`}>
                   {label}
                 </a>
@@ -109,7 +112,7 @@ function OfflineDictionaryGuide() {
           </aside>
           <article className="tt-guide-body">
             <section id="benefits">
-              <h2>{sections[0].label}</h2>
+              <h2>{sections.benefits}</h2>
               <div className="tt-guide-benefits">
                 {benefits.map(({ icon: Icon, title, text }) => (
                   <div key={title}>
@@ -126,8 +129,18 @@ function OfflineDictionaryGuide() {
               </p>
             </section>
             <section id="resources">
-              <h2>{sections[1].label}</h2>
+              <h2>{sections.resources}</h2>
               <p>{m['tubitle.dictionaryGuide.resourceIntro']()}</p>
+              <div className="tt-guide-resource">
+                <a
+                  href="https://www.mdict.cn/wp/?lang=en"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  {m['tubitle.dictionaryGuide.mdictOfficial']()}
+                </a>
+                <p>{m['tubitle.dictionaryGuide.mdictOfficialText']()}</p>
+              </div>
               <div className="tt-guide-resource">
                 <a
                   href="https://downloads.freemdict.com/"
@@ -153,10 +166,10 @@ function OfflineDictionaryGuide() {
               </p>
             </section>
             <section id="files">
-              <h2>{sections[2].label}</h2>
+              <h2>{sections.files}</h2>
               <p>{m['tubitle.dictionaryGuide.fileIntro']()}</p>
               <div className="tt-guide-folder">
-                <FolderOpen size={18} aria-hidden="true" /> MDict / dictionary
+                <FolderOpen size={18} aria-hidden="true" /> Dictionaries
               </div>
               <pre className="tt-guide-tree">
                 <code>
@@ -185,7 +198,7 @@ function OfflineDictionaryGuide() {
               </p>
             </section>
             <section id="import">
-              <h2>{sections[3].label}</h2>
+              <h2>{sections.import}</h2>
               <ol className="tt-guide-steps">
                 {steps.map(({ title, text }) => (
                   <li key={title}>
@@ -195,11 +208,12 @@ function OfflineDictionaryGuide() {
                 ))}
               </ol>
               <p className="tt-guide-note">
-                {m['tubitle.dictionaryGuide.replace']()}
+                {m['tubitle.dictionaryGuide.replace']()}{' '}
+                {m['tubitle.dictionaryGuide.manageImport']()}
               </p>
             </section>
             <section id="troubleshooting">
-              <h2>{sections[4].label}</h2>
+              <h2>{sections.troubleshooting}</h2>
               {troubleshooting.map(({ title, text }) => (
                 <div className="tt-guide-trouble" key={title}>
                   <h3>{title}</h3>
@@ -209,9 +223,7 @@ function OfflineDictionaryGuide() {
             </section>
             <div className="tt-guide-end">
               <p>{m['tubitle.dictionaryGuide.cta']()}</p>
-              <Link href="/" className="tt-button">
-                {m['tubitle.dictionaryGuide.back']()}
-              </Link>
+              <ChromeInstallButton />
             </div>
           </article>
         </div>

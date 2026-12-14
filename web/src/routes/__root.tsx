@@ -13,7 +13,6 @@ import { createServerFn } from '@tanstack/react-start';
 import { ThemeProvider } from 'next-themes';
 
 import { envConfigs } from '@/config';
-import { applicationLocales } from '@/config/locale';
 import {
   APPEARANCE_CONFIG_KEYS,
   APPEARANCE_ENABLED_KEY,
@@ -27,6 +26,7 @@ import {
   pickAppearance,
   THEME_COOKIE,
 } from '@/config/appearance';
+import { applicationLocales } from '@/config/locale';
 import { parseCookieConsent } from '@/lib/cookie-consent';
 import { getQueryClient } from '@/lib/query-client';
 import { getLocale, localizeUrl } from '@/paraglide/runtime.js';
@@ -120,7 +120,10 @@ const getAnalyticsConfigs = createServerFn().handler(async () => {
 
 export const Route = createRootRoute({
   loader: () => getAnalyticsConfigs(),
-  head: () => {
+  head: ({ matches }) => {
+    const hasPageAlternates = matches.some(({ routeId }) =>
+      ['/pricing', '/offline-dictionary'].includes(routeId)
+    );
     // head() runs on the SSR server AND again on the client during hydration.
     // On the client, app_url falls back to the localhost dev default when
     // VITE_APP_URL wasn't inlined into the client bundle at build — which would
@@ -141,11 +144,13 @@ export const Route = createRootRoute({
       links: [
         { rel: 'icon', href: '/favicon.svg', type: 'image/svg+xml' },
         { rel: 'apple-touch-icon', href: '/favicon.svg' },
-        ...applicationLocales.map((loc) => ({
-          rel: 'alternate',
-          hrefLang: loc,
-          href: localizeUrl(`${appUrl}/`, { locale: loc }).href,
-        })),
+        ...(hasPageAlternates
+          ? []
+          : applicationLocales.map((loc) => ({
+              rel: 'alternate',
+              hrefLang: loc,
+              href: localizeUrl(`${appUrl}/`, { locale: loc }).href,
+            }))),
       ],
     };
   },

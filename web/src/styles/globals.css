@@ -792,16 +792,10 @@ html[lang='en'] .tt-hero h1 {
   background: var(--muted);
   border-left: 1px solid var(--border);
 }
-.tt-plan-name {
-  display: flex;
-  justify-content: space-between;
+.tt-section .tt-plan-name {
   font-size: 20px;
   font-weight: 600;
-}
-.tt-plan-name span {
-  font-size: 11px;
-  color: var(--muted-foreground);
-  font-weight: 400;
+  margin-top: 0;
 }
 .tt-plan-description {
   font-size: 13px;

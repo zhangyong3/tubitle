@@ -9,7 +9,6 @@ import { Features } from '@/blocks/features';
 import { Footer } from '@/blocks/footer';
 import { Header } from '@/blocks/header';
 import { Hero } from '@/blocks/hero';
-import { Pricing } from '@/blocks/pricing';
 import { ProductTour } from '@/blocks/product-tour';
 
 /**
@@ -28,7 +27,6 @@ function HomePage() {
         <Hero />
         <ProductTour />
         <Features />
-        <Pricing />
         <FAQ />
         <CTA />
       </main>
