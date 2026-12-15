@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
-import { and, count, eq, inArray, lte, or, sql } from 'drizzle-orm';
+import { and, count, desc, eq, inArray, lte, or, sql } from 'drizzle-orm';
 
+import { envConfigs } from '@/config';
 import { affectedRows, db } from '@/core/db';
 import { atomic, AtomicGuardError, guard } from '@/core/db/atomic';
 import {
@@ -191,6 +192,45 @@ export async function result(
       ? { translations: JSON.parse(job.result) }
       : {}),
   };
+}
+
+export async function completedVideoTranslation(
+  userId: string,
+  videoId: string,
+  target: string
+) {
+  // The original input is already stored with historical jobs.
+  const matchesInput = (field: 'videoId' | 'target', value: string) => {
+    const path = '$.' + field;
+    if (envConfigs.database_provider === 'postgresql')
+      return sql`(${jobs.input}::jsonb ->> ${field}::text) = ${value}`;
+    if (envConfigs.database_provider === 'mysql')
+      return sql`json_unquote(json_extract(${jobs.input}, ${path})) = ${value}`;
+    return sql`json_extract(${jobs.input}, ${path}) = ${value}`;
+  };
+  const results = await db()
+    .select({ id: jobs.id, input: jobs.input, result: jobs.result })
+    .from(access)
+    .innerJoin(jobs, eq(access.translationId, jobs.id))
+    .where(and(
+      eq(access.userId, userId),
+      eq(access.status, 'completed'),
+      eq(jobs.status, 'completed'),
+      matchesInput('videoId', videoId),
+      matchesInput('target', target)
+    ))
+    .orderBy(desc(access.createdAt), desc(jobs.updatedAt), desc(jobs.id));
+  for (const row of results) {
+    const input = JSON.parse(row.input) as AiSubtitleInput;
+    const translations = JSON.parse(row.result) as string[];
+    if (input.videoId !== videoId || input.target !== target ||
+        !Array.isArray(input.cues) || !input.cues.length ||
+        !Array.isArray(translations) || translations.length !== input.cues.length ||
+        translations.some((text) => typeof text !== 'string' || !text.trim()) ||
+        subtitleTargetMismatch(translations, target)) continue;
+    return { id: row.id, source: input.source, target: input.target, cues: input.cues, translations };
+  }
+  return null;
 }
 export async function submit(
   userId: string,

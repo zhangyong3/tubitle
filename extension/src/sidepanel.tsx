@@ -1,5 +1,6 @@
 import { startPanelAutoReturn } from "./shared/panel-auto-return";
 import { SubtitleToolbar } from "./subtitle-toolbar";
+import { AI_TRANSLATION_ICON_PATH } from "./shared/ai-translation-icon";
 import { OnlineDictionaries } from "./online-dictionaries";
 import { DictionaryHeadword } from "./dictionary-pronunciation";
 import { AnalysisText } from "./analysis-text";
@@ -367,7 +368,7 @@ function App() {
         setTranscript((current) => current ? {
           ...current,
           sentences: current.sentences.map((sentence) => sentence.id === message.sentenceId
-            ? { ...sentence, translation: message.translation, translationError: message.error }
+            ? { ...sentence, translation: message.translation, translationError: message.error, aiTranslation: message.aiTranslation }
             : sentence)
         } : current);
       } else if (message.type === "STUDY_TRANSLATION") {
@@ -1056,6 +1057,10 @@ const TranscriptCueRow = memo(function TranscriptCueRow({ sentence, index, activ
         <span className="transcript-copy">
           <strong>{sentence.text}</strong>
           {!sentence.translationSkipped && <small className={sentence.translationError ? "translation-error" : ""} title={sentence.translationError ? t(sentence.translationError) : undefined}>
+            {active && sentence.translation && sentence.aiTranslation &&
+              <svg className="transcript-ai-mark" viewBox="0 0 24 24" role="img" aria-label={t("已应用 AI 智能翻译")}>
+                <path d={AI_TRANSLATION_ICON_PATH} />
+              </svg>}
             {sentence.translation || t(sentence.translationError ? "翻译暂时不可用" : "正在翻译…")}
           </small>}
         </span>

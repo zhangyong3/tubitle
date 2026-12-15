@@ -68,6 +68,7 @@ const aiCueIndexes = new Map<string, number>();
 let aiCredits = 0;
 let aiAvailable = false;
 const aiSubtitles = new AiSubtitleSession(() => {
+  if (!aiSubtitles.state.enabled) overlay.resetAiTranslationEffect();
   translationErrors.clear();
   publishTranscriptSnapshot();
   const sentence = sentences[activeIndex];
@@ -89,6 +90,10 @@ function aiSentenceTranslation(sentence: CaptionSentence): string | undefined {
   const index = aiCueIndexes.get(sentence.id) ?? -1;
   return index >= 0 ? aiSubtitles.translations[index] : undefined;
 }
+function showPanelTranslation(sentence: CaptionSentence, translation: string, ai: string | undefined): void {
+  if (ai) learningPanel.setTranslation(sentence.id, ai, undefined, true);
+  else learningPanel.setTranslation(sentence.id, translation);
+}
 function restoreAiSubtitles() {
   if (sentences.length && captionVideoId && subtitleCharacters(sentences) <= MAX_SUBTITLE_CHARACTERS) void aiSubtitles.restore(aiSubtitleInput());
 }
@@ -105,7 +110,7 @@ const prefetchQueue = new PrefetchQueue<PrefetchItem>({
   },
   onError(item, error) {
     if (stopIfExtensionDisconnected(error)) return;
-    if (item.signal.aborted || !isCurrentCaptionLoad(item.version)) return;
+    if (item.signal.aborted || !isCurrentCaptionLoad(item.version) || aiSentenceTranslation(item.sentence)) return;
     translationErrors.set(item.sentence.id, errorMessage(error));
     learningPanel.setTranslation(item.sentence.id, undefined, errorMessage(error));
   },
@@ -159,12 +164,17 @@ function transcriptSnapshot(video = videoElement()): TranscriptPanelSnapshot {
     videoTitle: currentVideoTitle(),
     sourceLanguage: captionLanguage,
     displayMode: subtitleDisplayMode(settings),
-    sentences: settings.hideSubtitles ? [] : sentences.map((sentence) => ({
-      ...sentence,
-      translationSkipped: !subtitleTranslationEnabled(settings) || skipSentenceTranslation(sentence),
-      translation: subtitleTranslationEnabled(settings) ? aiSentenceTranslation(sentence) || officialTranslations.get(sentence.id) || translations.get(translationKey(sentence, settings.provider)) : undefined,
-      translationError: subtitleTranslationEnabled(settings) ? translationErrors.get(sentence.id) : undefined
-    })),
+    sentences: settings.hideSubtitles ? [] : sentences.map((sentence) => {
+      const translationEnabled = subtitleTranslationEnabled(settings);
+      const ai = translationEnabled ? aiSentenceTranslation(sentence) : undefined;
+      return {
+        ...sentence,
+        translationSkipped: !translationEnabled || skipSentenceTranslation(sentence),
+        translation: translationEnabled ? ai || officialTranslations.get(sentence.id) || translations.get(translationKey(sentence, settings.provider)) : undefined,
+        aiTranslation: Boolean(ai),
+        translationError: translationEnabled ? translationErrors.get(sentence.id) : undefined
+      };
+    }),
     activeIndex,
     currentTimeMs: (video?.currentTime ?? 0) * 1000,
     durationMs: Number.isFinite(video?.duration) ? (video?.duration ?? 0) * 1000 : 0,
@@ -276,6 +286,7 @@ function requestTranscript(videoId: string, languageCode?: string): Promise<Tran
 function resetCaptionData(): void {
   playerNotice.clear();
   aiSubtitles.reset();
+  overlay.resetAiTranslationEffect();
   aiCueIndexes.clear();
   aiCredits = 0;
   aiAvailable = false;
@@ -426,9 +437,9 @@ async function getSentenceTranslation(
     translation = decodeTextEntities(translation);
     translations.set(key, translation);
     translationErrors.delete(sentence.id);
-    const displayed = aiSentenceTranslation(sentence) || translation;
-    learningPanel.setTranslation(sentence.id, displayed);
-    return displayed;
+    const ai = aiSentenceTranslation(sentence);
+    showPanelTranslation(sentence, translation, ai);
+    return ai || translation;
   }).finally(() => {
     if (pendingTranslations.get(key) === request) pendingTranslations.delete(key);
   });
@@ -450,13 +461,14 @@ async function translateSentence(sentence: CaptionSentence): Promise<void> {
     const translation = await getSentenceTranslation(sentence, provider);
     if (signal.aborted || !isCurrentCaptionLoad(version) || target !== settings.targetLanguage) return;
     translationErrors.delete(sentence.id);
-    const displayed = aiSentenceTranslation(sentence) || translation;
-    learningPanel.setTranslation(sentence.id, displayed);
-    if (settings.showChinese && (provider === settings.provider || officialTranslations.has(sentence.id))) {
-      overlay.showTranslation(sentence.id, aiSentenceTranslation(sentence) || translation);
+    const ai = aiSentenceTranslation(sentence);
+    showPanelTranslation(sentence, translation, ai);
+    if (settings.showChinese && (ai || provider === settings.provider || officialTranslations.has(sentence.id))) {
+      overlay.showTranslation(sentence.id, ai || translation, Boolean(ai));
     }
   } catch (error) {
     if (stopIfExtensionDisconnected(error) || signal.aborted || !isCurrentCaptionLoad(version) || target !== settings.targetLanguage) return;
+    if (aiSentenceTranslation(sentence)) return;
     const message = errorMessage(error);
     if (message === '今日匿名双语翻译额度已用完，请登录Tubitle开启更高额度') prefetchQueue.clear(false);
     translationErrors.set(sentence.id, message);

@@ -60,6 +60,7 @@ vi.mock("./overlay", () => ({
     attachTo() {}
     updateVideoBounds() {}
     showSentence() {}
+    resetAiTranslationEffect() {}
     showTranslation() {}
     showTranslationError = fixture.showTranslationError;
     destroy = fixture.destroyOverlay;
@@ -638,14 +639,22 @@ it("applies complete AI subtitles without changing timestamps or letting late ma
   await vi.waitFor(() => expect(fixture.setSnapshot).toHaveBeenLastCalledWith(expect.objectContaining({
     aiTranslation: expect.objectContaining({ status: 'completed', enabled: true }),
     sentences: [
-      expect.objectContaining({ id: 'one', startMs: 0, endMs: 1000, text: 'This is the first sentence.', translation: '第一句。' }),
-      expect.objectContaining({ id: 'two', startMs: 1000, endMs: 2000, translation: '下一句。' })
+      expect.objectContaining({ id: 'one', startMs: 0, endMs: 1000, text: 'This is the first sentence.', translation: '第一句。', aiTranslation: true }),
+      expect.objectContaining({ id: 'two', startMs: 1000, endMs: 2000, translation: '下一句。', aiTranslation: true })
     ]
   })));
   finishMachine('Late machine translation');
-  await vi.waitFor(() => expect(fixture.setTranslation).toHaveBeenCalledWith('one', '第一句。'));
+  await vi.waitFor(() => expect(fixture.setTranslation).toHaveBeenCalledWith('one', '第一句。', undefined, true));
   expect(fixture.setTranslation).not.toHaveBeenCalledWith('one', 'Late machine translation');
   expect(fixture.aiNotice).toHaveBeenCalledWith('已应用 AI 智能翻译', undefined);
+  fixture.onAiSubtitles?.();
+  expect(fixture.setSnapshot).toHaveBeenLastCalledWith(expect.objectContaining({
+    aiTranslation: expect.objectContaining({ enabled: false }),
+    sentences: [
+      expect.objectContaining({ aiTranslation: false }),
+      expect.objectContaining({ aiTranslation: false })
+    ]
+  }));
   runtime.id = undefined;
   tick();
 });

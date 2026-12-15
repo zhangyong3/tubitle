@@ -1,4 +1,5 @@
 import { isAiSubtitleBusy } from "./shared/ai-subtitles";
+import { AI_TRANSLATION_ICON_PATH } from "./shared/ai-translation-icon";
 import { useEffect, useRef, useState } from 'react';
 import { t } from './shared/i18n';
 import { nextSubtitleDisplayMode, type SubtitleDisplayMode } from './shared/subtitle-display';
@@ -36,7 +37,7 @@ export function SubtitleToolbar({ mode, onModeChange, autoFollow, onAutoFollowCh
     <span className="subtitle-tool" data-tooltip={ai?.available ? aiLabel : t('AI 翻译需要字幕，最多支持 10 万有效字符')}>
       <button type="button" className="subtitle-icon ai-translate" aria-label={aiLabel} title={aiLabel}
         disabled={!ai?.available || aiBusy} aria-busy={aiBusy} aria-pressed={ai?.enabled ?? false} onClick={onAiTranslation}>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5L12 3ZM20 2v4m-2-2h4" /></svg>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d={AI_TRANSLATION_ICON_PATH} /></svg>
       </button>
     </span>
     <span className="subtitle-tool" data-tooltip={modeLabel} data-tooltip-state={modeTooltip} onPointerEnter={reopenModeTooltip}>

@@ -76,7 +76,16 @@ export async function handleSubtitleAi(request: Request) {
     if (limited) return limited;
     await consumeSubtitleApiRate(auth.userId, 'all');
     if (request.method === 'GET') {
-      const id = new URL(request.url).searchParams.get('id') || '';
+      const params = new URL(request.url).searchParams;
+      if (params.has('videoId')) {
+        const videoId = params.get('videoId') || '';
+        const target = params.get('target') || '';
+        if (!/^[\w-]{11}$/.test(videoId) || !isAnalysisLanguage(target))
+          return respJson(-1, '视频或翻译语言无效', undefined, { status: 400, headers });
+        const transcript = await service.completedVideoTranslation(auth.userId, videoId, target);
+        return respData({ transcript }, { headers });
+      }
+      const id = params.get('id') || '';
       if (!/^[a-f0-9]{64}$/.test(id))
         return respJson(-1, '翻译任务无效', undefined, {
           status: 400,

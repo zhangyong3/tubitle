@@ -136,7 +136,7 @@ test('omitted cues shrink the retry group and preserve completed progress on a l
     const response = await success(url, init);
     const body = await response.json();
     const rows = JSON.parse(body.choices[0].message.content);
-    if (rows.length > 20) rows.pop();
+    if (sizes.length === 1) rows.pop();
     body.choices[0].message.content = JSON.stringify(rows);
     return Response.json(body);
   };
@@ -150,15 +150,19 @@ test('omitted cues shrink the retry group and preserve completed progress on a l
     .where(eq(jobs.id, task.id));
   await runChunk(task.id);
   job = await service.readJob(task.id);
-  assert.deepEqual(sizes, [40, 20]);
-  assert.equal(job?.progress, 173);
+  assert.equal(sizes.length, 2);
+  assert.ok(sizes[1]! < sizes[0]!);
+  const progress = 153 + sizes[1]!;
+  assert.equal(job?.progress, progress);
+  const tuning = JSON.parse(job!.input).batchTuning;
+  assert.ok(tuning.budget < 2000);
   assert.equal(job?.attempts, 0);
   assert.deepEqual(JSON.parse(job!.result).slice(0, 153), previous);
   // Settle the fixture so later pending-job tests remain isolated.
   await db().update(jobs).set({ status: 'failed' }).where(eq(jobs.id, task.id));
   await service.reconcile(task.id);
   const resumed = await service.start('adaptive', source, model);
-  assert.equal(resumed.progress, 173);
+  assert.equal(resumed.progress, progress);
   assert.deepEqual(
     JSON.parse((await service.readJob(task.id))!.result).slice(0, 153),
     previous
@@ -188,11 +192,7 @@ test('long-video brief is persisted once and reused across workers, including fa
   globalThis.fetch = async (_url, init) => {
     const body = JSON.parse(String(init?.body));
     let content: string;
-    if (
-      body.messages[0].content.startsWith(
-        'Read the full video transcript once.'
-      )
-    ) {
+    if (body.messages.length === 2) {
       summaries++;
       content = 'A compact glossary and whole-video background.';
     } else {
@@ -327,7 +327,7 @@ test('concurrent clicks charge once per account; different users share a single 
   assert.equal((await getMembershipCredits('b')).balance, 96);
   assert.deepEqual(await service.pendingIds(), [id]);
   for (let i = 0; i < 3; i++) await runChunk(id);
-  assert.equal(calls, 3);
+  assert.equal(calls, 1);
   const result = await service.result('a', id);
   assert.equal(result?.status, 'completed');
   assert.equal(result?.translations?.length, 85);
@@ -335,7 +335,7 @@ test('concurrent clicks charge once per account; different users share a single 
   await service.start('a', source, model);
   assert.equal((await getMembershipCredits('a')).balance, 96);
   assert.equal((await service.result('b', id))?.status, 'completed');
-  assert.equal(calls, 3);
+  assert.equal(calls, 1);
 });
 test('malformed output retries and refunds everyone exactly once on final failure; retry can succeed', async () => {
   const source = input(2, 'failure0001');
@@ -495,6 +495,28 @@ test('API requires login, prevents unpaid cache access and client-supplied price
   const start = await send({ action: 'start', input: input(85) });
   assert.equal(start.status, 200);
   assert.equal((await start.json()).data.status, 'completed');
+  assert.equal((await getMembershipCredits(login.userId)).balance, 96);
+  const savedVideo = async (viewer: typeof login, target: string) => {
+    globalThis.__minIntervalRateLimitStore?.clear();
+    const query = new URLSearchParams({ videoId: input(85).videoId, target });
+    const response = await handleSubtitleAi(
+      new Request('http://localhost:3000/api/extension/subtitle-ai?' + query, {
+        headers: {
+          origin: 'chrome-extension://' + 'a'.repeat(32),
+          'x-tubitle-extension': '1',
+          cookie: viewer.cookie,
+          'x-tubitle-account': viewer.userId,
+        },
+      })
+    );
+    assert.equal(response.status, 200);
+    return (await response.json()).data.transcript;
+  };
+  const saved = await savedVideo(login, input(85).target);
+  assert.deepEqual(saved.cues, input(85).cues);
+  assert.equal(saved.translations[84], '字幕 84');
+  assert.equal(await savedVideo(login, 'ja'), null);
+  assert.equal(await savedVideo(await testLogin('subtitle-other-account'), input(85).target), null);
   assert.equal((await getMembershipCredits(login.userId)).balance, 96);
   const blocked = await send({
     action: 'start',
@@ -706,7 +728,7 @@ test('Japanese jobs discard wrong-language partial checkpoints before resuming',
     name: 'Partial',
     email: 'language-partial@example.test',
   });
-  const source = { ...input(45, 'japartial01'), target: 'ja' };
+  const source = { ...input(160, 'japartial01'), target: 'ja' };
   const task = await service.start('language-partial', source, model);
   const wrong =
     '我们谈论了天气，并决定在下雨之前回家。这就是为什么他们说应该早点出发。';
@@ -740,13 +762,18 @@ test('Japanese jobs discard wrong-language partial checkpoints before resuming',
   };
   await runChunk(task.id);
   await runChunk(task.id);
-  assert.deepEqual(starts, [0, 40]);
+  assert.equal(starts.length, 2);
+  assert.equal(starts[0], 0);
+  assert.ok(starts[1]! > 40);
   const completed = await service.result('language-partial', task.id);
   assert.equal(completed?.status, 'completed');
   assert.ok(
     completed?.translations?.every((value) => value === '日本語の字幕です。')
   );
-  assert.equal((await getMembershipCredits('language-partial')).balance, 98);
+  assert.equal(
+    (await getMembershipCredits('language-partial')).balance,
+    100 - subtitleCredits(source.cues)
+  );
 });
 
 test('free accounts accept one new subtitle per day even under concurrent requests; reopening is free', async () => {

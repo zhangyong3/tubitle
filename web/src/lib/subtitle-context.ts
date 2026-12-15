@@ -1,4 +1,5 @@
 import type { AiSubtitleInput } from './subtitle-ai';
+import type { SubtitleBatchTuning } from './subtitle-batching';
 
 export const SUBTITLE_CONTEXT_THRESHOLD = 12_000;
 export interface SubtitleUsage {
@@ -13,6 +14,7 @@ export interface SubtitleUsage {
 // request schema or cache identity. Old jobs/results remain readable.
 export type SubtitleWorkInput = AiSubtitleInput & {
   translationContext?: string;
+  batchTuning?: SubtitleBatchTuning;
   tokenUsage?: {
     calls: number;
     missing: number;

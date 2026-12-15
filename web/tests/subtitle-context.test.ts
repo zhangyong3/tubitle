@@ -6,6 +6,11 @@ import {
   translateSubtitleChunk,
 } from '../src/core/ai/subtitle-translation';
 import {
+  adjustSubtitleBatch,
+  planSubtitleBatch,
+  subtitleBatchLimits,
+} from '../src/lib/subtitle-batching';
+import {
   addSubtitleUsage,
   needsSubtitleContext,
   subtitleLocalContext,
@@ -31,6 +36,36 @@ const input: SubtitleWorkInput = {
     endMs: i * 1000 + 999,
   })),
 };
+
+test('planning estimates source density and grows after fast, validated output', () => {
+  const limits = subtitleBatchLimits('https://api.deepseek.com/v1');
+  const short = { ...input, cues: input.cues.map(cue => ({ ...cue, text: 'word '.repeat(11) })) };
+  const first = planSubtitleBatch(short, 0, limits);
+  assert.ok(first.end > 100);
+  const dense = { ...short, cues: short.cues.map(cue => ({ ...cue, text: '語'.repeat(55) })) };
+  assert.ok(planSubtitleBatch(dense, 0, limits).end < first.end);
+  const tuning = adjustSubtitleBatch(limits, first, { outputTokens: 2100, elapsedMs: 20_000 });
+  const next = planSubtitleBatch(short, first.end, limits, tuning);
+  assert.ok(next.end - first.end > first.end);
+  assert.notEqual(next.maxTokens, first.maxTokens);
+  const slow = adjustSubtitleBatch(limits, next, { outputTokens: 4200, elapsedMs: 90_000 }, tuning);
+  assert.ok(slow.budget < tuning.budget);
+});
+
+test('truncation can raise the same batch limit once, then timeout shrinks future batches', () => {
+  const limits = subtitleBatchLimits('https://api.deepseek.com');
+  const first = planSubtitleBatch(input, 0, limits);
+  const raise = adjustSubtitleBatch(limits, first, {
+    elapsedMs: 20_000, outputTokens: first.maxTokens, error: 'AI_OUTPUT_TRUNCATED',
+  });
+  const retry = planSubtitleBatch(input, 0, limits, raise);
+  assert.equal(retry.end, first.end);
+  assert.ok(retry.maxTokens > first.maxTokens);
+  assert.deepEqual(adjustSubtitleBatch(limits, retry, { elapsedMs: 1000, error: 'AI_HTTP_429' }, raise), raise);
+  const reduce = adjustSubtitleBatch(limits, retry, { elapsedMs: 110_000, error: 'AI_TIMEOUT' }, raise);
+  assert.ok(planSubtitleBatch(input, 0, limits, reduce).end < first.end);
+  assert.equal(reduce.retry, undefined);
+});
 
 test('long-video neighbor context stays bounded even for oversized cues', () => {
   assert.ok(needsSubtitleContext(input));
@@ -79,7 +114,8 @@ test('summary reads the full transcript once; translation has stable prefixes, l
     translateSubtitleChunk(input, 154, 155, config, context, record),
     /AI_ALIGNMENT_FAILED/
   );
-  assert.equal(JSON.parse(requests[0].messages[1].content).length, 645);
+  assert.equal(requests[0].messages[1].content, input.cues.map((cue) => cue.text).join('\n'));
+  assert.match(requests[0].messages[0].content, /at most 1,200 characters/);
   assert.deepEqual(
     requests[1].messages.slice(0, 2),
     requests[2].messages.slice(0, 2)

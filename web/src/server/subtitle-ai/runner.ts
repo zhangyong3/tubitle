@@ -1,9 +1,9 @@
 import { and, eq } from 'drizzle-orm';
 
+import { runAdaptiveSubtitleBatch } from '@/core/ai/subtitle-batch';
 import {
   subtitleModel,
   summarizeSubtitleContext,
-  translateSubtitleChunk,
 } from '@/core/ai/subtitle-translation';
 import { db } from '@/core/db';
 import { subtitleTranslation as jobs } from '@/config/db/schema';
@@ -14,7 +14,7 @@ import {
   reconcile,
   settlePending,
 } from '@/modules/subtitle-ai/service';
-import { subtitleChunk, subtitleTargetMismatch } from '@/lib/subtitle-ai';
+import { subtitleTargetMismatch } from '@/lib/subtitle-ai';
 import {
   addSubtitleUsage,
   needsSubtitleContext,
@@ -66,19 +66,10 @@ export async function runChunk(id: string) {
     const previous = JSON.parse(job.result) as string[];
     const repair = subtitleTargetMismatch(previous, input.target);
     const start = repair ? 0 : job.progress;
-    const normalEnd = subtitleChunk(input.cues, start);
-    // Retrying the identical large group can reproduce omissions indefinitely.
-    // Shrink the requested output while retaining full transcript context and
-    // the already validated checkpoint. Each attempt still makes one model call.
-    const end =
-      start +
-      Math.max(1, Math.ceil((normalEnd - start) / 2 ** (job.attempts - 1)));
-    const output = await translateSubtitleChunk(
+    const { end, output } = await runAdaptiveSubtitleBatch(
       input,
       start,
-      end,
       config,
-      input.translationContext,
       record
     );
     const combined = [...(repair ? [] : previous), ...output];
@@ -102,18 +93,20 @@ export async function runChunk(id: string) {
       })
       .where(fence);
   } catch (error) {
+    const code =
+      error instanceof Error && /^AI_[A-Z_0-9]+$/.test(error.message)
+        ? error.message
+        : 'AI_REQUEST_FAILED';
     const terminal =
       job.attempts >= 3 ||
-      (error instanceof Error &&
-        ['AI_NOT_CONFIGURED', 'AI_MODEL_CHANGED'].includes(error.message));
+      ['AI_NOT_CONFIGURED', 'AI_MODEL_CHANGED'].includes(code);
+    const retryDelay =
+      code === 'AI_HTTP_429' ? 30_000 * 2 ** (job.attempts - 1) : 30_000;
     console.warn('[subtitle-ai] chunk failed', {
       id,
       progress: job.progress,
       terminal,
-      code:
-        error instanceof Error && /^AI_[A-Z_0-9]+$/.test(error.message)
-          ? error.message
-          : 'AI_REQUEST_FAILED',
+      code,
     });
     await db()
       .update(jobs)
@@ -121,7 +114,7 @@ export async function runChunk(id: string) {
         input: JSON.stringify(input),
         status: terminal ? 'failed' : 'queued',
         attempts: job.attempts,
-        retryAt: new Date(Date.now() + 30_000),
+        retryAt: new Date(Date.now() + retryDelay),
         updatedAt: new Date(),
         leaseToken: null,
         leaseUntil: null,

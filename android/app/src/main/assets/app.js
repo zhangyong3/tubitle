@@ -286,8 +286,15 @@ function applyAccount(user, { keepPage = false } = {}) {
     records = [];
     if (screen === "watch" && video?.ai) {
       video.pdfRecords.clear();
-      restoreWatchAi();
-      repaintCueTranslations();
+      if (video.serverCaptionOwner) {
+        video.serverCaptionOwner = null;
+        video.cues = [];
+        video.sourceLanguage = null;
+        activeCue = -1;
+      }
+      video.ai.reset();
+      video.aiInput = null;
+      void requestAutomaticCaptions(video);
     }
     if (screen === "channels") navigate("channels");
     else if (["library", "detail"].includes(screen)) navigate("library");
@@ -1197,23 +1204,59 @@ function syncPlayerCaptions() {
     playerMessage({ type: "caption-overlay", active: true });
 }
 
-const ipadCaptionCache = new Map();
+let captionDatabase;
+function captionCache(key, value) {
+  captionDatabase ||= new Promise((resolve) => {
+    if (!window.indexedDB) return resolve(null);
+    const request = indexedDB.open("tubitle-captions", 1);
+    request.onupgradeneeded = () => request.result.createObjectStore("originals");
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = request.onblocked = () => resolve(null);
+  }).catch(() => null);
+  return captionDatabase.then((db) => {
+    if (!db) return null;
+    return new Promise((resolve) => {
+      const transaction = db.transaction("originals", value ? "readwrite" : "readonly");
+      const store = transaction.objectStore("originals");
+      const request = value ? store.put(value, key) : store.get(key);
+      transaction.oncomplete = () => resolve(value ? null : request.result);
+      transaction.onabort = transaction.onerror = () => resolve(null);
+    });
+  }).catch(() => null);
+}
 
 async function requestAutomaticCaptions(lesson) {
   const request = crypto.randomUUID();
+  const params = new URLSearchParams({ video: lesson.id, language: preferences.source });
+  const key = params.toString();
   lesson.captionRequest = request;
+  lesson.captionCacheKey = key;
   lesson.captionState = "loading";
   renderCues();
+  const current = () => screen === "watch" && video === lesson && lesson.captionRequest === request;
+  const saved = await captionCache(key);
+  if (!current()) return;
+  if (saved?.cues?.length) {
+    lesson.cues = saved.cues;
+    lesson.sourceLanguage = saved.language;
+    lesson.captionState = "ready";
+    activeCue = -1;
+    renderCues();
+    updateCue(playbackSeconds);
+  }
+  if (account) {
+    try {
+      if (await reuseWatchAi(lesson, current)) return;
+    } catch { /* Keep the local transcript available if the saved task cannot be reached. */ }
+  }
+  if (!current()) return;
+  if (saved?.cues?.length) {
+    applyImportedCaptions(lesson, saved.cues, saved.language);
+    return;
+  }
   try {
     if (ios) {
-      const params = new URLSearchParams({ video: lesson.id, language: preferences.source });
-      const key = params.toString();
-      const result = (ios.isIPad && ipadCaptionCache.get(key)) || await json("youtube-captions-reader?" + key);
-      if (ios.isIPad && result.cues?.length) {
-        ipadCaptionCache.delete(key);
-        ipadCaptionCache.set(key, result);
-        if (ipadCaptionCache.size > 6) ipadCaptionCache.delete(ipadCaptionCache.keys().next().value);
-      }
+      const result = await json("youtube-captions-reader?" + key);
       window.receiveYouTubeCaptions(request, JSON.stringify(result));
       return;
     }
@@ -1221,7 +1264,7 @@ async function requestAutomaticCaptions(lesson) {
       "youtube-captions?" +
         new URLSearchParams({
           video: lesson.id,
-          language: preferences.source,
+          language: params.get("language"),
           request,
         }),
     );
@@ -1249,13 +1292,8 @@ window.receiveYouTubeCaptions = (request, payload) => {
     toast("暂无字幕");
     return;
   }
-  video.captionState = "ready";
-  video.sourceLanguage = result.language;
-  video.cues = result.cues;
-  activeCue = -1;
-  restoreWatchAi();
-  renderCues();
-  updateCue(playbackSeconds);
+  void captionCache(video.captionCacheKey, { language: result.language, cues: result.cues });
+  applyImportedCaptions(video, result.cues, result.language);
 };
 
 function watchStage(lesson, stage, area, overlay, surface, actions) {
@@ -1504,13 +1542,14 @@ function renderWatch() {
   void requestAutomaticCaptions(lesson);
 }
 
-function applyImportedCaptions(lesson, cues, language = null) {
+function applyImportedCaptions(lesson, cues, language = null, savedAi = null) {
   lesson.captionRequest = null;
   lesson.captionState = "ready";
   lesson.sourceLanguage = language;
   lesson.cues = cues;
+  lesson.serverCaptionOwner = savedAi ? account.userId : null;
   activeCue = -1;
-  restoreWatchAi();
+  restoreWatchAi(savedAi);
   renderCues();
   updateCue(playbackSeconds);
 }
@@ -1703,12 +1742,26 @@ function watchToolbar(lesson) {
   const toolbar = node("div", null, "watch-toolbar");
   const status = node("p", "", "watch-tool-status muted");
   status.setAttribute("role", "status");
-  const ai = iconButton("sparkle", "AI 智能翻译", () => {
+  const ai = iconButton("sparkle", "AI 智能翻译", async () => {
     if (!account) return requireWatchAccount("登录后可使用 AI 字幕翻译");
     if (lesson.ai.state.status === "completed") {
       void lesson.ai.toggle(lesson.aiInput);
       return;
     }
+    const owner = account.userId;
+    ai.disabled = true;
+    try {
+      if (await reuseWatchAi(lesson)) return;
+    } catch (error) {
+      if (error.status !== 400 || error.message !== "翻译任务无效") {
+        if (screen === "watch" && video === lesson && account?.userId === owner)
+          toast("AI 字幕翻译暂不可用，请稍后重试");
+        return;
+      }
+    } finally {
+      lesson.paintToolbar();
+    }
+    if (video !== lesson || screen !== "watch" || account?.userId !== owner || !lesson.aiInput) return;
     confirmWatchAction("AI 智能翻译", visibleLabel("此视频预计消耗 {0} 积分，免费额度以账号为准。",
       localeNumber(TubitleWatchTools.subtitleCredits(lesson.aiInput.cues))), "确认翻译", () => {
       if (video === lesson && screen === "watch") void lesson.ai.toggle(lesson.aiInput);
@@ -1778,7 +1831,7 @@ function confirmWatchAction(title, message, confirmLabel, action) {
   cancel.focus();
 }
 
-function restoreWatchAi() {
+function restoreWatchAi(savedAi = null) {
   const input = {
     videoId: video.id,
     videoTitle: video.title,
@@ -1789,8 +1842,35 @@ function restoreWatchAi() {
   video.ai.reset();
   video.aiInput = input.cues.length && input.cues.length <= 5000 && input.source !== input.target &&
     TubitleWatchTools.subtitleCharacters(input.cues) <= TubitleWatchTools.MAX_SUBTITLE_CHARACTERS ? input : null;
-  if (account && video.aiInput) void video.ai.restore(video.aiInput);
+  if (savedAi) {
+    video.ai.restoreCompleted(savedAi.target, {
+      id: savedAi.id,
+      target: savedAi.target,
+      status: "completed",
+      progress: savedAi.cues.length,
+      total: savedAi.cues.length,
+      translations: savedAi.translations,
+    });
+  } else if (account && video.aiInput) void video.ai.restore(video.aiInput);
   video.paintToolbar();
+}
+
+async function reuseWatchAi(lesson, current = () => screen === "watch" && video === lesson) {
+  const owner = account?.userId;
+  const target = preferences.target;
+  if (!owner) return false;
+  const { transcript } = await json("/api/extension/subtitle-ai?" + new URLSearchParams({
+    videoId: lesson.id, target,
+  }), {
+    credentials: "include",
+    cache: "no-store",
+    signal: AbortSignal.timeout(5000),
+    headers: identityHeaders(owner),
+  });
+  if (!transcript || !current() || account?.userId !== owner || preferences.target !== target) return false;
+  const cues = transcript.cues.map(({ text, startMs, endMs }) => ({ text, start: startMs / 1000, end: endMs / 1000 }));
+  applyImportedCaptions(lesson, cues, transcript.source, transcript);
+  return true;
 }
 
 async function requestWatchAi(lesson, request) {

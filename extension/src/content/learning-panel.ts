@@ -140,16 +140,16 @@ export class PageLearningPanel {
     this.post({ source: "tubitle-host", type: "TRANSCRIPT_ACTIVE", activeIndex, currentTimeMs, durationMs });
   }
 
-  setTranslation(sentenceId: string, translation?: string, error?: string): void {
+  setTranslation(sentenceId: string, translation?: string, error?: string, aiTranslation?: boolean): void {
     if (this.snapshot) {
       this.snapshot = {
         ...this.snapshot,
         sentences: this.snapshot.sentences.map((sentence) => sentence.id === sentenceId
-          ? { ...sentence, translation, translationError: error }
+          ? { ...sentence, translation, translationError: error, aiTranslation }
           : sentence)
       };
     }
-    this.post({ source: "tubitle-host", type: "TRANSCRIPT_TRANSLATION", sentenceId, translation, error });
+    this.post({ source: "tubitle-host", type: "TRANSCRIPT_TRANSLATION", sentenceId, translation, error, aiTranslation });
   }
 
   studyTranslation(result: Omit<Extract<TranscriptPanelHostMessage, { type: "STUDY_TRANSLATION" }>, "type" | "source">): void {

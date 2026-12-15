@@ -40,6 +40,11 @@ export class AiSubtitleSession {
     this.changed();
     await this.lookup(input, this.generation, false);
   }
+  restoreCompleted(target: string, task: AiSubtitleResult) {
+    this.reset();
+    this.target = target;
+    this.accept(task, this.generation);
+  }
   private later(work: () => Promise<void>, error?: RequestError) {
     clearTimeout(this.timer);
     this.timer = setTimeout(() => void work(), Math.max(5000, Math.min(60000, error?.retryAfterMs || 0)));
