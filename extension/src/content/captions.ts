@@ -63,8 +63,9 @@ interface PositionedCue extends CaptionCue {
   offset: number;
 }
 
-// Pack short sentences to this size, but preserve individual sentences up to 200.
 const MAX_CAPTION_DURATION_MS = 10_000;
+const MAX_CAPTION_WORDS = 20;
+const MIN_SPLIT_WORDS = 3;
 // Reading budget approximates display width. Dense CJK text gets a shorter cap.
 const MAX_READING_UNITS = 200;
 const WIDE_CAPTION_CHARACTER = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}，。！？；：、]/u;
@@ -104,9 +105,12 @@ function isAbbreviation(text: string, period: number): boolean {
 
 function splitOversizedSentence(
   text: string, start: number, end: number, breaks: Map<number, number>,
-  fits: (start: number, end: number) => boolean,
+  fitsReadingBudget: (start: number, end: number) => boolean,
+  wordCount: (start: number, end: number) => number,
   emit: (start: number, end: number) => void
 ) {
+  const fits = (from: number, to: number) =>
+    fitsReadingBudget(from, to) && wordCount(from, to) <= MAX_CAPTION_WORDS;
   while (!fits(start, end)) {
     let limit = start;
     while (limit < end) {
@@ -115,10 +119,13 @@ function splitOversizedSentence(
       limit = next;
     }
     const window = text.slice(start, limit + 1);
+    const remainingWords = wordCount(start, end);
     const candidates = [...window.matchAll(/ +|(?<=[，；：、—])(?=\S)/gu)].flatMap((match) => {
       const cut = start + match.index;
       const next = cut + match[0].length;
-      if (cut === start || cut > limit) return [];
+      if (cut === start || cut > limit || next >= end) return [];
+      const leftWords = wordCount(start, cut);
+      const rightWords = wordCount(next, end);
       const left = text.slice(start, cut);
       const right = text.slice(next, Math.min(end, next + 40));
       const pause = breaks.get(next);
@@ -126,10 +133,17 @@ function splitOversizedSentence(
         (pause ?? 0) >= 400 ? 3 :
         /^(?:and|but|so|yet|because|although|while|whereas|however|then|which|when|for example)\b/i.test(right) ? 2 :
         pause !== undefined ? 1 : 0;
-      return [{ cut, next, score }];
+      return [{ cut, next, score, leftWords, rightWords }];
     });
-    const natural = candidates.filter(({ cut, next }) => cut - start >= Math.min(80, Math.floor((limit - start) / 2)) && end > next);
-    const boundary = natural.sort((a, b) => b.score - a.score || b.cut - a.cut)[0] ?? candidates.at(-1);
+    const usable = candidates.filter(({ leftWords, rightWords }) =>
+      remainingWords < 2 * MIN_SPLIT_WORDS || Math.min(leftWords, rightWords) >= MIN_SPLIT_WORDS);
+    const natural = usable
+      .filter(({ cut, score, leftWords }) => score > 0 &&
+        (leftWords >= MAX_CAPTION_WORDS / 2 || cut - start >= Math.min(80, Math.floor((limit - start) / 2))))
+      .sort((a, b) => b.score - a.score || b.cut - a.cut)[0];
+    // Keep up to two extra words when there is no good clause boundary.
+    if (!natural && remainingWords < MAX_CAPTION_WORDS + MIN_SPLIT_WORDS && fitsReadingBudget(start, end)) break;
+    const boundary = natural ?? usable.at(-1) ?? candidates.at(-1);
     // Fall back to character boundaries only for text without usable spaces or
     // clause punctuation (e.g. unpunctuated CJK), preserving surrogate pairs.
     const cut = boundary?.cut ?? limit;
@@ -147,18 +161,23 @@ function normalizeCues(input: CaptionCue[]): CaptionCue[] {
     .sort((left, right) => left.startMs - right.startMs);
 }
 
-function groupCaptionCues(input: CaptionCue[]): CaptionSentence[] {
-  const ordered = normalizeCues(input);
+function groupCaptionCues(
+  ordered: CaptionCue[], preserveCueBoundaries = false, sourceCueIndexes?: Map<string, number>
+): CaptionSentence[] {
   const sentences: CaptionSentence[] = [];
   let block: PositionedCue[] = [];
   let text = "";
 
-  function flushBlock() {
+  function flushBlock(sourceCueIndex?: number) {
     if (!block.length) return;
     const cues = block;
     const breaks = new Map(block.map((cue, index) => [cue.offset, cue.startMs - (block[index - 1]?.endMs ?? cue.startMs)]));
+    const wordStarts = new Set([...text.matchAll(/[\p{L}\p{N}][^\s，；：、—。！？]*/gu)]
+      .map((match) => match.index));
+    const wordCounts = [0];
     const readingUnits = [0];
     for (let i = 0; i < text.length; i++) {
+      wordCounts.push(wordCounts[i]! + Number(wordStarts.has(i)));
       readingUnits.push(readingUnits[i]! + (WIDE_CAPTION_CHARACTER.test(text[i]!) ? 4 : 1));
     }
     const timeAt = (offset: number) => {
@@ -179,37 +198,25 @@ function groupCaptionCues(input: CaptionCue[]): CaptionSentence[] {
     const timedOffsets = new Map(cues.flatMap((cue) =>
       [...cue.timedOffsets ?? []].map(([offset, time]) => [cue.offset + offset, time] as const)
     ));
-    const fits = (start: number, end: number) =>
+    const wordCount = (start: number, end: number) => wordCounts[end]! - wordCounts[start]!;
+    const endTimeAt = (end: number) => timeAt(end + (text[end] === " " && !breaks.has(end + 1) ? 1 : 0));
+    const fitsReadingBudget = (start: number, end: number) =>
       readingUnits[end]! - readingUnits[start]! <= MAX_READING_UNITS &&
-      timeAt(end) - timeAt(start) <= MAX_CAPTION_DURATION_MS;
+      (preserveCueBoundaries || endTimeAt(end) - timeAt(start) <= MAX_CAPTION_DURATION_MS);
     const emit = (start: number, end: number) => {
       const startMs = timeAt(start);
-      const endMs = timeAt(end);
+      const endMs = endTimeAt(end);
       const sentence = { id: `${Math.round(startMs)}-${sentences.length}`, text: text.slice(start, end), startMs, endMs: Math.max(startMs + 1, endMs) };
       captionOffsets.set(sentence, (offset) => timedOffsets.get(start + offset) ?? timeAt(start + offset));
       sentences.push(sentence);
+      if (sourceCueIndex !== undefined) sourceCueIndexes?.set(sentence.id, sourceCueIndex);
     };
-    let captionStart = 0;
-    let captionEnd = 0;
     const appendSentence = (start: number, end: number) => {
       if (start >= end) return;
-      if (!fits(start, end)) {
-        if (captionEnd > captionStart) emit(captionStart, captionEnd);
-        splitOversizedSentence(text, start, end, breaks, fits, emit);
-        captionStart = captionEnd = end;
-        return;
-      }
-      // Preserve complete sentences unless they exceed the hard reading limit.
-      if (captionStart === captionEnd) captionStart = start;
-      if (captionEnd > captionStart &&
-        !fits(captionStart, end)) {
-        emit(captionStart, captionEnd);
-        captionStart = start;
-      }
-      captionEnd = end;
+      splitOversizedSentence(text, start, end, breaks, fitsReadingBudget, wordCount, emit);
     };
     let start = 0;
-    for (const match of text.matchAll(/[.!?。！？]+["”’')\]]*/gu)) {
+    for (const match of text.matchAll(/[.!?。！？]+["”’')\]）】」』》]*/gu)) {
       const end = match.index + match[0].length;
       if (match[0] === "." && isAbbreviation(text, match.index)) continue;
       if (/^[.!?]/.test(match[0]) && end < text.length && text[end] !== " ") continue;
@@ -217,12 +224,11 @@ function groupCaptionCues(input: CaptionCue[]): CaptionSentence[] {
       start = end + (text[end] === " " ? 1 : 0);
     }
     appendSentence(start, text.length);
-    if (captionEnd > captionStart) emit(captionStart, captionEnd);
     block = [];
     text = "";
   }
 
-  for (const cue of collapseRollingCues(ordered)) {
+  for (const [index, cue] of (preserveCueBoundaries ? ordered : collapseRollingCues(ordered)).entries()) {
     const previous = block.at(-1);
     const addition = previous && block.length && cue.startMs < previous.endMs
       ? removeOverlap(previous.text, cue.text)
@@ -236,13 +242,31 @@ function groupCaptionCues(input: CaptionCue[]): CaptionSentence[] {
       .map(([offset, time]) => [offset - removed, time]));
     block.push({ ...cue, text: addition, offset, timedOffsets });
     text += (text ? " " : "") + addition;
+    if (preserveCueBoundaries) flushBlock(index);
   }
   flushBlock();
   return sentences;
 }
 
-export function cuesToSentences(input: CaptionCue[]): CaptionSentence[] {
-  return groupCaptionCues(input);
+export function cuesToSentences(input: CaptionCue[], { preserveCueBoundaries = false } = {}): CaptionSentence[] {
+  return groupCaptionCues(normalizeCues(input), preserveCueBoundaries);
+}
+
+function matchOfficialTranslations(source: CaptionCue[], target: CaptionCue[]): Array<string | undefined> {
+  const candidates = source.map((cue) => target.flatMap((candidate, index) => {
+    const overlap = Math.min(cue.endMs, candidate.endMs) - Math.max(cue.startMs, candidate.startMs);
+    // Allow small timestamp rounding differences and reject partial matches.
+    return Math.abs(cue.startMs - candidate.startMs) <= 100 && Math.abs(cue.endMs - candidate.endMs) <= 100 &&
+      overlap >= 0.9 * Math.max(cue.endMs - cue.startMs, candidate.endMs - candidate.startMs) ? [index] : [];
+  }));
+  const uses = new Map<number, number>();
+  for (const matches of candidates) {
+    for (const index of matches) uses.set(index, (uses.get(index) ?? 0) + 1);
+  }
+  return candidates.map((matches) => {
+    const index = matches[0];
+    return matches.length === 1 && index !== undefined && uses.get(index) === 1 ? target[index]?.text : undefined;
+  });
 }
 
 function json3Cues(body: string): CaptionCue[] | undefined {
@@ -360,34 +384,22 @@ export async function fetchBilingualCaptions(
   const matching = targets.filter((track) => languageFamily(settings.targetLanguage) !== "zh" || /(?:tw|hant|hk)/i.test(track.languageCode) === traditional);
   const target = settings.hideSubtitles || !settings.showChinese || shouldSkipTranslation(source.languageCode, settings) ? undefined :
     matching.find((track) => track.kind !== "asr") ?? matching[0];
-  // When both tracks exist, retain their authored text and timing. Independent
-  // sentence regrouping destroys the original correspondence between tracks.
-  const sentences = target ? sourceCues.map(({ text, startMs, endMs, timedOffsets }, index) => {
-    const sentence = { text, startMs, endMs, id: `${Math.round(startMs)}-${index}` };
-    captionOffsets.set(sentence, (offset) => timedOffsets?.get(offset) ?? startMs + offset / text.length * (endMs - startMs));
-    return sentence;
-  }) : cuesToSentences(sourceCues);
+  // Keep cue boundaries for alignment with the official target track, while
+  // applying the same word and sentence rules within each source cue.
+  const sourceCueIndexes = target ? new Map<string, number>() : undefined;
+  const sentences = groupCaptionCues(sourceCues, Boolean(target), sourceCueIndexes);
   const officialTranslations = new Map<string, string>();
   const result: BilingualCaptions = { sentences, officialTranslations, sourceLanguage: source.languageCode };
-  if (!target) return result;
+  if (!target || !sourceCueIndexes) return result;
   try {
     const translated = normalizeCues(await loadCues(target));
-    const candidates = sentences.map((sentence) => translated.flatMap((candidate, index) => {
-      const overlap = Math.min(sentence.endMs, candidate.endMs) - Math.max(sentence.startMs, candidate.startMs);
-      // Allow small timestamp rounding differences, not partial overlaps or a
-      // target paragraph spanning several source cues. Ambiguity uses translation.
-      return Math.abs(sentence.startMs - candidate.startMs) <= 100 && Math.abs(sentence.endMs - candidate.endMs) <= 100 &&
-        overlap >= 0.9 * Math.max(sentence.endMs - sentence.startMs, candidate.endMs - candidate.startMs) ? [index] : [];
-    }));
-    const uses = new Map<number, number>();
-    for (const matches of candidates) {
-      for (const index of matches) uses.set(index, (uses.get(index) ?? 0) + 1);
-    }
-    for (const [index, matches] of candidates.entries()) {
-      const targetIndex = matches[0];
-      if (matches.length === 1 && targetIndex !== undefined && uses.get(targetIndex) === 1) {
-        officialTranslations.set(sentences[index]!.id, translated[targetIndex]!.text);
-      }
+    const bySentence = matchOfficialTranslations(sentences, translated);
+    const bySourceCue = matchOfficialTranslations(sourceCues, translated);
+    for (const [index, sentence] of sentences.entries()) {
+      const sourceCueIndex = sourceCueIndexes.get(sentence.id);
+      // An authored translation can stay visible across the split source cue.
+      const translation = bySentence[index] ?? (sourceCueIndex === undefined ? undefined : bySourceCue[sourceCueIndex]);
+      if (translation) officialTranslations.set(sentence.id, translation);
     }
   } catch {
     // Missing/unreadable official translations fall through to the configured service.

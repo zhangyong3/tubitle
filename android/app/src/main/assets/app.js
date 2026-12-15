@@ -547,7 +547,7 @@ function watch(id, title, channel = "", details = {}) {
     id,
     title: title || "YouTube 视频",
     channel,
-    cues: read("captions:" + id, []),
+    cues: TubitlePanel.splitImportedCaptions(read("captions:" + id, [])),
     captionState: "loading",
     mode: ["bilingual", "source", "hidden"].includes(savedMode) ? savedMode : "bilingual",
     pdfRecords: new Map(),
@@ -1189,7 +1189,7 @@ function parseCaptions(text) {
         text: parts.join(" "),
       });
   }
-  return cues.sort((a, b) => a.start - b.start);
+  return TubitlePanel.splitImportedCaptions(cues);
 }
 
 function syncPlayerCaptions() {
@@ -1335,6 +1335,9 @@ function watchStage(lesson, stage, area, overlay, surface, actions) {
     if (overlay.hidden || !area.clientWidth || !area.clientHeight) return;
     const width = area.clientWidth;
     const height = area.clientHeight;
+    overlay.style.setProperty("--video-caption-height", height + "px");
+    const text = lesson.overlay.text;
+    surface.classList.toggle("scrollable", text.scrollHeight > text.clientHeight);
     const halfWidth = Math.min(width / 2, overlay.offsetWidth / 2 + 4);
     const halfHeight = Math.min(height / 2, overlay.offsetHeight / 2 + 4);
     overlay.style.left = clamp(anchor.x * width, halfWidth, width - halfWidth) + "px";
@@ -1357,6 +1360,7 @@ function watchStage(lesson, stage, area, overlay, surface, actions) {
   }
   surface.addEventListener("pointerdown", (event) => {
     if (!event.isPrimary || event.button !== 0 || event.target.closest(".video-subtitle-wand")) return;
+    if (surface.classList.contains("scrollable") && lesson.overlay.text.contains(event.target)) return;
     const bounds = overlay.getBoundingClientRect();
     lastDrag = -Infinity;
     drag = { id: event.pointerId, x: event.clientX, y: event.clientY,
@@ -1429,13 +1433,15 @@ function renderWatch() {
     if (cue && video === lesson) void openAnalysis(cue);
   });
   wand.classList.add("video-subtitle-wand");
-  surface.append(original, translation, wand);
+  const text = node("div", null, "video-subtitle-text");
+  text.append(original, translation);
+  surface.append(text, wand);
   overlay.append(surface);
   area.append(mountPlayer(lesson.id, 0, lesson.autoplay, true), overlay);
   addPlayerBack(area);
   stage.append(area);
   main.append(stage);
-  lesson.overlay = { root: overlay, original, translation };
+  lesson.overlay = { root: overlay, text, original, translation };
   const details = node("section", null, "watch-details");
   const title = node("h1", null, "watch-title");
   const logo = node("img", null, "watch-channel-logo");
@@ -1964,6 +1970,7 @@ function renderVideoSubtitles() {
   if (overlay.cue !== cue) {
     overlay.cue = cue;
     overlay.original.replaceChildren(...cueWords(cue));
+    overlay.text.scrollTop = 0;
   }
   const translated = video.mode === "bilingual" ? translationFor(cue, activeCue) : "";
   overlay.translation.hidden = !translated;

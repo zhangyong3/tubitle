@@ -61,9 +61,9 @@ describe("cuesToSentences", () => {
     expect(result.at(-1)?.endMs).toBe(153000);
   });
 
-  it("packs short complete sentences within the time budget", () => {
+  it("keeps short complete sentences separate even within a single cue", () => {
     const result = cuesToSentences([{ text: "Hello there. Welcome back! Let's begin.", startMs: 0, endMs: 3000 }]);
-    expect(result.map((item) => item.text)).toEqual(["Hello there. Welcome back! Let's begin."]);
+    expect(result.map((item) => item.text)).toEqual(["Hello there.", "Welcome back!", "Let's begin."]);
   });
 
   it("splits even unpunctuated fragments at a long pause", () => {
@@ -80,7 +80,7 @@ describe("cuesToSentences", () => {
       { text: "a test.", startMs: 900, endMs: 1800 },
       { text: "It works!", startMs: 1900, endMs: 3000 }
     ]);
-    expect(result.map((item) => item.text)).toEqual(["This is a test. It works!"]);
+    expect(result.map((item) => item.text)).toEqual(["This is a test.", "It works!"]);
   });
 
   it("keeps titles and decimals within the sentence, including across cues", () => {
@@ -88,13 +88,14 @@ describe("cuesToSentences", () => {
       { text: "I asked Dr.", startMs: 0, endMs: 900 },
       { text: "Chen about version 3.5. It works.", startMs: 900, endMs: 2700 }
     ]);
-    expect(result.map((item) => item.text)).toEqual(["I asked Dr. Chen about version 3.5. It works."]);
+    expect(result.map((item) => item.text)).toEqual(["I asked Dr. Chen about version 3.5.", "It works."]);
   });
 
-  it("keeps a long single sentence intact without losing words", () => {
+  it("splits a long sentence under 200 characters without dropping words", () => {
     const text = "We started walking through the quiet forest, and after we passed several streams and steep hills we found a small cabin, but nobody was home so we continued toward the lake where we planned to rest.";
     const result = cuesToSentences([{ text, startMs: 2000, endMs: 8000 }]);
-    expect(result).toHaveLength(1);
+    expect(result.length).toBeGreaterThan(1);
+    expect(result.every(({ text }) => text.split(" ").length <= 20)).toBe(true);
     expect(result.map((item) => item.text).join(" ")).toBe(text);
     expect(result[0]?.startMs).toBe(2000);
     expect(result.at(-1)?.endMs).toBe(8000);
@@ -108,19 +109,31 @@ describe("cuesToSentences", () => {
     expect(result.map((item) => item.text)).toEqual(["First sentence.", "Second sentence."]);
   });
 
-  it("merges complete Chinese sentences when they fit the time and reading budgets", () => {
+  it("keeps complete Chinese sentences separate without intervening spaces", () => {
     const text = "短句。下一句。最后一句！";
     const result = cuesToSentences([{ text, startMs: 0, endMs: 6000 }]);
-    expect(result.map((item) => item.text)).toEqual([text]);
+    expect(result.map((item) => item.text)).toEqual(["短句。", "下一句。", "最后一句！"]);
   });
 
-  it("keeps unpunctuated fragments below 200 characters intact", () => {
-    const text = "an unfinished sentence ".repeat(8).trim();
+  it("keeps an unfinished caption with exactly twenty words intact", () => {
+    const text = "a quiet day ".repeat(6) + "at home";
     expect(cuesToSentences([{ text, startMs: 0, endMs: 6000 }]).map((item) => item.text)).toEqual([text]);
   });
 
+  it.each(["today.", "right now."])("allows a short overflow to keep the ending %s with its sentence", (ending) => {
+    const text = "I hope we can all make it to the park in time to watch the sun go down together again " + ending;
+    expect(cuesToSentences([{ text, startMs: 0, endMs: 6000 }]).map((item) => item.text)).toEqual([text]);
+  });
+
+  it("skips a comma that would leave a two-word fragment", () => {
+    const first = "Of course, we all wanted to see the show that night";
+    const second = "we did our best to get there before it started.";
+    const result = cuesToSentences([{ text: `${first}, ${second}`, startMs: 0, endMs: 6000 }]);
+    expect(result.map((item) => item.text)).toEqual([`${first},`, second]);
+  });
+
   it("preserves exactly 200 characters and splits only above that limit", () => {
-    const text = "word ".repeat(39) + "end!.";
+    const text = "abcdefghij ".repeat(18) + "a.";
     expect(text).toHaveLength(200);
     expect(cuesToSentences([{ text, startMs: 0, endMs: 5000 }]).map((item) => item.text)).toEqual([text]);
     const longer = text.slice(0, -1) + "x.";
@@ -202,15 +215,15 @@ describe("cuesToSentences", () => {
       { text: "Second.", startMs: 3000, endMs: 4000 },
       { text: "First.", startMs: 1000, endMs: 2000 }
     ]);
-    expect(result.map((item) => item.text)).toEqual(["First. Second."]);
-    expect(result.map((item) => item.startMs)).toEqual([1000]);
+    expect(result.map((item) => item.text)).toEqual(["First.", "Second."]);
+    expect(result.map((item) => item.startMs)).toEqual([1000, 3000]);
   });
 
-  it("keeps packed sentences inside the source cue timeline", () => {
+  it("keeps individual sentences inside the source cue timeline", () => {
     const result = cuesToSentences([
       { text: "A. B. C. D.", startMs: 1000, endMs: 1200 }
     ]);
-    expect(result).toHaveLength(1);
+    expect(result).toHaveLength(4);
     expect(result.every((item) => item.endMs <= 1200 && item.endMs > item.startMs)).toBe(true);
   });
 
@@ -248,7 +261,7 @@ describe("cuesToSentences", () => {
       "https://www.youtube.com/api/timedtext?v=test&signature=signed",
       { credentials: "include" }
     );
-    expect(result.map((item) => item.text)).toEqual(["Welcome & hello. Let's go!"]);
+    expect(result.map((item) => item.text)).toEqual(["Welcome & hello.", "Let's go!"]);
   });
 });
 
@@ -371,27 +384,38 @@ describe("official bilingual alignment", () => {
     return fetchBilingualCaptions(tracks, { ...DEFAULT_SETTINGS, targetLanguage: "zh" });
   }
 
-  it("preserves both official tracks' cue boundaries without sentence regrouping", async () => {
+  it("keeps the official translation across sentences split from the same source cue", async () => {
     const result = await load([
       { text: "第一句。另一句短句。", startMs: 0, endMs: 1000 },
       { text: "下一句。", startMs: 1000, endMs: 2000 }
     ]);
-    expect(result.sentences.map(({ text, startMs, endMs }) => ({ text, startMs, endMs }))).toEqual(source);
-    expect(result.sentences.map((cue) => result.officialTranslations.get(cue.id))).toEqual(["第一句。另一句短句。", "下一句。"]);
+    expect(result.sentences.map(({ text }) => text)).toEqual(["First sentence.", "Another short sentence.", "Next sentence."]);
+    expect(result.sentences.map((cue) => result.officialTranslations.get(cue.id)))
+      .toEqual(["第一句。另一句短句。", "第一句。另一句短句。", "下一句。"]);
+  });
+
+  it("uses individual official translations when their timing matches the split sentences", async () => {
+    const result = await load([
+      { text: "第一句。", startMs: 0, endMs: 410 },
+      { text: "另一句短句。", startMs: 410, endMs: 1000 },
+      { text: "下一句。", startMs: 1000, endMs: 2000 }
+    ]);
+    expect(result.sentences.map((cue) => result.officialTranslations.get(cue.id)))
+      .toEqual(["第一句。", "另一句短句。", "下一句。"]);
   });
 
   it("rejects a broad target cue spanning several source cues", async () => {
     const result = await load([{ text: "第一句。另一句短句。下一句。", startMs: 0, endMs: 2000 }]);
     expect(result.officialTranslations.size).toBe(0);
-    expect(result.sentences).toHaveLength(2);
+    expect(result.sentences).toHaveLength(3);
   });
 
   it("keeps a reliable pair and rejects a neighbouring pair with different timing", async () => {
     const result = await load([
-      { text: "第一句。另一句短句。", startMs: 0, endMs: 1000 },
+      { text: "第一句。", startMs: 0, endMs: 1000 },
       { text: "其他时段的内容。", startMs: 1400, endMs: 3000 }
-    ]);
-    expect(result.sentences.map((cue) => result.officialTranslations.get(cue.id))).toEqual(["第一句。另一句短句。", undefined]);
+    ], [{ ...source[0]!, text: "First sentence." }, source[1]!]);
+    expect(result.sentences.map((cue) => result.officialTranslations.get(cue.id))).toEqual(["第一句。", undefined]);
   });
 
   it("accepts small timing roundoff without importing adjacent cues", async () => {
@@ -399,7 +423,8 @@ describe("official bilingual alignment", () => {
       { text: "第一句。另一句短句。", startMs: 20, endMs: 980 },
       { text: "下一句。", startMs: 1020, endMs: 1980 }
     ]);
-    expect(result.sentences.map((cue) => result.officialTranslations.get(cue.id))).toEqual(["第一句。另一句短句。", "下一句。"]);
+    expect(result.sentences.map((cue) => result.officialTranslations.get(cue.id)))
+      .toEqual(["第一句。另一句短句。", "第一句。另一句短句。", "下一句。"]);
   });
 
   it("never reuses one target cue for multiple competing source cues", async () => {
@@ -410,12 +435,14 @@ describe("official bilingual alignment", () => {
     expect(result.officialTranslations.size).toBe(0);
   });
 
-  it("preserves an official cue longer than 200 characters when both tracks exist", async () => {
-    const text = "An official caption with original timing ".repeat(8).trim();
+  it("applies the word limit even when both official tracks exist", async () => {
+    const text = "all of us ".repeat(9).trim();
     const result = await load([{ text: "完整的官方译文。", startMs: 0, endMs: 5000 }], [{ text, startMs: 0, endMs: 5000 }]);
-    expect(result.sentences).toHaveLength(1);
-    expect(result.sentences[0]?.text).toBe(text);
-    expect([...result.officialTranslations.values()]).toEqual(["完整的官方译文。"]);
+    expect(result.sentences).toHaveLength(2);
+    expect(result.sentences.every(({ text }) => text.split(" ").length <= 20)).toBe(true);
+    expect(result.sentences.map((cue) => cue.text).join(" ")).toBe(text);
+    expect(result.sentences.map((cue) => result.officialTranslations.get(cue.id)))
+      .toEqual(["完整的官方译文。", "完整的官方译文。"]);
   });
 
   it("rejects ambiguous duplicate target cues", async () => {

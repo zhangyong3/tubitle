@@ -17,6 +17,18 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         self.window = window
         window.makeKeyAndVisible()
     }
+
+    @available(iOS 27.0, *)
+    func supportedInterfaceOrientations(for windowScene: UIWindowScene) -> UIInterfaceOrientationMask {
+        guard windowScene.traitCollection.userInterfaceIdiom == .pad else { return .allButUpsideDown }
+        guard window?.windowScene === windowScene,
+              let controller = window?.rootViewController else { return .all }
+        return controller.supportedInterfaceOrientations
+    }
+
+    func sceneDidBecomeActive(_ scene: UIScene) {
+        (window?.rootViewController as? TubitleViewController)?.restorePlayerOrientation()
+    }
 }
 
 enum MobileAssets {
@@ -134,6 +146,11 @@ final class TubitleViewController: UIViewController, WKNavigationDelegate, WKUID
         if active { requestPlayerOrientation(.portrait) }
     }
 
+    func restorePlayerOrientation() {
+        guard isPad, playerPageActive else { return }
+        requestPlayerOrientation(playerFullscreen ? .landscape : .portrait)
+    }
+
     private func requestPlayerOrientation(_ orientations: UIInterfaceOrientationMask) {
         view.window?.windowScene?.requestGeometryUpdate(.iOS(interfaceOrientations: orientations)) { error in
             NSLog("Tubitle playback orientation request failed: %@", error.localizedDescription)
@@ -141,7 +158,8 @@ final class TubitleViewController: UIViewController, WKNavigationDelegate, WKUID
     }
 
     func setPlayerFullscreen(_ active: Bool) {
-        guard playerFullscreen != active, let scene = view.window?.windowScene else { return }
+        guard playerFullscreen != active, !active || !isPad || playerPageActive,
+              let scene = view.window?.windowScene else { return }
         if active && !isPad {
             let orientation: UIInterfaceOrientation
             if #available(iOS 26.0, *) {
@@ -180,7 +198,11 @@ final class TubitleViewController: UIViewController, WKNavigationDelegate, WKUID
             showUnavailable()
             return
         }
-        web.loadSimulatedRequest(URLRequest(url: Self.start), responseHTML: html)
+        let page = isPad ? html.replacingOccurrences(
+            of: "width=device-width,initial-scale=1,viewport-fit=cover",
+            with: "width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"
+        ) : html
+        web.loadSimulatedRequest(URLRequest(url: Self.start), responseHTML: page)
     }
 
     private func showUnavailable() {

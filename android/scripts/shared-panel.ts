@@ -1,4 +1,5 @@
 import { selectDictionaryDirectoryFiles } from "../../extension/src/shared/dictionary-directory";
+import { cuesToSentences } from "../../extension/src/content/captions";
 export { parseCustomDictionaryUrl, customDictionaryUrl } from "../../extension/src/shared/custom-dictionaries";
 export { parseFreeDictionary, wiktionaryEntryUrl } from "../../extension/src/shared/free-dictionary";
 export { androidLanguages, androidQuantity, androidStudyLanguages, resolveAndroidLanguage, translateAndroidLabel } from "./study-languages";
@@ -20,6 +21,19 @@ import {
   getOfflineDictionaryCssFile,
   replaceOfflineDictionaryBundle,
 } from "../../extension/src/shared/offline-dictionary";
+
+export function splitImportedCaptions(cues: ReadonlyArray<{ start: number; end: number; text: string }>) {
+  const sentences = cuesToSentences(cues.map(({ start, end, text }) => ({
+    startMs: start * 1000,
+    endMs: end * 1000,
+    text,
+  })), { preserveCueBoundaries: true });
+  return sentences.map(({ startMs, endMs, text }) => ({
+    start: startMs / 1000,
+    end: endMs / 1000,
+    text,
+  }));
+}
 
 let main: Promise<InstanceType<typeof Mdict>> | undefined;
 let resources: Promise<InstanceType<typeof Mdict>[]> | undefined;

@@ -683,19 +683,22 @@ button.study-profile:hover{border-color:#d8c6ec}
 }
 .video-subtitle-surface.dragging,
 .video-subtitle-surface.dragging .word { cursor: grabbing; }
+.video-subtitle-text {
+  max-height: calc(var(--video-caption-height, 100dvh) - 15px);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.video-subtitle-surface.scrollable { touch-action: auto; }
+.video-subtitle-surface.scrollable .video-subtitle-text { touch-action: pan-y; cursor: auto; }
 .video-subtitle-original,
 .video-subtitle-translation {
   text-shadow: 0 1px 3px #000;
   overflow-wrap: anywhere;
-  display: -webkit-box;
-  overflow: hidden;
-  touch-action: none;
-  -webkit-box-orient: vertical;
   font-size: inherit;
   line-height: 1.28;
 }
-.video-subtitle-original { -webkit-line-clamp: 3; color: #fff; font-weight: 680; }
-.video-subtitle-translation { -webkit-line-clamp: 2; color: #ffe58f; margin-top: 1px; }
+.video-subtitle-original { color: #fff; font-weight: 680; }
+.video-subtitle-translation { color: #ffe58f; margin-top: 1px; }
 .video-subtitle-translation[hidden] { display: none; }
 .video-subtitle-original .word,
 .comment-text .word {
@@ -709,12 +712,12 @@ button.study-profile:hover{border-color:#d8c6ec}
   font: inherit;
   vertical-align: baseline;
 }
+.video-subtitle-original .word { max-width: 100%; }
 .video-subtitle-original .word:is(:focus-visible, :active, .selected-word) {
   background: #7252b6;
   outline: 0;
   color: #fff;
 }
-.video-subtitle-original .word { touch-action: none; }
 .video-subtitle-wand.icon-button {
   position: absolute;
   inset-inline-end: 0;
@@ -942,8 +945,27 @@ button.study-profile:hover{border-color:#d8c6ec}
 }
 .ios-ipad .subscriptions .feed {
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+  align-items: start;
 }
 .ios-ipad .subscriptions .feed > .message { grid-column: 1 / -1; }
+.ios-ipad .subscriptions .video-cover {
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-radius: 10px;
+}
+.ios-ipad .subscriptions .thumbnail {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.ios-ipad .subscriptions .video-card strong {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  min-height: 2.5em;
+}
 .ios-ipad #main.view-detail {
   width: 100%;
   max-width: 980px;
@@ -961,9 +983,5 @@ button.study-profile:hover{border-color:#d8c6ec}
 .ios-ipad #main.view-watch {
   width: 100%;
   max-width: 824px;
-  margin-inline: auto;
-}
-.ios-ipad .watch-player-stage:not(.watch-stage-expanded) .watch-player-area {
-  width: min(100%, 85.333dvh);
   margin-inline: auto;
 }
