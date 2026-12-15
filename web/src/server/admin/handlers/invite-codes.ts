@@ -5,14 +5,21 @@ import {
   eq,
   gte,
   inArray,
+  isNull,
   or,
   sql,
   type SQL,
 } from 'drizzle-orm';
 
 import { db } from '@/core/db';
-import { inviteCode, user, userInvite } from '@/config/db/schema';
 import {
+  betaRedemption,
+  inviteCode,
+  user,
+  userInvite,
+} from '@/config/db/schema';
+import {
+  createBetaCodes,
   createInviteCode,
   createInviteCodesBatch,
   deleteInviteCode,
@@ -50,6 +57,14 @@ export async function GET({ request, actor }: AdminHandlerContext) {
           inArray(
             inviteCode.id,
             db()
+              .select({ id: betaRedemption.inviteCodeId })
+              .from(betaRedemption)
+              .innerJoin(user, eq(user.id, betaRedemption.userId))
+              .where(redeemedBy)
+          ),
+          inArray(
+            inviteCode.id,
+            db()
               .select({ id: userInvite.inviteCodeId })
               .from(userInvite)
               .innerJoin(user, eq(user.id, userInvite.userId))
@@ -59,6 +74,7 @@ export async function GET({ request, actor }: AdminHandlerContext) {
       );
     }
     if (status === 'available') {
+      conditions.push(isNull(inviteCode.disabledAt));
       conditions.push(sql`${inviteCode.usedCount} < ${inviteCode.maxUses}`);
       conditions.push(
         or(
@@ -130,6 +146,29 @@ export async function POST({ request, actor }: AdminHandlerContext) {
   } catch (error: any) {
     return respErr(error.message || 'Internal error');
   }
+}
+
+export async function createBeta({ request, actor }: AdminHandlerContext) {
+  const body = (await request.json()) as {
+    count: number;
+    maxUses: number;
+    trialDays: number;
+    bonusCredits: number;
+    note?: string;
+    expiresAt: string;
+  };
+  const expiresAt = new Date(body.expiresAt);
+  if (!Number.isFinite(+expiresAt) || +expiresAt <= Date.now())
+    return respErr('Expiry must be in the future', { status: 400 });
+
+  return respData(
+    await createBetaCodes({
+      ...body,
+      expiresAt,
+      note: body.note ?? '',
+      createdBy: actor.userId,
+    })
+  );
 }
 
 export async function DELETE({ request, actor }: AdminHandlerContext) {

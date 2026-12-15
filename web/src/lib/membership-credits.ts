@@ -1,7 +1,6 @@
 import { createHash } from 'node:crypto';
-import { and, count, eq, gte, like, lt, sql } from 'drizzle-orm';
+import { and, count, eq, gt, gte, like, lt, or, sql } from 'drizzle-orm';
 
-import { envConfigs } from '@/config';
 import { db } from '@/core/db';
 import {
   atomic,
@@ -9,6 +8,7 @@ import {
   guard,
   type AtomicStep,
 } from '@/core/db/atomic';
+import { envConfigs } from '@/config';
 import { credit, user } from '@/config/db/schema';
 import {
   MEMBERSHIP_CREDIT_COSTS,
@@ -23,7 +23,10 @@ import {
   planRevoke,
 } from '@/modules/credits/service';
 import { creditVideoMetadata, type CreditVideo } from '@/lib/credit-video';
-import { activeProSubscription } from '@/lib/learning-plan';
+import {
+  activeBetaRedemption,
+  activeProSubscription,
+} from '@/lib/learning-plan';
 import { membershipCreditPeriod } from '@/lib/membership-credit-period';
 import { normalizeQuotaTimeZone, quotaDayWindow } from '@/lib/quota-timezone';
 
@@ -64,7 +67,10 @@ function podcastCharges(userId: string, grantId: string) {
     eq(credit.transactionType, CreditTransactionType.CONSUME),
     eq(credit.transactionScene, 'podcast'),
     eq(credit.status, CreditStatus.ACTIVE),
-    referencesGrant
+    or(
+      referencesGrant,
+      eq(credit.metadata, JSON.stringify({ membershipGrantId: grantId }))
+    )
   );
 }
 
@@ -104,11 +110,14 @@ export async function getMembershipCredits(userId: string, now = new Date()) {
     .where(eq(user.id, userId));
   if (!account) throw new Error('Membership account not found');
 
-  const subscription = await activeProSubscription(userId, now);
-  const plan: keyof typeof MONTHLY_MEMBERSHIP_CREDITS = subscription
-    ? 'pro'
-    : 'free';
-  const anchor = subscription?.createdAt ?? account.createdAt;
+  const [subscription, beta] = await Promise.all([
+    activeProSubscription(userId, now),
+    activeBetaRedemption(userId, now),
+  ]);
+  const plan: keyof typeof MONTHLY_MEMBERSHIP_CREDITS =
+    subscription || beta ? 'pro' : 'free';
+  const anchor =
+    subscription?.createdAt ?? beta?.redeemedAt ?? account.createdAt;
   const period = membershipCreditPeriod(
     anchor,
     now,
@@ -117,13 +126,15 @@ export async function getMembershipCredits(userId: string, now = new Date()) {
   const expiresAt = new Date(
     Math.min(
       period.end.getTime(),
-      subscription?.currentPeriodEnd?.getTime() ?? Infinity
+      subscription?.currentPeriodEnd?.getTime() ??
+        beta?.proEndsAt.getTime() ??
+        Infinity
     )
   );
   const allowance = MONTHLY_MEMBERSHIP_CREDITS[plan];
   const grantId = membershipCreditId([
     userId,
-    subscription?.id ?? 'free',
+    subscription?.id ?? beta?.grantId ?? 'free',
     period.start.toISOString(),
   ]);
   const read = async () => {
@@ -173,6 +184,19 @@ export async function getMembershipCredits(userId: string, now = new Date()) {
         and(eq(credit.id, grantId), eq(credit.expiresAt, current.expiresAt))
       );
   }
+  const bonusGrantId = beta && beta.bonusCredits > 0 ? beta.grantId : undefined;
+  const [bonus] = bonusGrantId
+    ? await db()
+        .select({ remaining: credit.remainingCredits })
+        .from(credit)
+        .where(
+          and(
+            eq(credit.id, bonusGrantId),
+            eq(credit.status, CreditStatus.ACTIVE),
+            gt(credit.expiresAt, now)
+          )
+        )
+    : [];
   return {
     plan,
     timeZone: normalizeQuotaTimeZone(account.timeZone),
@@ -180,13 +204,17 @@ export async function getMembershipCredits(userId: string, now = new Date()) {
     allowance,
     resetsAt: expiresAt.toISOString(),
     subscription,
+    betaEndsAt: beta?.proEndsAt ?? null,
+    bonusGrantId,
     renewalNotice:
       current?.status === CreditStatus.ACTIVE &&
       +period.start > +anchor &&
       current.metadata !== 'membership_reset_seen'
         ? { grantId, allowance }
         : null,
-    balance: current?.status === CreditStatus.ACTIVE ? current.remaining : 0,
+    balance:
+      (current?.status === CreditStatus.ACTIVE ? current.remaining : 0) +
+      (bonus?.remaining ?? 0),
   };
 }
 
@@ -256,8 +284,12 @@ export async function withMembershipCharge(params: {
           : MEMBERSHIP_CREDIT_COSTS[action],
       scene: action,
       description: descriptions[action],
-      metadata: creditVideoMetadata(params.videos),
+      metadata:
+        action === 'podcast'
+          ? JSON.stringify({ membershipGrantId: membership.grantId })
+          : creditVideoMetadata(params.videos),
       grantId: membership.grantId,
+      bonusGrantId: membership.bonusGrantId,
       consumeId: id,
       now,
     });

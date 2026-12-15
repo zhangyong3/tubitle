@@ -677,6 +677,9 @@ export const inviteCode = table(
   {
     id: text('id').primaryKey(),
     code: text('code').notNull().unique(),
+    purpose: text('purpose').notNull().default('registration'),
+    bonusCredits: integer('bonus_credits').notNull().default(0),
+    disabledAt: timestamp('disabled_at'),
     maxUses: integer('max_uses').notNull().default(1),
     usedCount: integer('used_count').notNull().default(0),
     trialDays: integer('trial_days').notNull().default(15),
@@ -705,6 +708,24 @@ export const userInvite = table(
     index('idx_user_invite_user').on(t.userId),
     index('idx_user_invite_code').on(t.inviteCodeId),
   ]
+);
+
+// The account primary key enforces one beta redemption across all codes.
+export const betaRedemption = table(
+  'beta_redemption',
+  {
+    userId: text('user_id')
+      .primaryKey()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    inviteCodeId: text('invite_code_id')
+      .notNull()
+      .references(() => inviteCode.id),
+    grantId: text('grant_id').notNull(),
+    bonusCredits: integer('bonus_credits').notNull(),
+    redeemedAt: timestamp('redeemed_at').notNull(),
+    proEndsAt: timestamp('pro_ends_at').notNull(),
+  },
+  (t) => [index('idx_beta_redemption_code').on(t.inviteCodeId)]
 );
 
 export type InviteCode = typeof inviteCode.$inferSelect;

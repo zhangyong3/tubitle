@@ -22,6 +22,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 
 type Membership = {
   plan: 'free' | 'pro';
@@ -29,6 +31,7 @@ type Membership = {
   libraryDaily: number | null;
   libraryTotal: number | null;
   checkoutAvailable: boolean;
+  betaEndsAt: string | null;
   subscription: {
     status: string;
     currentPeriodEnd: string;
@@ -38,6 +41,7 @@ type Membership = {
 
 function MembershipPage() {
   const [cancelOpen, setCancelOpen] = useState(false);
+  const [betaCode, setBetaCode] = useState('');
   const queryClient = useQueryClient();
   const query = useQuery({
     queryKey: ['membership'],
@@ -70,7 +74,35 @@ function MembershipPage() {
     },
     onError: () => toast.error(m['settings.billing.cancel_failed']()),
   });
+  const redeem = useMutation({
+    mutationFn: (code: string) =>
+      apiPost<{ proEndsAt: string; bonusCredits: number }>(
+        '/api/invite-codes/redeem-beta',
+        { code }
+      ),
+    onSuccess: () => {
+      setBetaCode('');
+      queryClient.invalidateQueries({ queryKey: ['membership'] });
+      queryClient.invalidateQueries({ queryKey: ['user-credits'] });
+      toast.success(m['tubitle.membership.beta_redeemed']());
+    },
+    onError: (error: Error) => {
+      const messages: Record<string, () => string> = {
+        INVALID_BETA_CODE: m['tubitle.membership.beta_invalid'],
+        BETA_CODE_EXPIRED: m['tubitle.membership.beta_expired'],
+        BETA_CODE_EXHAUSTED: m['tubitle.membership.beta_exhausted'],
+        BETA_ALREADY_REDEEMED: m['tubitle.membership.beta_used'],
+        BETA_ACTIVE_PRO: m['tubitle.membership.beta_active_pro'],
+      };
+      toast.error(
+        (messages[error.message] ?? m['tubitle.membership.beta_failed'])()
+      );
+    },
+  });
   const member = query.data;
+  const memberDate = new Intl.DateTimeFormat(getLocale(), {
+    dateStyle: 'medium',
+  });
   const price = new Intl.NumberFormat(getLocale(), {
     style: 'currency',
     currency: 'USD',
@@ -104,13 +136,22 @@ function MembershipPage() {
                     {member.subscription.status === 'pending_cancel'
                       ? m['tubitle.membership.expires']()
                       : m['tubitle.membership.paidThrough']()}{' '}
-                    {new Intl.DateTimeFormat(getLocale(), {
-                      dateStyle: 'medium',
-                    }).format(new Date(member.subscription.currentPeriodEnd))}
+                    {memberDate.format(
+                      new Date(member.subscription.currentPeriodEnd)
+                    )}
+                  </p>
+                )}
+                {!member.subscription && member.betaEndsAt && (
+                  <p>
+                    {m['tubitle.membership.beta_until']({
+                      date: memberDate.format(new Date(member.betaEndsAt)),
+                    })}
                   </p>
                 )}
                 <ul className="list-disc space-y-2 pl-5">
-                  {member.plan !== 'pro' && <li>{m['tubitle.pricing.freeSubtitle']()}</li>}
+                  {member.plan !== 'pro' && (
+                    <li>{m['tubitle.pricing.freeSubtitle']()}</li>
+                  )}
                   <li>
                     {member.analysisDaily === null
                       ? m['tubitle.pricing.pro1']()
@@ -153,6 +194,46 @@ function MembershipPage() {
                 )}
               </CardContent>
             </Card>
+            {member.plan === 'free' && (
+              <Card>
+                <CardHeader>
+                  <CardTitle>{m['tubitle.membership.beta_title']()}</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <form
+                    className="space-y-3"
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      if (betaCode.trim() && !redeem.isPending)
+                        redeem.mutate(betaCode.trim());
+                    }}
+                  >
+                    <Label htmlFor="beta-code">
+                      {m['tubitle.membership.beta_label']()}
+                    </Label>
+                    <div className="flex flex-wrap gap-2">
+                      <Input
+                        id="beta-code"
+                        className="w-full sm:max-w-64"
+                        autoComplete="off"
+                        autoCapitalize="characters"
+                        spellCheck={false}
+                        maxLength={24}
+                        required
+                        value={betaCode}
+                        onChange={(event) => setBetaCode(event.target.value)}
+                      />
+                      <Button
+                        type="submit"
+                        disabled={!betaCode.trim() || redeem.isPending}
+                      >
+                        {m['tubitle.membership.beta_submit']()}
+                      </Button>
+                    </div>
+                  </form>
+                </CardContent>
+              </Card>
+            )}
             {member.plan === 'free' && (
               <Card>
                 <CardHeader>

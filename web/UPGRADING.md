@@ -574,3 +574,9 @@ Apply the additive `20261213_channel_subscriptions.sql` migration for the
 deployment's database dialect before releasing the new channel subscriptions
 API. The Android app uploads the existing on-device subscriptions when the user
 first signs in and keeps its local video cache separate from the account list.
+
+## Beta redemption codes
+
+Apply `migrations/<dialect>/20261215_beta_invite_codes.sql` before updating the web app. For Cloudflare D1, use the SQLite migration. Existing invite codes are marked as registration invites by default.
+
+Super administrators can create beta codes from the Invite Codes page. For delegated roles, register the new `admin.beta_codes.create` permission using the RBAC seed on a fresh installation or add it through the permissions admin on an existing installation. Assign it to the intended roles with access to the Invite Codes page.

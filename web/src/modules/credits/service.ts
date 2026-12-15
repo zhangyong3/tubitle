@@ -72,7 +72,8 @@ export function calculateCreditExpirationTime(params: {
 function validCreditConditions(
   userId: string,
   now = new Date(),
-  grantId?: string
+  grantId?: string,
+  bonusGrantId?: string
 ) {
   return and(
     eq(credit.userId, userId),
@@ -80,7 +81,7 @@ function validCreditConditions(
     eq(credit.status, CreditStatus.ACTIVE),
     gt(credit.remainingCredits, 0),
     grantId
-      ? eq(credit.id, grantId)
+      ? inArray(credit.id, bonusGrantId ? [grantId, bonusGrantId] : [grantId])
       : or(
           isNull(credit.transactionScene),
           ne(credit.transactionScene, CreditTransactionScene.MEMBERSHIP_MONTH)
@@ -167,6 +168,7 @@ export async function planConsume(params: {
   description?: string;
   metadata?: string;
   grantId?: string;
+  bonusGrantId?: string;
   consumeId?: string;
   now?: Date;
 }): Promise<{
@@ -188,7 +190,14 @@ export async function planConsume(params: {
   const grants: (typeof credit.$inferSelect)[] = await db()
     .select()
     .from(credit)
-    .where(validCreditConditions(userId, params.now, params.grantId))
+    .where(
+      validCreditConditions(
+        userId,
+        params.now,
+        params.grantId,
+        params.bonusGrantId
+      )
+    )
     .orderBy(asc(credit.expiresAt))
     .limit(10_000);
 
@@ -233,17 +242,23 @@ export async function planConsume(params: {
   return {
     consumedCredit,
     steps: (q) => [
-      params.grantId &&
-        guard({
-          table: credit,
-          column: 'userId',
-          where: eq(credit.id, params.grantId),
-          require: and(
-            eq(credit.status, CreditStatus.ACTIVE),
-            gt(credit.expiresAt, params.now ?? new Date())
-          )!,
-          message: 'Insufficient credits',
-        }),
+      ...[params.grantId, params.bonusGrantId]
+        .filter(
+          (id): id is string =>
+            !!id && consumedItems.some((item) => item.creditId === id)
+        )
+        .map((id) =>
+          guard({
+            table: credit,
+            column: 'userId',
+            where: eq(credit.id, id),
+            require: and(
+              eq(credit.status, CreditStatus.ACTIVE),
+              gt(credit.expiresAt, params.now ?? new Date())
+            )!,
+            message: 'Insufficient credits',
+          })
+        ),
       ...consumedItems.map((item) =>
         q
           .update(credit)

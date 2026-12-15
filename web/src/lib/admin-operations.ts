@@ -370,6 +370,23 @@ export const adminOperations: AdminOperation[] = [
       .strict()
   ),
   op(
+    'beta_codes_create',
+    'Create a batch of codes that grant temporary Pro and bonus credits.',
+    'beta_codes.create',
+    'POST',
+    'invite-codes/beta',
+    z
+      .object({
+        count: z.number().int().min(1).max(100),
+        maxUses: z.number().int().min(1).max(1_000_000),
+        trialDays: z.number().int().min(1).max(3650),
+        bonusCredits: z.number().int().min(0).max(1_000_000),
+        note: short.optional(),
+        expiresAt: z.iso.datetime({ offset: true }),
+      })
+      .strict()
+  ),
+  op(
     'invite_codes_delete',
     'Delete an invite code.',
     'invite_codes.delete',

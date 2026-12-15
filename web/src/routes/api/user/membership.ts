@@ -22,15 +22,17 @@ export const Route = createFileRoute('/api/user/membership')({
           getMembershipCredits(session.user.id),
           getAllConfigs(),
         ]);
-        const { plan, balance, allowance, resetsAt, subscription } = membership;
+        const { plan, balance, allowance, resetsAt, subscription, betaEndsAt } =
+          membership;
         return respData(
           {
             plan,
             analysisDaily: ANALYSIS_DAILY_LIMITS[plan],
-            libraryDaily: subscription ? null : LEARNING_FREE_LIMITS.daily,
-            libraryTotal: subscription ? null : LEARNING_FREE_LIMITS.total,
+            libraryDaily: plan === 'pro' ? null : LEARNING_FREE_LIMITS.daily,
+            libraryTotal: plan === 'pro' ? null : LEARNING_FREE_LIMITS.total,
             pdfEnabled: true,
             credits: { balance, allowance, resetsAt },
+            betaEndsAt,
             checkoutAvailable: waffoConfigured(configs),
             subscription: subscription
               ? {

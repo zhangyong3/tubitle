@@ -910,3 +910,59 @@ export const subtitleTranslationAccess = table(
   },
   (t) => [index('idx_subtitle_access_job').on(t.translationId, t.status)]
 );
+
+export const inviteCode = table(
+  'invite_code',
+  {
+    id: varchar191('id').primaryKey(),
+    code: varchar191('code').notNull().unique(),
+    purpose: varchar191('purpose').notNull().default('registration'),
+    bonusCredits: int('bonus_credits').notNull().default(0),
+    disabledAt: timestamp('disabled_at'),
+    maxUses: int('max_uses').notNull().default(1),
+    usedCount: int('used_count').notNull().default(0),
+    trialDays: int('trial_days').notNull().default(15),
+    note: varchar('note', { length: 500 }).default(''),
+    createdBy: varchar191('created_by').references(() => user.id),
+    expiresAt: timestamp('expires_at'),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+  },
+  (t) => [index('idx_invite_code_code').on(t.code)]
+);
+
+export const userInvite = table(
+  'user_invite',
+  {
+    id: varchar191('id').primaryKey(),
+    userId: varchar191('user_id')
+      .notNull()
+      .references(() => user.id),
+    inviteCodeId: varchar191('invite_code_id')
+      .notNull()
+      .references(() => inviteCode.id),
+    activatedAt: timestamp('activated_at').defaultNow().notNull(),
+    trialEndsAt: timestamp('trial_ends_at').notNull(),
+  },
+  (t) => [
+    index('idx_user_invite_user').on(t.userId),
+    index('idx_user_invite_code').on(t.inviteCodeId),
+  ]
+);
+
+// The account primary key enforces one beta redemption across all codes.
+export const betaRedemption = table(
+  'beta_redemption',
+  {
+    userId: varchar191('user_id')
+      .primaryKey()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    inviteCodeId: varchar191('invite_code_id')
+      .notNull()
+      .references(() => inviteCode.id),
+    grantId: varchar191('grant_id').notNull(),
+    bonusCredits: int('bonus_credits').notNull(),
+    redeemedAt: timestamp('redeemed_at').notNull(),
+    proEndsAt: timestamp('pro_ends_at').notNull(),
+  },
+  (t) => [index('idx_beta_redemption_code').on(t.inviteCodeId)]
+);

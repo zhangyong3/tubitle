@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useForm } from '@tanstack/react-form';
+import { useForm, useStore } from '@tanstack/react-form';
 import {
   keepPreviousData,
   useMutation,
@@ -39,6 +39,9 @@ interface InviteCodeRow {
   maxUses: number;
   usedCount: number;
   trialDays: number;
+  purpose: 'registration' | 'beta';
+  bonusCredits: number;
+  disabledAt: string | null;
   note: string | null;
   expiresAt: string | null;
   createdAt: string;
@@ -46,16 +49,27 @@ interface InviteCodeRow {
 
 const PAGE_SIZE = 20;
 
-const inviteCodeSchema = z.object({
-  count: z.coerce.number().min(1),
-  maxUses: z.coerce.number().min(1),
-  trialDays: z.coerce.number().min(1),
-  note: z.string(),
-  expiresAt: z.string(),
-});
+const inviteCodeSchema = z
+  .object({
+    purpose: z.enum(['registration', 'beta']),
+    count: z.coerce.number().int().min(1).max(100),
+    maxUses: z.coerce.number().int().min(1).max(1_000_000),
+    trialDays: z.coerce.number().int().min(1).max(3650),
+    bonusCredits: z.coerce.number().int().min(0).max(1_000_000),
+    note: z.string(),
+    expiresAt: z.string(),
+  })
+  .refine(
+    (value) =>
+      value.purpose === 'registration' ||
+      +new Date(value.expiresAt) > Date.now(),
+    { path: ['expiresAt'] }
+  );
 type InviteCodeForm = z.input<typeof inviteCodeSchema>;
 const emptyForm: InviteCodeForm = {
+  purpose: 'registration',
   count: '1',
+  bonusCredits: '0',
   maxUses: '1',
   trialDays: '15',
   note: '',
@@ -70,7 +84,8 @@ function InviteCodesPage() {
   const [debouncedSearch, setDebouncedSearch] = useState('');
 
   const [createOpen, setCreateOpen] = useState(false);
-  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<InviteCodeRow | null>(null);
+  const [createdCodes, setCreatedCodes] = useState<string[]>([]);
 
   useEffect(() => {
     const timer = setTimeout(() => setDebouncedSearch(search), 300);
@@ -104,30 +119,37 @@ function InviteCodesPage() {
       toast.error(m['admin.invite_codes.invalid_input']());
     },
     onSubmit: async ({ value }) => {
-      const n = Number(value.count);
-      const mu = Number(value.maxUses);
-      const d = Number(value.trialDays);
-      await createMutation.mutateAsync({
-        count: n > 1 ? n : undefined,
-        maxUses: mu,
-        trialDays: d,
+      await createMutation.mutateAsync(value);
+    },
+  });
+
+  const purpose = useStore(createForm.store, (state) => state.values.purpose);
+
+  const createMutation = useMutation({
+    mutationFn: (value: InviteCodeForm) => {
+      const body = {
+        count: Number(value.count),
+        maxUses: Number(value.maxUses),
+        trialDays: Number(value.trialDays),
         note: value.note || undefined,
         expiresAt: value.expiresAt
           ? new Date(value.expiresAt).toISOString()
           : null,
-      });
+      };
+      return value.purpose === 'beta'
+        ? apiPost<InviteCodeRow[]>('/api/admin/invite-codes/beta', {
+            ...body,
+            bonusCredits: Number(value.bonusCredits),
+          })
+        : apiPost<InviteCodeRow | InviteCodeRow[]>(
+            '/api/admin/invite-codes',
+            body
+          );
     },
-  });
-
-  const createMutation = useMutation({
-    mutationFn: (body: {
-      count: number | undefined;
-      maxUses: number;
-      trialDays: number;
-      note: string | undefined;
-      expiresAt: string | null;
-    }) => apiPost('/api/admin/invite-codes', body),
-    onSuccess: () => {
+    onSuccess: (result) => {
+      setCreatedCodes(
+        Array.isArray(result) ? result.map((r) => r.code) : [result.code]
+      );
       toast.success(m['admin.invite_codes.create_success']());
       setCreateOpen(false);
       createForm.reset();
@@ -141,7 +163,7 @@ function InviteCodesPage() {
     mutationFn: (id: string) => apiDelete(`/api/admin/invite-codes?id=${id}`),
     onSuccess: () => {
       toast.success(m['admin.invite_codes.delete_success']());
-      setDeletingId(null);
+      setDeleteTarget(null);
       queryClient.invalidateQueries({ queryKey: ['admin-invite-codes'] });
     },
     onError: (e: Error) => toast.error(e.message),
@@ -164,6 +186,7 @@ function InviteCodesPage() {
             variant="ghost"
             size="icon"
             className="size-6"
+            disabled={!!r.disabledAt}
             onClick={() => copyCode(r.code)}
           >
             <Copy className="size-3" />
@@ -181,9 +204,26 @@ function InviteCodesPage() {
       ),
     },
     {
-      header: m['admin.invite_codes.trial_days_col'](),
-      className: 'w-[100px]',
-      cell: (r) => <span className="tabular-nums">{r.trialDays}</span>,
+      header: m['admin.invite_codes.purpose'](),
+      cell: (r) =>
+        r.purpose === 'beta' ? (
+          <div>
+            {m['admin.invite_codes.beta']()}
+            {r.disabledAt && ` · ${m['admin.invite_codes.disabled']()}`}
+          </div>
+        ) : (
+          m['admin.invite_codes.registration']()
+        ),
+    },
+    {
+      header: m['admin.invite_codes.reward'](),
+      cell: (r) =>
+        r.purpose === 'beta'
+          ? m['admin.invite_codes.beta_reward']({
+              days: r.trialDays,
+              credits: r.bonusCredits,
+            })
+          : m['admin.invite_codes.registration_reward']({ days: r.trialDays }),
     },
     {
       header: m['admin.invite_codes.note_col'](),
@@ -215,7 +255,13 @@ function InviteCodesPage() {
           variant="ghost"
           size="icon"
           className="size-7"
-          onClick={() => setDeletingId(r.id)}
+          disabled={!!r.disabledAt}
+          aria-label={
+            r.purpose === 'beta'
+              ? m['admin.invite_codes.disable']()
+              : m['admin.invite_codes.delete_title']()
+          }
+          onClick={() => setDeleteTarget(r)}
         >
           <Trash2 className="text-destructive size-4" />
         </Button>
@@ -239,6 +285,16 @@ function InviteCodesPage() {
           {m['admin.invite_codes.create_button']()}
         </Button>
       </div>
+
+      {createdCodes.length > 0 && (
+        <Button
+          variant="outline"
+          onClick={() => copyCode(createdCodes.join('\n'))}
+        >
+          <Copy className="size-4" />
+          {m['admin.invite_codes.copy_batch']({ count: createdCodes.length })}
+        </Button>
+      )}
 
       <div className="border-border flex gap-1 overflow-x-auto overflow-y-hidden border-b">
         {TABS.map((tb) => (
@@ -300,6 +356,33 @@ function InviteCodesPage() {
             }}
           >
             <div className="space-y-4 py-2">
+              <createForm.Field name="purpose">
+                {(field) => (
+                  <div className="space-y-1.5">
+                    <Label htmlFor="invite-purpose">
+                      {m['admin.invite_codes.purpose']()}
+                    </Label>
+                    <select
+                      id="invite-purpose"
+                      className="border-input bg-background h-8 w-full rounded-md border px-2"
+                      value={field.state.value}
+                      onChange={(e) => {
+                        createForm.setFieldValue('expiresAt', '');
+                        field.handleChange(
+                          e.target.value === 'beta' ? 'beta' : 'registration'
+                        );
+                      }}
+                    >
+                      <option value="registration">
+                        {m['admin.invite_codes.registration']()}
+                      </option>
+                      <option value="beta">
+                        {m['admin.invite_codes.beta']()}
+                      </option>
+                    </select>
+                  </div>
+                )}
+              </createForm.Field>
               <div className="grid grid-cols-2 gap-3">
                 <createForm.Field name="count">
                   {(field) => (
@@ -334,7 +417,11 @@ function InviteCodesPage() {
               <createForm.Field name="trialDays">
                 {(field) => (
                   <div className="space-y-1.5">
-                    <Label>{m['admin.invite_codes.trial_days_label']()}</Label>
+                    <Label>
+                      {purpose === 'beta'
+                        ? m['admin.invite_codes.pro_days']()
+                        : m['admin.invite_codes.trial_days_label']()}
+                    </Label>
                     <Input
                       type="number"
                       min="1"
@@ -345,12 +432,37 @@ function InviteCodesPage() {
                   </div>
                 )}
               </createForm.Field>
+              {purpose === 'beta' && (
+                <createForm.Field name="bonusCredits">
+                  {(field) => (
+                    <div className="space-y-1.5">
+                      <Label htmlFor="invite-bonus">
+                        {m['admin.invite_codes.bonus_credits']()}
+                      </Label>
+                      <Input
+                        id="invite-bonus"
+                        type="number"
+                        min="0"
+                        max="1000000"
+                        required
+                        value={String(field.state.value)}
+                        onChange={(e) => field.handleChange(e.target.value)}
+                      />
+                    </div>
+                  )}
+                </createForm.Field>
+              )}
               <createForm.Field name="expiresAt">
                 {(field) => (
                   <div className="space-y-1.5">
-                    <Label>{m['admin.invite_codes.expires_label']()}</Label>
+                    <Label>
+                      {purpose === 'beta'
+                        ? m['admin.invite_codes.beta_expiry']()
+                        : m['admin.invite_codes.expires_label']()}
+                    </Label>
                     <Input
-                      type="date"
+                      type={purpose === 'beta' ? 'datetime-local' : 'date'}
+                      required={purpose === 'beta'}
                       value={String(field.state.value)}
                       onChange={(e) => field.handleChange(e.target.value)}
                       onBlur={field.handleBlur}
@@ -392,26 +504,36 @@ function InviteCodesPage() {
 
       {/* Delete Confirm */}
       <Dialog
-        open={!!deletingId}
-        onOpenChange={(v) => !v && setDeletingId(null)}
+        open={!!deleteTarget}
+        onOpenChange={(v) => !v && setDeleteTarget(null)}
       >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>{m['admin.invite_codes.delete_title']()}</DialogTitle>
+            <DialogTitle>
+              {deleteTarget?.purpose === 'beta'
+                ? m['admin.invite_codes.disable']()
+                : m['admin.invite_codes.delete_title']()}
+            </DialogTitle>
             <DialogDescription>
-              {m['admin.invite_codes.delete_description']()}
+              {deleteTarget?.purpose === 'beta'
+                ? m['admin.invite_codes.disable_description']()
+                : m['admin.invite_codes.delete_description']()}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setDeletingId(null)}>
+            <Button variant="outline" onClick={() => setDeleteTarget(null)}>
               {m['admin.invite_codes.cancel']()}
             </Button>
             <Button
               variant="destructive"
               disabled={deleteMutation.isPending}
-              onClick={() => deletingId && deleteMutation.mutate(deletingId)}
+              onClick={() =>
+                deleteTarget && deleteMutation.mutate(deleteTarget.id)
+              }
             >
-              {m['admin.invite_codes.delete_confirm']()}
+              {deleteTarget?.purpose === 'beta'
+                ? m['admin.invite_codes.disable']()
+                : m['admin.invite_codes.delete_confirm']()}
             </Button>
           </DialogFooter>
         </DialogContent>

@@ -822,3 +822,156 @@ test('channel subscriptions persist across requests and stay scoped to their own
   const removed = await handleChannelSubscriptions(request(owner, 'GET'));
   assert.deepEqual((await removed.json()).data, []);
 });
+
+test('beta codes grant Pro and spendable credits once without consuming registration invites', async () => {
+  const { eq } = await import('drizzle-orm');
+  const { betaRedemption, credit, inviteCode } =
+    await import('../src/config/db/schema');
+  const { adminOperations } = await import('../src/lib/admin-operations');
+  const { executeAdmin } = await import('../src/server/admin/execute');
+  const {
+    createBetaCodes,
+    createInviteCode,
+    deleteInviteCode,
+    redeemBetaCode,
+    redeemInviteCode,
+    validateInviteCode,
+  } = await import('../src/modules/invite-codes/service');
+  const { getMembershipCredits, getPodcastQuota, withMembershipCharge } =
+    await import('../src/lib/membership-credits');
+  const { planFor } = await import('../src/lib/learning-plan');
+  const { MONTHLY_MEMBERSHIP_CREDITS, MEMBERSHIP_CREDIT_COSTS } =
+    await import('../src/config/learning-plans');
+
+  const accounts = [
+    { id: 'beta-first', name: 'Beta first', email: 'beta-first@example.test' },
+    {
+      id: 'beta-second',
+      name: 'Beta second',
+      email: 'beta-second@example.test',
+    },
+  ];
+  await db().insert(user).values(accounts);
+  const params = {
+    count: 2,
+    maxUses: 1,
+    trialDays: 40,
+    bonusCredits: 123,
+    expiresAt: new Date(Date.now() + 86400000),
+  };
+  const operation = adminOperations.find(
+    (item) => item.name === 'beta_codes_create'
+  )!;
+  const input = { ...params, expiresAt: params.expiresAt.toISOString() };
+  await assert.rejects(
+    () =>
+      executeAdmin(operation, input, {
+        userId: 'alice',
+        permissions: ['admin.invite_codes.write'],
+      }),
+    { message: 'Forbidden' }
+  );
+  const response = await executeAdmin(operation, input, {
+    userId: 'alice',
+    permissions: [operation.permission],
+  });
+  const {
+    data: [shared, other],
+  } = await response.json();
+  assert.notEqual(shared.code, other.code);
+  assert.equal((await validateInviteCode(shared.code)).valid, false);
+  assert.equal(
+    (await redeemInviteCode({ userId: accounts[0].id, code: shared.code })).ok,
+    false
+  );
+  assert.deepEqual(await redeemBetaCode('alice', shared.code), {
+    ok: false,
+    error: 'BETA_ACTIVE_PRO',
+  });
+
+  const results = await Promise.all(
+    accounts.map((account) =>
+      redeemBetaCode(account.id, shared.code.toLowerCase())
+    )
+  );
+  assert.equal(results.filter((result) => result.ok).length, 1);
+  const [winner, loser] = results[0].ok ? accounts : [...accounts].reverse();
+  const awarded = results.find((result) => result.ok)!;
+  assert.deepEqual(await redeemBetaCode(loser.id, shared.code), {
+    ok: false,
+    error: 'BETA_CODE_EXHAUSTED',
+  });
+  assert.deepEqual(await redeemBetaCode(winner.id, shared.code), awarded);
+  assert.deepEqual(await redeemBetaCode(winner.id, other.code), {
+    ok: false,
+    error: 'BETA_ALREADY_REDEEMED',
+  });
+  const [record] = await db()
+    .select()
+    .from(betaRedemption)
+    .where(eq(betaRedemption.userId, winner.id));
+  const [claim] = await db()
+    .select()
+    .from(inviteCode)
+    .where(eq(inviteCode.id, shared.id));
+  const [bonus] = await db()
+    .select()
+    .from(credit)
+    .where(eq(credit.id, record.grantId));
+  assert.equal(claim.usedCount, 1);
+  assert.equal(+bonus.expiresAt!, +record.proEndsAt);
+
+  const membership = await getMembershipCredits(winner.id);
+  assert.equal(membership.plan, 'pro');
+  assert.equal(membership.subscription, null);
+  assert.equal(
+    membership.balance,
+    MONTHLY_MEMBERSHIP_CREDITS.pro + params.bonusCredits
+  );
+  // Exhaust the monthly bucket to prove bonus credits are spendable and
+  // podcast charges still count against the current period's quota.
+  await db()
+    .update(credit)
+    .set({ remainingCredits: 0 })
+    .where(eq(credit.id, membership.grantId));
+  await withMembershipCharge({
+    userId: winner.id,
+    action: 'podcast',
+    requestId: 'beta-bonus-only',
+  });
+  assert.equal((await getPodcastQuota(winner.id, membership)).used, 1);
+  assert.equal(
+    (await getMembershipCredits(winner.id)).balance,
+    params.bonusCredits - MEMBERSHIP_CREDIT_COSTS.podcast
+  );
+  assert.equal(await planFor(winner.id, record.proEndsAt), 'free');
+  const expiredMembership = await getMembershipCredits(winner.id, record.proEndsAt);
+  assert.equal(expiredMembership.balance, MONTHLY_MEMBERSHIP_CREDITS.free);
+  assert.equal(expiredMembership.bonusGrantId, undefined);
+
+  await deleteInviteCode(other.id);
+  assert.deepEqual(await redeemBetaCode(loser.id, other.code), {
+    ok: false,
+    error: 'INVALID_BETA_CODE',
+  });
+  const [expired] = await createBetaCodes({
+    ...params,
+    count: 1,
+    note: '',
+    createdBy: 'alice',
+    expiresAt: new Date(0),
+  });
+  assert.deepEqual(await redeemBetaCode(loser.id, expired.code), {
+    ok: false,
+    error: 'BETA_CODE_EXPIRED',
+  });
+  const registration = await createInviteCode({ maxUses: 1, trialDays: 5 });
+  assert.deepEqual(await redeemBetaCode(loser.id, registration.code), {
+    ok: false,
+    error: 'INVALID_BETA_CODE',
+  });
+  assert.equal(
+    (await redeemInviteCode({ userId: loser.id, code: registration.code })).ok,
+    true
+  );
+});

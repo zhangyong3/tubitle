@@ -58,6 +58,7 @@ export const handlers: Record<
   posts_delete: posts.DELETE,
   invite_codes_list: invite_codes.GET,
   invite_codes_create: invite_codes.POST,
+  beta_codes_create: invite_codes.createBeta,
   invite_codes_delete: invite_codes.DELETE,
   permissions_list: permissions.GET,
   permissions_create: permissions.POST,
