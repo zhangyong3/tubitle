@@ -334,7 +334,9 @@ function navigate(where, { data, keepHistory = false, scroll = 0 } = {}) {
   epoch++;
   closeSheet({ restoreComments: false });
   if (where !== "watch" && where !== "detail") frame = null;
+  const changedIPadPlayerPage = ios?.isIPad && (screen === "watch") !== (where === "watch");
   screen = where;
+  if (changedIPadPlayerPage) void json("player-page?active=" + Number(where === "watch")).catch(() => {});
   document.body.classList.toggle("study-theme", where === "library" || Boolean(studyRoutes[where]));
   main.replaceChildren();
   $("bar").classList.remove("study-bar");
@@ -515,29 +517,6 @@ sheet.addEventListener("click", (event) => {
   const bounds = sheet.getBoundingClientRect();
   if (event.clientY < bounds.top || event.clientX < bounds.left || event.clientX > bounds.right) closeSheet();
 });
-
-function fileInput(label, accept, handler) {
-  const input = node("input");
-  input.type = "file";
-  input.accept = accept;
-  input.hidden = true;
-  input.addEventListener("change", async () => {
-    const file = input.files[0];
-    if (!file) return;
-    try {
-      if (file.size > 4 * 1024 * 1024)
-        throw new Error("请选择小于 4 MB 的文件");
-      await handler(await file.text());
-    } catch (error) {
-      toast(error.message || "读取文件失败");
-    }
-    input.value = "";
-  });
-  return row(
-    button(label, () => input.click()),
-    input,
-  );
-}
 
 function videoId(input) {
   const text = String(input ?? "").trim();
@@ -1139,6 +1118,7 @@ window.addEventListener("message", (event) => {
   if (data?.type === "ready") {
     detailTransport?.ready(data);
     frame.dataset.playerReady = "true";
+    if (screen === "watch") syncPlayerCaptions();
     startRequestedPlayback();
   }
   if (data?.type === "autoplay-blocked" && ios) {
@@ -1162,7 +1142,15 @@ window.addEventListener("message", (event) => {
     if (Number.isFinite(data.seconds)) playbackSeconds = data.seconds;
     detailTransport?.time(data);
     recordPlayback(data);
-    if (screen === "watch" && video?.cues?.length) updateCue(data.seconds);
+    if (screen === "watch" && video) {
+      const playerCaptions = data.captions === true;
+      const changed = video.playerCaptions !== playerCaptions;
+      video.playerCaptions = playerCaptions;
+      if (video.cues.length) {
+        updateCue(data.seconds);
+        if (changed) renderVideoSubtitles();
+      }
+    }
   }
 });
 
@@ -1204,17 +1192,28 @@ function parseCaptions(text) {
   return cues.sort((a, b) => a.start - b.start);
 }
 
+function syncPlayerCaptions() {
+  if (frame?.dataset.playerReady && video?.cues.length)
+    playerMessage({ type: "caption-overlay", active: true });
+}
+
+const ipadCaptionCache = new Map();
+
 async function requestAutomaticCaptions(lesson) {
   const request = crypto.randomUUID();
   lesson.captionRequest = request;
   lesson.captionState = "loading";
-  lesson.captionError = undefined;
   renderCues();
   try {
     if (ios) {
-      const result = await json("youtube-captions-reader?" + new URLSearchParams({
-        video: lesson.id, language: preferences.source,
-      }));
+      const params = new URLSearchParams({ video: lesson.id, language: preferences.source });
+      const key = params.toString();
+      const result = (ios.isIPad && ipadCaptionCache.get(key)) || await json("youtube-captions-reader?" + key);
+      if (ios.isIPad && result.cues?.length) {
+        ipadCaptionCache.delete(key);
+        ipadCaptionCache.set(key, result);
+        if (ipadCaptionCache.size > 6) ipadCaptionCache.delete(ipadCaptionCache.keys().next().value);
+      }
       window.receiveYouTubeCaptions(request, JSON.stringify(result));
       return;
     }
@@ -1232,8 +1231,10 @@ async function requestAutomaticCaptions(lesson) {
       video === lesson &&
       lesson.captionRequest === request
     ) {
+      lesson.captionRequest = null;
       lesson.captionState = "unavailable";
       renderCues();
+      toast("暂无字幕");
     }
   }
 }
@@ -1241,11 +1242,11 @@ async function requestAutomaticCaptions(lesson) {
 window.receiveYouTubeCaptions = (request, payload) => {
   if (screen !== "watch" || request !== video?.captionRequest) return;
   const result = JSON.parse(payload);
+  video.captionRequest = null;
   if (result.error || !Array.isArray(result.cues) || !result.cues.length) {
-    video.captionError = result.error;
-    video.captionState =
-      result.error === "NO_CAPTIONS" ? "none" : "unavailable";
+    video.captionState = "unavailable";
     renderCues();
+    toast("暂无字幕");
     return;
   }
   video.captionState = "ready";
@@ -1258,6 +1259,8 @@ window.receiveYouTubeCaptions = (request, payload) => {
 };
 
 function watchStage(lesson, stage, area, overlay, surface, actions) {
+  const notice = $("notice");
+  const noticeHome = notice.parentElement;
   let fallback = false;
   let disposed = false;
   let requestPending = false;
@@ -1302,6 +1305,8 @@ function watchStage(lesson, stage, area, overlay, surface, actions) {
   };
   function updateFullscreen() {
     const active = expanded();
+    const noticeParent = active ? stage : noticeHome;
+    if (notice.parentElement !== noticeParent) noticeParent.append(notice);
     stage.classList.toggle("watch-stage-expanded", active);
     document.documentElement.classList.toggle("watch-fullscreen-active", active);
     if (ios) {
@@ -1395,6 +1400,7 @@ function watchStage(lesson, stage, area, overlay, surface, actions) {
   disposeWatchStage = () => {
     disposed = true;
     lesson.exitFullscreen();
+    if (notice.parentElement === stage) noticeHome.append(notice);
     document.documentElement.classList.remove("watch-fullscreen-active");
     resize.disconnect();
     lesson.cueListResize?.disconnect();
@@ -1447,7 +1453,6 @@ function renderWatch() {
     const body = openSheet(lesson.title, "video-details", undefined, { rawTitle: true });
     body.append(node("p", [lesson.channel, metadata.textContent].filter(Boolean).join(" · "), "muted"));
     if (lesson.description) body.append(contentNode("p", lesson.description, "video-description"));
-    if (ios) body.append(watchCaptionFile(lesson));
     body.append(button("Google Cloud 字幕", () => openCloudCaptions(lesson)),
       link("在 YouTube 打开 ↗", "https://www.youtube.com/watch?v=" + lesson.id));
   }, "quiet watch-action");
@@ -1488,31 +1493,9 @@ function renderWatch() {
   panel.append(subtitleHeader, status);
   cueList = node("ol", null, "transcript");
   panel.append(cueList);
-  if (!ios) {
-    const options = node("details", null, "caption-options");
-    options.append(
-      node("summary", "字幕与播放选项"),
-      row(
-        watchCaptionFile(lesson),
-        button("Google Cloud 字幕", () => openCloudCaptions(lesson)),
-        link("在 YouTube 打开 ↗", "https://www.youtube.com/watch?v=" + lesson.id, "sublink"),
-      ),
-    );
-    panel.append(options);
-  }
   lesson.cueListResize = new ResizeObserver(scheduleCueFollow);
   lesson.cueListResize.observe(cueList);
   void requestAutomaticCaptions(lesson);
-}
-
-function watchCaptionFile(lesson) {
-  return fileInput("使用自定义字幕", ".srt,.vtt,text/vtt,text/plain,application/x-subrip", (text) => {
-    const cues = parseCaptions(text);
-    if (!cues.length) throw new Error("未找到有效 SRT / VTT 字幕");
-    if (screen !== "watch" || video !== lesson) return;
-    applyImportedCaptions(lesson, cues);
-    write("captions:" + lesson.id, cues);
-  });
 }
 
 function applyImportedCaptions(lesson, cues, language = null) {
@@ -1969,7 +1952,12 @@ function cueWords(cue) {
 
 function renderVideoSubtitles() {
   const overlay = video?.overlay;
-  if (screen !== "watch" || !overlay?.root.isConnected || video.isDraggingSubtitle?.()) return;
+  if (screen !== "watch" || !overlay?.root.isConnected) return;
+  if (video.playerCaptions) {
+    overlay.root.hidden = true;
+    return;
+  }
+  if (video.isDraggingSubtitle?.()) return;
   const cue = video.cues[activeCue];
   overlay.root.hidden = !cue || video.mode === "hidden";
   if (overlay.root.hidden) return;
@@ -1985,30 +1973,18 @@ function renderVideoSubtitles() {
 
 function renderCues() {
   if (!cueList?.isConnected || screen !== "watch") return;
+  syncPlayerCaptions();
   stopVisibleTranslations();
   cueList.replaceChildren();
   cueList.classList.remove("center-current");
   video.paintToolbar();
   renderVideoSubtitles();
-  const options = cueList.nextElementSibling;
-  if (options) options.hidden = Boolean(video.cues.length);
   if (!video.cues.length) {
-    const unavailable = {
-      CAPTION_TRACKS_FOUND: "YouTube 提供了字幕轨道，但暂时读不到正文。可重试或导入 SRT／VTT。",
-      CAPTIONS_CONSENT_REQUIRED: "YouTube 要求确认观看设置，App 暂时无法读取字幕。可导入 SRT／VTT。",
-      CAPTIONS_TIMEOUT: "读取 YouTube 字幕超时，请重试。",
-      CAPTIONS_NETWORK_ERROR: "无法打开 YouTube 字幕来源，请检查网络后重试。",
-    };
-    const text = video.captionState === "loading" ? "正在自动加载 YouTube 字幕…"
-      : video.captionState === "none" ? "这个视频没有可用的 YouTube 字幕。"
-      : unavailable[video.captionError] || "暂时无法读取这个视频的字幕，可以重试。";
-    const message = node("li", text, "message");
-    message.setAttribute("role", "status");
-    if (video.captionState === "unavailable")
-      message.append(
-        button("重试", () => void requestAutomaticCaptions(video)),
-      );
-    cueList.append(message);
+    if (video.captionState === "loading") {
+      const message = node("li", "正在自动加载 YouTube 字幕…", "message");
+      message.setAttribute("role", "status");
+      cueList.append(message);
+    }
     return;
   }
   video.cues.forEach((cue, index) => {

@@ -1,15 +1,28 @@
 import UIKit
 import WebKit
+import JavaScriptCore
 
 @MainActor
 final class CaptionReader: NSObject, WKNavigationDelegate {
     private var reader: WKWebView?
     private var continuation: CheckedContinuation<[String: Any], Error>?
     private var timeout: Task<Void, Never>?
+    private var publicTranscript: Task<Void, Never>?
     private var video = ""
     private var language = ""
     private var script = ""
     private var started = false
+    private var tablet = false
+    private let publicSession: URLSession = {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.httpShouldSetCookies = false
+        configuration.timeoutIntervalForRequest = 6
+        configuration.timeoutIntervalForResource = 8
+        configuration.httpAdditionalHeaders = [
+            "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15",
+        ]
+        return URLSession(configuration: configuration, delegate: NoRedirects(), delegateQueue: nil)
+    }()
 
     func load(video: String, language: String, in container: UIView) async throws -> [String: Any] {
         if script.isEmpty {
@@ -22,34 +35,87 @@ final class CaptionReader: NSObject, WKNavigationDelegate {
         finish(.failure(CancellationError()))
         self.video = video
         self.language = language
+        let tablet = container.traitCollection.userInterfaceIdiom == .pad
+        self.tablet = tablet
         return try await withCheckedThrowingContinuation { continuation in
             self.continuation = continuation
-            let configuration = WKWebViewConfiguration()
-            configuration.websiteDataStore = .nonPersistent()
-            configuration.defaultWebpagePreferences.preferredContentMode = .desktop
-            configuration.mediaTypesRequiringUserActionForPlayback = .all
-            let web = WKWebView(frame: CGRect(x: 0, y: 0, width: 360, height: 600), configuration: configuration)
-            web.navigationDelegate = self
-            reader = web
-            web.accessibilityElementsHidden = true
-            web.isUserInteractionEnabled = false
-            web.translatesAutoresizingMaskIntoConstraints = false
-            container.insertSubview(web, at: 0)
-            let bounds = container.safeAreaLayoutGuide
-            NSLayoutConstraint.activate([
-                web.leadingAnchor.constraint(equalTo: bounds.leadingAnchor),
-                web.trailingAnchor.constraint(equalTo: bounds.trailingAnchor),
-                web.topAnchor.constraint(equalTo: bounds.topAnchor),
-                web.bottomAnchor.constraint(equalTo: bounds.bottomAnchor),
-            ])
-            var url = URLComponents(string: "https://www.youtube.com/watch")!
-            url.queryItems = [URLQueryItem(name: "app", value: "desktop"), URLQueryItem(name: "v", value: video)]
-            web.load(URLRequest(url: url.url!))
+            if tablet {
+                publicTranscript = Task { [weak self] in
+                    guard let self else { return }
+                    let result = try? await readPublicTranscript(video: video, language: language)
+                    guard !Task.isCancelled else { return }
+                    if let result { finish(.success(result)) }
+                    else { beginWebRead(in: container) }
+                }
+            } else {
+                beginWebRead(in: container)
+            }
             timeout = Task { [weak self] in
-                try? await Task.sleep(nanoseconds: 28_000_000_000)
+                try? await Task.sleep(nanoseconds: tablet ? 42_000_000_000 : 28_000_000_000)
                 if !Task.isCancelled { self?.finish(.success(["error": "CAPTIONS_TIMEOUT"])) }
             }
         }
+    }
+
+    private func watchURL(_ video: String) -> URL {
+        var url = URLComponents(string: "https://www.youtube.com/watch")!
+        url.queryItems = [URLQueryItem(name: "app", value: "desktop"), URLQueryItem(name: "v", value: video)]
+        return url.url!
+    }
+
+    private func readPublicTranscript(video: String, language: String) async throws -> [String: Any]? {
+        let (data, response) = try await publicSession.data(from: watchURL(video))
+        guard (response as? HTTPURLResponse)?.statusCode == 200, data.count <= 5_000_000,
+              let html = String(data: data, encoding: .utf8), let js = JSContext() else { return nil }
+        js.evaluateScript("var window = globalThis;")
+        js.evaluateScript(script)
+        guard let captions = js.objectForKeyedSubscript("TubitleYouTubeCaptions"),
+              let plan = captions.invokeMethod("publicTranscriptRequest", withArguments: [html, video, language])?.toDictionary(),
+              let endpoint = plan["endpoint"] as? String, ["get_panel", "get_transcript"].contains(endpoint),
+              let key = plan["key"] as? String, let body = plan["body"] as? String,
+              let language = plan["language"] as? String else { return nil }
+
+        var url = URLComponents(string: "https://www.youtube.com/youtubei/v1/" + endpoint)!
+        url.queryItems = [URLQueryItem(name: "key", value: key), URLQueryItem(name: "prettyPrint", value: "false")]
+        var request = URLRequest(url: url.url!, timeoutInterval: 6)
+        request.httpMethod = "POST"
+        request.httpBody = Data(body.utf8)
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("https://www.youtube.com", forHTTPHeaderField: "Origin")
+        request.setValue(plan["clientName"] as? String, forHTTPHeaderField: "X-Youtube-Client-Name")
+        request.setValue(plan["clientVersion"] as? String, forHTTPHeaderField: "X-Youtube-Client-Version")
+        request.setValue(plan["visitorId"] as? String, forHTTPHeaderField: "X-Goog-Visitor-Id")
+
+        let (bodyData, bodyResponse) = try await publicSession.data(for: request)
+        guard (bodyResponse as? HTTPURLResponse)?.statusCode == 200, bodyData.count <= 2_000_000,
+              let text = String(data: bodyData, encoding: .utf8),
+              let result = captions.invokeMethod("publicTranscriptResult", withArguments: [text, language])?.toDictionary() as? [String: Any],
+              let cues = result["cues"] as? [Any], !cues.isEmpty,
+              let encoded = try? JSONSerialization.data(withJSONObject: result), encoded.count <= 2_000_000
+        else { return nil }
+        return result
+    }
+
+    private func beginWebRead(in container: UIView) {
+        let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = .nonPersistent()
+        configuration.defaultWebpagePreferences.preferredContentMode = .desktop
+        configuration.mediaTypesRequiringUserActionForPlayback = .all
+        let web = WKWebView(frame: CGRect(x: 0, y: 0, width: 360, height: 600), configuration: configuration)
+        web.navigationDelegate = self
+        reader = web
+        web.accessibilityElementsHidden = true
+        web.isUserInteractionEnabled = false
+        web.translatesAutoresizingMaskIntoConstraints = false
+        container.insertSubview(web, at: 0)
+        let bounds = container.safeAreaLayoutGuide
+        NSLayoutConstraint.activate([
+            web.leadingAnchor.constraint(equalTo: bounds.leadingAnchor),
+            web.trailingAnchor.constraint(equalTo: bounds.trailingAnchor),
+            web.topAnchor.constraint(equalTo: bounds.topAnchor),
+            web.bottomAnchor.constraint(equalTo: bounds.bottomAnchor),
+        ])
+        web.load(URLRequest(url: watchURL(video)))
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
@@ -83,7 +149,7 @@ final class CaptionReader: NSObject, WKNavigationDelegate {
             do {
                 let result = try await webView.callAsyncJavaScript(
                     script + """
-                    \nif (document.readyState === "loading") {
+                    \nif (!tablet && document.readyState === "loading") {
                         await new Promise((resolve) => {
                             const complete = () => {
                                 clearTimeout(timer);
@@ -94,9 +160,9 @@ final class CaptionReader: NSObject, WKNavigationDelegate {
                             document.addEventListener("DOMContentLoaded", complete, { once: true });
                         });
                     }
-                    return await TubitleYouTubeCaptions.load(video, language);
+                    return await TubitleYouTubeCaptions.load(video, language, tablet);
                     """,
-                    arguments: ["video": video, "language": language], contentWorld: .page
+                    arguments: ["video": video, "language": language, "tablet": tablet], contentWorld: .page
                 )
                 guard reader === webView else { return }
                 guard let captions = result as? [String: Any],
@@ -123,6 +189,8 @@ final class CaptionReader: NSObject, WKNavigationDelegate {
     private func finish(_ result: Result<[String: Any], Error>) {
         let pending = continuation
         continuation = nil
+        publicTranscript?.cancel()
+        publicTranscript = nil
         timeout?.cancel()
         timeout = nil
         reader?.navigationDelegate = nil

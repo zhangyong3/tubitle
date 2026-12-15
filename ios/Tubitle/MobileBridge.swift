@@ -13,7 +13,7 @@ struct BridgeError: Error {
     }
 }
 
-private final class NoRedirects: NSObject, URLSessionTaskDelegate {
+final class NoRedirects: NSObject, URLSessionTaskDelegate {
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                     newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
         completionHandler(nil)
@@ -78,6 +78,12 @@ final class MobileBridge: NSObject, WKScriptMessageHandlerWithReply {
             }
             try await finishGoogleSignIn(credentials, controller: controller)
             return try json(["success": true])
+        case "player-page":
+            guard let controller, let active = params["active"], active == "0" || active == "1" else {
+                throw BridgeError(400, "播放页请求无效")
+            }
+            controller.setPlayerPageActive(active == "1")
+            return try json([:])
         case "player-fullscreen":
             guard let controller, let active = params["active"], active == "0" || active == "1" else {
                 throw BridgeError(400, "全屏请求无效")
@@ -89,13 +95,7 @@ final class MobileBridge: NSObject, WKScriptMessageHandlerWithReply {
         case "youtube-captions-reader":
             guard let view = controller?.view else { throw BridgeError(503, "字幕读取器暂不可用") }
             let id = try videoID(params["video"])
-            var result = try await captionReader.load(video: id, language: params["language"] ?? "en", in: view)
-            if let error = result["error"] as? String, ["NO_CAPTIONS", "CAPTIONS_UNAVAILABLE", "CAPTIONS_READER_FAILED"].contains(error),
-               let listing = try? await cloudCaptions("youtube-caption-tracks", ["video": id], token: ""),
-               let tracks = listing["tracks"] as? [[String: Any]] {
-                result["error"] = tracks.isEmpty ? "NO_CAPTIONS" : "CAPTION_TRACKS_FOUND"
-            }
-            return try json(result)
+            return try await json(captionReader.load(video: id, language: params["language"] ?? "en", in: view))
         case "youtube-caption-tracks", "youtube-caption-download":
             return try await json(cloudCaptions(action, params, token: headers["X-Tubitle-YouTube-OAuth"] ?? ""))
         case "youtube-channel", "youtube-search", "youtube-video", "youtube-comments":

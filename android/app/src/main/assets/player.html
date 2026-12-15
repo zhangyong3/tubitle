@@ -24,8 +24,15 @@
     const language = /^[a-z]{2,3}(?:-[A-Za-z]{2,8})?$/.test(locale) ? locale : "en";
     document.documentElement.lang = language;
     let player;
+    let captionOverlayActive = false;
     function send(state) {
       parent.postMessage(state, parentOrigin);
+    }
+    function syncCaptions(target) {
+      if (captionOverlayActive && target.getOptions?.("captions")?.includes("track")) {
+        target.setOption("captions", "track", {});
+        target.unloadModule?.("captions");
+      }
     }
     function onYouTubeIframeAPIReady() {
       if (!/^[\w-]{11}$/.test(id || "")) return;
@@ -43,10 +50,14 @@
           onReady: ({ target }) => send({
             type: "ready", rates: target.getAvailablePlaybackRates(), rate: target.getPlaybackRate(),
           }),
-          onStateChange: ({ target, data }) => send({
-            type: "state", playing: data === 1, ended: data === 0,
-            ...(data === 1 ? { rates: target.getAvailablePlaybackRates() } : {}),
-          }),
+          onApiChange: ({ target }) => syncCaptions(target),
+          onStateChange: ({ target, data }) => {
+            if (data === 1) syncCaptions(target);
+            send({
+              type: "state", playing: data === 1, ended: data === 0,
+              ...(data === 1 ? { rates: target.getAvailablePlaybackRates() } : {}),
+            });
+          },
           onAutoplayBlocked: () => send({ type: "autoplay-blocked" }),
           onPlaybackRateChange: ({ data }) => send({ type: "rate", rate: data }),
           onError: () => send({ type: "error" }),
@@ -61,6 +72,10 @@
       )
         return;
       const message = event.data;
+      if (message?.type === "caption-overlay") {
+        captionOverlayActive = message.active === true;
+        syncCaptions(player);
+      }
       if (message?.type === "toggle")
         player.getPlayerState() === 1
           ? player.pauseVideo()
@@ -82,6 +97,7 @@
           type: "time",
           seconds: player.getCurrentTime(),
           rate: player.getPlaybackRate(),
+          captions: Boolean(player.getOption?.("captions", "track")?.languageCode),
         });
     }, 350);
   </script>

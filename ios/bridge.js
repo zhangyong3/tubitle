@@ -1,6 +1,10 @@
 "use strict";
 
+const isIPad = window.TubitleIsPad === true;
+document.documentElement.classList.toggle("ios-ipad", isIPad);
+
 window.TubitleIOS = Object.freeze({
+  isIPad,
   bundled: document.head.dataset.bundledAssets === "true",
   googleMark: document.head.dataset.googleMark,
   logo: document.head.dataset.logo || "tubitle-logo.svg",

@@ -46,10 +46,15 @@ final class TubitleViewController: UIViewController, WKNavigationDelegate, WKUID
     private var windowConstraints: [NSLayoutConstraint] = []
     private var safeAreaConstraints: [NSLayoutConstraint] = []
     private var playerFullscreen = false
+    private var playerPageActive = false
     private var orientationBeforeFullscreen: UIInterfaceOrientationMask = .portrait
 
+    private var isPad: Bool { traitCollection.userInterfaceIdiom == .pad }
+
     override var supportedInterfaceOrientations: UIInterfaceOrientationMask {
-        playerFullscreen ? .landscape : .allButUpsideDown
+        if playerFullscreen { return .landscape }
+        if isPad { return playerPageActive ? .portrait : .all }
+        return .allButUpsideDown
     }
 
     override var prefersStatusBarHidden: Bool { playerFullscreen }
@@ -68,6 +73,13 @@ final class TubitleViewController: UIViewController, WKNavigationDelegate, WKUID
         let configuration = WKWebViewConfiguration()
         configuration.allowsInlineMediaPlayback = true
         configuration.mediaTypesRequiringUserActionForPlayback = []
+        if isPad {
+            configuration.userContentController.addUserScript(WKUserScript(
+                source: "window.TubitleIsPad = true;",
+                injectionTime: .atDocumentStart,
+                forMainFrameOnly: true
+            ))
+        }
         configuration.userContentController.addScriptMessageHandler(bridge, contentWorld: .page, name: "tubitle")
         web = WKWebView(frame: .zero, configuration: configuration)
         web.navigationDelegate = self
@@ -111,9 +123,26 @@ final class TubitleViewController: UIViewController, WKNavigationDelegate, WKUID
                                 in: nil, in: .page, completionHandler: nil)
     }
 
+    func setPlayerPageActive(_ active: Bool) {
+        guard isPad, playerPageActive != active else { return }
+        playerPageActive = active
+        if !active && playerFullscreen {
+            setPlayerFullscreen(false)
+            return
+        }
+        setNeedsUpdateOfSupportedInterfaceOrientations()
+        if active { requestPlayerOrientation(.portrait) }
+    }
+
+    private func requestPlayerOrientation(_ orientations: UIInterfaceOrientationMask) {
+        view.window?.windowScene?.requestGeometryUpdate(.iOS(interfaceOrientations: orientations)) { error in
+            NSLog("Tubitle playback orientation request failed: %@", error.localizedDescription)
+        }
+    }
+
     func setPlayerFullscreen(_ active: Bool) {
         guard playerFullscreen != active, let scene = view.window?.windowScene else { return }
-        if active {
+        if active && !isPad {
             let orientation: UIInterfaceOrientation
             if #available(iOS 26.0, *) {
                 orientation = scene.effectiveGeometry.interfaceOrientation
@@ -134,8 +163,12 @@ final class TubitleViewController: UIViewController, WKNavigationDelegate, WKUID
         setNeedsUpdateOfHomeIndicatorAutoHidden()
         setNeedsUpdateOfScreenEdgesDeferringSystemGestures()
         setNeedsUpdateOfSupportedInterfaceOrientations()
-        scene.requestGeometryUpdate(.iOS(interfaceOrientations: active ? .landscape : orientationBeforeFullscreen)) { error in
-            NSLog("Tubitle playback orientation request failed: %@", error.localizedDescription)
+        if active {
+            requestPlayerOrientation(.landscape)
+        } else if isPad {
+            if playerPageActive { requestPlayerOrientation(.portrait) }
+        } else {
+            requestPlayerOrientation(orientationBeforeFullscreen)
         }
     }
 
@@ -151,6 +184,7 @@ final class TubitleViewController: UIViewController, WKNavigationDelegate, WKUID
     }
 
     private func showUnavailable() {
+        setPlayerPageActive(false)
         setPlayerFullscreen(false)
         guard unavailable == nil else { return }
         let retry = UIButton(type: .system)

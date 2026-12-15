@@ -356,7 +356,7 @@ dialog .result {
 #notice {
   pointer-events: none;
   position: fixed;
-  bottom: 16px;
+  bottom: max(16px, env(safe-area-inset-bottom));
   left: 50%;
   transform: translateX(-50%);
   border-radius: 12px;
@@ -390,22 +390,6 @@ blockquote {
   background: var(--paper);
 }
 
-.caption-options {
-  color: var(--muted);
-  font-size: 0.81rem;
-  margin-top: 0.35rem;
-}
-
-.caption-options summary {
-  cursor: pointer;
-  min-height: 2.25rem;
-  align-content: center;
-}
-
-.transcript .message button {
-  display: block;
-  margin-top: 0.5rem;
-}
 
 /* The app chrome and content follow the approved Android screens. */
 :root {
@@ -505,7 +489,7 @@ dialog .result .dictionary-source strong { color: #56229b; background: var(--pal
 .view-watch .player { flex: none; }
 .view-watch > .pane { display: flex; flex: 1; flex-direction: column; min-height: 0; }
 .view-watch .transcript { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
-.view-watch .caption-options, .view-watch > .pane > .row { flex: none; }
+.view-watch > .pane > .row { flex: none; }
 .cue .selected-word { color: var(--brand); text-decoration: underline; text-underline-offset: 3px; }
 
 #bar:empty { display: none; }

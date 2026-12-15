@@ -927,3 +927,43 @@ button.study-profile:hover{border-color:#d8c6ec}
 .discovery-suggestion-title small { display: block; margin-top: 2px; color: var(--muted); font-size: 11px; font-weight: 400; }
 
 .discovery-filters button[aria-pressed="true"] { color: var(--brand); background: var(--pale); border-color: #d9cce9; }
+
+
+/* Size these layouts by the iPad window, including when it shares the display. */
+.ios-ipad #main:not(.view-watch):not(.view-detail):not(.subscriptions) {
+  width: 100%;
+  max-width: 824px;
+  margin-inline: auto;
+}
+.ios-ipad .subscriptions {
+  width: 100%;
+  max-width: 1260px;
+  margin-inline: auto;
+}
+.ios-ipad .subscriptions .feed {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+}
+.ios-ipad .subscriptions .feed > .message { grid-column: 1 / -1; }
+.ios-ipad #main.view-detail {
+  width: 100%;
+  max-width: 980px;
+  margin-inline: auto;
+}
+
+@media (min-width: 720px) {
+  .ios-ipad #tabs {
+    grid-template-columns: repeat(4, minmax(0, 180px));
+    justify-content: center;
+    gap: 10px;
+  }
+}
+
+.ios-ipad #main.view-watch {
+  width: 100%;
+  max-width: 824px;
+  margin-inline: auto;
+}
+.ios-ipad .watch-player-stage:not(.watch-stage-expanded) .watch-player-area {
+  width: min(100%, 85.333dvh);
+  margin-inline: auto;
+}
