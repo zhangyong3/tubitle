@@ -3,7 +3,7 @@ ALTER TABLE invite_code ADD COLUMN bonus_credits integer NOT NULL DEFAULT 0;
 ALTER TABLE invite_code ADD COLUMN disabled_at integer;
 
 CREATE TABLE beta_redemption (
-  user_id text PRIMARY KEY REFERENCES "user"(id) ON DELETE CASCADE,
+  user_id text PRIMARY KEY NOT NULL REFERENCES "user"(id) ON DELETE CASCADE,
   invite_code_id text NOT NULL REFERENCES invite_code(id),
   grant_id text NOT NULL,
   bonus_credits integer NOT NULL,
