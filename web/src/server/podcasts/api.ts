@@ -1,9 +1,6 @@
 import { authorizeLearning, readLearningBody } from '@/server/learning/api';
-import { eq } from 'drizzle-orm';
 import { z } from 'zod';
 
-import { db } from '@/core/db';
-import { user } from '@/config/db/schema';
 import { getAllConfigs } from '@/modules/config/service';
 import * as service from '@/modules/podcasts/service';
 import {
@@ -153,21 +150,18 @@ export async function handlePodcasts(
         .min(1)
         .max(1000)
         .parse(new URL(request.url).searchParams.get('page') || 1);
-      const [p, membership, rows, account] = await Promise.all([
+      const [p, membership, rows, notice] = await Promise.all([
         service.preference(userId),
         getMembershipCredits(userId),
         service.listEpisodes(userId, page),
-        db()
-          .select({ notice: user.podcastLanguageNotice })
-          .from(user)
-          .where(eq(user.id, userId)),
+        service.needsPodcastLanguage(userId),
       ]);
       return respData(
         {
           preference: p,
           plan: membership.plan,
           quota: await getPodcastQuota(userId, membership),
-          notice: !!account[0]?.notice,
+          notice,
           episodes: rows.map(publicEpisode),
           page,
         },

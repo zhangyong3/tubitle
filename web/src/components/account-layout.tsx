@@ -21,7 +21,6 @@ import { apiGet, apiPatch } from '@/lib/api-client';
 import { m } from '@/paraglide/messages.js';
 import { useGuestPostInfo } from '@/hooks/use-guest-posts';
 import { useUserFeatures } from '@/hooks/use-user-features';
-import { PodcastRegistrationNotice } from '@/blocks/podcast-library';
 import { SupportWidget } from '@/blocks/support-widget';
 import { AppLayout } from '@/components/app-layout';
 import type { NavItem } from '@/components/app-sidebar';
@@ -122,7 +121,6 @@ export function AccountLayout({ children }: { children: ReactNode }) {
       brandHref="/"
     >
       <MembershipCreditNotice />
-      <PodcastRegistrationNotice />
       {children}
       <SupportWidget />
     </AppLayout>

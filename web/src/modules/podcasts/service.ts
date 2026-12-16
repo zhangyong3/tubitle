@@ -80,6 +80,14 @@ export async function preference(userId: string) {
     .where(and(eq(pref.userId, userId), eq(pref.language, '')));
   return (await db().select().from(pref).where(eq(pref.userId, userId)))[0];
 }
+export async function needsPodcastLanguage(userId: string) {
+  const [account] = await db()
+    .select({ notice: user.podcastLanguageNotice })
+    .from(user)
+    .where(eq(user.id, userId));
+  return !!account?.notice;
+}
+
 export async function setPreference(
   userId: string,
   input: { language?: string; enabled?: boolean; dismissNotice?: boolean }
@@ -88,6 +96,8 @@ export async function setPreference(
   const language = input.language
     ? normalizePodcastLanguage(input.language)
     : undefined;
+  if (input.enabled && !language && (await needsPodcastLanguage(userId)))
+    throw new PodcastError('CONFIRM_PODCAST_LANGUAGE');
   await atomic((q) => [
     (language || input.enabled !== undefined) &&
       q
@@ -99,13 +109,11 @@ export async function setPreference(
             : {}),
         })
         .where(eq(pref.userId, userId)),
-    q
-      .update(user)
-      .set({
-        ...(language ? { podcastLanguage: language } : {}),
-        podcastLanguageNotice: 0,
-      })
-      .where(eq(user.id, userId)),
+    language &&
+      q
+        .update(user)
+        .set({ podcastLanguage: language, podcastLanguageNotice: 0 })
+        .where(eq(user.id, userId)),
   ]);
   return preference(userId);
 }
@@ -290,8 +298,10 @@ export async function createEpisode(
   now = new Date(),
   selection?: { recordIds: string[] } | { automatic: true }
 ) {
-  const p = await preference(userId);
   const manual = selection && 'recordIds' in selection;
+  if (manual && (await needsPodcastLanguage(userId)))
+    throw new PodcastError('CONFIRM_PODCAST_LANGUAGE');
+  const p = await preference(userId);
   if (p.activeEpisodeId) {
     const prior = await ownedEpisode(userId, p.activeEpisodeId, now);
     if (prior) {

@@ -18,7 +18,6 @@ import {
 import { toast } from 'sonner';
 
 import { tDynamic } from '@/core/i18n/dynamic';
-import { Link } from '@/core/i18n/navigation';
 import { apiDelete, apiGet, apiPatch, apiPost, apiPut } from '@/lib/api-client';
 import {
   MAX_PODCAST_SOURCES,
@@ -134,9 +133,9 @@ function PodcastSettings() {
     mutationFn: (language: string) =>
       apiPatch<Library['preference']>('/api/podcasts', { language }),
     onSuccess: (preference) => {
-      client.setQueryData<Library>(
-        ['podcasts', 1],
-        (data) => data && { ...data, preference }
+      client.setQueriesData<Library>(
+        { queryKey: ['podcasts'] },
+        (data) => data && { ...data, preference, notice: false }
       );
       client.invalidateQueries({ queryKey: ['podcasts'] });
       toast.success(m['podcast.saved']());
@@ -153,7 +152,9 @@ function PodcastSettings() {
   const saving = save.isPending || toggle.isPending;
   const language = save.isPending
     ? save.variables
-    : query.data?.preference.language || getLocale();
+    : query.data?.notice
+      ? ''
+      : query.data?.preference.language || '';
 
   return (
     <div
@@ -175,6 +176,7 @@ function PodcastSettings() {
             onChange={(e) => save.mutate(e.target.value)}
             className="bg-background h-7 max-w-full rounded-md border px-2 text-sm"
           >
+            <option value="" disabled />
             {podcastLanguages.map((l) => (
               <option key={l} value={l}>
                 {label(l)}
@@ -204,42 +206,6 @@ function PodcastSettings() {
         )}
       </div>
       {query.isError && <p role="alert">{m['podcast.loadError']()}</p>}
-    </div>
-  );
-}
-export function PodcastRegistrationNotice() {
-  const query = useQuery({
-    queryKey: ['podcasts', 1],
-    queryFn: () => apiGet<Library>('/api/podcasts'),
-  });
-  const client = useQueryClient();
-  const dismiss = useMutation({
-    mutationFn: () => apiPatch('/api/podcasts', { dismissNotice: true }),
-    onSuccess: () => client.invalidateQueries({ queryKey: ['podcasts'] }),
-  });
-  if (!query.data?.notice) return null;
-  return (
-    <div
-      role="status"
-      className="bg-card mx-4 mt-4 flex flex-wrap items-center gap-3 rounded-lg border p-4 text-sm"
-    >
-      <p>
-        {m['podcast.notice']()}{' '}
-        <strong>{label(query.data.preference.language || getLocale())}</strong>
-      </p>
-      <Link
-        href="/settings/podcasts#podcast-language"
-        className="text-primary underline"
-      >
-        {m['podcast.openSettings']()}
-      </Link>
-      <Button
-        variant="ghost"
-        disabled={dismiss.isPending}
-        onClick={() => dismiss.mutate()}
-      >
-        {m['podcast.dismiss']()}
-      </Button>
     </div>
   );
 }
@@ -311,6 +277,7 @@ export function PodcastLibrary({
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
             <ManualPodcastMaterials
               exhausted={query.data.quota.remaining === 0}
+              needsLanguage={query.data.notice}
               pending={generate.isPending}
               onGenerate={(ids) => generate.mutateAsync(ids)}
             />
@@ -460,10 +427,12 @@ type ManualMaterial = {
 
 function ManualPodcastMaterials({
   exhausted,
+  needsLanguage,
   pending,
   onGenerate,
 }: {
   exhausted: boolean;
+  needsLanguage: boolean;
   pending: boolean;
   onGenerate: (ids: string[]) => Promise<PodcastRow>;
 }) {
@@ -489,6 +458,20 @@ function ManualPodcastMaterials({
   ] as const;
   const remove = (id: string) =>
     setPicked((choices) => choices.filter((item) => item.id !== id));
+
+  if (needsLanguage) {
+    return (
+      <Button
+        disabled={savingLanguage}
+        onClick={() => {
+          toast.error(m['podcast.CONFIRM_PODCAST_LANGUAGE']());
+          document.getElementById('podcast-language-select')?.focus();
+        }}
+      >
+        {m['podcast.generateNow']()}
+      </Button>
+    );
+  }
 
   return (
     <Dialog

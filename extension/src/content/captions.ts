@@ -1,4 +1,5 @@
 import { decodeTextEntities } from "../shared/text-entities";
+import { normalizeCaptionWhitespace, type TranscriptCue } from "../shared/youtube-transcript";
 import { selectSourceTrack } from "../shared/caption-tracks";
 export { selectSourceTrack } from "../shared/caption-tracks";
 import { languageFamily, shouldSkipTranslation } from "../shared/languages";
@@ -21,10 +22,7 @@ interface Json3Payload {
   events?: Json3Event[];
 }
 
-interface CaptionCue {
-  text: string;
-  startMs: number;
-  endMs: number;
+interface CaptionCue extends TranscriptCue {
   timedOffsets?: Map<number, number>;
 }
 
@@ -41,7 +39,7 @@ export function captionWordStart(sentence: CaptionSentence, offset: number): num
 }
 
 function normalizeText(text: string): string {
-  return decodeTextEntities(text).replace(/\n/g, " ").replace(/\s+/g, " ").trim();
+  return normalizeCaptionWhitespace(decodeTextEntities(text));
 }
 
 function removeOverlap(previous: string, next: string): string {
@@ -70,6 +68,32 @@ const MIN_SPLIT_WORDS = 3;
 const MAX_READING_UNITS = 200;
 const WIDE_CAPTION_CHARACTER = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}，。！？；：、]/u;
 const JOIN_GAP_MS = 1400;
+const CAPTION_SCRIPTS = [
+  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/gu,
+  /\p{Script=Latin}/gu,
+  /\p{Script=Arabic}/gu,
+  /\p{Script=Cyrillic}/gu,
+  /\p{Script=Thai}/gu
+];
+
+function dominantScript(text: string): RegExp | undefined {
+  const letters = text.match(/\p{L}/gu)?.length ?? 0;
+  return CAPTION_SCRIPTS.find((script) => (text.match(script)?.length ?? 0) > letters / 2);
+}
+
+function hasBilingualLines(text: string): boolean {
+  const scripts = new Set(text.split("\n").map(dominantScript).filter(Boolean));
+  return scripts.size > 1;
+}
+
+function unwrapMonolingualCue(cue: CaptionCue): CaptionCue {
+  if (!cue.text.includes("\n") || cue.preserveLines || hasBilingualLines(cue.text)) return cue;
+  const text = cue.text.replace(/\n+/g, " ");
+  const timedOffsets = cue.timedOffsets && new Map(
+    [...cue.timedOffsets].map(([position, time]) => [cue.text.slice(0, position).replace(/\n+/g, " ").length, time])
+  );
+  return { ...cue, text, timedOffsets };
+}
 
 function isRollingPrefix(prefix: string, text: string): boolean {
   return text === prefix || (text.startsWith(prefix) && /^[\s.,!?;:。，！？；：]/u.test(text.slice(prefix.length)));
@@ -88,6 +112,17 @@ function collapseRollingCues(cues: CaptionCue[]): CaptionCue[] {
       previous.endMs = Math.max(previous.endMs, cue.endMs);
     } else if (previous && prior && cue.startMs < previous.endMs && isRollingPrefix(current, prior)) {
       previous.endMs = Math.max(previous.endMs, cue.endMs);
+    } else if (previous && cue.startMs === previous.startMs && hasBilingualLines(previous.text + "\n" + cue.text)) {
+      // YouTube can send simultaneous source and translation lines as separate cues.
+      const offset = previous.text.length + 1;
+      previous.text += "\n" + cue.text;
+      previous.endMs = Math.max(previous.endMs, cue.endMs);
+      if (cue.timedOffsets?.size) {
+        previous.timedOffsets ??= new Map();
+        for (const [position, time] of cue.timedOffsets) {
+          previous.timedOffsets.set(offset + position, time);
+        }
+      }
     } else {
       result.push({ ...cue });
     }
@@ -215,20 +250,28 @@ function groupCaptionCues(
       if (start >= end) return;
       splitOversizedSentence(text, start, end, breaks, fitsReadingBudget, wordCount, emit);
     };
-    let start = 0;
-    for (const match of text.matchAll(/[.!?。！？]+["”’')\]）】」』》]*/gu)) {
-      const end = match.index + match[0].length;
-      if (match[0] === "." && isAbbreviation(text, match.index)) continue;
-      if (/^[.!?]/.test(match[0]) && end < text.length && text[end] !== " ") continue;
-      appendSentence(start, end);
-      start = end + (text[end] === " " ? 1 : 0);
+    if (text.includes("\n")) {
+      // A multiline cue can contain both the original and its translation.
+      emit(0, text.length);
+    } else {
+      let start = 0;
+      for (const match of text.matchAll(/[.!?。！？]+["”’')\]）】」』》]*/gu)) {
+        const end = match.index + match[0].length;
+        if (match[0] === "." && isAbbreviation(text, match.index)) continue;
+        if (/^[.!?]/.test(match[0]) && end < text.length && text[end] !== " ") continue;
+        appendSentence(start, end);
+        start = end + (text[end] === " " ? 1 : 0);
+      }
+      appendSentence(start, text.length);
     }
-    appendSentence(start, text.length);
     block = [];
     text = "";
   }
 
-  for (const [index, cue] of (preserveCueBoundaries ? ordered : collapseRollingCues(ordered)).entries()) {
+  const unwrapped = ordered.map(unwrapMonolingualCue);
+  for (const [index, cue] of (preserveCueBoundaries ? unwrapped : collapseRollingCues(unwrapped)).entries()) {
+    const multiline = cue.text.includes("\n");
+    if (multiline) flushBlock();
     const previous = block.at(-1);
     const addition = previous && block.length && cue.startMs < previous.endMs
       ? removeOverlap(previous.text, cue.text)
@@ -242,7 +285,7 @@ function groupCaptionCues(
       .map(([offset, time]) => [offset - removed, time]));
     block.push({ ...cue, text: addition, offset, timedOffsets });
     text += (text ? " " : "") + addition;
-    if (preserveCueBoundaries) flushBlock(index);
+    if (preserveCueBoundaries || multiline) flushBlock(index);
   }
   flushBlock();
   return sentences;
@@ -286,8 +329,9 @@ function json3Cues(body: string): CaptionCue[] | undefined {
       const fragment = segment.utf8 ?? "";
       const relative = segment.tOffsetMs;
       if (relative !== undefined && Number.isFinite(relative) && relative >= 0 && relative < duration && fragment.trim()) {
-        const prefixLength = normalizeText(rawText + (fragment.match(/^\s*/u)?.[0] ?? "")).length;
-        const offset = prefixLength + (prefixLength > 0 && (/\s$/u.test(rawText) || /^\s/u.test(fragment)) ? 1 : 0);
+        const leadingWhitespace = fragment.match(/^\s*/u)?.[0] ?? "";
+        // Keep the whitespace before this word when measuring its normalized offset.
+        const offset = normalizeText(rawText + leadingWhitespace + "\0").length - 1;
         timedOffsets.set(offset, startMs + relative);
       }
       rawText += fragment;
@@ -375,7 +419,7 @@ export async function fetchBilingualCaptions(
       return transcriptFallback(track.languageCode);
     }
   };
-  const source = selectSourceTrack(tracks, settings.learningLanguage);
+  const source = selectSourceTrack(tracks, settings.learningLanguage, settings.targetLanguage);
   if (!source) throw new Error("这个视频没有可用的字幕");
   const sourceCues = normalizeCues(await loadCues(source));
   if (!sourceCues.length) throw new Error("字幕轨道为空");
@@ -392,7 +436,7 @@ export async function fetchBilingualCaptions(
   const result: BilingualCaptions = { sentences, officialTranslations, sourceLanguage: source.languageCode };
   if (!target || !sourceCueIndexes) return result;
   try {
-    const translated = normalizeCues(await loadCues(target));
+    const translated = normalizeCues(await loadCues(target)).map((cue) => ({ ...cue, text: cue.text.replace(/\n+/g, " ") }));
     const bySentence = matchOfficialTranslations(sentences, translated);
     const bySourceCue = matchOfficialTranslations(sourceCues, translated);
     for (const [index, sentence] of sentences.entries()) {

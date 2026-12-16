@@ -1,9 +1,72 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { captionWordStart, cuesToSentences, fetchEnglishSentences } from "./captions";
+import { transcriptCuesFromRows } from "../shared/youtube-transcript";
 
 afterEach(() => vi.unstubAllGlobals());
 
 describe("cuesToSentences", () => {
+  it("joins ordinary single-language line wraps and keeps sentence and word timing", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ events: [{
+      tStartMs: 1000, dDurationMs: 4000,
+      segs: [{ utf8: "And granted, we have to have money to live\n\n" },
+        { utf8: "and more is often better. Another sentence.", tOffsetMs: 1900 }]
+    }] })));
+    const result = await fetchEnglishSentences([
+      { baseUrl: "https://www.youtube.com/api/timedtext", languageCode: "en", name: "English" }
+    ]);
+    expect(result.map((cue) => cue.text)).toEqual([
+      "And granted, we have to have money to live and more is often better.",
+      "Another sentence."
+    ]);
+    expect(captionWordStart(result[0]!, result[0]!.text.indexOf("and more"))).toBe(2900);
+  });
+
+  it("keeps the reading limit for wrapped single-language captions", () => {
+    const text = "One two three four five six seven eight nine ten eleven twelve\n" +
+      "thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty twenty-one twenty-two twenty-three twenty-four.";
+    const result = cuesToSentences([{ text, startMs: 0, endMs: 6000 }]);
+    expect(result.length).toBeGreaterThan(1);
+    expect(result.map((sentence) => sentence.text).join(" ")).toBe(text.replace("\n", " "));
+  });
+
+  it("puts Chinese and English transcript rows with the same timestamp on separate lines", () => {
+    const result = cuesToSentences(transcriptCuesFromRows([
+      { timestamp: "1:02", text: "她没有像其他人一样" },
+      { timestamp: "1:02", text: "She is not like others" },
+      { timestamp: "1:05", text: "为了节省生活成本" },
+      { timestamp: "1:05", text: "To save on living costs" }
+    ]));
+    expect(result.map(({ text, startMs, endMs }) => [text, startMs, endMs])).toEqual([
+      ["她没有像其他人一样\nShe is not like others", 62000, 65000],
+      ["为了节省生活成本\nTo save on living costs", 65000, 67000]
+    ]);
+  });
+
+  it("keeps an authored Chinese and English line together, separate from neighboring cues", () => {
+    const result = cuesToSentences([
+      { text: "Earlier caption", startMs: 0, endMs: 1000 },
+      { text: "为了节省生活成本。 \r\n To save on living costs.", startMs: 1000, endMs: 3000 },
+      { text: "Next caption", startMs: 3000, endMs: 4000 }
+    ]);
+    expect(result.map((sentence) => [sentence.text, sentence.startMs, sentence.endMs])).toEqual([
+      ["Earlier caption", 0, 1000],
+      ["为了节省生活成本。\nTo save on living costs.", 1000, 3000],
+      ["Next caption", 3000, 4000]
+    ]);
+  });
+
+  it("preserves line breaks and word timing in YouTube JSON captions", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ events: [{
+      tStartMs: 1000, dDurationMs: 4000,
+      segs: [{ utf8: "你好。\n\n" }, { utf8: "Hello.", tOffsetMs: 900 }]
+    }] })));
+    const [sentence] = await fetchEnglishSentences([
+      { baseUrl: "https://www.youtube.com/api/timedtext", languageCode: "en", name: "English" }
+    ]);
+    expect(sentence!.text).toBe("你好。\n\nHello.");
+    expect(captionWordStart(sentence!, sentence!.text.indexOf("Hello"))).toBe(1900);
+  });
+
   it("locates the clicked occurrence in the original cues of a combined subtitle", () => {
     const [sentence] = cuesToSentences([
       { text: "I was appalled,", startMs: 306000, endMs: 308000 },
@@ -247,7 +310,7 @@ describe("cuesToSentences", () => {
 
   it("reads the original signed SRV3 response without changing its format", async () => {
     const mockedFetch = vi.fn().mockResolvedValue(new Response(
-      '<timedtext><body><p t="0" d="1200"><s>Welcome &amp; hello.</s></p><p t="1200" d="800"><s>Let&apos;s go!</s></p></body></timedtext>',
+      '<timedtext><body><p t="0" d="1200"><s>你好。<br/>Welcome &amp; hello.</s></p><p t="1200" d="800"><s>Let&apos;s go!</s></p></body></timedtext>',
       { status: 200, headers: { "Content-Type": "text/xml" } }
     ));
     vi.stubGlobal("fetch", mockedFetch);
@@ -261,7 +324,7 @@ describe("cuesToSentences", () => {
       "https://www.youtube.com/api/timedtext?v=test&signature=signed",
       { credentials: "include" }
     );
-    expect(result.map((item) => item.text)).toEqual(["Welcome & hello.", "Let's go!"]);
+    expect(result.map((item) => item.text)).toEqual(["你好。\nWelcome & hello.", "Let's go!"]);
   });
 });
 
@@ -279,10 +342,31 @@ describe("cuesToSentences", () => {
     expect(result.sourceLanguage).toBe("ja");
     expect(fetchMock.mock.calls).toHaveLength(2);
     fetchMock.mockClear();
-    const fallback = await fetchBilingualCaptions(tracks.slice(0, 2), settings);
+    const fallback = await fetchBilingualCaptions(tracks.slice(0, 1), settings);
     expect(fallback.sourceLanguage).toBe("en");
     expect(fallback.officialTranslations.size).toBe(0);
     expect(fetchMock.mock.calls).toHaveLength(1);
+  });
+  it.each(["manual", "automatic"])("uses the English track when Chinese is missing and %s Arabic is listed first", async (arabicKind) => {
+    const { fetchBilingualCaptions } = await import("./captions");
+    const { DEFAULT_SETTINGS } = await import("../shared/settings");
+    const tracks = ["ar", "en"].map((languageCode) => ({
+      kind: languageCode === "ar" && arabicKind === "automatic" ? "asr" : undefined,
+      baseUrl: `https://www.youtube.com/api/timedtext?lang=${languageCode}`, languageCode, name: languageCode
+    }));
+    const fetchMock = vi.fn(async (url: string) => Response.json({ events: [{
+      tStartMs: 22000, dDurationMs: 3000, segs: [{
+        utf8: url === tracks[0]?.baseUrl ? "客户刚刚发来的消息 الرسالة التي أرسلها العميل للتو" : "The message the client just sent."
+      }]
+    }] }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await fetchBilingualCaptions(tracks, { ...DEFAULT_SETTINGS, learningLanguage: "zh", targetLanguage: "en" });
+
+    expect(result.sourceLanguage).toBe("en");
+    expect(result.sentences.map((sentence) => sentence.text)).toEqual(["The message the client just sent."]);
+    expect(result.officialTranslations.size).toBe(0);
+    expect(fetchMock).toHaveBeenCalledExactlyOnceWith(tracks[1]?.baseUrl, { credentials: "include" });
   });
   it("keeps Chinese source captions without fetching a duplicate translation", async () => {
     const { fetchBilingualCaptions } = await import("./captions");

@@ -2,6 +2,187 @@ import { afterEach, expect, it, vi } from "vitest";
 
 afterEach(() => vi.unstubAllGlobals());
 
+it("uses the player's timed English track before the flattened transcript fallback", async () => {
+  vi.resetModules();
+  const track = { baseUrl: "https://www.youtube.com/api/timedtext?lang=en", languageCode: "en" };
+  const document = Object.assign(new EventTarget(), { querySelector: () => null, getElementById: () => null });
+  const videoId = "current";
+  const nativeUrl = "https://www.youtube.com/api/timedtext?v=current&lang=en&fmt=json3&xorb=2";
+  class PlayerRequest extends EventTarget {
+    status = 200;
+    responseURL = "";
+    responseText = JSON.stringify({ events: [
+      { tStartMs: 39380, dDurationMs: 2880, segs: [{ utf8: "而且计划和学习能力极强" }] },
+      { tStartMs: 39380, dDurationMs: 2880, segs: [{ utf8: "And has a strong ability to plan and learn" }] }
+    ] });
+    open(_method: string, url: string) { this.responseURL = url; }
+  }
+  const fetch = vi.fn();
+  vi.stubGlobal("XMLHttpRequest", PlayerRequest);
+  vi.stubGlobal("document", document);
+  vi.stubGlobal("location", new URL("https://www.youtube.com/watch?v=current"));
+  vi.stubGlobal("window", {
+    ytInitialPlayerResponse: {
+      videoDetails: { videoId },
+      captions: { playerCaptionsTracklistRenderer: { captionTracks: [track] } }
+    },
+    setInterval: vi.fn(), setTimeout, clearTimeout
+  });
+  vi.stubGlobal("fetch", fetch);
+  await import("./page-bridge");
+
+  const published = vi.fn();
+  document.addEventListener("tubetitle:tracks", published);
+  document.dispatchEvent(new Event("tubetitle:request-tracks"));
+  const stale = new PlayerRequest();
+  stale.open("GET", nativeUrl.replace("v=current", "v=older"));
+  stale.dispatchEvent(new Event("load"));
+  expect(published).toHaveBeenCalledTimes(1);
+  const native = new PlayerRequest();
+  native.open("GET", nativeUrl);
+  native.dispatchEvent(new Event("load"));
+  expect(published).toHaveBeenCalledTimes(1);
+
+  const result = new Promise<unknown>((resolve) => document.addEventListener("tubitle:transcript", (event) => {
+    resolve((event as CustomEvent).detail);
+  }, { once: true }));
+  document.dispatchEvent(new CustomEvent("tubitle:request-transcript", {
+    detail: { requestId: "player", videoId, languageCode: "en" }
+  }));
+  expect(await result).toMatchObject({ cues: [
+    { text: "而且计划和学习能力极强", startMs: 39380, endMs: 42260 },
+    { text: "And has a strong ability to plan and learn", startMs: 39380, endMs: 42260 }
+  ] });
+  expect(fetch).not.toHaveBeenCalled();
+
+  const delayedResult = new Promise<unknown>((resolve) => document.addEventListener("tubitle:transcript", (event) => {
+    resolve((event as CustomEvent).detail);
+  }, { once: true }));
+  document.dispatchEvent(new CustomEvent("tubitle:request-transcript", {
+    detail: { requestId: "late-player", videoId, languageCode: "en-US" }
+  }));
+  const delayed = new PlayerRequest();
+  delayed.open("GET", nativeUrl.replace("lang=en", "lang=en-US"));
+  delayed.dispatchEvent(new Event("load"));
+  expect(published).toHaveBeenCalledTimes(2);
+  expect(await delayedResult).toMatchObject({
+    requestId: "late-player",
+    cues: [expect.objectContaining({ text: "而且计划和学习能力极强" }), expect.objectContaining({ text: "And has a strong ability to plan and learn" })]
+  });
+});
+
+it.each<{
+  learningLanguage: string;
+  languageCode: string;
+  playerLanguage: string;
+  direct: boolean;
+  pairs?: Array<[source: string, translation: string, nativeTranslation: string]>;
+  text?: string;
+  expected: string[];
+}>([
+  {
+    learningLanguage: "zh", languageCode: "en", playerLanguage: "fr", direct: false,
+    pairs: [
+      ["为了节省生活成本", "To save on living costs", "Pour économiser sur le coût de la vie"],
+      ["搬去郊区居住", "Move to live in the suburbs", "Déménager en banlieue"],
+      ["而是在上海市中心的弄堂里", "But in the alleys of downtown Shanghai", "Dans les ruelles du centre de Shanghai"]
+    ],
+    expected: ["为了节省生活成本\nTo save on living costs", "搬去郊区居住\nMove to live in the suburbs"]
+  },
+  {
+    learningLanguage: "es", languageCode: "en", playerLanguage: "de", direct: false,
+    pairs: [
+      ["Abre el libro.", "Open the book.", "Öffne das Buch."],
+      ["Lee la pregunta.", "Read the question.", "Lies die Frage."],
+      ["Busca la respuesta.", "Find the answer.", "Finde die Antwort."]
+    ],
+    expected: ["Abre el libro.\nOpen the book.", "Lee la pregunta.\nRead the question."]
+  },
+  {
+    learningLanguage: "zh", languageCode: "en", playerLanguage: "fr", direct: false,
+    text: "An ordinary\nEnglish caption.", expected: ["An ordinary English caption."]
+  },
+  {
+    learningLanguage: "en", languageCode: "en", playerLanguage: "fr", direct: true,
+    text: "The regular track\nloads directly.", expected: ["The regular track loads directly."]
+  }
+])("loads $languageCode captions with the player on $playerLanguage (direct captions: $direct)", async ({
+  learningLanguage, languageCode, playerLanguage, direct, pairs, text, expected
+}) => {
+  vi.resetModules();
+  const endpoint = "https://www.youtube.com/api/timedtext?v=current";
+  const trackUrl = endpoint + "&lang=" + languageCode;
+  const flattened = text ?? pairs?.flatMap(([source, translation]) => [source, translation]).join(" ");
+  function event(text: string, index = 0) {
+    return { tStartMs: 65800 + index * 2460, dDurationMs: 2030, segs: [{ utf8: text }] };
+  }
+  class PlayerRequest extends EventTarget {
+    status = 200;
+    responseText = JSON.stringify({ events: pairs?.flatMap(([source, , translation], index) => [
+      event(source, index), event(translation, index)
+    ]) ?? [event("Other native captions.")] });
+    open(_method: string, _url: string) {}
+  }
+  const document = Object.assign(new EventTarget(), {
+    querySelector: () => null,
+    getElementById: () => null
+  });
+  const fetch = vi.fn(async (url: string) => {
+    if (url.includes("/next?")) return Response.json({ updateEngagementPanelContentCommand: {
+      contentSourcePanelIdentifier: { tag: "engagement-panel-transcript" },
+      globalConfiguration: { params: "transcript" }
+    } });
+    if (url.includes("/get_panel?")) return Response.json([
+      { transcriptSegmentViewModel: { simpleText: flattened, timestamp: "1:05" } },
+      { transcriptSegmentViewModel: { simpleText: "Later.", timestamp: "1:14" } }
+    ]);
+    expect(new URL(url).searchParams.get("lang")).toBe(languageCode);
+    return direct ? Response.json({ events: [event(flattened!)] }) : new Response("");
+  });
+  const tracks = [
+    { baseUrl: endpoint + "&lang=ar&kind=asr", languageCode: "ar", name: "Arabic", kind: "asr" },
+    { baseUrl: trackUrl, languageCode, name: "Requested captions" }
+  ];
+  vi.stubGlobal("XMLHttpRequest", PlayerRequest);
+  vi.stubGlobal("document", document);
+  vi.stubGlobal("location", new URL("https://www.youtube.com/watch?v=current"));
+  vi.stubGlobal("window", {
+    ytInitialPlayerResponse: {
+      videoDetails: { videoId: "current" },
+      captions: { playerCaptionsTracklistRenderer: { captionTracks: tracks } }
+    },
+    ytcfg: { get: (key: string) => key === "INNERTUBE_API_KEY" ? "test" : key === "INNERTUBE_CONTEXT" ? {} : undefined },
+    setInterval: vi.fn(), setTimeout, clearTimeout
+  });
+  vi.stubGlobal("fetch", fetch);
+  await import("./page-bridge");
+  const player = new PlayerRequest();
+  player.open("GET", endpoint + "&lang=" + playerLanguage + "&fmt=json3");
+  player.dispatchEvent(new Event("load"));
+
+  const { fetchBilingualCaptions } = await import("./content/captions");
+  const { DEFAULT_SETTINGS } = await import("./shared/settings");
+  const result = await fetchBilingualCaptions(tracks, {
+    ...DEFAULT_SETTINGS, learningLanguage, targetLanguage: learningLanguage === "en" ? "zh" : "en"
+  }, (languageCode) => new Promise((resolve, reject) => {
+    document.addEventListener("tubitle:transcript", (event) => {
+      const { cues, error } = (event as CustomEvent).detail;
+      if (error) reject(new Error(error));
+      else resolve(cues);
+    }, { once: true });
+    document.dispatchEvent(new CustomEvent("tubitle:request-transcript", {
+      detail: { requestId: "different-player-language", videoId: "current", languageCode }
+    }));
+  }));
+  expect(result.sourceLanguage).toBe(languageCode);
+  expect(result.sentences.slice(0, expected.length).map(({ text }) => text)).toEqual(expected);
+  if (pairs) {
+    expect(result.sentences[0]).toMatchObject({ startMs: 65800, endMs: 67830 });
+    expect(result.sentences.map(({ text }) => text.replace(/\n/g, " ")).join(" ")).toBe(flattened + " Later.");
+  }
+  expect(fetch).toHaveBeenCalledTimes(direct ? 1 : 4);
+});
+
 it("does not reload tracks when only the timestamp or other watch URL parameters change", async () => {
   vi.resetModules();
   const document = Object.assign(new EventTarget(), { getElementById: () => null });

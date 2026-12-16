@@ -47,6 +47,7 @@ async function seed(id: string, pro = false) {
       name: id,
       email: `${id}@example.test`,
       podcastLanguage: 'en',
+      podcastLanguageNotice: 0,
     });
   if (pro)
     await db()
@@ -657,7 +658,7 @@ test('script provider repairs harmless formatting and announces the example in i
       lessons: [
         { recordId: 'unrequested', explanation: 'Ignore this.' },
         { recordId: 'word', explanation: 'This entry has no example.' },
-        { recordId: ' word ', explanation: 'Hier bedeutet es umsonst.', examples: [
+        { recordId: ' word ', explanation: 'umsonst.', examples: [
           { original: '', explanation: '' },
           { original: 'Le musée est gratuit le dimanche.', explanation: 'Der Eintritt ist sonntags kostenlos.' },
           { original: 'Ce guide est gratuit.', explanation: 'Dieser Reiseführer ist kostenlos.' },
@@ -673,7 +674,7 @@ test('script provider repairs harmless formatting and announces the example in i
     assert.equal(script.title, 'gratuit');
     assert.deepEqual(script.segments.map(({ spokenText }) => spokenText), [
       'Le repas est gratuit.',
-      'Hier bedeutet es umsonst.',
+      'Hier bedeutet „gratuit“: umsonst.',
       'Par exemple, Le musée est gratuit le dimanche.',
       'Der Eintritt ist sonntags kostenlos.',
     ]);
@@ -686,6 +687,9 @@ test('script provider assembles mixed materials in their input order from teachi
   const { generateScript } = await import('../src/server/podcasts/provider');
   const sources = [
     { id: 'word', kind: 'word', text: 'go', context: 'It is time to go.' },
+    {
+      id: 'same-context', kind: 'word', text: 'time', context: 'It is time to go!',
+    },
     {
       id: 'sentence',
       kind: 'sentence',
@@ -706,9 +710,13 @@ test('script provider assembles mixed materials in their input order from teachi
       title: 'Word and sentence',
       lessons: [
         { recordId: 'sentence', explanation: '他决定收工。', examples: phraseExamples },
+        { recordId: 'same-context', explanation: '到了该做某事的时候。', examples: [
+          { original: 'For example, It is time to go!', explanation: '重复原句。' },
+          { original: 'It is time to eat.', explanation: '该吃饭了。' },
+        ] },
         {
           recordId: 'word',
-          explanation: '这里的 go 表示离开。',
+          explanation: '离开。',
           examples: [
             { original: 'For example, We should go now.', explanation: '我们该走了。' },
           ],
@@ -722,16 +730,21 @@ test('script provider assembles mixed materials in their input order from teachi
     });
     assert.deepEqual(script.segments.map((s) => [s.sourceRecordIds[0], s.language]), [
       ['word', 'en'], ['word', 'zh'], ['word', 'en'], ['word', 'zh'],
+      ['same-context', 'zh'], ['same-context', 'en'], ['same-context', 'zh'],
       ...Array.from({ length: 5 }, () => [['sentence', 'en'], ['sentence', 'zh']]).flat(),
     ]);
     assert.equal(script.segments[0].spokenText, sources[0].context);
     assert.equal(script.segments[2].spokenText, 'For example, We should go now.');
-    assert.equal(script.segments[4].spokenText, sources[1].text);
+    assert.equal(script.segments[1].spokenText, '此处的「go」指的是离开。');
+    assert.equal(script.segments[4].spokenText, '此处的「time」指的是到了该做某事的时候。');
+    assert.equal(script.segments[5].spokenText, 'For example, It is time to eat.');
+    assert.equal(script.segments[7].spokenText, sources[2].text);
+    assert.equal(script.segments[8].spokenText, '这句的意思是：他决定收工。');
     assert.deepEqual(
-      script.segments.slice(6).map((segment) => segment.spokenText),
+      script.segments.slice(9).map((segment) => segment.spokenText),
       phraseExamples.flatMap(({ phrase, original, explanation }) => [
         `${phrase}. For example, ${original}`,
-        explanation,
+        `此处的「${phrase}」指的是${explanation}`,
       ])
     );
   } finally {
@@ -768,7 +781,7 @@ test('script provider uses the supported completion-token parameter', async () =
     id: `parameter-${index}`,
     kind: index === 4 ? 'sentence' : 'word',
     text: 'point',
-    context: 'This is the original sentence containing the point.',
+    context: `This is original sentence number ${index} containing the point.`,
     analysis: 'saved analysis',
     translation: 'translation',
   }));
@@ -1262,6 +1275,22 @@ test('manual materials include analyzed sentences and deduplicate across pages',
   assert.ok(await service.createEpisode(userId, new Date(), {
     recordIds: [sentence.id, `${userId}-word-1`],
   }));
+});
+
+test('manual generation requires an explicit podcast language choice', async () => {
+  const userId = 'podcast-language-unset';
+  await seed(userId);
+  await db().update(schema.user).set({ podcastLanguageNotice: 1 })
+    .where(eq(schema.user.id, userId));
+  const selection = { recordIds: [`${userId}-0`] };
+  assert.equal(await service.needsPodcastLanguage(userId), true);
+  await assert.rejects(
+    service.createEpisode(userId, new Date(), selection),
+    /CONFIRM_PODCAST_LANGUAGE/
+  );
+  await service.setPreference(userId, { language: 'en' });
+  assert.equal(await service.needsPodcastLanguage(userId), false);
+  assert.equal((await service.createEpisode(userId, new Date(), selection)).translationLanguage, 'en');
 });
 
 test('manual generation accepts one chosen sentence and charges 15 only at publication', async () => {

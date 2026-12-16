@@ -7,6 +7,7 @@ const podcastStatus = {
 };
 const pendingPodcast = (status) => ["queued", "working", "retry"].includes(status);
 const podcastErrors = {
+  CONFIRM_PODCAST_LANGUAGE: "请先选择播客翻译与讲解语言。",
   PODCAST_MONTHLY_LIMIT: "本积分周期的播客期数已用完，请等下一周期。",
   PODCAST_ALREADY_RESERVED: "有一期播客正在排队或生成中。",
   INVALID_PODCAST_SELECTION: "请选择同一源语言且内容不同的学习记录。",
@@ -49,8 +50,15 @@ function renderPodcasts() {
     const count = node("div");
     count.append(node("h3", visibleLabel("本周期剩余 {0} / {1} 期", localeNumber(quota.remaining), localeNumber(quota.limit))), studyNote("每期成功发布后扣 15 积分"));
     header.append(emblem, count);
-    const generate = studyAction("立即生成", () => openStudy("podpick", { picked: new Map(), kind: "", page: 1, language: data.preference.language }), "primary");
-    generate.disabled = !quota.remaining || pending;
+    const generate = studyAction("立即生成", () => {
+      if (data.notice) {
+        toast(podcastErrors.CONFIRM_PODCAST_LANGUAGE);
+        openStudy("podsettings");
+      } else {
+        openStudy("podpick", { picked: new Map(), kind: "", page: 1, language: data.preference.language });
+      }
+    }, "primary");
+    generate.disabled = !data.notice && (!quota.remaining || pending);
     const overview = studyInset(header, studyActions(generate, studyAction("播客设置", () => openStudy("podsettings"))));
     if (!quota.remaining) overview.append(studyNote(podcastErrors.PODCAST_MONTHLY_LIMIT));
     else if (pending) overview.append(studyNote(podcastErrors.PODCAST_ALREADY_RESERVED));
@@ -83,11 +91,12 @@ function updatePodcastPreference(data) {
 
 function renderPodcastSettings() {
   if (!account) return main.append(studySignIn());
-  loadPodcast(podcastsPath, ({ plan, preference }) => {
+  loadPodcast(podcastsPath, ({ plan, preference, notice }) => {
+    const selectedLanguage = notice ? "" : preference.language;
     const language = studyRow("翻译与讲解语言", () => selectStudyOption("翻译与讲解语言",
-      [["", TubitlePanel.androidStudyLanguages(preferences.uiLanguage)]], preference.language, (value) =>
+      [["", TubitlePanel.androidStudyLanguages(preferences.uiLanguage)]], selectedLanguage, (value) =>
         studySubmit(language, () => updatePodcastPreference({ language: value }), reloadStudy)),
-    { value: podcastLanguage(preference.language) });
+    { value: podcastLanguage(selectedLanguage) });
     const auto = plan === "pro" || preference.enabled ? studyToggle("每 3 天自动生成",
       "默认关闭 · 只使用尚未播过的新素材", Boolean(preference.enabled), async (checked, toggle) => {
         toggle.disabled = true;
@@ -104,7 +113,7 @@ function renderPodcastSettings() {
     const next = preference.enabled && preference.nextDueAt ? [studyInset(studyNote(visibleLabel("下次检查 · {0}", studyDate(preference.nextDueAt, {
       month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit",
     }))))] : [];
-    main.append(studyCard(language), studyNote("默认采用注册时的网页语言。修改仅影响之后创建的播客。"), studyCard(auto, ...next));
+    main.append(studyCard(language), studyNote("修改仅影响之后创建的播客。"), studyCard(auto, ...next));
   });
 }
 

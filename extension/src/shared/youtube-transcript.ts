@@ -2,11 +2,19 @@ export interface TranscriptCue {
   text: string;
   startMs: number;
   endMs: number;
+  preserveLines?: boolean;
 }
 
 export interface TranscriptRow {
   timestamp: string;
   text: string;
+}
+
+export function normalizeCaptionWhitespace(text: string): string {
+  return text.replace(/\r\n?|\u2028|\u2029/g, "\n")
+    .replace(/[^\S\n]+/g, " ")
+    .replace(/ *\n */g, "\n")
+    .trim();
 }
 
 function timestampToMs(value: string): number | undefined {
@@ -21,7 +29,7 @@ function timestampToMs(value: string): number | undefined {
 export function transcriptCuesFromRows(rows: TranscriptRow[]): TranscriptCue[] {
   const timed = rows.flatMap((row) => {
     const startMs = timestampToMs(row.timestamp);
-    const text = row.text.replace(/\s+/g, " ").trim();
+    const text = normalizeCaptionWhitespace(row.text);
     return startMs === undefined || !text ? [] : [{ text, startMs }];
   });
   return timed.map((row, index) => {
@@ -116,7 +124,7 @@ export function transcriptCuesFromResponse(value: unknown): TranscriptCue[] {
       const startMs = Number(segment.startMs);
       const endMs = Number(segment.endMs);
       const snippet = segment.snippet as { runs?: Array<{ text?: string }> } | undefined;
-      const text = snippet?.runs?.map((run) => run.text ?? "").join("").replace(/\s+/g, " ").trim() ?? "";
+      const text = normalizeCaptionWhitespace(snippet?.runs?.map((run) => run.text ?? "").join("") ?? "");
       if (Number.isFinite(startMs) && Number.isFinite(endMs) && endMs > startMs && text) {
         result.push({ text, startMs, endMs });
       }

@@ -1,6 +1,8 @@
 import { translateInChrome } from "./shared/chrome-translator";
 import { captionTracksForVideo, selectSourceTrack, type YouTubePlayerResponse } from "./shared/caption-tracks";
 import { languageFamily, sourceLanguage } from "./shared/languages";
+import { parseCaptionTrack } from "./content/captions";
+import { alignBilingualTranscript, hasSimultaneousCues } from "./shared/transcript-alignment";
 import {
   findTranscriptPanelRequest,
   findSearchableTranscriptParams,
@@ -87,6 +89,11 @@ async function fetchWithTimeout(input: RequestInfo | URL, init: RequestInit, tim
 }
 
 let lastSignature = "";
+let playerCaptionVideoId = "";
+const playerCaptionCues = new Map<string, TranscriptCue[]>();
+let playerCaptionFallbackVideoId = "";
+const playerCaptionFallbackLanguages = new Set<string>();
+
 function publishTracks(): void {
   const tracks = readTracks();
   const page = new URL(location.href);
@@ -267,10 +274,78 @@ async function fetchNativeTranscript(videoId: string): Promise<TranscriptCue[]> 
   return [];
 }
 
-async function fetchTranscript(videoId: string, languageCode?: string): Promise<TranscriptCue[]> {
+function rememberPlayerCaptions(xhr: XMLHttpRequest, videoId: string, languageCode: string): void {
+  if (xhr.status < 200 || xhr.status >= 300 ||
+      new URL(location.href).searchParams.get("v") !== videoId) return;
+  const sameVideo = playerCaptionVideoId === videoId;
+  const previous = sameVideo ? playerCaptionCues.get(languageCode) : undefined;
+  if (previous && hasSimultaneousCues(previous)) return;
   try {
-    return await fetchTranscriptFromApi(videoId, languageCode);
+    const body = xhr.responseType === "json" ? JSON.stringify(xhr.response) : xhr.responseText;
+    const cues = parseCaptionTrack(body);
+    if (!cues.length) return;
+    const paired = hasSimultaneousCues(cues);
+    if (previous && !paired) return;
+    if (!sameVideo) playerCaptionCues.clear();
+    const firstReference = paired && ![...playerCaptionCues.values()].some(hasSimultaneousCues);
+    playerCaptionVideoId = videoId;
+    playerCaptionCues.set(languageCode, cues);
+    if (playerCaptionFallbackVideoId === videoId &&
+        (playerCaptionFallbackLanguages.delete(languageCode) || (firstReference && playerCaptionFallbackLanguages.size))) {
+      lastSignature = "";
+      publishTracks();
+    }
+  } catch {
+    // Leave unsupported player response formats to the transcript fallback.
+  }
+}
+
+if (typeof XMLHttpRequest !== "undefined") {
+  const open = XMLHttpRequest.prototype.open;
+  XMLHttpRequest.prototype.open = function (
+    this: XMLHttpRequest, ...args: [string, string | URL, boolean?, (string | null)?, (string | null)?]
+  ) {
+    Reflect.apply(open, this, args);
+    const url = new URL(args[1], location.href);
+    if (url.origin !== location.origin || url.pathname !== "/api/timedtext" ||
+        url.searchParams.get("fmt") !== "json3" || url.searchParams.has("tlang")) return;
+    const videoId = url.searchParams.get("v");
+    const languageCode = url.searchParams.get("lang");
+    if (videoId && languageCode) {
+      this.addEventListener("load", () => rememberPlayerCaptions(this, videoId, languageCode), { once: true });
+    }
+  };
+}
+
+function readPlayerCaptions(videoId: string, languageCode?: string): TranscriptCue[] | undefined {
+  if (languageCode && playerCaptionVideoId === videoId && new URL(location.href).searchParams.get("v") === videoId) {
+    return playerCaptionCues.get(languageCode);
+  }
+}
+
+function usePlayerTiming(videoId: string, transcript: TranscriptCue[]): TranscriptCue[] {
+  if (playerCaptionVideoId !== videoId || new URL(location.href).searchParams.get("v") !== videoId) return transcript;
+  for (const reference of playerCaptionCues.values()) {
+    const aligned = alignBilingualTranscript(transcript, reference);
+    if (aligned !== transcript) return aligned;
+  }
+  return transcript;
+}
+
+async function fetchTranscript(videoId: string, languageCode?: string): Promise<TranscriptCue[]> {
+  const playerCues = readPlayerCaptions(videoId, languageCode);
+  if (playerCues) return playerCues;
+  if (languageCode && new URL(location.href).searchParams.get("v") === videoId) {
+    if (playerCaptionFallbackVideoId !== videoId) playerCaptionFallbackLanguages.clear();
+    playerCaptionFallbackVideoId = videoId;
+    playerCaptionFallbackLanguages.add(languageCode);
+  }
+  try {
+    const transcript = await fetchTranscriptFromApi(videoId, languageCode);
+    return readPlayerCaptions(videoId, languageCode) ?? usePlayerTiming(videoId, transcript);
   } catch (error) {
+    const available = readPlayerCaptions(videoId, languageCode);
+    if (available) return available;
     let pending = pendingNativeTranscripts.get(videoId);
     if (!pending) {
       pending = fetchNativeTranscript(videoId).finally(() => pendingNativeTranscripts.delete(videoId));
@@ -278,7 +353,7 @@ async function fetchTranscript(videoId: string, languageCode?: string): Promise<
     }
     const cues = await pending;
     const expected = languageCode ?? selectSourceTrack(readTracks())?.languageCode;
-    if (cues.length && transcriptMatchesLanguage(cues, expected)) return cues;
+    if (cues.length && transcriptMatchesLanguage(cues, expected)) return usePlayerTiming(videoId, cues);
     throw error;
   }
 }

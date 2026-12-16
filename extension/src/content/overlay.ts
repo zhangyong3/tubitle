@@ -29,6 +29,7 @@ const STYLES = `
   *{box-sizing:border-box}.panel{position:relative;display:none;pointer-events:auto;text-align:center;color:#fff}.panel.visible{display:block}
   .caption{display:none;position:relative;flex-direction:column;align-items:center;gap:5px;max-width:100%;padding:10px 16px 11px;border-radius:12px;background:rgba(48,48,48,.28);cursor:grab;touch-action:none}.caption.visible{display:inline-flex}.caption.dragging{cursor:grabbing}
   .english,.chinese{max-width:100%;line-height:1.42;text-wrap:balance;overflow-wrap:anywhere;cursor:default;text-shadow:0 1px 3px rgba(0,0,0,.92),0 0 5px rgba(0,0,0,.55)}.english{font-size:var(--tt-english-size,19px);font-weight:680;letter-spacing:.01em;color:var(--tt-english-color,#fff)}.chinese{font-size:var(--tt-chinese-size,20px);font-weight:520;color:var(--tt-chinese-color,#ffe58f)}.chinese.hidden{display:none}
+  .english{white-space:pre-line}
   .ai-translation-mark{display:inline-flex;margin-inline-end:5px;vertical-align:middle;color:#d6c6ff;filter:drop-shadow(0 1px 2px rgba(0,0,0,.65))}
   .ai-translation-mark[hidden]{display:none}.ai-translation-mark svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
   @media (prefers-reduced-motion:no-preference){.ai-translation-mark[data-intro]{animation:ai-translation-intro .25s ease-out}}

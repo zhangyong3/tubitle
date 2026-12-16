@@ -51,6 +51,15 @@ export const scriptSchema = z
   .strict();
 export type PodcastScript = z.infer<typeof scriptSchema>;
 export type AudioSegment = { key: string; durationMs: number };
+export const normalizePodcastUtterance = (text: string) =>
+  text
+    .normalize('NFKC')
+    .replace(/[’‘]/g, "'")
+    .replace(/[“”]/g, '"')
+    .replace(/\s+/g, ' ')
+    .replace(/^[\p{P}\s]+|[\p{P}\s]+$/gu, '')
+    .toLowerCase();
+
 // New scripts use a separate, contiguous block per record. Old saved scripts
 // still use validateScript when read; this check only gates new generation.
 export function validateTeachingOrder(
@@ -86,14 +95,7 @@ export function validateTeachingOrder(
   }
   const known = new Map(records.map((record) => [record.id, record]));
   const seen = new Set<string>();
-  const normalize = (text: string) =>
-    text
-      .normalize('NFKC')
-      .replace(/[’‘]/g, "'")
-      .replace(/[“”]/g, '"')
-      .replace(/\s+/g, ' ')
-      .trim()
-      .toLowerCase();
+  const spokenOriginals = new Set<string>();
   for (let start = 0; start < script.segments.length;) {
     const first = script.segments[start];
     const id = first.sourceRecordIds[0],
@@ -101,6 +103,22 @@ export function validateTeachingOrder(
     if (!record || seen.has(id) || first.sourceRecordIds.length !== 1)
       throw new Error('SCRIPT_TEACHING_ORDER');
     seen.add(id);
+    const original =
+      record.kind === 'word'
+        ? record.context?.trim() || record.text
+        : record.text;
+    const originalKey = original && normalizePodcastUtterance(original);
+    const repeated = !!originalKey && spokenOriginals.has(originalKey);
+    const omittedOriginal =
+      repeated && normalizePodcastUtterance(first.spokenText) !== originalKey;
+    const offset = omittedOriginal ? 1 : 0;
+    if (
+      !omittedOriginal &&
+      originalKey &&
+      normalizePodcastUtterance(first.spokenText) !== originalKey
+    )
+      throw new Error('SCRIPT_ORIGINAL_SENTENCE');
+    if (originalKey) spokenOriginals.add(originalKey);
     let end = start;
     while (
       end < script.segments.length &&
@@ -110,12 +128,12 @@ export function validateTeachingOrder(
       if (
         segment.sourceRecordIds.length !== 1 ||
         segment.language.toLowerCase() !==
-          ((end - start) % 2 === 0 ? source : target).toLowerCase()
+          ((end - start + offset) % 2 === 0 ? source : target).toLowerCase()
       )
         throw new Error('SCRIPT_TEACHING_ORDER');
       end++;
     }
-    const count = end - start;
+    const count = end - start + offset;
     if (
       count < 2 ||
       count % 2 !== 0 ||
@@ -124,12 +142,6 @@ export function validateTeachingOrder(
         count > 2 + 2 * MAX_PODCAST_SENTENCE_PHRASES)
     )
       throw new Error('SCRIPT_TEACHING_ORDER');
-    const original =
-      record.kind === 'word'
-        ? record.context?.trim() || record.text
-        : record.text;
-    if (original && normalize(first.spokenText) !== normalize(original))
-      throw new Error('SCRIPT_ORIGINAL_SENTENCE');
     start = end;
   }
   if (seen.size !== known.size) throw new Error('SCRIPT_COVERAGE');
