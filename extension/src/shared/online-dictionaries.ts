@@ -10,6 +10,9 @@ export const ONLINE_DICTIONARIES = [
 ] as const;
 export type OnlineDictionary = typeof ONLINE_DICTIONARIES[number][0];
 export const DEFAULT_ONLINE_DICTIONARY: OnlineDictionary = 'free-dictionary';
+export function dictionaryPermissionOrigins(provider: OnlineDictionary): string[] {
+  return [ONLINE_DICTIONARIES.find(([id]) => id === provider)![2]];
+}
 export function normalizeOnlineDictionaries(value: unknown): OnlineDictionary[] {
   if (!Array.isArray(value)) return [DEFAULT_ONLINE_DICTIONARY];
   return ONLINE_DICTIONARIES.flatMap(([id]) => value.includes(id) ? [id] : []);

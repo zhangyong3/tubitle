@@ -1,6 +1,7 @@
-import { ONLINE_DICTIONARIES } from "./shared/online-dictionaries";
+import { dictionaryPermissionOrigins, ONLINE_DICTIONARIES } from "./shared/online-dictionaries";
+import { WIKTIONARY_ORIGIN } from "./shared/wiktionary-audio";
 import { parseCustomDictionaryUrl, type CustomDictionary } from "./shared/custom-dictionaries";
-import { keylessRequest } from "./keyless-providers";
+import { optionalTranslationOrigin } from "./shared/translation-permissions";
 import { translateInChrome } from "./shared/chrome-translator";
 import { t, initializeI18n, UI_LANGUAGES, setUiLanguage, getUiLanguage } from "./shared/i18n";
 import { useI18n } from "./shared/use-i18n";
@@ -21,7 +22,7 @@ import {
 import type { ExtensionSettings, ShortcutSettings, TranslationProvider } from "./shared/types";
 import { selectDictionaryDirectoryFiles } from "./shared/dictionary-directory";
 import { sendMessage } from "./shared/messaging";
-import { DEFAULT_TRANSLATION_PROVIDER, KEYLESS_PROVIDERS, isKeylessProvider } from "./shared/service-mode";
+import { KEYLESS_PROVIDERS, isKeylessProvider } from "./shared/service-mode";
 import { findShortcutConflict, shortcutFromEvent } from "./content/shortcuts";
 
 const categories = [
@@ -98,16 +99,11 @@ export function App({ initialCategory = "general", languageSetup = false, extens
     });
   }, []);
 
-  async function requestApiPermissions(settings: ExtensionSettings, forProvider?: TranslationProvider | "llm"): Promise<boolean> {
-    const origins = [
-      (forProvider === undefined || forProvider === "microsoft") && settings.serviceMode === "custom" && settings.provider === "microsoft" && settings.microsoftTranslatorKey.trim() && settings.microsoftTranslatorEndpoint,
-      (forProvider === undefined || forProvider === settings.provider) && settings.serviceMode === "custom" && isKeylessProvider(settings.provider) && settings.provider !== "chrome-local" && settings.provider !== DEFAULT_TRANSLATION_PROVIDER && keylessRequest(settings.provider, "Test", "en", "zh").url,
-      (forProvider === undefined || forProvider === "llm") && settings.analysisServiceMode === "custom" && settings.llmApiKey.trim() && settings.llmBaseUrl
-    ].filter((value): value is string => typeof value === "string" && !!value).map((value) => {
-      const url = new URL(value);
-      return `${url.protocol}//${url.host}/*`;
-    });
-    return origins.length === 0 || chrome.permissions.request({ origins });
+  async function requestApiPermissions(settings: ExtensionSettings, provider: TranslationProvider | "llm"): Promise<boolean> {
+    const origin = provider === "llm"
+      ? settings.analysisServiceMode === "custom" && settings.llmApiKey.trim() && new URL(settings.llmBaseUrl).origin + "/*"
+      : optionalTranslationOrigin(provider, settings);
+    return !origin || chrome.permissions.request({ origins: [origin] });
   }
 
   // Serialize patches so rapid edits cannot overwrite one another or dictionary imports.
@@ -337,17 +333,24 @@ export function App({ initialCategory = "general", languageSetup = false, extens
         <div className="compact-settings" hidden={activeCategory !== "dictionary"}>
           <section className="card"><h2>{t("在线词典（可多选）")}</h2>
             <p className="hint">{t("查词时分别显示所选词典结果，单个词典失败不会影响其他词典或离线词典。")}</p>
-            <div className="setting-rows">{ONLINE_DICTIONARIES.map(([id,name,origin])=><div className="online-dictionary-row" key={id}>
+            <div className="setting-rows">{ONLINE_DICTIONARIES.map(([id,name])=><div className="online-dictionary-row" key={id}>
               <label>
               <input type="checkbox" checked={form.onlineDictionaries.includes(id)} onChange={event=>{
                 const checked=event.target.checked;
                 void (async()=>{
-                  if(checked && (id==="bing" || id==="youdao") && !await chrome.permissions.request({origins:[origin]})){setProviderMessage("未获得词典域名访问权限");return;}
+                  if(checked && !await chrome.permissions.request({origins:dictionaryPermissionOrigins(id)})){setProviderMessage("未获得词典域名访问权限");return;}
                   setForm(current=>({...current,onlineDictionaries:checked?[...current.onlineDictionaries.filter(value=>value!==id),id]:current.onlineDictionaries.filter(value=>value!==id)}));
                 })().catch(()=>setProviderMessage("未获得词典域名访问权限"));
               }} aria-describedby={`dictionary-languages-${id}`} />{t(name)}
               </label>
               <p className="hint" id={`dictionary-languages-${id}`}>{t(dictionaryLanguages[id])}</p>
+              {id === "free-dictionary" && form.onlineDictionaries.includes(id) && (
+                <button className="secondary" type="button" onClick={() => {
+                  void chrome.permissions.request({ origins: [`${WIKTIONARY_ORIGIN}/*`] })
+                    .then(granted => setProviderMessage(granted ? "已允许访问 API 域名" : "未获得词典域名访问权限"))
+                    .catch(() => setProviderMessage("未获得词典域名访问权限"));
+                }}>{t("允许访问 API 域名")} · Wiktionary</button>
+              )}
             </div>)}</div>
             {providerMessage && <p className="hint" role="status">{t(providerMessage)}</p>}
           </section>

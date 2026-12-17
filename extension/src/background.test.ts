@@ -32,6 +32,7 @@ const throttled = (seconds: string) => Response.json({
 describe("subtitle translation from the extension background", () => {
   let send: (message: ExtensionMessage, sender?: unknown) => Promise<MessageResponse>;
   const request = vi.fn<typeof fetch>();
+  const hasHostPermission = vi.fn<() => Promise<boolean>>();
   let mode: "custom" | "tubitle";
   let targetLanguage: string;
   let alarmListeners: Array<(alarm: {name:string}) => void>;
@@ -45,6 +46,7 @@ describe("subtitle translation from the extension background", () => {
     alarmListeners = []; removedListeners = [];
     createAlarm.mockReset().mockResolvedValue(undefined);
     createTab.mockReset().mockResolvedValue(undefined);
+    hasHostPermission.mockReset().mockResolvedValue(true);
     platform.refreshAccount.mockReset().mockResolvedValue({ userId: "alice", name: "Alice" });
     platform.activity.mockReset().mockResolvedValue(undefined);
     platform.syncActivity.mockReset().mockResolvedValue(undefined);
@@ -65,6 +67,7 @@ describe("subtitle translation from the extension background", () => {
     vi.stubGlobal("fetch", request);
     let onConnect: (port: unknown) => void;
     vi.stubGlobal("chrome", {
+      permissions: { contains: hasHostPermission },
       alarms: { create: createAlarm, onAlarm: { addListener: (handler: (alarm: {name:string}) => void) => alarmListeners.push(handler) } },
       tabs: { create: createTab, onRemoved: { addListener: (handler: (tabId:number) => void) => removedListeners.push(handler) } },
       runtime: {
@@ -108,6 +111,14 @@ describe("subtitle translation from the extension background", () => {
 
   const subtitle = (text: string, priority: "current" | "prefetch" = "prefetch") =>
     send({ type: "TRANSLATE", provider: "microsoft", text, sourceLanguage: "en", priority });
+
+  it("does not send subtitles to a translation service before its optional host access is granted", async () => {
+    hasHostPermission.mockResolvedValueOnce(false);
+    const reply = await subtitle("Permission required", "current");
+    expect(reply).toMatchObject({ ok: false, error: "需要先允许访问所配置的 API 域名" });
+    expect(hasHostPermission).toHaveBeenCalledWith({ origins: ["https://api.cognitive.microsofttranslator.com/*"] });
+    expect(request).not.toHaveBeenCalled();
+  });
 
   it("opens the extension's translation settings tab", async () => {
     expect(await send({ type: "OPEN_TRANSLATION_SETTINGS" })).toEqual({ ok: true, data: null });

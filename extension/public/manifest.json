@@ -8,11 +8,8 @@
   "permissions": ["alarms", "storage", "unlimitedStorage", "clipboardWrite"],
   "host_permissions": [
     "https://www.youtube.com/*",
-    "https://*.googlevideo.com/*",
-    "https://api.cognitive.microsofttranslator.com/*",
     "https://edge.microsoft.com/*",
-    "https://translation.googleapis.com/*",
-    "https://en-word.net/*"
+    "https://freedictionaryapi.com/*"
   ],
   "optional_host_permissions": ["https://*/*", "http://*/*"],
   "externally_connectable": {

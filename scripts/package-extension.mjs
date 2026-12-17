@@ -15,8 +15,14 @@ try {
   const archive = resolve(extension, `tubitle-v${manifest.version}${release ? "" : "-local"}.zip`);
 
   const hosts = manifest.host_permissions;
+  const sites = [
+    ...hosts,
+    ...manifest.externally_connectable.matches,
+    ...manifest.content_scripts.flatMap(script => script.matches),
+    ...manifest.web_accessible_resources.flatMap(resource => resource.matches ?? []),
+  ];
   if (release && (!hosts.includes("https://tubitle.com/*") ||
-      hosts.some((host) => /^https?:\/\/(?:127\.0\.0\.1|localhost|\[::1\])(?=[:/])/.test(host)))) {
+      sites.some((site) => /^https?:\/\/(?:127\.0\.0\.1|localhost|\[::1\])(?=[:/])/.test(site)))) {
     throw new Error("发布包必须使用 https://tubitle.com，且不能声明本地服务权限");
   }
 

@@ -1,4 +1,4 @@
-const WIKTIONARY_ORIGIN = 'https://en.wiktionary.org';
+export const WIKTIONARY_ORIGIN = 'https://en.wiktionary.org';
 const COMMONS_ORIGIN = 'https://commons.wikimedia.org';
 const WIKIMEDIA_UPLOAD_ORIGIN = 'https://upload.wikimedia.org';
 

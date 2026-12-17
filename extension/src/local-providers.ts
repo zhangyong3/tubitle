@@ -1,4 +1,5 @@
 import { translateKeyless } from "./keyless-providers";
+import { optionalTranslationOrigin } from "./shared/translation-permissions";
 import { isKeylessProvider } from "./shared/service-mode";
 import { decodeTextEntities } from "./shared/text-entities";
 import { providerLanguage } from "./shared/languages";
@@ -142,7 +143,12 @@ async function tubitle(text: string, settings: ExtensionSettings, source: string
   return payload.translation.trim();
 }
 
-export function translateLocally(provider: TranslationProvider, text: string, settings: ExtensionSettings, source = "", signal?: AbortSignal, expectedModel?: string): Promise<string> {
+export async function translateLocally(provider: TranslationProvider, text: string, settings: ExtensionSettings, source = "", signal?: AbortSignal, expectedModel?: string): Promise<string> {
+  const origin = optionalTranslationOrigin(provider, settings);
+  if (origin && !await chrome.permissions.contains({ origins: [origin] })) {
+    throw new Error("需要先允许访问所配置的 API 域名");
+  }
+  signal?.throwIfAborted();
   if (isKeylessProvider(provider)) return translateKeyless(provider, text, source, settings.targetLanguage, signal);
   if (provider === "microsoft") return microsoft(text, settings, source, signal);
   if (provider === "google") return google(text, settings, source, signal);
