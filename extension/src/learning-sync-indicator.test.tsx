@@ -1,7 +1,8 @@
 import { expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { LearningLibraryLink, LearningSyncStatusView } from './learning-sync-indicator';
-import { setUiLanguage } from './shared/i18n';
+import { DismissibleNotice, LearningLibraryLink, LearningSyncStatusView } from './learning-sync-indicator';
+import { setUiLanguage, t } from './shared/i18n';
+import { TRANSCRIPT_PDF_SIGN_IN_REQUIRED } from './shared/learning-sync';
 
 it('renders no bar during sign-in checks or normal sync, including pending uploads', () => {
   expect(renderToStaticMarkup(<LearningSyncStatusView />)).toBe('');
@@ -54,11 +55,20 @@ it('keeps the guest reminder dismiss button mounted while focus rechecks the acc
   expect(html).toContain('aria-label="Dismiss notice"');
 });
 
+it('shows the short PDF sign-in reminder in a dismissible info bar', () => {
+  setUiLanguage('en');
+  const html = renderToStaticMarkup(<DismissibleNotice onDismiss={() => undefined}>
+    {t(TRANSCRIPT_PDF_SIGN_IN_REQUIRED)}
+  </DismissibleNotice>);
+  expect(html).toContain('role="status">Sign in to download the PDF.');
+  expect(html).toContain('aria-label="Dismiss notice"');
+});
+
 it.each([
   ['zh-CN', '/zh'],
   ['zh-TW', '/zh'],
   ['en', ''],
-  ['ja', ''],
+  ['ja', '/ja'],
   ['fr', ''],
   ['de', ''],
 ])('opens the localized learning library in a new tab for %s', (language, prefix) => {

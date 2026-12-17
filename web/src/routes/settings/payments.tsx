@@ -8,6 +8,7 @@ import { Link } from '@/core/i18n/navigation';
 import { apiGet, type PageResult } from '@/lib/api-client';
 import { cn } from '@/lib/utils';
 import { m } from '@/paraglide/messages.js';
+import { getLocale } from '@/paraglide/runtime.js';
 import { DataTable, type Column } from '@/components/data-table';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent } from '@/components/ui/card';
@@ -73,7 +74,7 @@ function statusLabel(status: string) {
 
 function formatAmount(amount: number, currency: string) {
   const normalized = (currency || 'usd').toUpperCase();
-  return new Intl.NumberFormat(undefined, {
+  return new Intl.NumberFormat(getLocale(), {
     style: 'currency',
     currency: normalized,
   }).format(amount / 100);
@@ -172,7 +173,7 @@ function PaymentsPage() {
       header: m['settings.payments.date'](),
       cell: (o) => (
         <span className="text-muted-foreground text-sm">
-          {new Date(o.paidAt || o.createdAt).toLocaleDateString()}
+          {new Date(o.paidAt || o.createdAt).toLocaleDateString(getLocale())}
         </span>
       ),
     },

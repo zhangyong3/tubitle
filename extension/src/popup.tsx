@@ -2,7 +2,7 @@ import { t, initializeI18n } from "./shared/i18n";
 import { useI18n } from "./shared/use-i18n";
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { TUBITLE_SITE_URL, type SyncStatus } from "./shared/learning-sync";
+import { learningPageUrl, TUBITLE_SITE_URL, type SyncStatus } from "./shared/learning-sync";
 import { sendMessage } from "./shared/messaging";
 import { getSettings, updateSettings } from "./shared/settings";
 import type { ExtensionSettings } from "./shared/types";
@@ -62,7 +62,7 @@ function AccountCard({ status }: { status?: SyncStatus }) {
     return <section className="account account-notice" role="status">{t(notice)}</section>;
   }
 
-  const signInUrl = `${TUBITLE_SITE_URL}${language.startsWith("zh") ? "/zh" : ""}/sign-in`;
+  const signInUrl = learningPageUrl('sign-in', language);
   return (
     <section className="account card-login">
       <div className="account-copy">

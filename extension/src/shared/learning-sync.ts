@@ -5,6 +5,12 @@ export const SYNC_ALARM = 'learning-sync';
 declare const __TUBITLE_SITE_URL__: string | undefined;
 // Set by the release build; local development requires no user configuration.
 export const TUBITLE_SITE_URL = typeof __TUBITLE_SITE_URL__ === 'string' ? __TUBITLE_SITE_URL__ : 'http://127.0.0.1:3100';
+export const TRANSCRIPT_PDF_SIGN_IN_REQUIRED = '登录后下载 PDF';
+
+export function learningPageUrl(page: 'learning-library' | 'sign-in', uiLanguage: string) {
+  const language = uiLanguage.split('-')[0];
+  return `${TUBITLE_SITE_URL}${language === 'zh' || language === 'ja' ? `/${language}` : ''}/${page}`;
+}
 export interface SyncRecord {
   clientRecordId: string;
   kind: 'word' | 'sentence';

@@ -170,7 +170,8 @@ test('podcast email uses the recipient locale and links to an available language
     assert.match(sent[0].text, /即可收听/);
     assert.match(sent[1].text, /音声を聴いたり/);
     assert.ok(sent[0].html.includes('href="https://tubitle.com/zh/settings/podcasts?episode=sample"'));
-    assert.ok(sent.slice(1, -1).every(({ html }) =>
+    assert.ok(sent[1].html.includes('href="https://tubitle.com/ja/settings/podcasts?episode=sample"'));
+    assert.ok(sent.slice(2, -1).every(({ html }) =>
       html.includes('href="https://tubitle.com/settings/podcasts?episode=sample"')
     ));
     assert.ok(sent[5].html.includes('href="https://tubitle.com/zh/settings/podcasts?episode=sample"'));

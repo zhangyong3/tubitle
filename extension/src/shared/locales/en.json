@@ -338,7 +338,7 @@
   "开启自动跟随": "Turn on auto-follow",
   "播放时自动返回字幕面板（默认10秒，填0关闭）。": "Automatically return to the subtitles panel during playback (default: 10 seconds; set to 0 to disable).",
   "请点击重试以下载 Chrome 翻译语言包": "Click Retry to download the Chrome translation language pack.",
-  "请先登录 Tubitle 后下载旁批 PDF": "Sign in to Tubitle to download annotated transcript PDFs.",
+  "登录后下载 PDF": "Sign in to download the PDF.",
   "免费版每天可新增 5 条学习库记录，请明日再试或升级 Pro": "Free accounts can add 5 library records per day. Try tomorrow or upgrade to Pro.",
   "免费版学习库最多保留 100 条记录，请删除部分记录或升级 Pro": "Free accounts can keep up to 100 library records. Delete some records or upgrade to Pro.",
   "词典": "Dictionaries",

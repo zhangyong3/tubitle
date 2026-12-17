@@ -17,6 +17,7 @@ import {
   type PageResult,
 } from '@/lib/api-client';
 import { m } from '@/paraglide/messages.js';
+import { getLocale } from '@/paraglide/runtime.js';
 import { DataTable, type Column } from '@/components/data-table';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -89,7 +90,7 @@ function ApiKeysPage() {
       setCreatedKey(data.key);
       queryClient.invalidateQueries({ queryKey: ['apikeys'] });
     },
-    onError: (e: Error) => toast.error(e.message),
+    onError: (e: Error) => toast.error(getLocale() === 'ja' ? m['settings.apikeys.failed']() : e.message),
   });
 
   const deleteMutation = useMutation({
@@ -99,7 +100,7 @@ function ApiKeysPage() {
       setKeyToDelete(null);
       queryClient.invalidateQueries({ queryKey: ['apikeys'] });
     },
-    onError: (e: Error) => toast.error(e.message),
+    onError: (e: Error) => toast.error(getLocale() === 'ja' ? m['settings.apikeys.delete_failed']() : e.message),
   });
 
   function handleCreate() {
@@ -140,7 +141,7 @@ function ApiKeysPage() {
       header: m['settings.apikeys.created_col'](),
       cell: (k) => (
         <span className="text-muted-foreground text-xs">
-          {new Date(k.createdAt).toLocaleString()}
+          {new Date(k.createdAt).toLocaleString(getLocale())}
         </span>
       ),
     },
@@ -149,7 +150,7 @@ function ApiKeysPage() {
       cell: (k) => (
         <span className="text-muted-foreground text-xs">
           {k.lastUsedAt
-            ? new Date(k.lastUsedAt).toLocaleString()
+            ? new Date(k.lastUsedAt).toLocaleString(getLocale())
             : m['settings.apikeys.never_used']()}
         </span>
       ),

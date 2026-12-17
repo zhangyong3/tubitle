@@ -385,9 +385,15 @@ it('uploads the word record without definitions when an old queue contains only 
   expect(JSON.stringify(uploaded)).not.toContain('private offline definition');
 });
 
+it('asks guests to sign in before downloading a transcript PDF', async () => {
+  const sync = await import('./learning-sync');
+  await expect(sync.requireTranscriptPdfAccess()).rejects.toThrow('登录后下载 PDF');
+  request.mockResolvedValue(Response.json({}, { status: 401 }));
+  await expect(sync.chargeTranscriptPdf('alice', crypto.randomUUID())).rejects.toThrow('登录后下载 PDF');
+});
+
 it('lets Free and Pro accounts spend one credit for a transcript PDF', async () => {
   const sync = await import('./learning-sync');
-  await expect(sync.requireTranscriptPdfAccess()).rejects.toThrow('登录');
   const requestId = crypto.randomUUID();
   for (const plan of ['free', 'pro']) {
     request.mockImplementation(async (_url, init) => init?.method === 'POST'

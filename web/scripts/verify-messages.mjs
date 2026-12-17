@@ -1,5 +1,7 @@
 // Guard against a successful build with an unavailable Inlang message plugin.
+import { readFileSync } from 'node:fs';
 import { m } from '../src/paraglide/messages.js';
+import { deLocalizeUrl, extractLocaleFromUrl, localizeUrl } from '../src/paraglide/runtime.js';
 
 for (const key of [
   'tubitle.hero.title',
@@ -29,6 +31,42 @@ for (const key of [
   }
 }
 
+const readCatalog = (locale) =>
+  JSON.parse(readFileSync(new URL(`../messages/${locale}.json`, import.meta.url), 'utf8'));
+const english = readCatalog('en');
+const japanese = readCatalog('ja');
+const accountKeys = Object.keys(english).filter((key) =>
+  /^(?:settings\.|tubitle\.(?:library|practice|membership|wordnet)\.|podcast\.|common\.sign\.|guest_posts\.(?!landing\.))/.test(key)
+);
+for (const key of accountKeys) {
+  if (!japanese[key]?.trim() || typeof m[key] !== 'function') {
+    throw new Error(`Missing Japanese account message: ${key}`);
+  }
+  const equivalents = (value) => (value.match(/\{[^{}]+\}/g) ?? []).sort().join('|');
+  if (equivalents(english[key]) !== equivalents(japanese[key])) {
+    throw new Error(`Japanese message arguments differ: ${key}`);
+  }
+}
+
+for (const path of [
+  '/learning-library', '/settings', '/settings/', '/settings/profile',
+  '/settings/practice', '/settings/podcasts', '/settings/membership',
+  '/settings/billing', '/settings/payments', '/settings/credits',
+  '/settings/apikeys', '/settings/tickets', '/settings/guest-posts',
+  '/settings/guest-posts/test-id', '/sign-in', '/sign-up', '/forgot-password',
+  '/reset-password', '/verify-email', '/redeem-invite', '/auth-callback',
+]) {
+  const original = new URL(`https://tubitle.com${path}?page=2`);
+  for (const locale of ['en', 'zh', 'ja']) {
+    const localized = localizeUrl(original, { locale });
+    const expected = locale === 'en' ? path : `/${locale}${path}`;
+    if (localized.pathname !== expected || localized.search !== original.search ||
+        extractLocaleFromUrl(localized) !== locale || deLocalizeUrl(localized).pathname !== path) {
+      throw new Error(`Incorrect ${locale} account route: ${localized.href}`);
+    }
+  }
+}
+
 console.log(
-  'Verified compiled product and authentication messages in en and zh, and Japanese homepage SEO messages.'
+  'Verified compiled messages and localized account routes, including Japanese account and homepage messages.'
 );

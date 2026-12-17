@@ -150,6 +150,20 @@ export default defineConfig({
             ['en', '/blog/language-reactor-alternative'],
           ],
         },
+        ...[
+          '/learning-library',
+          '/settings/:path(.*)?',
+          '/sign-in',
+          '/sign-up',
+          '/forgot-password',
+          '/reset-password',
+          '/verify-email',
+          '/redeem-invite',
+          '/auth-callback',
+        ].map((path) => ({
+          pattern: path,
+          localized: [['ja', `/ja${path}`], ['zh', `/zh${path}`], ['en', path]] as [string, string][],
+        })),
         // "as-needed" prefix: zh under /zh, en (default) unprefixed.
         {
           pattern: '/:path(.*)?',

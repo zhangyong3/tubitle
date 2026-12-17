@@ -13,8 +13,8 @@ import { playbackShortcutFromEvent, shortcutsMatch } from "./content/shortcuts";
 import { WAND_PATHS } from "./content/wand-icon";
 import { historyVideoTarget } from "./shared/history-navigation";
 import { historyDateKey } from "./shared/history-retention";
-import { LearningLibraryLink, LearningSyncStatusView } from "./learning-sync-indicator";
-import { LEARNING_OWNER_KEY, learningPlaybackPosition, type LearningOwner, type SyncStatus } from "./shared/learning-sync";
+import { DismissibleNotice, LearningLibraryLink, LearningSyncStatusView } from "./learning-sync-indicator";
+import { LEARNING_OWNER_KEY, TRANSCRIPT_PDF_SIGN_IN_REQUIRED, learningPlaybackPosition, type LearningOwner, type SyncStatus } from "./shared/learning-sync";
 import { sendMessage } from "./shared/messaging";
 import { memo, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -79,6 +79,7 @@ function App() {
   const [playing, setPlaying] = useState(false);
   const shortcutsRef = useRef(DEFAULT_SETTINGS.shortcuts);
   const [transcript, setTranscript] = useState<TranscriptPanelSnapshot>();
+  const [pdfExportError, setPdfExportError] = useState("");
   const transcriptRef = useRef<TranscriptPanelSnapshot | undefined>(undefined);
   transcriptRef.current = transcript;
   const [transcriptAutoFollow, setTranscriptAutoFollow] = useState(true);
@@ -526,6 +527,7 @@ function App() {
     void chrome.storage.local.set({ [LOOKUP_SYNC_DISMISSED_DAY_KEY]: today }).catch(() => undefined);
   }
 
+  const pdfExportNeedsSignIn = pdfExportError === TRANSCRIPT_PDF_SIGN_IN_REQUIRED;
   const tabs = <>
     <header className="panel-header">
       {LOOKUP_POPUP ? <strong className="side-tabs popup-dictionary-title">{t("查词")}</strong>
@@ -545,6 +547,11 @@ function App() {
         </button>
       </div>}
     </header>
+    {activeTab === "subtitles" && pdfExportError && (
+      <DismissibleNotice error={!pdfExportNeedsSignIn} onDismiss={() => setPdfExportError("")}>
+        <span dir="auto">{pdfExportNeedsSignIn ? t(pdfExportError) : t("无法下载字幕 PDF：{0}", t(pdfExportError))}</span>
+      </DismissibleNotice>
+    )}
     <LearningSyncStatusView
       status={syncStatus}
       checkingOwner={checkingOwner}
@@ -561,7 +568,8 @@ function App() {
           snapshot={transcript}
           autoFollow={transcriptAutoFollow}
           onAutoFollowChange={setTranscriptAutoFollow}
-          studyFeedback={studyFeedback?.videoId === transcript?.videoId ? studyFeedback : undefined}
+          onPdfExportError={setPdfExportError}
+          studyFeedback={!pdfExportError && studyFeedback?.videoId === transcript?.videoId ? studyFeedback : undefined}
           visible
         />
       </div>
@@ -577,6 +585,7 @@ function App() {
           snapshot={transcript}
           autoFollow={transcriptAutoFollow}
           onAutoFollowChange={setTranscriptAutoFollow}
+          onPdfExportError={setPdfExportError}
           visible={false}
         />
         <main className="analysis-page" id="analysis-panel" role="tabpanel" aria-labelledby="analysis-tab">
@@ -619,6 +628,7 @@ function App() {
           snapshot={transcript}
           autoFollow={transcriptAutoFollow}
           onAutoFollowChange={setTranscriptAutoFollow}
+          onPdfExportError={setPdfExportError}
           visible={false}
         />
         <main className="history-page" id="history-panel" role="tabpanel" aria-labelledby="history-tab">
@@ -674,6 +684,7 @@ function App() {
         snapshot={transcript}
         autoFollow={transcriptAutoFollow}
         onAutoFollowChange={setTranscriptAutoFollow}
+        onPdfExportError={setPdfExportError}
         visible={false}
       />
       <main
@@ -764,10 +775,11 @@ function SidebarTabs({ activeTab, onSelect }: {
   );
 }
 
-function TranscriptPage({ snapshot, autoFollow, onAutoFollowChange, studyFeedback, visible }: {
+function TranscriptPage({ snapshot, autoFollow, onAutoFollowChange, onPdfExportError, studyFeedback, visible }: {
   snapshot?: TranscriptPanelSnapshot;
   autoFollow: boolean;
   onAutoFollowChange: (value: boolean) => void;
+  onPdfExportError: (message: string) => void;
   studyFeedback?: { text: string; error?: boolean };
   visible: boolean;
 }) {
@@ -777,11 +789,10 @@ function TranscriptPage({ snapshot, autoFollow, onAutoFollowChange, studyFeedbac
   const lastFollow = useRef<{ videoId: string; index: number } | undefined>(undefined);
   const activeIndex = snapshot?.activeIndex ?? -1;
   const [exporting, setExporting] = useState(false);
-  const [exportError, setExportError] = useState("");
 
   async function exportPdf() {
     if (!snapshot?.sentences.length || exporting) return;
-    setExportError("");
+    onPdfExportError("");
     setExporting(true);
     try {
       const userId = await sendMessage<string>({ type: "CHECK_TRANSCRIPT_PDF_ACCESS" });
@@ -790,7 +801,7 @@ function TranscriptPage({ snapshot, autoFollow, onAutoFollowChange, studyFeedbac
       await downloadTranscriptPdf(snapshot.videoTitle, buildTranscriptNotes(snapshot, history),
         () => sendMessage({ type: "CHARGE_TRANSCRIPT_PDF", userId, requestId, videoId: snapshot.videoId, videoTitle: snapshot.videoTitle }));
     } catch (error) {
-      setExportError(t("无法下载字幕 PDF：{0}", t(error instanceof Error ? error.message : String(error))));
+      onPdfExportError(error instanceof Error ? error.message : String(error));
     } finally {
       setExporting(false);
     }
@@ -874,9 +885,9 @@ function TranscriptPage({ snapshot, autoFollow, onAutoFollowChange, studyFeedbac
         <div><span style={{ width: `${progress}%` }} /></div>
         <time>{formatCaptionTime(snapshot?.durationMs ?? 0)}</time>
       </div>
-      {(exportError || studyFeedback) && (
-        <div className={`transcript-feedback${exportError || studyFeedback?.error ? " error" : ""}`} role="status">
-          {t(exportError || studyFeedback?.text || "")}
+      {studyFeedback && (
+        <div className={`transcript-feedback${studyFeedback.error ? " error" : ""}`} role="status">
+          {t(studyFeedback.text)}
         </div>
       )}
       {snapshot?.displayMode === "bilingual" && snapshot.sentences.some(sentence => sentence.translationError && !sentence.translation) && (

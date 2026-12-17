@@ -14,12 +14,14 @@ import { useTheme } from 'next-themes';
 
 import { signOut } from '@/core/auth/client';
 import { tDynamic } from '@/core/i18n/dynamic';
-import { useRouter } from '@/core/i18n/navigation';
+import { usePathname, useRouter } from '@/core/i18n/navigation';
 import { THEMES } from '@/config/appearance';
 import { applicationLocales, localeNames } from '@/config/locale';
 import { m } from '@/paraglide/messages.js';
 import {
   getLocale,
+  baseLocale,
+  locales,
   localizeHref,
   setLocale,
 } from '@/paraglide/runtime.js';
@@ -57,7 +59,11 @@ export function UserMenu({
   profileHref?: string;
 }) {
   const router = useRouter();
+  const pathname = usePathname();
   const locale = getLocale();
+  const availableLocales = localizeHref(pathname, { locale: 'ja' }) !== localizeHref(pathname, { locale: baseLocale })
+    ? locales
+    : applicationLocales;
   const { theme, setTheme } = useTheme();
   const {
     siteAppearance,
@@ -146,7 +152,7 @@ export function UserMenu({
                 <span className="flex-1">{localeNames[locale] || locale}</span>
               </DropdownMenuSubTrigger>
               <DropdownMenuSubContent>
-                {applicationLocales.map((loc) => (
+                {availableLocales.map((loc) => (
                   <DropdownMenuItem
                     key={loc}
                     onClick={() => handleLocaleSwitch(loc)}

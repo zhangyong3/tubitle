@@ -6,6 +6,7 @@ import { z } from 'zod';
 
 import { apiPatch } from '@/lib/api-client';
 import { m } from '@/paraglide/messages.js';
+import { getLocale } from '@/paraglide/runtime.js';
 import { TextField } from '@/components/form-field';
 import { ImageUploader, ImageUploaderValue } from '@/components/image-uploader';
 import { Button } from '@/components/ui/button';
@@ -43,7 +44,7 @@ export function SettingsForm({
       queryClient.invalidateQueries({ queryKey: ['user-info'] });
     },
     onError: (err: any) => {
-      toast.error(err?.message || m['settings.profile.save_failed']());
+      toast.error(getLocale() === 'ja' ? m['settings.profile.save_failed']() : err?.message || m['settings.profile.save_failed']());
     },
   });
 

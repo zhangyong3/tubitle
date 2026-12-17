@@ -12,6 +12,7 @@ import { tDynamic } from '@/core/i18n/dynamic';
 import { apiGet, apiPatch, apiPost, type PageResult } from '@/lib/api-client';
 import { cn } from '@/lib/utils';
 import { m } from '@/paraglide/messages.js';
+import { getLocale } from '@/paraglide/runtime.js';
 import { DataTable, type Column } from '@/components/data-table';
 import {
   ImageUploader,
@@ -167,7 +168,7 @@ function TicketsPage() {
       setReplyAttachments([]);
       setReplyUploaderKey((k) => k + 1);
     } catch (e: any) {
-      toast.error(e?.message || 'Failed');
+      toast.error(getLocale() === 'ja' ? m['common.error.message']() : e?.message || m['common.error.message']());
     }
   }
 
@@ -188,7 +189,7 @@ function TicketsPage() {
       setPage(1);
       refreshList();
     } catch (e: any) {
-      toast.error(e?.message || 'Failed');
+      toast.error(getLocale() === 'ja' ? m['common.error.message']() : e?.message || m['common.error.message']());
     } finally {
       setSubmitting(false);
     }
@@ -206,7 +207,7 @@ function TicketsPage() {
       await openDetail(activeTicket);
       refreshList();
     } catch (e: any) {
-      toast.error(e?.message || 'Failed');
+      toast.error(getLocale() === 'ja' ? m['common.error.message']() : e?.message || m['common.error.message']());
     } finally {
       setReplying(false);
     }
@@ -220,7 +221,7 @@ function TicketsPage() {
       setActiveTicket(null);
       refreshList();
     } catch (e: any) {
-      toast.error(e?.message || 'Failed');
+      toast.error(getLocale() === 'ja' ? m['common.error.message']() : e?.message || m['common.error.message']());
     }
   }
 
@@ -230,7 +231,7 @@ function TicketsPage() {
       className: 'w-[160px]',
       cell: (r) => (
         <span className="text-muted-foreground">
-          {new Date(r.createdAt).toLocaleString()}
+          {new Date(r.createdAt).toLocaleString(getLocale())}
         </span>
       ),
     },
@@ -258,7 +259,7 @@ function TicketsPage() {
       className: 'w-[160px]',
       cell: (r) => (
         <span className="text-muted-foreground">
-          {new Date(r.updatedAt).toLocaleString()}
+          {new Date(r.updatedAt).toLocaleString(getLocale())}
         </span>
       ),
     },
@@ -459,7 +460,7 @@ function TicketsPage() {
                       : msg.userName || m['settings.tickets.you']()}
                   </span>
                   <span className="text-muted-foreground text-xs">
-                    {new Date(msg.createdAt).toLocaleString()}
+                    {new Date(msg.createdAt).toLocaleString(getLocale())}
                   </span>
                 </div>
                 <p className="whitespace-pre-wrap">{msg.content}</p>

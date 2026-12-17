@@ -8,7 +8,7 @@ import { Link, useRouter } from '@/core/i18n/navigation';
 import { apiDelete, apiGet, apiPost, apiPut } from '@/lib/api-client';
 import { cn } from '@/lib/utils';
 import { m } from '@/paraglide/messages.js';
-import { localizeHref } from '@/paraglide/runtime.js';
+import { getLocale, localizeHref } from '@/paraglide/runtime.js';
 import { useGuestPostCheckout } from '@/hooks/use-guest-post-checkout';
 import {
   countExternalLinks,
@@ -149,7 +149,7 @@ function GuestPostEditorPage() {
       // Saved (or resubmitted): back to the list.
       router.replace('/settings/guest-posts');
     },
-    onError: (e: Error) => toast.error(e.message),
+    onError: (e: Error) => toast.error(getLocale() === 'ja' ? m['common.error.message']() : e.message),
   });
 
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -159,7 +159,7 @@ function GuestPostEditorPage() {
       queryClient.invalidateQueries({ queryKey: ['guest-posts'] });
       router.replace('/settings/guest-posts');
     },
-    onError: (e: Error) => toast.error(e.message),
+    onError: (e: Error) => toast.error(getLocale() === 'ja' ? m['common.error.message']() : e.message),
   });
 
   // Submit = save, then pay (the webhook moves the paid draft into review).
@@ -176,7 +176,7 @@ function GuestPostEditorPage() {
       return savedId;
     },
     onError: (e) => {
-      toast.error(e.message);
+      toast.error(getLocale() === 'ja' ? m['common.error.message']() : e.message);
       if (isNew && createdId.current)
         router.replace(`/settings/guest-posts/${createdId.current}`);
     },

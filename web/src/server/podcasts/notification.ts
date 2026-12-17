@@ -1,10 +1,10 @@
 import { ResendProvider } from '@/core/email/resend';
 import { PodcastReadyEmail } from '@/core/email/templates/podcast-ready';
 import { envConfigs } from '@/config';
-import { accountMessageLocale, applicationLocales } from '@/config/locale';
+import { accountMessageLocale } from '@/config/locale';
 import { podcastClock } from '@/lib/podcast-timeline';
 import { m } from '@/paraglide/messages.js';
-import { baseLocale, localizeHref } from '@/paraglide/runtime.js';
+import { localizeHref } from '@/paraglide/runtime.js';
 
 const emailCopy: Partial<
   Record<
@@ -107,13 +107,8 @@ export async function sendPodcastReadyEmail(
     ? emailCopy['zh-tw']
     : (emailCopy[tag] ?? emailCopy[language]);
   const locale = accountMessageLocale(recipient.locale);
-  const linkLocale = applicationLocales.some(
-    (candidate) => candidate === locale
-  )
-    ? locale
-    : baseLocale;
   const url = new URL(
-    localizeHref('/settings/podcasts', { locale: linkLocale }),
+    localizeHref('/settings/podcasts', { locale }),
     publicPodcastOrigin(config.app_url || envConfigs.app_url)
   );
   url.searchParams.set('episode', episode.id);

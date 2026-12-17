@@ -32,6 +32,8 @@ import { toast } from 'sonner';
 import TurndownService from 'turndown';
 
 import { cn } from '@/lib/utils';
+import { m } from '@/paraglide/messages.js';
+import { getLocale } from '@/paraglide/runtime.js';
 import { markdownStyles } from '@/components/markdown-content';
 import { Button } from '@/components/ui/button';
 
@@ -100,7 +102,7 @@ function Toolbar({
 
   function setLink() {
     const previous = editor.getAttributes('link').href as string | undefined;
-    const url = window.prompt('URL', previous || 'https://');
+    const url = window.prompt(m['common.editor.link_url'](), previous || 'https://');
     if (url === null) return;
     if (url === '') {
       chain().extendMarkRange('link').unsetLink().run();
@@ -112,28 +114,28 @@ function Toolbar({
   return (
     <div className="border-border bg-muted/30 flex flex-wrap items-center gap-0.5 border-b p-1">
       <ToolbarButton
-        label="Bold"
+        label={m['common.editor.bold']()}
         active={editor.isActive('bold')}
         onClick={() => chain().toggleBold().run()}
       >
         <Bold className="size-4" />
       </ToolbarButton>
       <ToolbarButton
-        label="Italic"
+        label={m['common.editor.italic']()}
         active={editor.isActive('italic')}
         onClick={() => chain().toggleItalic().run()}
       >
         <Italic className="size-4" />
       </ToolbarButton>
       <ToolbarButton
-        label="Strikethrough"
+        label={m['common.editor.strikethrough']()}
         active={editor.isActive('strike')}
         onClick={() => chain().toggleStrike().run()}
       >
         <Strikethrough className="size-4" />
       </ToolbarButton>
       <ToolbarButton
-        label="Inline code"
+        label={m['common.editor.inline_code']()}
         active={editor.isActive('code')}
         onClick={() => chain().toggleCode().run()}
       >
@@ -141,14 +143,14 @@ function Toolbar({
       </ToolbarButton>
       <span className="bg-border mx-1 h-5 w-px" />
       <ToolbarButton
-        label="Heading 2"
+        label={m['common.editor.heading_2']()}
         active={editor.isActive('heading', { level: 2 })}
         onClick={() => chain().toggleHeading({ level: 2 }).run()}
       >
         <Heading2 className="size-4" />
       </ToolbarButton>
       <ToolbarButton
-        label="Heading 3"
+        label={m['common.editor.heading_3']()}
         active={editor.isActive('heading', { level: 3 })}
         onClick={() => chain().toggleHeading({ level: 3 }).run()}
       >
@@ -156,28 +158,28 @@ function Toolbar({
       </ToolbarButton>
       <span className="bg-border mx-1 h-5 w-px" />
       <ToolbarButton
-        label="Bullet list"
+        label={m['common.editor.bullet_list']()}
         active={editor.isActive('bulletList')}
         onClick={() => chain().toggleBulletList().run()}
       >
         <List className="size-4" />
       </ToolbarButton>
       <ToolbarButton
-        label="Ordered list"
+        label={m['common.editor.ordered_list']()}
         active={editor.isActive('orderedList')}
         onClick={() => chain().toggleOrderedList().run()}
       >
         <ListOrdered className="size-4" />
       </ToolbarButton>
       <ToolbarButton
-        label="Blockquote"
+        label={m['common.editor.blockquote']()}
         active={editor.isActive('blockquote')}
         onClick={() => chain().toggleBlockquote().run()}
       >
         <Quote className="size-4" />
       </ToolbarButton>
       <ToolbarButton
-        label="Code block"
+        label={m['common.editor.code_block']()}
         active={editor.isActive('codeBlock')}
         onClick={() => chain().toggleCodeBlock().run()}
       >
@@ -185,21 +187,21 @@ function Toolbar({
       </ToolbarButton>
       <span className="bg-border mx-1 h-5 w-px" />
       <ToolbarButton
-        label="Link"
+        label={m['common.editor.link']()}
         active={editor.isActive('link')}
         onClick={setLink}
       >
         <LinkIcon className="size-4" />
       </ToolbarButton>
       <ToolbarButton
-        label="Remove link"
+        label={m['common.editor.remove_link']()}
         disabled={!editor.isActive('link')}
         onClick={() => chain().unsetLink().run()}
       >
         <Unlink className="size-4" />
       </ToolbarButton>
       <ToolbarButton
-        label="Insert image"
+        label={m['common.editor.insert_image']()}
         disabled={uploading}
         onClick={onPickImage}
       >
@@ -210,21 +212,21 @@ function Toolbar({
         )}
       </ToolbarButton>
       <ToolbarButton
-        label="Horizontal rule"
+        label={m['common.editor.horizontal_rule']()}
         onClick={() => chain().setHorizontalRule().run()}
       >
         <Minus className="size-4" />
       </ToolbarButton>
       <span className="bg-border mx-1 h-5 w-px" />
       <ToolbarButton
-        label="Undo"
+        label={m['common.editor.undo']()}
         disabled={!editor.can().undo()}
         onClick={() => chain().undo().run()}
       >
         <Undo className="size-4" />
       </ToolbarButton>
       <ToolbarButton
-        label="Redo"
+        label={m['common.editor.redo']()}
         disabled={!editor.can().redo()}
         onClick={() => chain().redo().run()}
       >
@@ -301,10 +303,10 @@ export function RichTextEditor({
       if (data.code === 0 && url) {
         editor.chain().focus().setImage({ src: url }).run();
       } else {
-        toast.error(data.message || 'Upload failed');
+        toast.error(getLocale() === 'ja' ? m['common.upload.failed']() : data.message || m['common.upload.failed']());
       }
     } catch {
-      toast.error('Upload failed');
+      toast.error(m['common.upload.failed']());
     } finally {
       uploadingRef.current = false;
       if (fileInputRef.current) fileInputRef.current.value = '';

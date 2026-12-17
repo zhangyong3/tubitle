@@ -199,7 +199,7 @@ function PodcastSettings() {
                 dateTime={nextDueAt}
                 className="text-muted-foreground text-xs"
               >
-                {new Date(nextDueAt).toLocaleString()}
+                {new Date(nextDueAt).toLocaleString(getLocale())}
               </time>
             )}
           </div>
@@ -881,7 +881,7 @@ function PodcastEpisodeDetail({
             <CardTitle>{row.title || m['podcast.title']()}</CardTitle>
             <p className="text-muted-foreground text-xs">
               {m['podcast.expires']()}:{' '}
-              {new Date(row.expiresAt).toLocaleString()}
+              {new Date(row.expiresAt).toLocaleString(getLocale())}
             </p>
           </>
         ) : (
@@ -1180,7 +1180,7 @@ function PodcastEpisodeDetail({
               ? m['podcast.completed']()
               : m['podcast.incomplete']()}
             {row.lastListenedAt &&
-              ` · ${new Date(row.lastListenedAt).toLocaleString()}`}
+              ` · ${new Date(row.lastListenedAt).toLocaleString(getLocale())}`}
           </p>
         ) : (
           <div className="flex gap-2">

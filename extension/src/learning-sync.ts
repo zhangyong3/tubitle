@@ -1,5 +1,5 @@
 import { addDailyLearning, readDailyLearning, type LearningActivity } from "./shared/learning-activity";
-import { LEARNING_OWNER_KEY, SYNC_STATE_KEY, TUBITLE_SITE_URL, syncRecordWithoutOfflineDictionary, type LearningOwner, type SyncRecord, type SyncStatus } from './shared/learning-sync';
+import { LEARNING_OWNER_KEY, SYNC_STATE_KEY, TRANSCRIPT_PDF_SIGN_IN_REQUIRED, TUBITLE_SITE_URL, syncRecordWithoutOfflineDictionary, type LearningOwner, type SyncRecord, type SyncStatus } from './shared/learning-sync';
 interface Account { userId: string; name: string; image?: string | null; plan?: 'free' | 'pro' }
 export const ACTIVITY_SYNC_INTERVAL_MS = 10 * 60 * 1000;
 interface ActivityTotals { sentences: number; durationMs: number; syncedSentences?: number; syncedDurationMs?: number }
@@ -218,13 +218,13 @@ async function drain() {
 }
 export async function requireTranscriptPdfAccess(): Promise<string> {
   const account = await refreshAccount();
-  if (!account) throw new Error('请先登录 Tubitle 后下载旁批 PDF');
+  if (!account) throw new Error(TRANSCRIPT_PDF_SIGN_IN_REQUIRED);
   return account.userId;
 }
 export async function chargeTranscriptPdf(userId: string, requestId: string, video?: import("../../web/src/lib/credit-video").CreditVideo): Promise<void> {
   const data = { requestId, ...(video ? { videos: [video] } : {}) };
   const response = await request('credits', data, userId).catch(() => request('credits', data, userId));
-  if (response.status === 401) throw new Error('请先登录 Tubitle 后下载旁批 PDF');
+  if (response.status === 401) throw new Error(TRANSCRIPT_PDF_SIGN_IN_REQUIRED);
   const payload = await response.json() as { code?: number; data?: { reason?: string } };
   if (payload.data?.reason === 'INSUFFICIENT_CREDITS') throw new Error('积分不足，无法下载 PDF');
   if (!response.ok || payload.code !== 0) throw new Error('暂时无法确认 PDF 下载扣分，请重试');

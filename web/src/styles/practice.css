@@ -340,17 +340,6 @@
   flex-direction: column;
   position: relative;
 }
-.tt-practice .meta {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  color: var(--muted-foreground);
-  font-size: 12px;
-}
-.tt-practice .meta svg {
-  color: var(--primary);
-  width: 15px;
-}
 .tt-practice .face {
   text-align: center;
   margin: auto;

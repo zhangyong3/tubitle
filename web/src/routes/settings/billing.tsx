@@ -14,6 +14,7 @@ import { Link } from '@/core/i18n/navigation';
 import { ApiError, apiGet, apiPost, type PageResult } from '@/lib/api-client';
 import { cn } from '@/lib/utils';
 import { m } from '@/paraglide/messages.js';
+import { getLocale } from '@/paraglide/runtime.js';
 import { DataTable, type Column } from '@/components/data-table';
 import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
@@ -69,7 +70,7 @@ const PAGE_SIZE = 20;
 
 function formatAmount(amount: number, currency: string) {
   const normalized = (currency || 'usd').toUpperCase();
-  return new Intl.NumberFormat(undefined, {
+  return new Intl.NumberFormat(getLocale(), {
     style: 'currency',
     currency: normalized,
   }).format(amount / 100);
@@ -82,6 +83,23 @@ function statusVariant(
   if (s === 'active' || s === 'trialing') return 'default';
   if (s === 'canceled' || s === 'expired') return 'destructive';
   return 'secondary';
+}
+
+function statusLabel(status: string) {
+  return (TABS as readonly string[]).includes(status)
+    ? tDynamic(`settings.billing.tab_${status}`)
+    : status;
+}
+
+function formatInterval(count: number | null | undefined, interval: string) {
+  if (['day', 'week', 'month', 'year'].includes(interval)) {
+    return new Intl.NumberFormat(getLocale(), {
+      style: 'unit',
+      unit: interval,
+      unitDisplay: 'long',
+    }).format(count || 1);
+  }
+  return count ? `${count} ${interval}` : interval;
 }
 
 function isCancellable(status?: string | null) {
@@ -144,7 +162,7 @@ function BillingPage() {
     },
     onError: (err) => {
       toast.error(
-        err instanceof ApiError
+        getLocale() !== 'ja' && err instanceof ApiError
           ? err.message || m['settings.billing.cancel_failed']()
           : m['settings.billing.cancel_failed']()
       );
@@ -177,8 +195,7 @@ function BillingPage() {
       cell: (r) =>
         r.interval ? (
           <span className="text-sm">
-            {r.intervalCount ? `${r.intervalCount} ` : ''}
-            {r.interval}
+            {formatInterval(r.intervalCount, r.interval)}
           </span>
         ) : (
           '—'
@@ -186,7 +203,7 @@ function BillingPage() {
     },
     {
       header: m['settings.billing.status'](),
-      cell: (r) => <Badge variant={statusVariant(r.status)}>{r.status}</Badge>,
+      cell: (r) => <Badge variant={statusVariant(r.status)}>{statusLabel(r.status)}</Badge>,
     },
     {
       header: m['settings.billing.amount'](),
@@ -204,7 +221,7 @@ function BillingPage() {
       cell: (r) => (
         <span className="text-muted-foreground text-xs whitespace-pre-line">
           {r.currentPeriodStart && r.currentPeriodEnd
-            ? `${new Date(r.currentPeriodStart).toLocaleDateString()}\n~ ${new Date(r.currentPeriodEnd).toLocaleDateString()}`
+            ? `${new Date(r.currentPeriodStart).toLocaleDateString(getLocale())}\n~ ${new Date(r.currentPeriodEnd).toLocaleDateString(getLocale())}`
             : '—'}
         </span>
       ),
@@ -214,7 +231,7 @@ function BillingPage() {
       cell: (r) => (
         <span className="text-muted-foreground text-sm">
           {r.canceledEndAt
-            ? new Date(r.canceledEndAt).toLocaleDateString()
+            ? new Date(r.canceledEndAt).toLocaleDateString(getLocale())
             : '—'}
         </span>
       ),
@@ -223,7 +240,7 @@ function BillingPage() {
       header: m['settings.billing.date'](),
       cell: (r) => (
         <span className="text-muted-foreground text-sm">
-          {r.createdAt ? new Date(r.createdAt).toLocaleDateString() : '—'}
+          {r.createdAt ? new Date(r.createdAt).toLocaleDateString(getLocale()) : '—'}
         </span>
       ),
     },
@@ -297,19 +314,19 @@ function BillingPage() {
                   {current.planName || current.productName || '—'}
                 </p>
                 <Badge variant={statusVariant(current.status)}>
-                  {current.status}
+                  {statusLabel(current.status)}
                 </Badge>
               </div>
               {current.amount && current.currency && (
                 <p className="text-muted-foreground text-sm">
                   {formatAmount(current.amount, current.currency)}
-                  {current.interval ? ` / ${current.interval}` : ''}
+                  {current.interval ? ` / ${formatInterval(current.intervalCount, current.interval)}` : ''}
                 </p>
               )}
               {current.canceledEndAt ? (
                 <p className="text-destructive text-sm">
                   {m['settings.billing.ends_on']({
-                    date: new Date(current.canceledEndAt).toLocaleDateString(),
+                    date: new Date(current.canceledEndAt).toLocaleDateString(getLocale()),
                   })}
                 </p>
               ) : current.currentPeriodEnd ? (
@@ -317,7 +334,7 @@ function BillingPage() {
                   {m['settings.billing.renews_on']({
                     date: new Date(
                       current.currentPeriodEnd
-                    ).toLocaleDateString(),
+                    ).toLocaleDateString(getLocale()),
                   })}
                 </p>
               ) : null}
@@ -386,13 +403,13 @@ function BillingPage() {
               </DetailRow>
               <DetailRow label={m['settings.billing.status']()}>
                 <Badge variant={statusVariant(viewing.status)}>
-                  {viewing.status}
+                  {statusLabel(viewing.status)}
                 </Badge>
               </DetailRow>
               <DetailRow label={m['settings.billing.amount']()}>
                 {viewing.amount && viewing.currency
                   ? `${formatAmount(viewing.amount, viewing.currency)}${
-                      viewing.interval ? ` / ${viewing.interval}` : ''
+                      viewing.interval ? ` / ${formatInterval(viewing.intervalCount, viewing.interval)}` : ''
                     }`
                   : '—'}
               </DetailRow>
@@ -401,22 +418,22 @@ function BillingPage() {
               </DetailRow>
               <DetailRow label={m['settings.billing.period_start']()}>
                 {viewing.currentPeriodStart
-                  ? new Date(viewing.currentPeriodStart).toLocaleString()
+                  ? new Date(viewing.currentPeriodStart).toLocaleString(getLocale())
                   : '—'}
               </DetailRow>
               <DetailRow label={m['settings.billing.period_end']()}>
                 {viewing.currentPeriodEnd
-                  ? new Date(viewing.currentPeriodEnd).toLocaleString()
+                  ? new Date(viewing.currentPeriodEnd).toLocaleString(getLocale())
                   : '—'}
               </DetailRow>
               {viewing.canceledAt && (
                 <DetailRow label={m['settings.billing.canceled_at']()}>
-                  {new Date(viewing.canceledAt).toLocaleString()}
+                  {new Date(viewing.canceledAt).toLocaleString(getLocale())}
                 </DetailRow>
               )}
               {viewing.canceledEndAt && (
                 <DetailRow label={m['settings.billing.canceled_end_at']()}>
-                  {new Date(viewing.canceledEndAt).toLocaleString()}
+                  {new Date(viewing.canceledEndAt).toLocaleString(getLocale())}
                 </DetailRow>
               )}
               {viewing.canceledReason && (

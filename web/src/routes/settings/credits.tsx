@@ -34,6 +34,11 @@ const TABS = ['all', 'grant', 'consume'] as const;
 type Tab = (typeof TABS)[number];
 
 const PAGE_SIZE = 20;
+const translatedScenes = new Set(['membership_month', 'analysis', 'pdf', 'podcast', 'subtitle']);
+
+function creditScene(scene: string | null | undefined) {
+  return scene && translatedScenes.has(scene) ? tDynamic(`settings.credits.scene_${scene}`) : scene || '—';
+}
 
 function CreditsPage() {
   const [tab, setTab] = useState<Tab>('all');
@@ -85,15 +90,8 @@ function CreditsPage() {
       header: m['settings.credits.description_col'](),
       cell: (r) => (
         <div className="max-w-sm min-w-48 whitespace-normal">
-          {[
-            'membership_month',
-            'analysis',
-            'pdf',
-            'podcast',
-            'subtitle',
-          ].includes(r.transactionScene || '')
-            ? tDynamic(`settings.credits.scene_${r.transactionScene}`)
-            : r.description || '—'}
+          {r.transactionScene && translatedScenes.has(r.transactionScene)
+            ? creditScene(r.transactionScene) : r.description || '—'}
           <CreditVideoLinks videos={r.videos} />
           {r.status === 'deleted' && r.transactionType === 'consume' && (
             <Badge variant="outline" className="ml-2">
@@ -109,13 +107,14 @@ function CreditsPage() {
         <Badge
           variant={r.transactionType === 'consume' ? 'secondary' : 'default'}
         >
-          {r.transactionType}
+          {r.transactionType === 'consume' ? m['settings.credits.tab_consume']() :
+            r.transactionType === 'grant' ? m['settings.credits.tab_grant']() : r.transactionType}
         </Badge>
       ),
     },
     {
       header: m['settings.credits.scene'](),
-      cell: (r) => r.transactionScene || '—',
+      cell: (r) => creditScene(r.transactionScene),
     },
     {
       header: m['settings.credits.credits'](),
@@ -146,7 +145,7 @@ function CreditsPage() {
       header: m['settings.credits.expires_at'](),
       cell: (r) => (
         <span className="text-muted-foreground text-sm">
-          {r.expiresAt ? new Date(r.expiresAt).toLocaleDateString() : '—'}
+          {r.expiresAt ? new Date(r.expiresAt).toLocaleDateString(getLocale()) : '—'}
         </span>
       ),
     },
@@ -154,7 +153,7 @@ function CreditsPage() {
       header: m['settings.credits.date'](),
       cell: (r) => (
         <span className="text-muted-foreground text-sm">
-          {new Date(r.createdAt).toLocaleDateString()}
+          {new Date(r.createdAt).toLocaleDateString(getLocale())}
         </span>
       ),
     },

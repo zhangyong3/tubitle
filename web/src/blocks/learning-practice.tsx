@@ -15,7 +15,6 @@ import {
   Sun,
   TextCursorInput,
   X,
-  Youtube,
 } from 'lucide-react';
 import { useTheme } from 'next-themes';
 
@@ -702,18 +701,6 @@ function Flashcards({
             </div>
           )}
           {!listening && <article className="flash-card box" aria-live="polite">
-            <div className="meta">
-              {card.videoId && (
-                <>
-                  <Youtube aria-hidden />
-                  {m['tubitle.practice.original']()} <span aria-hidden>·</span>
-                </>
-              )}
-              {card.partOfSpeech ||
-                (card.kind === 'sentence'
-                  ? m['tubitle.library.sentence']()
-                  : m['tubitle.library.word']())}
-            </div>
             <div className="face">
               <div className="flash-headword">
                 <h3

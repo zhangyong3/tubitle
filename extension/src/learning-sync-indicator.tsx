@@ -1,20 +1,29 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { t, getUiLanguage } from './shared/i18n';
 import { useI18n } from './shared/use-i18n';
-import { TUBITLE_SITE_URL, type SyncStatus } from './shared/learning-sync';
-
-function learningPageUrl(page: 'learning-library' | 'sign-in') {
-  return `${TUBITLE_SITE_URL}${getUiLanguage().startsWith('zh') ? '/zh' : ''}/${page}`;
-}
+import { learningPageUrl, type SyncStatus } from './shared/learning-sync';
 
 export function LearningLibraryLink() {
   useI18n();
   const label = t('学习库');
-  return <a className="subtitle-icon" href={learningPageUrl('learning-library')} target="_blank" rel="noreferrer" aria-label={label} title={label}>
+  return <a className="subtitle-icon" href={learningPageUrl('learning-library', getUiLanguage())} target="_blank" rel="noreferrer" aria-label={label} title={label}>
     <svg viewBox="0 0 24 24" aria-hidden="true">
       <path d="M12 6v14M12 6C9 4 6 4 3 5v14c3-1 6-1 9 1 3-2 6-2 9-1V5c-3-1-6-1-9 1Z" />
     </svg>
   </a>;
+}
+
+export function DismissibleNotice({ error, children, onDismiss }: {
+  error?: boolean;
+  children: ReactNode;
+  onDismiss: () => void;
+}) {
+  return <div className={`learning-sync-indicator${error ? '' : ' learning-sync-reminder'}`}>
+    <div className="learning-sync-content" role={error ? 'alert' : 'status'}>{children}</div>
+    <button type="button" className="subtitle-icon learning-sync-dismiss" aria-label={t('关闭提示')} title={t('关闭提示')} onClick={onDismiss}>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg>
+    </button>
+  </div>;
 }
 
 function useDismissibleMessage(message?: string) {
@@ -51,19 +60,14 @@ export function LearningSyncStatusView({ status, loginNotice, checkingOwner, dis
     if (lookupReminder) lookupReminder();
   }
 
-  return <div className={`learning-sync-indicator${hasError ? '' : ' learning-sync-reminder'}`}>
-    <div className="learning-sync-content" role={hasError ? 'alert' : 'status'}>
-      {visibleLoginError && <span className="learning-login-notice" dir="auto">{t(visibleLoginError)}</span>}
-      {lookupReminder && <span dir="auto">{t('登录后同步学习记录')}</span>}
-      {(visibleLoginError || lookupReminder) && (
-        <a className="learning-login-link" href={learningPageUrl('sign-in')} target="_blank" rel="noreferrer" dir="auto">
-          {t('登录 Tubitle')}<span aria-hidden="true"> ↗</span>
-        </a>
-      )}
-      {visibleSyncError && <span className="learning-sync-detail" dir="auto">{t(visibleSyncError)}</span>}
-    </div>
-    <button type="button" className="subtitle-icon learning-sync-dismiss" aria-label={t('关闭提示')} title={t('关闭提示')} onClick={dismiss}>
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg>
-    </button>
-  </div>;
+  return <DismissibleNotice error={hasError} onDismiss={dismiss}>
+    {visibleLoginError && <span className="learning-login-notice" dir="auto">{t(visibleLoginError)}</span>}
+    {lookupReminder && <span dir="auto">{t('登录后同步学习记录')}</span>}
+    {(visibleLoginError || lookupReminder) && (
+      <a className="learning-login-link" href={learningPageUrl('sign-in', getUiLanguage())} target="_blank" rel="noreferrer" dir="auto">
+        {t('登录 Tubitle')}<span aria-hidden="true"> ↗</span>
+      </a>
+    )}
+    {visibleSyncError && <span className="learning-sync-detail" dir="auto">{t(visibleSyncError)}</span>}
+  </DismissibleNotice>;
 }
