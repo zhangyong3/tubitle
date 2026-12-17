@@ -3,48 +3,13 @@ import { Check } from 'lucide-react';
 
 import { m } from '@/paraglide/messages.js';
 
-const extensionId = 'njgmilmnklbdmmjnioaealhcolbmhfcn';
-const storeUrl = `https://chromewebstore.google.com/detail/tubitle-youtube-bilingual/${extensionId}`;
+import { requestTubitleExtension, tubitleExtensionId } from '@/lib/tubitle-extension';
 
-type ExtensionRuntime = {
-  lastError?: { message?: string };
-  sendMessage: (
-    id: string,
-    message: { type: string },
-    callback: (response: unknown) => void
-  ) => void;
-};
+const storeUrl = `https://chromewebstore.google.com/detail/tubitle-youtube-bilingual/${tubitleExtensionId}`;
 
-function checkInstalled(): Promise<boolean> {
-  if (typeof window === 'undefined') return Promise.resolve(false);
-  const runtime = (
-    window as unknown as { chrome?: { runtime?: ExtensionRuntime } }
-  ).chrome?.runtime;
-  if (!runtime?.sendMessage) return Promise.resolve(false);
-  return new Promise((resolve) => {
-    const timeout = window.setTimeout(() => resolve(false), 2000);
-    try {
-      runtime.sendMessage(
-        extensionId,
-        { type: 'TUBITLE_INSTALL_STATUS' },
-        (response) => {
-          window.clearTimeout(timeout);
-          // Reading lastError also suppresses Chrome's expected missing-extension warning.
-          const error = runtime.lastError;
-          resolve(
-            !error &&
-              typeof response === 'object' &&
-              response !== null &&
-              'installed' in response &&
-              response.installed === true
-          );
-        }
-      );
-    } catch {
-      window.clearTimeout(timeout);
-      resolve(false);
-    }
-  });
+async function checkInstalled(): Promise<boolean> {
+  const response = await requestTubitleExtension('TUBITLE_INSTALL_STATUS');
+  return !!response && typeof response === 'object' && 'installed' in response && response.installed === true;
 }
 
 export function ChromeInstallButton({

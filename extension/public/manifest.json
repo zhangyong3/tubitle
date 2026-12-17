@@ -40,9 +40,24 @@
     {
       "resources": ["sidepanel.html", "sidepanel.js"],
       "matches": ["https://www.youtube.com/*"]
+    },
+    {
+      "resources": ["learning-dictionary.html"],
+      "matches": ["https://tubitle.com/*", "https://www.tubitle.com/*", "http://localhost/*", "http://127.0.0.1/*"]
     }
   ],
   "content_scripts": [
+    {
+      "matches": ["https://tubitle.com/*", "https://www.tubitle.com/*", "http://localhost/*", "http://127.0.0.1/*"],
+      "js": ["review-library.js"],
+      "run_at": "document_start"
+    },
+    {
+      "matches": ["https://www.youtube.com/embed/*"],
+      "js": ["review-player-keys.js"],
+      "all_frames": true,
+      "run_at": "document_idle"
+    },
     {
       "matches": ["https://www.youtube.com/*"],
       "js": ["page-bridge.js"],

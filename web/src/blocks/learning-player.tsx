@@ -27,7 +27,13 @@ function loadPlayerApi() {
   });
   return apiPromise;
 }
-export interface LearningPlayerHandle { toggle(): void; pause(): void; changeRate(direction: -1 | 0 | 1): void; replayEarlier(seconds: number): void }
+export interface LearningPlayerHandle {
+  toggle(): void;
+  pause(): void;
+  changeRate(direction: -1 | 0 | 1): void;
+  replayEarlier(seconds: number): void;
+  getFrameWindow(): Window | null;
+}
 export function LearningPlayer({ videoId, seconds, playRequest, idleMessage, ref, onPlayingChange, onRateChange, clipEnd, onClipEnd }: { videoId: string; seconds: number; playRequest: number; idleMessage?: string; ref?: Ref<LearningPlayerHandle>; onPlayingChange?: (playing: boolean) => void; onRateChange?: (rate: number) => void; clipEnd?: number; onClipEnd?: () => void }) {
   const host = useRef<HTMLDivElement>(null);
   const playback = useRef<StudyPlayback | null>(null);
@@ -36,6 +42,7 @@ export function LearningPlayer({ videoId, seconds, playRequest, idleMessage, ref
     pause: () => playback.current?.pause(),
     changeRate: direction => playback.current?.changeRate(direction),
     replayEarlier: seconds => playback.current?.replayEarlier(seconds),
+    getFrameWindow: () => host.current?.querySelector('iframe')?.contentWindow ?? null,
   }), []);
   const rateChange = useRef(onRateChange);
   rateChange.current = onRateChange;

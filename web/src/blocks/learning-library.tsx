@@ -1,12 +1,12 @@
 import { SavedDictionaries } from './saved-dictionaries';
 import { readDictionarySnapshots } from '@/lib/dictionary-snapshots';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { BookOpen, ChevronDown, ChevronLeft, ChevronRight, Pause, Play, Rewind, RotateCcw, Search, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useSession } from '@/core/auth/client';
 import { apiDelete, apiGet, apiPatch } from '@/lib/api-client';
-import { formatVideoTime, type LearningList, type LearningItem } from '@/lib/learning';
+import { formatVideoTime, videoLink, type LearningList, type LearningItem } from '@/lib/learning';
 import { localizeAnalysisHeadings } from '@/lib/analysis-headings';
 import { m } from '@/paraglide/messages.js';
 import { getLocale } from '@/paraglide/runtime.js';
@@ -17,6 +17,14 @@ import { Input } from '@/components/ui/input';
 import { LearningPlayer, type LearningPlayerHandle } from './learning-player';
 import { LearningExportDialog } from './learning-export-dialog';
 import { WordNetDefinition } from './wordnet-definition';
+import { FlashcardPronunciation } from './flashcard-pronunciation';
+import { ReviewOfflineDictionary } from './review-offline-dictionary';
+import { readReviewSettings } from '@/lib/review-settings';
+import { playbackShortcutFromEvent, shortcutsMatch } from '../../../extension/src/content/shortcuts';
+import { DEFAULT_REVIEW_SHORTCUTS, REVIEW_SHORTCUTS, type ReviewShortcut } from '../../../extension/src/shared/review-shortcuts';
+import {
+  REVIEW_PLAYER_ACTION, REVIEW_PLAYER_ENABLE, REVIEW_PLAYER_READY,
+} from '../../../extension/src/shared/review-messages';
 
 type PlaybackMode = 'manual' | 'stop' | 'next';
 const playbackModeKey = 'tubitle.library.playbackMode';
@@ -38,6 +46,13 @@ export function LearningLibrary() {
   const [playbackRate, setPlaybackRate] = useState(1);
   const { confirm, dialog } = useConfirm();
   const queryClient = useQueryClient();
+  const { data: reviewSettings } = useQuery({
+    queryKey: ['tubitle-extension-review-settings'],
+    enabled: !!session?.user,
+    refetchOnWindowFocus: 'always',
+    queryFn: readReviewSettings,
+  });
+  const shortcuts = reviewSettings?.shortcuts ?? DEFAULT_REVIEW_SHORTCUTS;
   useEffect(() => {
     try {
       const saved = localStorage.getItem(playbackModeKey);
@@ -120,6 +135,47 @@ export function LearningLibrary() {
     }
     if (item) select(item);
   };
+  const runReviewShortcut = useEffectEvent((action: ReviewShortcut) => {
+    if (!active || !session?.user || document.activeElement?.closest('[role="dialog"]')) return false;
+    const previous = items[activeIndex - 1];
+    const actions = {
+      previous: previous ? () => select(previous) : undefined,
+      next: activeIndex + 1 < items.length || query.hasNextPage ? () => void next() : undefined,
+      repeat: active.videoId ? () => select(active) : undefined,
+      slower: active.videoId ? () => playerRef.current?.changeRate(-1) : undefined,
+      normalSpeed: active.videoId ? () => playerRef.current?.changeRate(0) : undefined,
+      faster: active.videoId ? () => playerRef.current?.changeRate(1) : undefined,
+    };
+    if (!actions[action]) return false;
+    actions[action]();
+    return true;
+  });
+  const matchReviewShortcut = useEffectEvent((event: KeyboardEvent) => {
+    const key = playbackShortcutFromEvent(event);
+    return key ? REVIEW_SHORTCUTS.find(name => shortcuts[name] && shortcutsMatch(key, shortcuts[name])) : undefined;
+  });
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      const action = matchReviewShortcut(event);
+      if (action && runReviewShortcut(action)) event.preventDefault();
+    }
+    function onPlayerMessage(event: MessageEvent) {
+      const frameWindow = playerRef.current?.getFrameWindow();
+      if (!frameWindow || event.source !== frameWindow || event.origin !== 'https://www.youtube.com') return;
+      const data = event.data;
+      if (data?.type === REVIEW_PLAYER_READY) {
+        frameWindow.postMessage({ type: REVIEW_PLAYER_ENABLE }, event.origin);
+      } else if (data?.type === REVIEW_PLAYER_ACTION && REVIEW_SHORTCUTS.includes(data.action)) {
+        runReviewShortcut(data.action);
+      }
+    }
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('message', onPlayerMessage);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('message', onPlayerMessage);
+    };
+  }, []);
   const changeMode = (mode: PlaybackMode) => {
     if (mode !== modeRef.current) navigation.current++;
     modeRef.current = mode;
@@ -252,8 +308,10 @@ export function LearningLibrary() {
       </div>
       {active ? <article className="tt-study-detail">
         <div className="tt-study-detail-top"><div className="tt-study-detail-meta"><span>{active.kind === 'word' ? m['tubitle.library.word']() : m['tubitle.library.sentence']()}</span><span className="tt-video-time">{formatVideoTime(active.startSeconds)}</span></div><div className="tt-record-actions"><select aria-label={`${m['tubitle.library.statusLabel']()}: ${active.text}`} value={active.status} disabled={mutation.isPending} onChange={event => mutation.mutate({ id: active.id, status: event.target.value })}>{Object.entries(statusLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select><Button variant="ghost" size="icon" aria-label={`${m['tubitle.library.delete']()}: ${active.text}`} disabled={mutation.isPending} onClick={async () => { if (await confirm({ title: m['tubitle.library.deleteTitle'](), description: m['tubitle.library.deleteDescription'](), destructive: true })) mutation.mutate({ id: active.id }); }}><Trash2 size={16} /></Button></div></div>
-        <h2 lang="en">{active.text}</h2>
-        {active.videoTitle && <p className="tt-study-source">{active.videoTitle}</p>}
+        <div className="tt-study-headword">
+          <h2 lang={active.sourceLanguage || (active.kind === 'sentence' ? 'en' : undefined)}>{active.text}</h2>
+          {active.kind === 'word' && <FlashcardPronunciation key={active.id} word={active.text} language={active.sourceLanguage ?? undefined} active={false} />}
+        </div>
         {active.translation && <section className="tt-study-explanation"><h3>{m['tubitle.library.meaning']()}</h3><p>{active.translation}</p></section>}
         {active.analysis && !readDictionarySnapshots(active.analysis).length && <section className="tt-study-explanation">
           <h3>{m['tubitle.library.analysis']()}</h3>
@@ -267,8 +325,14 @@ export function LearningLibrary() {
         </section>}
         {active.context && <section className="tt-study-explanation"><h3>{m['tubitle.library.contextLabel']()}</h3><p>{active.context}</p></section>}
         {active.note && <section className="tt-study-explanation"><h3>{m['tubitle.library.noteLabel']()}</h3><p>{active.note}</p></section>}
+        {active.kind === 'word' && reviewSettings?.dictionaryUrl && <ReviewOfflineDictionary word={active.text} url={reviewSettings.dictionaryUrl} />}
         {active.kind === 'word' && (readDictionarySnapshots(active.analysis).length ? <SavedDictionaries value={active.analysis!} /> : <WordNetDefinition key={active.text} word={active.text} />)}
         {active.kind !== 'word' && !active.translation && !active.analysis && <p className="tt-study-message">{m['tubitle.library.noExplanation']()}</p>}
+        {active.videoTitle && <footer className="tt-study-video-source">
+          {active.videoId
+            ? <a href={videoLink(active.videoId, active.startSeconds)} target="_blank" rel="noreferrer">{active.videoTitle}</a>
+            : active.videoTitle}
+        </footer>}
       </article> : <div className="tt-study-no-selection"><BookOpen size={30} /><h2>{m['tubitle.library.selectRecord']()}</h2><p>{m['tubitle.library.emptyText']()}</p></div>}
     </section>
     {dialog}

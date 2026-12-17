@@ -6,6 +6,7 @@ declare const __TUBITLE_TRANSLATION_URL__: string | undefined;
 import { DEFAULT_TRANSLATION_PROVIDER, serviceMode, translationProvider, TUBITLE_SUBTITLE_SERVICE_ENABLED } from "./service-mode";
 import { DEFAULT_HISTORY_RETENTION_DAYS, normalizeHistoryDays } from "./history-retention";
 import type { ExtensionSettings, ShortcutSettings } from "./types";
+import { DEFAULT_REVIEW_SHORTCUTS } from "./review-shortcuts";
 
 export const MAX_AUTO_RETURN_SECONDS = 3600;
 const LEGACY_NAVIGATION_SHORTCUTS = { previous: "Alt+ArrowLeft", next: "Alt+ArrowRight", repeat: "Alt+R" } as const;
@@ -50,12 +51,7 @@ export const DEFAULT_SETTINGS: ExtensionSettings = {
     chineseColor: "#ffe58f"
   },
   shortcuts: {
-    previous: "A",
-    next: "D",
-    repeat: "S",
-    slower: "Q",
-    normalSpeed: "W",
-    faster: "E",
+    ...DEFAULT_REVIEW_SHORTCUTS,
     togglePlayback: "Space",
     toggleTranslation: "Alt+T",
     analyze: "Alt+A"

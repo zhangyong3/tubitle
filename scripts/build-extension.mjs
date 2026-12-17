@@ -37,6 +37,10 @@ export async function buildExtension({ outdir = localDist, watch = false, releas
     manifest.externally_connectable.matches = manifest.externally_connectable.matches.filter(
       (pattern) => pattern === "https://tubitle.com/*" || pattern === "https://www.tubitle.com/*"
     );
+    const reviewDictionary = manifest.web_accessible_resources.find(entry => entry.resources.includes("learning-dictionary.html"));
+    reviewDictionary.matches = manifest.externally_connectable.matches;
+    const reviewLibrary = manifest.content_scripts.find(entry => entry.js.includes("review-library.js"));
+    reviewLibrary.matches = manifest.externally_connectable.matches;
   }
   await writeFile(manifestPath, JSON.stringify(manifest, null, 2) + '\n');
 
@@ -60,6 +64,8 @@ export async function buildExtension({ outdir = localDist, watch = false, releas
     entryPoints: {
       background: resolve(app, "src/background.ts"),
       content: resolve(app, "src/content/index.ts"),
+      "review-library": resolve(app, "src/content/review-library.ts"),
+      "review-player-keys": resolve(app, "src/content/review-player-keys.ts"),
       "page-bridge": resolve(app, "src/page-bridge.ts")
     }
   };
@@ -71,7 +77,8 @@ export async function buildExtension({ outdir = localDist, watch = false, releas
     entryPoints: {
       popup: resolve(app, "src/popup.tsx"),
       options: resolve(app, "src/options.tsx"),
-      sidepanel: resolve(app, "src/sidepanel.tsx")
+      sidepanel: resolve(app, "src/sidepanel.tsx"),
+      "learning-dictionary": resolve(app, "src/learning-dictionary.tsx")
     }
   };
 

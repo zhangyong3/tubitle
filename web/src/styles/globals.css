@@ -910,7 +910,12 @@ html[lang='en'] .tt-hero h1 {
 .tt-study-detail-meta { display: flex; gap: 12px; align-items: center; font-size: 11px; color: var(--primary); }
 .tt-record-actions { display: flex; gap: 6px; align-items: center; }
 .tt-video-time { font-variant-numeric: tabular-nums; white-space: nowrap; }
-.tt-study-detail > h2 { font-family: var(--font-serif-display); font-size: 20px; line-height: 1.4; margin-top: 8px; letter-spacing: -.015em; }
+.tt-study-headword { display: flex; align-items: center; gap: 6px; margin-top: 8px; }
+.tt-study-headword h2 { font-family: var(--font-serif-display); font-size: 20px; line-height: 1.4; letter-spacing: -.015em; }
+.tt-study-headword .word-speaker { flex: none; width: 26px; height: 26px; color: var(--primary); }
+.tt-study-headword .word-speaker svg { width: 15px; height: 15px; }
+.tt-study-video-source { margin-top: 18px; padding-top: 10px; border-top: 1px solid var(--border); color: var(--muted-foreground); font-size: 11px; line-height: 1.6; }
+.tt-study-video-source a { color: var(--primary); text-decoration: underline; text-underline-offset: 2px; }
 .tt-study-source { margin-top: 4px; font-size: 10px; color: var(--muted-foreground); line-height: 1.7; }
 .tt-study-wordnet { margin: 20px 0 16px; padding-top: 16px; border-top: 1px solid var(--border); font-size: 13px; line-height: 1.65; }
 .tt-study-wordnet h3 { font-size: 11px; font-weight: 550; color: var(--muted-foreground); margin-bottom: 8px; }
