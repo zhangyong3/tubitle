@@ -42,12 +42,12 @@ const irregularNouns = new Map(Object.entries({
   children: "child", feet: "foot", geese: "goose", men: "man", mice: "mouse", teeth: "tooth", women: "woman"
 }));
 const irregularVerbs = new Map(Object.entries({
-  ate: "eat", eaten: "eat", bought: "buy", did: "do", does: "do", done: "do", gone: "go", went: "go",
+  ate: "eat", eaten: "eat", bought: "buy", came: "come", did: "do", does: "do", done: "do", gone: "go", went: "go",
   had: "have", has: "have", made: "make", ran: "run", said: "say", seen: "see", saw: "see",
   took: "take", taken: "take", was: "be", were: "be", written: "write", wrote: "write"
 }));
 
-function inflectionCandidates(word: string): LemmaCandidate[] {
+export function inflectionCandidates(word: string): LemmaCandidate[] {
   if (!/^[a-z]+$/.test(word)) return [];
   const candidates = new Map<string, InflectedPart[]>();
   function add(lemma: string | undefined, ...parts: InflectedPart[]) {

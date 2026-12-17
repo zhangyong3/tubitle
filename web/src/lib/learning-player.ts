@@ -1,6 +1,8 @@
+type VideoTarget = { videoId: string; startSeconds: number; endSeconds?: number };
+
 export interface StudyPlayer {
-  cueVideoById(target: { videoId: string; startSeconds: number }): void;
-  loadVideoById(target: { videoId: string; startSeconds: number }): void;
+  cueVideoById(target: VideoTarget): void;
+  loadVideoById(target: VideoTarget): void;
   seekTo(seconds: number, allowSeekAhead: boolean): void;
   playVideo(): void;
   pauseVideo(): void;
@@ -49,13 +51,13 @@ export class StudyPlayback {
   replayEarlier(seconds: number) {
     if (this.videoId) this.select(this.videoId, Math.max(0, this.startSeconds - seconds), true);
   }
-  select(videoId: string, seconds: number, play: boolean) {
+  select(videoId: string, seconds: number, play: boolean, endSeconds?: number) {
     this.startSeconds = seconds;
     this.clipStarted = false;
     this.clipFinished = false;
     if (!videoId) { this.videoId = ''; this.pause(); return; }
-    if (videoId !== this.videoId) {
-      const target = { videoId, startSeconds: seconds };
+    if (videoId !== this.videoId || endSeconds !== undefined) {
+      const target = { videoId, startSeconds: seconds, ...(endSeconds === undefined ? {} : { endSeconds }) };
       if (play) this.player.loadVideoById(target);
       else this.player.cueVideoById(target);
       this.videoId = videoId;

@@ -1023,7 +1023,7 @@ function renderChannels() {
   });
 }
 
-function mountPlayer(id, seconds = 0, autoplay = false, appFullscreen = false) {
+function mountPlayer(id, seconds = 0, autoplay = false, appFullscreen = false, clipEnd) {
   clearTimeout(playerBackTimer);
   clearTimeout(autoplayRetry);
   playerBack = null;
@@ -1039,6 +1039,7 @@ function mountPlayer(id, seconds = 0, autoplay = false, appFullscreen = false) {
   frame = node("iframe", null, "player");
   const params = new URLSearchParams({ v: id, t: String(seconds), hl: preferences.uiLanguage,
     ...(appFullscreen ? { fs: "0" } : {}),
+    ...(clipEnd === undefined ? {} : { end: String(clipEnd) }),
     ...(ios && autoplay && !document.hidden ? { autoplay: "1" } : {}),
   });
   if (ios?.bundled) {
@@ -1097,22 +1098,26 @@ window.pauseVideo = () => {
 
 function startRequestedPlayback() {
   if (!frame?.dataset.autoplay || !frame.dataset.playerReady) return;
-  if (document.hidden && ios) return;
+  if (document.hidden && (ios || frame.dataset.listeningClip)) return;
   const target = frame;
   delete target.dataset.autoplay;
   if (document.hidden || playing) return;
-  const command = screen === "detail" || sheet.open && sheet.dataset.kind === "practice-video"
+  if (target.dataset.listeningClip) target.dataset.clipRequested = "true";
+  const command = target.dataset.listeningClip ? { type: "replay-clip" }
+    : screen === "detail" || sheet.open && sheet.dataset.kind === "practice-video"
     ? { type: "seek", seconds: Number(target.dataset.start) || 0, play: true }
     : { type: "play" };
   playerMessage(command);
-  if (ios) {
+  if (ios && !target.dataset.listeningClip) {
     autoplayRetry = setTimeout(() => {
       if (frame === target && target.isConnected && !playing && !document.hidden) playerMessage(command);
     }, 1800);
   }
 }
 
-if (ios) document.addEventListener("visibilitychange", startRequestedPlayback);
+document.addEventListener("visibilitychange", () => {
+  if (ios || frame?.dataset.listeningClip) startRequestedPlayback();
+});
 
 window.addEventListener("message", (event) => {
   if (
@@ -1128,14 +1133,18 @@ window.addEventListener("message", (event) => {
     if (screen === "watch") syncPlayerCaptions();
     startRequestedPlayback();
   }
-  if (data?.type === "autoplay-blocked" && ios) {
+  if (data?.type === "autoplay-blocked" && frame.dataset.listeningClip) {
+    clearTimeout(autoplayRetry);
+    detailTransport?.autoplayBlocked?.();
+  } else if (data?.type === "autoplay-blocked" && ios) {
     clearTimeout(autoplayRetry);
     if (!document.hidden) toast("请点视频上的播放按钮继续");
   }
   if (data?.type === "error") {
     clearTimeout(autoplayRetry);
     const status = sheet.open && sheet.dataset.kind === "practice-video" && sheet.querySelector(".practice-video-status");
-    if (status) status.textContent = visibleLabel("没有可播放的视频来源");
+    if (frame.dataset.listeningClip) detailTransport?.error?.();
+    else if (status) status.textContent = visibleLabel("没有可播放的视频来源");
     else toast("此视频无法在 App 内播放，可在 YouTube 打开");
   }
   if (data?.type === "state") {
@@ -1144,10 +1153,10 @@ window.addEventListener("message", (event) => {
     detailTransport?.state(data);
     updatePlayerBack();
   }
-  if (data?.type === "rate") detailTransport?.updateRate(data.rate);
+  if (data?.type === "rate") detailTransport?.updateRate?.(data.rate);
   if (data?.type === "time") {
     if (Number.isFinite(data.seconds)) playbackSeconds = data.seconds;
-    detailTransport?.time(data);
+    detailTransport?.time?.(data);
     recordPlayback(data);
     if (screen === "watch" && video) {
       const playerCaptions = data.captions === true;

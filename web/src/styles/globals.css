@@ -900,8 +900,7 @@ html[lang='en'] .tt-hero h1 {
 .tt-study-controls button svg { width: 13px; height: 13px; }
 .tt-study-speed { display: flex; align-items: center; gap: 2px; margin-left: 18px; padding-left: 14px; border-left: 1px solid var(--border); }
 .tt-study-rate { min-width: 34px; font-size: 11px; color: var(--muted-foreground); font-variant-numeric: tabular-nums; text-align: center; }
-.tt-study-playback-modes { display: flex; flex-wrap: wrap; gap: 2px; padding-left: 8px; }
-.tt-study-playback-modes button[aria-pressed='true'] { background: var(--secondary); color: var(--primary); }
+.tt-study-controls .tt-study-playback-mode { margin-inline-start: 4px; color: var(--primary); white-space: nowrap; }
 .tt-study-position { margin-left: auto; font-size: 11px; font-variant-numeric: tabular-nums; color: var(--muted-foreground); }
 .tt-study-detail { padding: 10px 0 16px; overflow-wrap: anywhere; max-height: calc(50dvh - 12px); overflow-y: auto; scrollbar-width: thin; }
 .tt-study-detail-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }

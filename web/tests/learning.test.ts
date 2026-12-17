@@ -4,6 +4,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
+import type { DictionarySnapshot } from '../src/lib/dictionary-snapshots';
 
 const dir = await mkdtemp(join(tmpdir(), 'tubitle-learning-'));
 Object.assign(process.env, {
@@ -706,6 +707,74 @@ test('sentence flashcards carry saved analysis for both older and newer records'
   assert.equal(translationOnly?.sentenceAnalysis, undefined);
 });
 
+test('cloze blanks an attested phrase or saved word and grades the original form', async () => {
+  const { toPracticeCard } = await import('../src/lib/practice');
+  const { clozeMeaningHint, normalizeClozeAnswer, toClozeQuestion } = await import('../src/lib/practice-exercises');
+  const saved = {
+    ...input, id: 'cloze-card', kind: 'sentence', text: 'I came across an old friend at the station.',
+    context: '', note: '', videoTitle: '', sourceLanguage: 'en', targetLanguage: 'zh',
+    translation: '我在车站偶遇了一位老朋友。',
+    analysis: '词汇：\n- station：车站\n**短语：**\n1. **head out**：出发\n2. **come across**：偶遇',
+  };
+  const card = toPracticeCard(saved)!;
+  const cloze = toClozeQuestion(card);
+  assert.deepEqual(cloze, { kind: 'cloze', card, before: 'I ', answer: 'came across', after: ' an old friend at the station.' });
+  assert.equal(toClozeQuestion({ ...card, sentenceAnalysis: '短语：head out：出发' }), undefined);
+  assert.equal(toClozeQuestion({ ...card, kind: 'word', text: 'station', context: card.text })?.answer, 'station');
+  assert.equal(toClozeQuestion({ ...card, kind: 'word', text: 'car', context: 'She carried the parcel.' }), undefined);
+  assert.equal(normalizeClozeAnswer('  CAME   ACROSS ', 'en'), 'came across');
+  assert.notEqual(normalizeClozeAnswer('come across', 'en'), normalizeClozeAnswer(cloze!.answer, 'en'));
+  assert.equal(clozeMeaningHint(cloze!).text, '偶遇');
+  assert.equal(clozeMeaningHint({
+    ...cloze!,
+    card: { ...card, sentenceAnalysis: '短语：come across：偶然遇见。例句：I came across a friend.' },
+  }).text, '偶然遇见。');
+  assert.equal(clozeMeaningHint({
+    ...cloze!,
+    card: { ...card, sentenceAnalysis: '短语：\n- come across：偶然遇见\n- came across：不经意间遇到\n- head out：出发' },
+  }).text, '偶然遇见\n不经意间遇到');
+  assert.equal(clozeMeaningHint({
+    ...cloze!,
+    card: { ...card, sentenceAnalysis: undefined, meaning: '我偶然 came across 一位朋友。' },
+  }).text, '我偶然 … 一位朋友。');
+  assert.equal(clozeMeaningHint({
+    ...cloze!,
+    answer: 'station',
+    card: {
+      ...card, kind: 'word', text: 'station',
+      dictionaryEntry: {
+        provider: 'free-dictionary', name: 'Test', language: 'en', lemma: 'station',
+        senses: [{ partOfSpeech: 'noun', definitions: ['A station is a place for trains.'], examples: [] }],
+      },
+    },
+  }).text, 'A … is a place for trains.');
+});
+
+test('vocabulary questions use distinct saved expressions and avoid competing definitions', async () => {
+  const { choiceRound, maskPracticeExpression } = await import('../src/lib/practice-exercises');
+  const { toPracticeCard } = await import('../src/lib/practice');
+  const fixtures = [
+    ['postpone', 'delay'],
+    ['defer', 'delay'],
+    ['inspect', 'examine'],
+    ['finish', 'complete'],
+    ['discuss', 'talk about'],
+  ].map(([text, translation]) => toPracticeCard({
+    ...input, id: text, kind: 'word', text, translation, context: '', note: '',
+    analysis: null, videoTitle: '', sourceLanguage: 'en', targetLanguage: 'en',
+  })!);
+  const questions = choiceRound(fixtures, () => 0.5);
+  assert.equal(questions.length, 5);
+  for (const question of questions) {
+    assert.equal(new Set(question.options).size, 4);
+    assert.ok(question.options.includes(question.answer));
+    if (question.definition === 'delay')
+      assert.ok(!question.options.includes(question.answer === 'defer' ? 'postpone' : 'defer'));
+  }
+  assert.deepEqual(choiceRound(fixtures.slice(0, 3)), []);
+  assert.equal(maskPracticeExpression('I came across a friend. You may come across one, too.', 'come across', 'en'), 'I … a friend. You may … one, too.');
+});
+
 test('practice groups saved expressions, shares the review schedule, and counts retries once', async () => {
   const { randomUUID } = await import('node:crypto');
   const { eq } = await import('drizzle-orm');
@@ -726,7 +795,7 @@ test('practice groups saved expressions, shares the review schedule, and counts 
     ['put-off', 'put off', '推迟'],
     ['put-off-duplicate', 'Put off', '推迟'],
     ['put-off-other-meaning', 'put off', '使反感'],
-    ['come-across', 'come across', '偶然遇见'],
+    ['come-across', 'come across', '我在市场偶遇了一位旧友。'],
     ['take-for-granted', 'take for granted', '视为理所当然'],
     ['figure-out', 'figure out', '弄明白'],
     ['without-answer', 'bring up', ''],
@@ -741,16 +810,23 @@ test('practice groups saved expressions, shares the review schedule, and counts 
   };
   for (const [id, text, translation] of fixtures) {
     const wordnet = id === 'come-across';
-    const analysis = translation ? DICTIONARY_SNAPSHOT_PREFIX + JSON.stringify([{
+    const dictionaries: DictionarySnapshot[] = [{
       provider: wordnet ? 'wordnet' : 'free-dictionary',
       name: wordnet ? 'Open English WordNet' : 'FreeDictionaryAPI.com',
       language: 'en', lemma: text.toLowerCase(),
       senses: [{ partOfSpeech: 'verb', definitions: [definitions[id]], examples: [] }],
-    }]) : '';
+    }];
+    if (wordnet) dictionaries.push({
+      provider: 'bing', name: 'Bing', language: 'en', lemma: text,
+      senses: [{ partOfSpeech: 'verb', definitions: ['To meet by chance.'], examples: ['I came across a friend.'] }],
+    });
+    const analysis = translation ? DICTIONARY_SNAPSHOT_PREFIX + JSON.stringify(dictionaries) : '';
     await db().insert(learningRecord).values({
       ...input, id, kind: 'word', userId: account, clientRecordId: id, text, translation, analysis,
-      sourceLanguage: 'en', targetLanguage: id === 'figure-out' ? 'ja' : 'zh-CN', context: 'They had to put off the meeting.',
-      note: '语境译文：他们不得不推迟会议。', videoTitle: 'Example', createdAt: new Date(now.getTime() - 86400000), updatedAt: now,
+      sourceLanguage: 'en', targetLanguage: id === 'figure-out' ? 'ja' : 'zh-CN',
+      context: id === 'come-across' ? 'I came across an old friend at the market.' : 'They had to put off the meeting.',
+      endSeconds: id === 'come-across' ? input.startSeconds + 4 : null,
+      note: id === 'come-across' ? '' : '语境译文：他们不得不推迟会议。', videoTitle: 'Example', createdAt: new Date(now.getTime() - 86400000), updatedAt: now,
     });
   }
 
@@ -760,8 +836,26 @@ test('practice groups saved expressions, shares the review schedule, and counts 
   assert.equal(before.match.length, 4);
   assert.equal(new Set(before.match.map(card => card.text.toLowerCase())).size, 4);
   assert.equal(before.match.find(card => card.text === 'come across')?.dictionaryEntry?.provider, 'wordnet');
+  assert.equal(before.queue.find(card => card.id === 'come-across')?.endSeconds, input.startSeconds + 4);
+  assert.equal(before.queue.find(card => card.id === 'come-across')?.contextTranslation, '我在市场偶遇了一位旧友。');
+  assert.equal(before.queue.find(card => card.id === 'figure-out')?.endSeconds, null);
   assert.equal(before.match.find(card => card.text === 'figure out')?.answerLanguage, 'ja');
   assert.deepEqual(matchingRound(before.match.map(card => ({ ...card, dictionaryEntry: undefined }))), []);
+  assert.equal(before.choice.length, 4);
+  const question = before.choice.find(({ recordId }) => recordId === 'come-across');
+  const lookup = question?.lookup;
+  assert.deepEqual(question?.video, {
+    videoId: input.videoId,
+    startSeconds: input.startSeconds,
+    endSeconds: input.startSeconds + 4,
+  });
+  assert.equal(lookup?.context, 'I came across an old friend at the market.');
+  assert.equal(lookup?.contextTranslation, '我在市场偶遇了一位旧友。');
+  assert.deepEqual(lookup?.sources.map(({ provider }) => provider), ['wordnet', 'bing']);
+  assert.deepEqual(lookup?.sources[1].senses[0].examples, ['I came across a friend.']);
+  assert.deepEqual(before.listening.map(({ id }) => id), ['come-across']);
+  assert.equal(before.cloze.find(({ card }) => card.id === 'come-across')?.answer, 'came across');
+  assert.deepEqual(before.cloze.find(({ card }) => card.id === 'come-across')?.sources, lookup?.sources);
   assert.equal(before.days.at(-1)?.day, '2026-12-12');
 
   const record = before.queue.find(card => card.meaning === '推迟')!;
@@ -778,6 +872,14 @@ test('practice groups saved expressions, shares the review schedule, and counts 
   await submitPractice(account, { ...first, id: randomUUID() }, later);
   const matched = before.match.find(card => card.text === 'come across')!;
   await submitPractice(account, { id: randomUUID(), recordId: matched.id, result: 'matched' }, later);
+  const choice = { id: randomUUID(), recordId: matched.id, result: 'choice' as const };
+  const cloze = { id: randomUUID(), recordId: matched.id, result: 'cloze' as const };
+  assert.equal(await submitPractice(account, choice, later), true);
+  assert.equal(await submitPractice(account, cloze, later), true);
+  assert.equal(await submitPractice(account, cloze, later), true);
+  assert.equal(await submitPractice('bob', choice, later), false);
+  const afterPractice = await db().select().from(practiceAttempt).where(eq(practiceAttempt.userId, account));
+  assert.equal(afterPractice.filter(({ result }: { result: string }) => result === 'cloze').length, 1);
   const stats = await loadPractice(account, later);
   assert.equal(stats.due, 4);
   assert.equal(stats.completed, 1);

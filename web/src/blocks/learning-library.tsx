@@ -2,11 +2,11 @@ import { SavedDictionaries } from './saved-dictionaries';
 import { readDictionarySnapshots } from '@/lib/dictionary-snapshots';
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { BookOpen, ChevronDown, ChevronLeft, ChevronRight, Pause, Play, Rewind, RotateCcw, Search, Trash2 } from 'lucide-react';
+import { BookOpen, ChevronDown, ChevronLeft, ChevronRight, Pause, Play, Repeat, Rewind, RotateCcw, Search, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useSession } from '@/core/auth/client';
 import { apiDelete, apiGet, apiPatch } from '@/lib/api-client';
-import { formatVideoTime, videoLink, type LearningList, type LearningItem } from '@/lib/learning';
+import { estimateLearningClipEnd, formatVideoTime, videoLink, type LearningList, type LearningItem } from '@/lib/learning';
 import { localizeAnalysisHeadings } from '@/lib/analysis-headings';
 import { m } from '@/paraglide/messages.js';
 import { getLocale } from '@/paraglide/runtime.js';
@@ -28,6 +28,7 @@ import {
 
 type PlaybackMode = 'manual' | 'stop' | 'next';
 const playbackModeKey = 'tubitle.library.playbackMode';
+const nextPlaybackMode = { manual: 'stop', stop: 'next', next: 'manual' } as const;
 
 export function LearningLibrary() {
   const { data: session } = useSession();
@@ -87,8 +88,14 @@ export function LearningLibrary() {
   const activeIndex = active ? items.findIndex(item => item.id === active.id) : -1;
   const selected = bulkIds ? items.filter(item => bulkIds.has(item.id)) : [];
   const clipEnd = active && playbackMode !== 'manual'
-    ? active.endSeconds ?? active.startSeconds + Math.max(3, Math.min(15, Array.from(active.context || active.text).length / 12))
+    ? active.endSeconds ?? estimateLearningClipEnd(active)
     : undefined;
+  const playbackModeLabels: Record<PlaybackMode, string> = {
+    manual: m['tubitle.library.playbackManual'](),
+    stop: m['tubitle.library.playbackStop'](),
+    next: m['tubitle.library.playbackNext'](),
+  };
+  const switchModeHint = m['tubitle.library.switchPlaybackMode']({ mode: playbackModeLabels[nextPlaybackMode[playbackMode]] });
   const groups = useMemo(() => {
     const result = new Map<string, LearningItem[]>();
     for (const item of items) {
@@ -292,18 +299,19 @@ export function LearningLibrary() {
           <Button variant="ghost" disabled={!active?.videoId} onClick={() => playerRef.current?.changeRate(1)}>{m['tubitle.library.faster']()}</Button>
           <span className="tt-study-rate" role="status">{playbackRate}×</span>
         </div>
-        <div
-          className="tt-study-playback-modes"
-          role="group"
-          aria-label={m['tubitle.library.playbackMode']()}
-          title={active && clipEnd !== undefined && active.endSeconds == null ? m['tubitle.library.estimatedClipEnd']() : undefined}
+        <Button
+          type="button"
+          variant="secondary"
+          className="tt-study-playback-mode"
+          aria-label={m['tubitle.library.currentPlaybackMode']({ mode: playbackModeLabels[playbackMode] })}
+          title={active && clipEnd !== undefined && active.endSeconds == null
+            ? `${switchModeHint}\n${m['tubitle.library.estimatedClipEnd']()}`
+            : switchModeHint}
+          onClick={() => changeMode(nextPlaybackMode[modeRef.current])}
         >
-          {([
-            ['manual', m['tubitle.library.playbackManual']()],
-            ['stop', m['tubitle.library.playbackStop']()],
-            ['next', m['tubitle.library.playbackNext']()],
-          ] as const).map(([mode, label]) => <Button key={mode} variant="ghost" aria-pressed={playbackMode === mode} onClick={() => changeMode(mode)}>{label}</Button>)}
-        </div>
+          <Repeat size={13} aria-hidden />
+          <span aria-live="polite">{playbackModeLabels[playbackMode]}</span>
+        </Button>
         <span className="tt-study-position">{active ? `${activeIndex + 1} / ${query.data?.pages[0].total}` : ''}</span>
       </div>
       {active ? <article className="tt-study-detail">

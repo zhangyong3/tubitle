@@ -3,7 +3,9 @@ import { and, desc, eq, gte, isNull, lt, ne, or, sql } from 'drizzle-orm';
 import { db } from '@/core/db';
 import { atomic, AtomicGuardError, guard } from '@/core/db/atomic';
 import { learningRecord, practiceAttempt } from '@/config/db/schema';
+import { readDictionarySnapshots } from '@/lib/dictionary-snapshots';
 import {
+  isPracticeRating,
   matchingRound,
   nextReviewAt,
   practiceKey,
@@ -12,6 +14,7 @@ import {
   type PracticeOverview,
   type PracticeSubmission,
 } from '@/lib/practice';
+import { canListenToCard, choiceRound, toClozeQuestion, type ClozeQuestion } from '@/lib/practice-exercises';
 import { quotaDateKey, quotaDayWindow } from '@/lib/quota-timezone';
 import { userQuotaTimeZone } from '@/lib/user-quota-timezone';
 
@@ -35,6 +38,7 @@ const practiceColumns = {
   videoId: learningRecord.videoId,
   videoTitle: learningRecord.videoTitle,
   startSeconds: learningRecord.startSeconds,
+  endSeconds: learningRecord.endSeconds,
   status: learningRecord.status,
   reviewedAt: learningRecord.reviewedAt,
   reviewDueAt: learningRecord.reviewDueAt,
@@ -89,11 +93,18 @@ export async function loadPractice(
     }
   >();
   const keysById = new Map<string, string>();
+  const listening = new Map<string, PracticeCard>();
+  const cloze = new Map<string, ClozeQuestion>();
   for (const record of records) {
     const card = toPracticeCard(record);
     if (!card) continue;
     const key = practiceKey(card);
     keysById.set(record.id, key);
+    if (!listening.has(key) && canListenToCard(card)) listening.set(key, card);
+    if (!cloze.has(key)) {
+      const question = toClozeQuestion(card);
+      if (question) cloze.set(key, question);
+    }
     const group = groups.get(key);
     if (!group) {
       groups.set(key, {
@@ -136,7 +147,7 @@ export async function loadPractice(
     if (!dayItems) continue;
     practiced.add(key);
     dayItems.add(key);
-    if (attempt.result === 'matched') continue;
+    if (!isPracticeRating(attempt.result)) continue;
     if (day === today.day) completed.add(key);
     recallAttempts++;
     if (attempt.result === 'remembered') remembered++;
@@ -162,6 +173,27 @@ export async function loadPractice(
     })
     .sort((a, b) => b.forgotten - a.forgotten)
     .slice(0, 3);
+  const practiceOrder = new Set([...due.map(({ card }) => practiceKey(card)), ...groups.keys()]);
+  const selectRound = <T,>(pool: Map<string, T>) =>
+    [...practiceOrder].flatMap((key) => {
+      const item = pool.get(key);
+      return item === undefined ? [] : [item];
+    }).slice(0, 10);
+  const choice = choiceRound(cards.map(({ card }) => card));
+  const clozeRound = selectRound(cloze);
+  const lookupById = new Map(choice.map(({ recordId, lookup }) => [recordId, lookup]));
+  const clozeById = new Map(clozeRound.filter(({ card }) => card.kind === 'word').map((question) => [question.card.id, question]));
+  for (const record of records) {
+    const lookup = lookupById.get(record.id);
+    const clozeQuestion = clozeById.get(record.id);
+    if (!lookup && !clozeQuestion) continue;
+    const sources = readDictionarySnapshots(record.analysis);
+    if (lookup) {
+      lookup.sources = sources;
+      if (!/^语境译文[：:]/u.test(record.note)) lookup.note = record.note.trim() || undefined;
+    }
+    if (clozeQuestion && sources.length) clozeQuestion.sources = sources;
+  }
 
   return {
     due: due.length,
@@ -175,6 +207,9 @@ export async function loadPractice(
     extra: due.length ? [] : cards.slice(0, 10).map((group) => group.card),
     difficult,
     match: matchingRound(cards.map((group) => group.card)),
+    choice,
+    listening: selectRound(listening),
+    cloze: clozeRound,
   };
 }
 
@@ -193,7 +228,8 @@ export async function submitPractice(
     .where(recordFilter)
     .limit(1);
   const card = record && toPracticeCard(record);
-  if (!card || (input.result === 'matched' && card.kind !== 'word'))
+  if (!card || ((input.result === 'matched' || input.result === 'choice') && card.kind !== 'word') ||
+      (input.result === 'cloze' && !toClozeQuestion(card)))
     return false;
 
   const saved = async () => {
@@ -219,14 +255,14 @@ export async function submitPractice(
   // The Android endpoint uses whole seconds when resolving concurrent reviews.
   const reviewedAt = new Date(Math.floor(now.getTime() / 1000) * 1000);
   const reviewDueAt =
-    input.result === 'matched'
-      ? null
-      : nextReviewAt(
+    isPracticeRating(input.result)
+      ? nextReviewAt(
           input.result,
           reviewedAt,
           record.reviewedAt,
           record.reviewDueAt
-        );
+        )
+      : null;
   try {
     await atomic((q) => [
       guard({

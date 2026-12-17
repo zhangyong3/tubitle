@@ -41,6 +41,24 @@ test('toggle pauses playing/buffering and resumes paused/cued/ended video withou
  assert.deepEqual(calls, ['pause', 'play', 'pause', 'pause', 'play', 'play', 'play']);
 });
 
+test('listening playback cues and reloads the same bounded clip for each replay', () => {
+  const calls: unknown[][] = [];
+  const noop = () => {};
+  const playback = new StudyPlayback({
+    cueVideoById: target => { calls.push(['cue', target]); },
+    loadVideoById: target => { calls.push(['load', target]); },
+    seekTo: () => assert.fail('seeking would clear the YouTube clip end time'),
+    playVideo: noop, pauseVideo: noop, getPlayerState: () => 2,
+    getCurrentTime: () => 0, getPlaybackRate: () => 1, getAvailablePlaybackRates: () => [1],
+    setPlaybackRate: noop, destroy: noop,
+  });
+  playback.select('abcdefghijk', 20, false, 24);
+  playback.select('abcdefghijk', 20, true, 24);
+  playback.select('abcdefghijk', 20, true, 24);
+  const target = { videoId: 'abcdefghijk', startSeconds: 20, endSeconds: 24 };
+  assert.deepEqual(calls, [['cue', target], ['load', target], ['load', target]]);
+});
+
 test('earlier replay steps back from the clip start and stops rewinding at zero', () => {
   const seeks: number[] = [];
   let plays = 0;

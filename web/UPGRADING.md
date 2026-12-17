@@ -1,3 +1,11 @@
+## 2026-12-17 — Web learning exercises
+
+The web practice page adds listening and fill-in-the-blank tabs and replaces matching with a four-option vocabulary quiz. Serve the updated web page and practice API together. The API still serves the existing matching round for mobile clients. No database migration is required.
+
+## 2026-12-17 — Flashcard listening mode
+
+Deploy the updated practice API before rolling out the mobile app update so flashcards receive their saved clip end times. Cards that lack a complete clip or translation use standard review. No database migration is required.
+
 ## 2026-12-11: Web learning practice
 
 Apply `migrations/<dialect>/20261211_practice_attempt.sql` before deploying the Web practice page. Use the SQLite migration for D1 and Turso. It adds the practice history table and two indexes. Flashcards use the existing Android review timestamps on learning records. The table starts empty, and eligible existing learning records appear in the practice queue automatically.

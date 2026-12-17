@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowRight,
@@ -8,11 +8,12 @@ import {
   ChartNoAxesColumn,
   Check,
   CircleCheck,
-  Combine,
+  Headphones,
   Layers,
+  ListChecks,
   Moon,
-  Play,
   Sun,
+  TextCursorInput,
   X,
   Youtube,
 } from 'lucide-react';
@@ -21,9 +22,11 @@ import { useTheme } from 'next-themes';
 import { useSession } from '@/core/auth/client';
 import { Link } from '@/core/i18n/navigation';
 import { apiGet, apiPost } from '@/lib/api-client';
+import type { DictionarySnapshot } from '@/lib/dictionary-snapshots';
 import { localizeAnalysisHeadings } from '@/lib/analysis-headings';
-import { formatVideoTime } from '@/lib/learning';
+import { estimateLearningClipEnd } from '@/lib/learning';
 import {
+  isPracticeRating,
   practiceRatings,
   shuffled,
   type PracticeCard,
@@ -31,14 +34,24 @@ import {
   type PracticeRating,
   type PracticeSubmission,
 } from '@/lib/practice';
+import {
+  clozeMeaningHint,
+  hasPracticeVideo,
+  maskPracticeExpression,
+  normalizeClozeAnswer,
+  practiceClipEnd,
+  type ChoiceQuestion,
+  type ClozeQuestion,
+} from '@/lib/practice-exercises';
 import { WORDNET_CREDIT, WORDNET_TERMS } from '@/lib/wordnet';
 import { m } from '@/paraglide/messages.js';
 import { getLocale } from '@/paraglide/runtime.js';
 import { useAppearance } from '@/hooks/use-appearance';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
 import { LearningPlayer } from './learning-player';
 import { FlashcardPronunciation } from './flashcard-pronunciation';
-import { SavedDictionarySource } from './saved-dictionaries';
+import { SavedDictionaryCredit, SavedDictionarySource } from './saved-dictionaries';
 
 import '@/styles/practice.css';
 
@@ -51,20 +64,20 @@ const tabs = [
     icon: ChartNoAxesColumn,
   },
   { view: 'flash', label: m['tubitle.practice.flash'], icon: Layers },
-  { view: 'match', label: m['tubitle.practice.match'], icon: Combine },
+  { view: 'choice', label: m['tubitle.practice.choice'], icon: ListChecks },
+  { view: 'listen', label: m['tubitle.practice.listening'], icon: Headphones },
+  { view: 'cloze', label: m['tubitle.practice.cloze'], icon: TextCursorInput },
 ] as const;
 type View = (typeof tabs)[number]['view'];
+type Round<T> = { id: number; items: T[] };
 
 export function LearningPractice() {
   const { data: session } = useSession();
   const [view, setView] = useState<View>('stats');
-  const [flash, setFlash] = useState<{ id: number; cards: PracticeCard[] }>();
-  const [video, setVideo] = useState<{ roundId: number; card: PracticeCard }>();
-  const [match, setMatch] = useState<{
-    id: number;
-    cards: PracticeCard[];
-    meanings: PracticeCard[];
-  }>();
+  const [flash, setFlash] = useState<Round<PracticeCard>>();
+  const [listening, setListening] = useState<Round<PracticeCard>>();
+  const [choice, setChoice] = useState<Round<ChoiceQuestion>>();
+  const [cloze, setCloze] = useState<Round<ClozeQuestion>>();
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const { resolvedTheme, setTheme } = useTheme();
   const { colorModeForced } = useAppearance();
@@ -77,35 +90,26 @@ export function LearningPractice() {
   const overview = query.data;
 
   function openFlash(cards: PracticeCard[]) {
-    setVideo(undefined);
-    setFlash((previous) => ({ id: (previous?.id ?? 0) + 1, cards }));
+    setFlash((previous) => ({ id: (previous?.id ?? 0) + 1, items: cards }));
     setView('flash');
-  }
-
-  function openMatch(cards: PracticeCard[]) {
-    const meanings = shuffled(cards);
-    // Keep the two columns from starting in the same order.
-    if (
-      meanings.length &&
-      meanings.every((card, index) => card.id === cards[index].id)
-    ) {
-      meanings.push(meanings.shift()!);
-    }
-    setMatch((previous) => ({ id: (previous?.id ?? 0) + 1, cards, meanings }));
-    setView('match');
   }
 
   function show(next: View) {
     if (!overview && next !== 'stats') return;
-    if (next !== 'flash') setVideo(undefined);
     if (next === 'stats' && view !== 'stats') void query.refetch();
-    if (next === 'flash' && !flash?.cards.length && overview) {
+    if (next === 'flash' && !flash?.items.length && overview) {
       openFlash(overview.due ? overview.queue : overview.extra);
-    } else if (next === 'match' && !match?.cards.length && overview) {
-      openMatch(overview.match);
-    } else {
-      setView(next);
+      return;
     }
+    if (overview) {
+      if (next === 'choice' && !choice?.items.length)
+        setChoice({ id: 0, items: overview.choice });
+      if (next === 'listen' && !listening?.items.length)
+        setListening({ id: 0, items: overview.listening });
+      if (next === 'cloze' && !cloze?.items.length)
+        setCloze({ id: 0, items: overview.cloze });
+    }
+    setView(next);
   }
 
   function onTabKey(event: KeyboardEvent, index: number) {
@@ -196,55 +200,45 @@ export function LearningPractice() {
               <PracticeStats overview={overview} onStart={openFlash} />
             )}
             {panel === 'flash' && flash && (
-              <div className="flash-workspace">
-                <div className="flash-columns">
-                  <Flashcards
-                    key={flash.id}
-                    cards={flash.cards}
-                    active={view === 'flash'}
-                    videoOpen={!!video}
-                    onToggleVideo={(card) =>
-                      setVideo((current) =>
-                        current ? undefined : { roundId: flash.id, card }
-                      )
-                    }
-                    onCloseVideo={() =>
-                      setVideo((current) =>
-                        current?.roundId === flash.id ? undefined : current
-                      )
-                    }
-                    onStats={() => show('stats')}
-                    onMatch={() => show('match')}
-                  />
-                  <aside className="source-video">
-                    <LearningPlayer
-                      videoId={video?.card.videoId ?? ''}
-                      seconds={video?.card.startSeconds ?? 0}
-                      playRequest={video ? 1 : 0}
-                      idleMessage={m['tubitle.practice.videoIdle']()}
-                    />
-                    {video?.card.videoTitle && (
-                      <p className="small muted" dir="auto">
-                        {video.card.videoTitle}
-                      </p>
-                    )}
-                  </aside>
-                </div>
-              </div>
-            )}
-            {panel === 'match' && overview && match && (
-              <Matching
-                key={match.id}
-                cards={match.cards}
-                meanings={match.meanings}
-                active={view === 'match'}
+              <Flashcards
+                key={flash.id}
+                cards={flash.items}
+                active={view === 'flash'}
                 onStats={() => show('stats')}
-                onReplay={async () => {
-                  const result = await query.refetch();
-                  if (result.isError || !result.data)
-                    throw new Error('Unable to load a matching round');
-                  openMatch(result.data.match);
-                }}
+                onAgain={() => show('choice')}
+              />
+            )}
+            {panel === 'choice' && choice && (
+              <Quiz
+                key={choice.id}
+                kind="choice"
+                questions={choice.items}
+                active={view === 'choice'}
+                onStats={() => show('stats')}
+                onAgain={() => setChoice({
+                  id: choice.id + 1,
+                  items: shuffled(choice.items).map((question) => ({ ...question, options: shuffled(question.options) })),
+                })}
+              />
+            )}
+            {panel === 'listen' && listening && (
+              <Flashcards
+                key={listening.id}
+                cards={listening.items}
+                active={view === 'listen'}
+                listening
+                onStats={() => show('stats')}
+                onAgain={() => setListening({ id: listening.id + 1, items: listening.items })}
+              />
+            )}
+            {panel === 'cloze' && cloze && (
+              <Quiz
+                key={cloze.id}
+                kind="cloze"
+                questions={cloze.items}
+                active={view === 'cloze'}
+                onStats={() => show('stats')}
+                onAgain={() => setCloze({ id: cloze.id + 1, items: shuffled(cloze.items) })}
               />
             )}
           </div>
@@ -274,6 +268,30 @@ function Progress({
     >
       <span style={{ width: `${total ? (value / total) * 100 : 0}%` }} />
     </div>
+  );
+}
+
+function ExerciseHeader({ title, hint, position, total }: {
+  title: string;
+  hint: string;
+  position: number;
+  total: number;
+}) {
+  return (
+    <>
+      <header className="exercise-head">
+        <div>
+          <h2>{title}</h2>
+          <p>{hint}</p>
+        </div>
+        {total > 0 && (
+          <span className="count numeric">
+            {position < total ? `${position + 1} / ${total}` : m['tubitle.practice.done']()}
+          </span>
+        )}
+      </header>
+      {total > 0 && <Progress value={position} total={total} label={title} />}
+    </>
   );
 }
 
@@ -526,7 +544,7 @@ function usePracticeAttempt() {
       await mutation.mutateAsync(input);
       setFailed(undefined);
       void client.invalidateQueries({ queryKey, refetchType: 'none' });
-      if (result !== 'matched')
+      if (isPracticeRating(result))
         void client.invalidateQueries({ queryKey: ['learning'] });
       return true;
     } catch {
@@ -556,19 +574,15 @@ function highlightedContext(context: string, word: string) {
 function Flashcards({
   cards,
   active,
-  videoOpen,
-  onToggleVideo,
-  onCloseVideo,
+  listening = false,
   onStats,
-  onMatch,
+  onAgain,
 }: {
   cards: PracticeCard[];
   active: boolean;
-  videoOpen: boolean;
-  onToggleVideo: (card: PracticeCard) => void;
-  onCloseVideo: () => void;
+  listening?: boolean;
   onStats: () => void;
-  onMatch: () => void;
+  onAgain: () => void;
 }) {
   const [position, setPosition] = useState(0);
   const [flipped, setFlipped] = useState(false);
@@ -576,10 +590,13 @@ function Flashcards({
   const root = useRef<HTMLElement>(null);
   const { save, saving, failed } = usePracticeAttempt();
   const card = cards[position];
-  const dictionary = card?.dictionaryEntry?.provider === 'free-dictionary' ? card.dictionaryEntry : undefined;
-  const hasRepeatedMeaning = dictionary?.senses.some(sense =>
-    sense.definitions.includes(card.meaning) || sense.definitionTranslations?.includes(card.meaning)
-  );
+  const title = listening ? m['tubitle.practice.listening']() : m['tubitle.practice.flashTitle']();
+  const layout = listening ? 'exercise practice-listening' : 'exercise';
+  const hint = !card ? m['tubitle.practice.roundDone']()
+    : flipped ? m['tubitle.practice.ratingPrompt']()
+    : listening ? m['tubitle.practice.listeningPrompt']()
+    : card.kind === 'sentence' ? m['tubitle.practice.thinkSentence']()
+    : m['tubitle.practice.think']();
   const labels = {
     again: m['tubitle.practice.forgot'](),
     hard: m['tubitle.practice.hard'](),
@@ -595,7 +612,6 @@ function Flashcards({
     if (!card || !flipped || saving || !(await save(card.id, rating))) return;
     setPosition((previous) => previous + 1);
     setFlipped(false);
-    onCloseVideo();
     setFocusStep(true);
   }
 
@@ -645,39 +661,47 @@ function Flashcards({
 
   if (!cards.length)
     return (
-      <section className="exercise">
-        <PracticeEmpty message={m['tubitle.practice.emptyFlash']()} />
+      <section className={layout}>
+        <PracticeEmpty message={listening ? m['tubitle.practice.emptyListening']() : m['tubitle.practice.emptyFlash']()} />
       </section>
     );
   return (
-    <section className="exercise" ref={root} aria-busy={saving}>
-      <div className="exercise-head">
-        <div>
-          <h2>{m['tubitle.practice.flashTitle']()}</h2>
-          <p>
-            {!card
-              ? m['tubitle.practice.roundDone']()
-              : flipped
-                ? m['tubitle.practice.ratingPrompt']()
-                : card.kind === 'sentence'
-                  ? m['tubitle.practice.thinkSentence']()
-                  : m['tubitle.practice.think']()}
-          </p>
-        </div>
-        <span className="count numeric">
-          {card
-            ? `${position + 1} / ${cards.length}`
-            : m['tubitle.practice.done']()}
-        </span>
-      </div>
-      <Progress
-        value={position}
-        total={cards.length}
-        label={m['tubitle.practice.flashTitle']()}
-      />
+    <section className={layout} ref={root} aria-busy={saving}>
+      <ExerciseHeader title={title} hint={hint} position={position} total={cards.length} />
       {card ? (
         <>
-          <article className="flash-card box" aria-live="polite">
+          {listening && active && (
+            <div className="practice-question source-video practice-listening-player box">
+              <LearningPlayer
+                key={card.id}
+                videoId={card.videoId}
+                seconds={card.startSeconds}
+                clipEnd={practiceClipEnd(card)}
+                playRequest={1}
+                listening={{
+                  action: !flipped && <button
+                    type="button"
+                    className="btn primary"
+                    data-practice-focus
+                    onClick={flip}
+                  >
+                    {m['tubitle.practice.listeningReveal']()}
+                  </button>,
+                }}
+              />
+              {flipped && (
+                <div className="practice-listening-answer" aria-live="polite">
+                  <p className="practice-original" lang={card.sourceLanguage ?? undefined} dir="auto">
+                    {card.kind === 'sentence' ? card.text : card.context}
+                  </p>
+                  <p lang={card.answerLanguage ?? undefined} dir="auto">
+                    {card.kind === 'sentence' ? card.meaning : card.contextTranslation}
+                  </p>
+                </div>
+              )}
+            </div>
+          )}
+          {!listening && <article className="flash-card box" aria-live="polite">
             <div className="meta">
               {card.videoId && (
                 <>
@@ -717,57 +741,9 @@ function Flashcards({
                     {highlightedContext(card.context, card.text)}
                   </p>
                 )}
-              {flipped && (
-                <div className="meaning">
-                  {card.contextTranslation && (
-                    <p className="context-translation small muted" dir="auto">
-                      {card.contextTranslation}
-                    </p>
-                  )}
-                  {!hasRepeatedMeaning && <strong dir="auto" lang={card.answerLanguage ?? undefined}>{card.meaning}</strong>}
-                  {card.sentenceAnalysis && (
-                    <div className="flash-analysis" dir="auto" lang={card.answerLanguage ?? undefined}>
-                      {localizeAnalysisHeadings(card.sentenceAnalysis, {
-                        翻译: m['tubitle.library.analysis.translation'](),
-                        结构: m['tubitle.library.analysis.structure'](),
-                        词汇: m['tubitle.library.analysis.vocabulary'](),
-                        短语: m['tubitle.library.analysis.phrases'](),
-                        语境背景: m['tubitle.library.analysis.context'](),
-                      })}
-                    </div>
-                  )}
-                  {dictionary && <div className="flash-dictionary"><SavedDictionarySource source={dictionary} /></div>}
-                  {card.wordnet && (
-                    <p className="small muted">
-                      <a href={WORDNET_TERMS} target="_blank" rel="noreferrer">
-                        {WORDNET_CREDIT}
-                      </a>
-                    </p>
-                  )}
-                </div>
-              )}
+              {flipped && active && <FlashcardAnswer key={card.id} card={card} />}
             </div>
-            {flipped && card.videoId && (
-              <div className="source">
-                <button
-                  type="button"
-                  className="btn ghost"
-                  aria-expanded={videoOpen}
-                  onClick={() => onToggleVideo(card)}
-                >
-                  {videoOpen ? <X aria-hidden /> : <Play aria-hidden />}
-                  {videoOpen
-                    ? m['tubitle.practice.closeVideo']()
-                    : m['tubitle.practice.playVideo']()}
-                  {!videoOpen && (
-                    <span className="numeric muted">
-                      {formatVideoTime(card.startSeconds)}
-                    </span>
-                  )}
-                </button>
-              </div>
-            )}
-          </article>
+          </article>}
           {flipped ? (
             <>
               <div className="actions rate">
@@ -796,7 +772,7 @@ function Flashcards({
                     {m['tubitle.library.retry']()}
                   </button>
                 </p>
-              ) : (
+              ) : !listening && (
                 <p className="keyhint small muted">
                   {practiceRatings.map((rating, index) => (
                     <span key={rating}>
@@ -808,7 +784,7 @@ function Flashcards({
                 </p>
               )}
             </>
-          ) : (
+          ) : !listening && (
             <>
               <div className="actions">
                 <button
@@ -829,7 +805,7 @@ function Flashcards({
       ) : (
         <div className="box outcome">
           <CircleCheck aria-hidden />
-          <h3>{m['tubitle.practice.flashDone']()}</h3>
+          <h3>{listening ? m['tubitle.practice.listeningDone']() : m['tubitle.practice.flashDone']()}</h3>
           <p className="muted">
             {m['tubitle.practice.flashResult']({ count: cards.length })}
           </p>
@@ -842,8 +818,8 @@ function Flashcards({
             >
               {m['tubitle.practice.showStats']()}
             </button>
-            <button type="button" className="btn primary" onClick={onMatch}>
-              {m['tubitle.practice.doMatching']()} <ArrowRight aria-hidden />
+            <button type="button" className="btn primary" onClick={onAgain}>
+              {listening ? m['tubitle.practice.again']() : m['tubitle.practice.tryChoice']()} <ArrowRight aria-hidden />
             </button>
           </div>
         </div>
@@ -852,304 +828,450 @@ function Flashcards({
   );
 }
 
-type MatchSide = 'word' | 'meaning';
-type Pair = Partial<Record<MatchSide, string>>;
+function FlashcardAnswer({ card }: { card: PracticeCard }) {
+  const dictionary = card.dictionaryEntry;
+  const hasRepeatedMeaning = dictionary?.senses.some((sense) =>
+    sense.definitions.includes(card.meaning) || sense.definitionTranslations?.includes(card.meaning)
+  );
+  return (
+    <PracticeResourceTabs source={card} label={m['tubitle.practice.flashTitle']()}>
+      {card.contextTranslation && (
+        <p className="context-translation small muted" dir="auto">{card.contextTranslation}</p>
+      )}
+      {!hasRepeatedMeaning && card.meaning !== card.contextTranslation && (
+        <strong dir="auto" lang={card.answerLanguage ?? undefined}>{card.meaning}</strong>
+      )}
+      <PracticeAnalysis card={card} />
+      {dictionary && <div className="flash-dictionary"><SavedDictionarySource source={dictionary} /></div>}
+      {card.wordnet && !dictionary && (
+        <p className="small muted">
+          <a href={WORDNET_TERMS} target="_blank" rel="noreferrer">{WORDNET_CREDIT}</a>
+        </p>
+      )}
+    </PracticeResourceTabs>
+  );
+}
 
-function Matching({
-  cards,
-  meanings,
-  active,
-  onStats,
-  onReplay,
-}: {
-  cards: PracticeCard[];
-  meanings: PracticeCard[];
-  active: boolean;
-  onStats: () => void;
-  onReplay: () => Promise<void>;
+type PracticeVideoSource = Pick<PracticeCard, 'videoId' | 'startSeconds' | 'endSeconds' | 'context' | 'text'>;
+
+function PracticeResourceTabs({ source, label, children }: {
+  source?: PracticeVideoSource;
+  label: string;
+  children: ReactNode;
 }) {
-  const [pairs, setPairs] = useState<string[]>([]);
-  const [selected, setSelected] = useState<Pair>({});
-  const [incorrect, setIncorrect] = useState<Pair>();
-  const [misses, setMisses] = useState(0);
-  const [feedback, setFeedback] = useState('');
-  const [replaying, setReplaying] = useState(false);
-  const [replayError, setReplayError] = useState(false);
-  const [video, setVideo] = useState<{ card: PracticeCard; request: number }>();
-  const activeRef = useRef(active);
-  activeRef.current = active;
-  const root = useRef<HTMLElement>(null);
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const { save, saving, failed } = usePracticeAttempt();
-  const done = cards.length > 0 && pairs.length === cards.length;
-  const displayNames = new Intl.DisplayNames([getLocale()], {
-    type: 'language',
-    languageDisplay: 'standard',
-  });
-  const languageName = (language: string | null | undefined) =>
-    language ? displayNames.of(new Intl.Locale(language).language) : undefined;
-  const sourceName = languageName(cards[0]?.sourceLanguage);
+  return (
+    <Tabs defaultValue="meaning" className="flash-answer">
+      <TabsList variant="line" className="flash-answer-tabs" aria-label={label}>
+        <TabsTrigger value="meaning">{m['tubitle.library.meaning']()}</TabsTrigger>
+        <TabsTrigger value="video">{m['tubitle.practice.flashVideo']()}</TabsTrigger>
+      </TabsList>
+      <TabsContent value="meaning" className="meaning">{children}</TabsContent>
+      <TabsContent value="video" className="source-video">
+        {source && hasPracticeVideo(source) ? <PracticeClipVideo source={source} />
+          : <p className="flash-no-video muted">{m['tubitle.practice.flashNoVideo']()}</p>}
+      </TabsContent>
+    </Tabs>
+  );
+}
 
-  useEffect(() => () => clearTimeout(timer.current), []);
+function PracticeClipVideo({ source }: { source: PracticeVideoSource }) {
+  const player = useRef<HTMLDivElement>(null);
+  const clipEnd = practiceClipEnd(source);
   useEffect(() => {
-    if (!active) setVideo(undefined);
-  }, [active]);
-
-  async function accept(id: string) {
-    if (!(await save(id, 'matched'))) return;
-    setPairs((previous) => [...previous, id]);
-    setSelected({});
-    setFeedback(m['tubitle.practice.correct']());
-    const card = cards.find((item) => item.id === id);
-    if (activeRef.current) {
-      setVideo((previous) =>
-        card?.videoId
-          ? { card, request: (previous?.request ?? 0) + 1 }
-          : undefined
-      );
-    }
-    requestAnimationFrame(() =>
-      root.current
-        ?.querySelector<HTMLElement>(
-          'button.choice:not(:disabled), .match-dictionary-select:not(:disabled), .feedback .btn'
-        )
-        ?.focus({ preventScroll: true })
-    );
-  }
-
-  function pick(side: MatchSide, id: string) {
-    if (saving || failed || pairs.includes(id)) return;
-    clearTimeout(timer.current);
-    setIncorrect(undefined);
-    const next = {
-      ...selected,
-      [side]: selected[side] === id ? undefined : id,
-    };
-    setSelected(next);
-    if (!next.word || !next.meaning) {
-      setFeedback(
-        next.word
-          ? m['tubitle.practice.chooseMeaning']()
-          : next.meaning
-            ? m['tubitle.practice.chooseWord']()
-            : ''
-      );
-      return;
-    }
-    if (next.word === next.meaning) {
-      void accept(id);
-      return;
-    }
-    setIncorrect(next);
-    setSelected({});
-    setMisses((previous) => previous + 1);
-    setFeedback(m['tubitle.practice.incorrect']());
-    timer.current = setTimeout(() => setIncorrect(undefined), 750);
-  }
-
-  async function replay() {
-    if (replaying) return;
-    setReplaying(true);
-    setReplayError(false);
-    try {
-      await onReplay();
-    } catch {
-      setReplayError(true);
-    } finally {
-      setReplaying(false);
-    }
-  }
-
-  const columns = [
-    {
-      side: 'word',
-      title: sourceName
-        ? m['tubitle.practice.languageExpressions']({ language: sourceName })
-        : m['tubitle.practice.expressionColumn'](),
-      items: cards,
-    },
-    {
-      side: 'meaning',
-      title: m['tubitle.practice.definitionColumn'](),
-      items: meanings,
-    },
-  ] as const;
+    player.current?.scrollIntoView({ block: 'nearest' });
+  }, []);
 
   return (
-    <div className="flash-workspace">
-      <div className="flash-columns match-columns">
-        <section
-          className="exercise"
-          ref={root}
-          aria-busy={saving || replaying}
-        >
-          <div className="exercise-head">
-            <div>
-              <h2>{m['tubitle.practice.matchTitle']()}</h2>
-              <p>{m['tubitle.practice.matchHelp']()}</p>
-            </div>
-            {cards.length > 0 && (
-              <span className="count numeric">
-                {m['tubitle.practice.pairProgress']({
-                  count: pairs.length,
-                  total: cards.length,
-                })}
-              </span>
-            )}
+    <div className="flash-video" ref={player}>
+      <LearningPlayer
+        videoId={source.videoId}
+        seconds={source.startSeconds}
+        clipEnd={clipEnd ?? estimateLearningClipEnd(source)}
+        playRequest={1}
+        boundedClip
+      />
+      {clipEnd === undefined && <p className="small muted">{m['tubitle.library.estimatedClipEnd']()}</p>}
+    </div>
+  );
+}
+
+function PracticeAnalysis({ card }: { card: PracticeCard }) {
+  if (!card.sentenceAnalysis) return null;
+  return (
+    <div className="flash-analysis" dir="auto" lang={card.answerLanguage ?? undefined}>
+      {localizeAnalysisHeadings(card.sentenceAnalysis, {
+        翻译: m['tubitle.library.analysis.translation'](),
+        结构: m['tubitle.library.analysis.structure'](),
+        词汇: m['tubitle.library.analysis.vocabulary'](),
+        短语: m['tubitle.library.analysis.phrases'](),
+        语境背景: m['tubitle.library.analysis.context'](),
+      })}
+    </div>
+  );
+}
+
+type QuizQuestion = ChoiceQuestion | ClozeQuestion;
+
+function Quiz({
+  kind,
+  questions,
+  active,
+  onStats,
+  onAgain,
+}: {
+  kind: QuizQuestion['kind'];
+  questions: QuizQuestion[];
+  active: boolean;
+  onStats: () => void;
+  onAgain: () => void;
+}) {
+  const [position, setPosition] = useState(0);
+  const [answer, setAnswer] = useState<{ value: string; correct: boolean }>();
+  const [correct, setCorrect] = useState(0);
+  const [recorded, setRecorded] = useState(false);
+  const [entry, setEntry] = useState('');
+  const [hintOpen, setHintOpen] = useState(false);
+  const [details, setDetails] = useState(false);
+  const [videoOpen, setVideoOpen] = useState(false);
+  const { save, saving, failed } = usePracticeAttempt();
+  const question = questions[position];
+  const recordId = question?.kind === 'cloze' ? question.card.id : question?.recordId;
+  const title = kind === 'choice' ? m['tubitle.practice.choice']() : m['tubitle.practice.cloze']();
+  const root = useRef<HTMLElement>(null);
+  const clozeInput = useRef<HTMLInputElement>(null);
+  const focusNext = useRef(false);
+
+  async function saveAnswer() {
+    if (recordId && await save(recordId, kind)) setRecorded(true);
+  }
+
+  function submit(value: string) {
+    if (!question || answer || !value.trim()) return;
+    const matches = question.kind === 'choice'
+      ? value === question.answer
+      : normalizeClozeAnswer(value, question.card.sourceLanguage) ===
+        normalizeClozeAnswer(question.answer, question.card.sourceLanguage);
+    setAnswer({ value, correct: matches });
+    setHintOpen(false);
+    if (matches) setCorrect((count) => count + 1);
+    focusNext.current = true;
+    void saveAnswer();
+  }
+
+  function next() {
+    if (!recorded) return;
+    setPosition((current) => current + 1);
+    setAnswer(undefined);
+    setRecorded(false);
+    setEntry('');
+    setHintOpen(false);
+    setDetails(false);
+    setVideoOpen(false);
+    focusNext.current = true;
+  }
+
+  useEffect(() => {
+    if (!active) {
+      setVideoOpen(false);
+      setHintOpen(false);
+    }
+    if (!active || !focusNext.current) return;
+    const selector = failed ? '[data-quiz-retry]'
+      : answer ? '[data-quiz-next]:not(:disabled)' : '[data-quiz-focus]';
+    const target = root.current?.querySelector<HTMLElement>(selector);
+    if (!target) return;
+    target.focus({ preventScroll: true });
+    focusNext.current = Boolean(failed);
+  }, [active, answer, failed, position, recorded]);
+
+  useEffect(() => {
+    if (!active || question?.kind !== 'cloze' || answer) return;
+
+    function typeIntoBlank(event: globalThis.KeyboardEvent) {
+      const input = clozeInput.current;
+      const target = event.target;
+      if (
+        !input || document.activeElement === input || event.defaultPrevented ||
+        event.isComposing || event.metaKey ||
+        ((event.ctrlKey || event.altKey) && !event.getModifierState('AltGraph')) ||
+        (target instanceof HTMLElement && (
+          target.isContentEditable ||
+          target.closest('input, textarea, select, [role="textbox"], [role="dialog"], [role="alertdialog"]')
+        ))
+      ) return;
+
+      const key = event.key;
+      if (key === 'Dead' || key === 'Process') {
+        input.focus();
+        return;
+      }
+      // Reserve Space for normal button activation until the blank has focus.
+      if (key === ' ' || Array.from(key).length !== 1) return;
+      event.preventDefault();
+      input.focus();
+      input.setSelectionRange(input.value.length, input.value.length);
+      setEntry((current) => {
+        const next = current + key;
+        return next.length <= input.maxLength ? next : current;
+      });
+    }
+
+    window.addEventListener('keydown', typeIntoBlank);
+    return () => window.removeEventListener('keydown', typeIntoBlank);
+  }, [active, answer, question]);
+
+  return (
+    <section className="exercise" ref={root} aria-busy={saving}>
+      <ExerciseHeader
+        title={title}
+        hint={kind === 'choice' ? m['tubitle.practice.choicePrompt']() : m['tubitle.practice.clozePrompt']()}
+        position={position}
+        total={questions.length}
+      />
+      {!questions.length ? (
+        <PracticeEmpty message={kind === 'choice' ? m['tubitle.practice.emptyChoice']() : m['tubitle.practice.emptyCloze']()} />
+      ) : !question ? (
+        <div className="outcome box">
+          <CircleCheck aria-hidden />
+          <h3>{m['tubitle.practice.roundDone']()}</h3>
+          <p className="muted">{m['tubitle.practice.quizScore']({ correct, total: questions.length })}</p>
+          <div className="actions">
+            <button type="button" className="btn" onClick={onStats}>{m['tubitle.practice.showStats']()}</button>
+            <button type="button" className="btn primary" data-quiz-focus onClick={onAgain}>{m['tubitle.practice.again']()}</button>
           </div>
-          {cards.length ? (
+        </div>
+      ) : (
+        <div className="practice-question box">
+          {question.kind === 'choice' ? (
             <>
-              <Progress
-                value={pairs.length}
-                total={cards.length}
-                label={m['tubitle.practice.matchTitle']()}
-              />
-              <div className="box match-box">
-                <div className="match-grid">
-                  {columns.map(({ side, title, items }) => (
-                    <div className={`match-col match-col-${side}`} key={side}>
-                      <h3>{title}</h3>
-                      <div className="match-options">
-                        {items.map((card) => {
-                          const matched = pairs.includes(card.id);
-                          const wrong = incorrect?.[side] === card.id;
-                          const choiceState = matched
-                            ? 'correct'
-                            : wrong
-                              ? 'incorrect'
-                              : '';
-                          const pressed = selected[side] === card.id;
-                          const disabled = matched || saving || !!failed;
-                          const marker = matched ? (
-                            <Check aria-hidden />
-                          ) : wrong ? (
-                            <X aria-hidden />
-                          ) : null;
-                          if (side === 'meaning') {
-                            if (!card.dictionaryEntry) return null;
-                            const labelId = `match-entry-${card.id}`;
-                            return (
-                              <div
-                                key={card.id}
-                                className={`choice match-dictionary ${choiceState}`}
-                                data-selected={pressed}
-                              >
-                                <div
-                                  id={labelId}
-                                  className="match-dictionary-content"
-                                >
-                                  <SavedDictionarySource
-                                    source={card.dictionaryEntry}
-                                    showTranslations={false}
-                                    showLemma={matched}
-                                  />
-                                </div>
-                                <button
-                                  type="button"
-                                  className="match-dictionary-select"
-                                  aria-labelledby={labelId}
-                                  aria-pressed={pressed}
-                                  disabled={disabled}
-                                  onClick={() => pick(side, card.id)}
-                                />
-                                {marker}
-                              </div>
-                            );
-                          }
-                          return (
-                            <button
-                              key={card.id}
-                              type="button"
-                              className={`choice expression ${choiceState}`}
-                              aria-pressed={pressed}
-                              lang={card.sourceLanguage ?? undefined}
-                              disabled={disabled}
-                              onClick={() => pick(side, card.id)}
-                            >
-                              <span dir="auto">{card.text}</span>
-                              {marker}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  ))}
+              {active && (
+                <div className="practice-choice-resources">
+                  <PracticeResourceTabs
+                    key={question.recordId}
+                    source={question.video && {
+                      ...question.video,
+                      context: question.lookup?.context ?? '',
+                      text: question.answer,
+                    }}
+                    label={title}
+                  >
+                    <ChoiceLookup question={question} revealed={!!answer} />
+                  </PracticeResourceTabs>
                 </div>
-                <div
-                  className={`feedback ${failed || replayError || incorrect ? 'wrong' : done ? 'good' : ''}`}
-                >
-                  <span role="status">
-                    {failed
-                      ? m['tubitle.practice.saveError']()
-                      : replayError
-                        ? m['tubitle.practice.loadError']()
-                        : saving
-                          ? m['tubitle.practice.saving']()
-                          : done
-                            ? m['tubitle.practice.matchDone']({
-                                count: cards.length,
-                              }) +
-                              (misses
-                                ? m['tubitle.practice.misses']({
-                                    count: misses,
-                                  })
-                                : '')
-                            : feedback || m['tubitle.practice.eitherColumn']()}
-                  </span>
-                  {failed && (
+              )}
+              <div className="practice-options">
+                {question.options.map((option, index) => {
+                  const right = !!answer && option === question.answer;
+                  const wrong = !!answer && answer.value === option && !right;
+                  return (
                     <button
                       type="button"
-                      className="btn"
-                      disabled={saving}
-                      onClick={() => void accept(failed.recordId)}
+                      key={option}
+                      className={`choice ${right ? 'correct' : wrong ? 'incorrect' : ''}`}
+                      data-quiz-focus={index === 0 ? '' : undefined}
+                      disabled={!!answer}
+                      onClick={() => submit(option)}
                     >
-                      {m['tubitle.library.retry']()}
+                      <span className="option-letter">{'ABCD'[index]}</span>
+                      <strong lang={question.sourceLanguage ?? undefined} dir="auto">{option}</strong>
+                      {(right || wrong) && <span className="option-result">
+                        {right ? <Check aria-hidden /> : <X aria-hidden />}
+                        {right ? m['tubitle.practice.answerCorrect']() : m['tubitle.practice.answerIncorrect']()}
+                      </span>}
                     </button>
-                  )}
-                  {done && (
-                    <button
-                      type="button"
-                      className="btn"
-                      disabled={replaying}
-                      onClick={() => void replay()}
-                    >
-                      {m['tubitle.practice.again']()}
-                    </button>
-                  )}
-                </div>
+                  );
+                })}
               </div>
-              {done && (
+            </>
+          ) : (
+            <form className="practice-cloze" onSubmit={(event) => {
+              event.preventDefault();
+              submit(entry);
+            }}>
+              <label htmlFor="practice-cloze-answer" className="sr-only">{m['tubitle.practice.clozePrompt']()}</label>
+              <p className="practice-original" lang={question.card.sourceLanguage ?? undefined} dir="auto">
+                <span>{question.before}</span>
+                <input
+                  ref={clozeInput}
+                  id="practice-cloze-answer"
+                  data-quiz-focus
+                  type="text"
+                  dir="auto"
+                  value={entry}
+                  onChange={(event) => setEntry(event.target.value)}
+                  autoComplete="off"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  readOnly={!!answer}
+                  maxLength={150}
+                  placeholder="…"
+                />
+                <span>{question.after}</span>
+              </p>
+              {!answer && (
                 <div className="actions">
+                  <button type="submit" className="btn primary" disabled={!entry.trim()}>{m['tubitle.practice.submitAnswer']()}</button>
                   <button
                     type="button"
-                    className="btn primary"
-                    onClick={onStats}
+                    className="btn"
+                    aria-expanded={hintOpen}
+                    aria-controls={hintOpen ? 'practice-cloze-hint' : undefined}
+                    onClick={() => setHintOpen(!hintOpen)}
                   >
-                    {m['tubitle.practice.showStats']()}
+                    {hintOpen ? m['tubitle.practice.hideHint']() : m['tubitle.practice.showHint']()}
                   </button>
                 </div>
               )}
-            </>
-          ) : (
-            <PracticeEmpty message={m['tubitle.practice.emptyMatch']()} />
+            </form>
           )}
-        </section>
-        {cards.length > 0 && (
-          <aside className="source-video">
-            <LearningPlayer
-              videoId={active ? (video?.card.videoId ?? '') : ''}
-              seconds={video?.card.startSeconds ?? 0}
-              playRequest={active ? (video?.request ?? 0) : 0}
-              idleMessage={m['tubitle.practice.matchVideoIdle']()}
-            />
-            {video?.card.videoTitle && (
-              <p className="small muted" dir="auto">
-                {video.card.videoTitle}
-              </p>
-            )}
-          </aside>
-        )}
-      </div>
+          {!answer && active && hintOpen && question.kind === 'cloze' && <ClozeHint question={question} />}
+          {answer && (
+            <>
+              <div className={`practice-feedback ${answer.correct ? 'good' : 'wrong'}`} role="status">
+                <strong>{answer.correct ? m['tubitle.practice.answerCorrect']() : m['tubitle.practice.answerIncorrect']()}</strong>
+                {!answer.correct && <span>
+                  {m['tubitle.practice.correctAnswer']()}{' '}
+                  <strong lang={(question.kind === 'cloze' ? question.card.sourceLanguage : question.sourceLanguage) ?? undefined} dir="auto">{question.answer}</strong>
+                </span>}
+              </div>
+              <div className="actions">
+                {question.kind === 'cloze' && (
+                  <>
+                    <button type="button" className="btn" aria-expanded={details} onClick={() => setDetails(!details)}>
+                      {details ? m['tubitle.practice.hideAnswerDetails']() : m['tubitle.practice.moreAnswers']()}
+                    </button>
+                    {hasPracticeVideo(question.card) && (
+                      <button type="button" className="btn" aria-expanded={videoOpen} onClick={() => setVideoOpen(!videoOpen)}>
+                        {videoOpen ? m['tubitle.practice.closeVideo']() : m['tubitle.practice.playVideo']()}
+                      </button>
+                    )}
+                  </>
+                )}
+                <button type="button" className="btn primary" data-quiz-next disabled={!recorded} onClick={next}>
+                  {position + 1 === questions.length ? m['tubitle.practice.seeResult']() : m['tubitle.practice.nextQuestion']()}
+                </button>
+              </div>
+              {failed && (
+                <p className="save-error small" role="alert">
+                  {m['tubitle.practice.saveError']()}{' '}
+                  <button type="button" className="btn" disabled={saving} data-quiz-retry onClick={() => void saveAnswer()}>
+                    {m['tubitle.library.retry']()}
+                  </button>
+                </p>
+              )}
+              {question.kind === 'cloze' && (
+                <>
+                  {details && <ClozeDetails question={question} />}
+                  {videoOpen && active && <div className="source-video practice-cloze-video">
+                    <LearningPlayer
+                      key={question.card.id}
+                      videoId={question.card.videoId}
+                      seconds={question.card.startSeconds}
+                      clipEnd={practiceClipEnd(question.card)}
+                      playRequest={1}
+                    />
+                  </div>}
+                </>
+              )}
+            </>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function ChoiceLookup({ question, revealed }: { question: ChoiceQuestion; revealed: boolean }) {
+  const { lookup, sourceLanguage, answer } = question;
+  const mask = (text: string) => revealed ? text : maskPracticeExpression(text, answer, sourceLanguage);
+  if (!lookup) {
+    return (
+      <>
+        <p className="practice-original" lang={question.definitionLanguage ?? undefined} dir="auto">{mask(question.definition)}</p>
+        {revealed && question.credit && <SavedDictionaryCredit source={question.credit} />}
+      </>
+    );
+  }
+  const showMeaning = lookup.meaning !== lookup.contextTranslation &&
+    !lookup.sources.some(({ senses }) => senses.some(({ definitions, definitionTranslations }) =>
+      definitions.includes(lookup.meaning) || definitionTranslations?.includes(lookup.meaning)
+    ));
+
+  return (
+    <div className="practice-lookup">
+      {lookup.context && (
+        <div className="practice-lookup-context">
+          <p lang={sourceLanguage ?? undefined} dir="auto">{mask(lookup.context)}</p>
+          {lookup.contextTranslation && <p className="small muted" dir="auto">{mask(lookup.contextTranslation)}</p>}
+        </div>
+      )}
+      {!lookup.context && lookup.contextTranslation && <p className="small muted" dir="auto">{mask(lookup.contextTranslation)}</p>}
+      {showMeaning && <p lang={lookup.answerLanguage ?? undefined} dir="auto">{mask(lookup.meaning)}</p>}
+      <PracticeDictionarySources sources={lookup.sources} language={sourceLanguage} mask={revealed ? undefined : mask} />
+      {lookup.note && <p className="small muted" dir="auto">{mask(lookup.note)}</p>}
     </div>
+  );
+}
+
+function PracticeDictionarySources({ sources, language, mask }: {
+  sources: DictionarySnapshot[];
+  language: string | null;
+  mask?: (text: string) => string;
+}) {
+  return sources.map((source, index) => {
+    const maskText = (text: string) => mask ? maskPracticeExpression(mask(text), source.lemma, language) : text;
+    return (
+      <SavedDictionarySource
+        key={`${source.provider}-${index}`}
+        showLemma={!mask}
+        source={mask ? {
+          ...source,
+          phonetics: source.phonetics?.map(maskText),
+          senses: source.senses.map((sense) => ({
+            ...sense,
+            definitions: sense.definitions.map(maskText),
+            definitionTranslations: sense.definitionTranslations?.map((translation) => translation && maskText(translation)),
+            examples: sense.examples.map(maskText),
+          })),
+        } : source}
+      />
+    );
+  });
+}
+
+function ClozeHint({ question }: { question: ClozeQuestion }) {
+  const { card, answer } = question;
+  const sources = question.sources ?? (card.dictionaryEntry ? [card.dictionaryEntry] : []);
+  const hint = clozeMeaningHint(question);
+  const mask = (text: string) => maskPracticeExpression(
+    maskPracticeExpression(text, card.text, card.sourceLanguage), answer, card.sourceLanguage
+  );
+  return (
+    <div id="practice-cloze-hint" className="practice-cloze-hint">
+      <PracticeResourceTabs source={card} label={m['tubitle.practice.showHint']()}>
+        {sources.length ? (
+          <div className="practice-lookup">
+            <PracticeDictionarySources sources={sources} language={card.sourceLanguage} mask={mask} />
+          </div>
+        ) : <p className="practice-hint-text" dir="auto" lang={hint.language ?? undefined}>{hint.text}</p>}
+      </PracticeResourceTabs>
+    </div>
+  );
+}
+
+function ClozeDetails({ question }: { question: ClozeQuestion }) {
+  const { card, before, answer, after } = question;
+  return (
+    <section className="practice-answer-details">
+      <p className="practice-original" lang={card.sourceLanguage ?? undefined} dir="auto">
+        {before}<strong>{answer}</strong>{after}
+      </p>
+      <p lang={card.answerLanguage ?? undefined} dir="auto">{card.contextTranslation ?? card.meaning}</p>
+      <PracticeAnalysis card={card} />
+      <PracticeDictionarySources
+        sources={question.sources ?? (card.dictionaryEntry ? [card.dictionaryEntry] : [])}
+        language={card.sourceLanguage}
+      />
+    </section>
   );
 }

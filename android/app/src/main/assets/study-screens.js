@@ -316,7 +316,9 @@ function practiceProgress(title, hint, current, total, unit = "") {
   const info = node("div", null, "quiz-info");
   const head = node("div", null, "practice-head");
   head.append(node("h3", title), node("small", unit ? visibleLabel("{0} / {1} 对", localeNumber(current), localeNumber(total)) : localeNumber(current) + " / " + localeNumber(total)));
-  info.append(head, studyNote(hint), studyMeter(unit ? current : current - 1, total, title));
+  info.append(head);
+  if (hint) info.append(studyNote(hint));
+  info.append(studyMeter(unit ? current : current - 1, total, title));
   return info;
 }
 
@@ -341,7 +343,11 @@ function renderPracticeRound(mode) {
 }
 
 function repaintPractice(mode) {
-  if (mode === "flash") stopDictionarySpeech();
+  if (mode === "flash") {
+    stopDictionarySpeech();
+    studyCleanup?.();
+    studyCleanup = null;
+  }
   main.replaceChildren();
   main.scrollTop = 0;
   renderPracticeRound(mode);
@@ -362,6 +368,94 @@ function renderFlash(round) {
     }, "primary"));
   }
   const sentence = card.kind === "sentence";
+  const start = Number(card.startSeconds);
+  const end = Number(card.endSeconds);
+  const listening = Boolean(round.listening && code.test(card.videoId || "") && end > start &&
+    (sentence || (card.context && card.contextTranslation)));
+  const modes = studyActions(...[false, true].map((mode) => {
+    const control = studyAction(mode ? "听力模式" : "普通模式", () => {
+      if (Boolean(round.listening) === mode || round.saving || round.pending) return;
+      round.listening = mode;
+      round.revealed = false;
+      repaintPractice("flash");
+    }, Boolean(round.listening) === mode ? "primary" : "");
+    control.setAttribute("aria-pressed", String(Boolean(round.listening) === mode));
+    return control;
+  }));
+  modes.classList.add("flashcard-modes");
+  modes.setAttribute("role", "group");
+  modes.setAttribute("aria-label", visibleLabel("闪卡模式"));
+  main.append(practiceProgress(listening ? "闪卡复习" : sentence ? "句子" : "表达",
+    listening ? "" : sentence ? "先回想这句话的意思" : "先回想这句话里标出的表达是什么意思",
+    round.index + 1, round.cards.length), modes);
+  if (listening) main.append(flashListeningPlayer(card, start, end));
+  else if (round.listening) main.append(studyNote("这张卡片缺少完整的原声或译文，使用普通模式复习。"));
+  const face = node("div", null, "flashcard-face");
+  main.append(face);
+  renderFlashFace(round, card, face, listening);
+}
+
+function flashListeningPlayer(card, start, end) {
+  const area = node("div", null, "player-viewport flash-listening-player");
+  const player = mountPlayer(card.videoId, start, false, false, end);
+  player.dataset.listeningClip = "true";
+  const replay = studyAction("重听整句", () => {
+    player.dataset.clipRequested = "true";
+    delete player.dataset.autoplay;
+    playerMessage({ type: "replay-clip" });
+  });
+  replay.disabled = true;
+  const status = node("p", null, "study-footnote");
+  status.setAttribute("role", "status");
+  area.append(player, studyActions(replay), status);
+  detailTransport = {
+    ready() { replay.disabled = false; },
+    state({ playing }) {
+      if (!playing) return;
+      player.dataset.clipRequested = "true";
+      replay.textContent = visibleLabel("重听整句");
+    },
+    autoplayBlocked() { replay.textContent = visibleLabel("播放原声"); },
+    error() {
+      replay.disabled = true;
+      delete player.dataset.autoplay;
+      player.dataset.clipRequested = "true";
+      status.textContent = visibleLabel("没有可播放的视频来源");
+    },
+  };
+  const observer = new IntersectionObserver(([entry]) => {
+    if (frame !== player) return;
+    if (entry.intersectionRatio > 0.5 && !player.dataset.clipRequested) {
+      player.dataset.autoplay = "true";
+      startRequestedPlayback();
+    } else {
+      delete player.dataset.autoplay;
+    }
+  }, { threshold: [0.51] });
+  observer.observe(player);
+  studyCleanup = () => {
+    observer.disconnect();
+    if (frame !== player) return;
+    window.pauseVideo();
+    frame = null;
+    detailTransport = null;
+  };
+  return area;
+}
+
+function renderFlashFace(round, card, face, listening) {
+  face.replaceChildren();
+  if (listening && !round.revealed) {
+    const reveal = studyAction("揭晓", () => {
+      round.revealed = true;
+      renderFlashFace(round, card, face, listening);
+      face.querySelector(".ratings button")?.focus({ preventScroll: true });
+    }, "primary");
+    const footer = studyActions(reveal);
+    footer.classList.add("flashcard-footer");
+    return face.append(studyNote("听完，想想这句话的意思。"), footer);
+  }
+  const sentence = card.kind === "sentence";
   const term = contentNode("h3", card.text, sentence ? "term sentence" : "term");
   term.dir = "auto";
   term.lang = card.sourceLanguage || "";
@@ -369,7 +463,7 @@ function renderFlash(round) {
   headword.classList.add("flashcard-headword");
   const content = studyCard(headword);
   content.classList.add("flashcard");
-  if (!sentence) {
+  if (!sentence && !listening) {
     const status = node("p", null, "flashcard-speech-status study-footnote");
     status.setAttribute("role", "status");
     headword.append(iconButton("audio", "使用设备语音朗读", () =>
@@ -383,12 +477,11 @@ function renderFlash(round) {
     context.lang = card.sourceLanguage || "";
     content.append(context);
   }
-  main.append(practiceProgress(sentence ? "句子" : "表达", sentence ? "先回想这句话的意思" : "先回想这句话里标出的表达是什么意思",
-    round.index + 1, round.cards.length), content);
+  face.append(content);
   if (!round.revealed) {
     const footer = studyActions(studyAction("显示答案", () => { round.revealed = true; repaintPractice("flash"); }, "primary"));
     footer.classList.add("flashcard-footer");
-    return main.append(footer);
+    return face.append(footer);
   }
   const answer = node("div", null, "answer");
   if (card.contextTranslation) {
@@ -399,7 +492,7 @@ function renderFlash(round) {
   const dictionary = card.dictionaryEntry?.provider === "free-dictionary" ? card.dictionaryEntry : null;
   const repeatedMeaning = dictionary?.senses?.some((sense) =>
     sense.definitions?.includes(card.meaning) || sense.definitionTranslations?.includes(card.meaning));
-  if (card.meaning && !repeatedMeaning) {
+  if (card.meaning && card.meaning !== card.contextTranslation && !repeatedMeaning) {
     const meaning = contentNode("strong", card.meaning, "flashcard-meaning");
     meaning.dir = "auto";
     meaning.lang = card.answerLanguage || "";
@@ -417,7 +510,7 @@ function renderFlash(round) {
     if (dictionary.sourceUrl) entry.append(freeDictionaryCredit(dictionary.sourceUrl));
   }
   if (card.wordnet) answer.append(wordnetCredit());
-  if (code.test(card.videoId || "")) {
+  if (!listening && code.test(card.videoId || "")) {
     const play = setIconLabel(studyAction("", () => openFlashVideo(card), "flash-video"), "play", "播放原视频");
     play.setAttribute("aria-haspopup", "dialog");
     play.append(node("span", formatTime(card.startSeconds), "muted"));
@@ -440,7 +533,7 @@ function renderFlash(round) {
     }, rating === "remembered" ? "primary" : "");
     ratings.append(control);
   }
-  main.append(studyNote("根据刚才的回想情况给自己打分"), ratings);
+  face.append(studyNote("根据刚才的回想情况给自己打分"), ratings);
 }
 
 function openFlashVideo(card) {

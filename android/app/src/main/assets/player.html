@@ -20,6 +20,7 @@
     const parentOrigin = "https://tubitle.com";
     const id = params.get("v");
     const start = Number(params.get("t")) || 0;
+    const end = Number(params.get("end"));
     const locale = params.get("hl") || "en";
     const language = /^[a-z]{2,3}(?:-[A-Za-z]{2,8})?$/.test(locale) ? locale : "en";
     document.documentElement.lang = language;
@@ -40,6 +41,7 @@
         videoId: id,
         playerVars: {
           start: Math.floor(start),
+          ...(end > start ? { end } : {}),
           playsinline: 1,
           autoplay: params.get("autoplay") === "1" ? 1 : 0,
           hl: language,
@@ -81,6 +83,9 @@
           ? player.pauseVideo()
           : player.playVideo();
       if (message?.type === "play") player.playVideo();
+      if (message?.type === "replay-clip" && end > start) {
+        player.loadVideoById({ videoId: id, startSeconds: start, endSeconds: end });
+      }
       if (message?.type === "pause") player.pauseVideo();
       if (message?.type === "seek" && Number.isFinite(message.seconds)) {
         player.seekTo(Math.max(0, message.seconds), true);

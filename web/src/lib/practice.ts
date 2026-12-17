@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { readDictionarySnapshots, type DictionarySnapshot } from './dictionary-snapshots';
+import type { ChoiceQuestion, ClozeQuestion } from './practice-exercises';
 
 export const practiceRatings = ['again', 'hard', 'remembered'] as const;
 const analysisTranslationLine =
@@ -13,12 +14,16 @@ export const practiceSubmission = z
       .min(1)
       .max(100)
       .regex(/^[\w-]+$/),
-    result: z.enum([...practiceRatings, 'matched']),
+    result: z.enum([...practiceRatings, 'matched', 'choice', 'cloze']),
   })
   .strict();
 
 export type PracticeSubmission = z.infer<typeof practiceSubmission>;
 export type PracticeRating = (typeof practiceRatings)[number];
+
+export function isPracticeRating(result: string): result is PracticeRating {
+  return result === 'again' || result === 'hard' || result === 'remembered';
+}
 
 export interface PracticeCard {
   id: string;
@@ -34,6 +39,7 @@ export interface PracticeCard {
   videoId: string;
   videoTitle: string;
   startSeconds: number;
+  endSeconds?: number | null;
   wordnet?: boolean;
   dictionaryEntry?: DictionarySnapshot;
 }
@@ -47,6 +53,9 @@ export interface PracticeOverview {
   queue: PracticeCard[];
   difficult: { card: PracticeCard; forgotten: number; attempts: number }[];
   match: PracticeCard[];
+  choice: ChoiceQuestion[];
+  listening: PracticeCard[];
+  cloze: ClozeQuestion[];
   extra: PracticeCard[];
 }
 
@@ -58,6 +67,7 @@ type SavedPracticeRecord = Pick<
   | 'videoId'
   | 'videoTitle'
   | 'startSeconds'
+  | 'endSeconds'
   | 'sourceLanguage'
 > & {
   kind: string;
@@ -91,9 +101,13 @@ export function toPracticeCard(
 
   const sourceLanguage = languageTag(record.sourceLanguage);
   const targetLanguage = languageTag(record.targetLanguage);
+  const translation = record.translation.trim();
+  const hasSentenceContext = context.trim() && context.trim() !== text.trim();
+  // Mobile word saves store the translated subtitle in translation.
   const contextTranslation =
     kind === 'word'
-      ? record.note.match(/^语境译文[：:]\s*([\s\S]+)$/u)?.[1]?.trim()
+      ? record.note.match(/^语境译文[：:]\s*([\s\S]+)$/u)?.[1]?.trim() ||
+        (hasSentenceContext ? translation || undefined : undefined)
       : undefined;
   const base: Omit<PracticeCard, 'meaning' | 'answerLanguage'> = {
     id,
@@ -103,10 +117,10 @@ export function toPracticeCard(
     videoId,
     videoTitle,
     startSeconds,
+    endSeconds: record.endSeconds ?? null,
     sourceLanguage,
     contextTranslation,
   };
-  const translation = record.translation.trim();
   if (kind === 'sentence') {
     const analysis = record.analysis?.trim();
     // Older records may only have a translation embedded in the analysis.

@@ -23,12 +23,18 @@ export function SavedDictionarySource({ source, showLemma = true, showTranslatio
       })}
       {sense.examples.map((text, index) => <blockquote key={index}>{text}</blockquote>)}
     </li>)}</ol>
+    <SavedDictionaryCredit source={source} />
+  </section>;
+}
+
+export function SavedDictionaryCredit({ source }: { source: Pick<DictionarySnapshot, 'provider' | 'sourceUrl'> }) {
+  return <>
     {source.provider === 'wordnet' && <details className="tt-study-wordnet-credit"><summary>{m['tubitle.wordnet.license']()}</summary><p><a href={WORDNET_SITE} target="_blank" rel="noopener noreferrer">{WORDNET_NAME}</a> · {WORDNET_COPYRIGHT} <a href={WORDNET_LICENSE} target="_blank" rel="noopener noreferrer">CC BY 4.0</a> · {m['tubitle.wordnet.adaptation']()}</p><p lang="en">{PRINCETON_NOTICE}</p><a href={PRINCETON_LICENSE} target="_blank" rel="noopener noreferrer">Princeton WordNet</a></details>}
     {source.provider === 'free-dictionary' && source.sourceUrl && <div className="tt-study-wordnet-credit">
       <a href={source.sourceUrl} target="_blank" rel="noopener noreferrer">Wiktionary</a>
       {' · '}<a href={WIKTIONARY_LICENSE_URL} target="_blank" rel="noopener noreferrer">CC BY-SA 4.0</a>
     </div>}
-  </section>;
+  </>;
 }
 
 export function SavedDictionaries({ value }: { value: string }) {

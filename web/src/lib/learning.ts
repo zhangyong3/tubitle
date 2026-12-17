@@ -83,6 +83,11 @@ export function formatVideoTime(seconds: number) {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 }
 
+export function estimateLearningClipEnd(record: Pick<LearningItem, 'context' | 'text' | 'startSeconds'>) {
+  const length = Array.from(record.context || record.text).length;
+  return record.startSeconds + Math.max(3, Math.min(15, length / 12));
+}
+
 export const learningActivityInput = z
   .object({
     type: z.literal('activity'),
