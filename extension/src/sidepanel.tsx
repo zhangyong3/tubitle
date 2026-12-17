@@ -67,6 +67,7 @@ type SidebarTab = TranscriptPanelTab;
 
 const PANEL_PARAMS = new URLSearchParams(location.search);
 const EMBEDDED_MODE = PANEL_PARAMS.get("embedded");
+document.documentElement.toggleAttribute("data-youtube-panel", EMBEDDED_MODE === "1");
 const EMBEDDED = EMBEDDED_MODE !== null;
 const LOOKUP_POPUP = EMBEDDED_MODE === "lookup";
 const ANALYSIS_PANEL_ID = PANEL_PARAMS.get("panelId") || undefined;

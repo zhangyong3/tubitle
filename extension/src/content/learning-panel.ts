@@ -20,11 +20,13 @@ interface LearningPanelHandlers {
 const HOST_STYLES = `
   :host{all:initial;display:none;flex:none;align-self:stretch;width:100%;min-width:0;font-family:Inter,system-ui,-apple-system,"PingFang SC",sans-serif}
   :host([data-visible]){display:block}
+  :host{color-scheme:light;--tt-panel-bg:#fff;--tt-panel-border:#dedee6;--tt-launcher-bg:#f0ebff;--tt-launcher-text:#5137ad;--tt-launcher-hover:#e5dcff;--tt-launcher-hover-text:#3f288d;--tt-launcher-focus:#6848ce}
+  :host-context(html[dark]){color-scheme:dark;--tt-panel-bg:#111219;--tt-panel-border:#292c38;--tt-launcher-bg:#201b31;--tt-launcher-text:#c5b9ff;--tt-launcher-hover:#302650;--tt-launcher-hover-text:#fff;--tt-launcher-focus:#a999ff}
   .panel-content{padding-bottom:12px}
-  *{box-sizing:border-box}.frame{display:block;width:100%;height:var(--tt-player-height,clamp(280px,62vh,640px));border:1px solid #292c38;border-radius:13px;background:#111219}
-  .launcher{display:none;align-items:center;gap:7px;width:100%;min-height:28px;border:0;border-radius:8px;padding:4px 12px;background:#201b31;color:#c5b9ff;font:600 13px/1 Inter,system-ui,-apple-system,"PingFang SC",sans-serif;cursor:pointer}
-  .launcher:hover{background:#302650;color:#fff}.launcher svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-  .launcher:focus-visible{outline:2px solid #a999ff;outline-offset:2px}.launcher .chevron{margin-inline-start:auto}
+  *{box-sizing:border-box}.frame{display:block;width:100%;height:var(--tt-player-height,clamp(280px,62vh,640px));border:1px solid var(--tt-panel-border);border-radius:13px;background:var(--tt-panel-bg)}
+  .launcher{display:none;align-items:center;gap:7px;width:100%;min-height:28px;border:0;border-radius:8px;padding:4px 12px;background:var(--tt-launcher-bg);color:var(--tt-launcher-text);font:600 13px/1 Inter,system-ui,-apple-system,"PingFang SC",sans-serif;cursor:pointer}
+  .launcher:hover{background:var(--tt-launcher-hover);color:var(--tt-launcher-hover-text)}.launcher svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+  .launcher:focus-visible{outline:2px solid var(--tt-launcher-focus);outline-offset:2px}.launcher .chevron{margin-inline-start:auto}
   :host([data-collapsed]) .frame{display:none}:host([data-collapsed]) .launcher{display:flex}
 `;
 
