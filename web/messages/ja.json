@@ -1,4 +1,5 @@
 {
+  "tubitle.library.replayEarlier": "{seconds}秒前から再生",
   "email.greeting": "{name}さん、こんにちは。",
   "email.reset.subject": "{appName}のパスワードを再設定",
   "email.reset.body": "下のリンクから、{appName}の新しいパスワードを設定してください。",

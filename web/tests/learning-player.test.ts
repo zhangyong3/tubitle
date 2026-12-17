@@ -41,6 +41,25 @@ test('toggle pauses playing/buffering and resumes paused/cued/ended video withou
  assert.deepEqual(calls, ['pause', 'play', 'pause', 'pause', 'play', 'play', 'play']);
 });
 
+test('earlier replay steps back from the clip start and stops rewinding at zero', () => {
+  const seeks: number[] = [];
+  let plays = 0;
+  const noop = () => {};
+  const playback = new StudyPlayback({
+    cueVideoById: noop, loadVideoById: noop, seekTo: seconds => { seeks.push(seconds); },
+    playVideo: () => { plays++; }, pauseVideo: noop, getPlayerState: () => 2,
+    getCurrentTime: () => 30, getPlaybackRate: () => 1, getAvailablePlaybackRates: () => [1],
+    setPlaybackRate: noop, destroy: noop,
+  });
+  playback.replayEarlier(5);
+  playback.select('abcdefghijk', 8, false);
+  playback.replayEarlier(5);
+  playback.replayEarlier(5);
+  playback.select('abcdefghijk', 8, true);
+  assert.deepEqual(seeks, [3, 0, 8]);
+  assert.equal(plays, 3);
+});
+
 
 test('speed steps through supported rates, respects bounds and resets to normal', () => {
  let rate = 1;

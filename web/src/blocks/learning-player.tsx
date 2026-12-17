@@ -27,11 +27,16 @@ function loadPlayerApi() {
   });
   return apiPromise;
 }
-export interface LearningPlayerHandle { toggle(): void; pause(): void; changeRate(direction: -1 | 0 | 1): void }
+export interface LearningPlayerHandle { toggle(): void; pause(): void; changeRate(direction: -1 | 0 | 1): void; replayEarlier(seconds: number): void }
 export function LearningPlayer({ videoId, seconds, playRequest, idleMessage, ref, onPlayingChange, onRateChange, clipEnd, onClipEnd }: { videoId: string; seconds: number; playRequest: number; idleMessage?: string; ref?: Ref<LearningPlayerHandle>; onPlayingChange?: (playing: boolean) => void; onRateChange?: (rate: number) => void; clipEnd?: number; onClipEnd?: () => void }) {
   const host = useRef<HTMLDivElement>(null);
   const playback = useRef<StudyPlayback | null>(null);
-  useImperativeHandle(ref, () => ({ toggle: () => playback.current?.toggle(), pause: () => playback.current?.pause(), changeRate: direction => playback.current?.changeRate(direction) }), []);
+  useImperativeHandle(ref, () => ({
+    toggle: () => playback.current?.toggle(),
+    pause: () => playback.current?.pause(),
+    changeRate: direction => playback.current?.changeRate(direction),
+    replayEarlier: seconds => playback.current?.replayEarlier(seconds),
+  }), []);
   const rateChange = useRef(onRateChange);
   rateChange.current = onRateChange;
   const playingChange = useRef(onPlayingChange);

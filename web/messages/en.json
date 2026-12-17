@@ -1536,6 +1536,7 @@
   "tubitle.library.previousRecord": "Previous",
   "tubitle.library.nextRecord": "Next",
   "tubitle.library.replay": "Replay",
+  "tubitle.library.replayEarlier": "Replay {seconds}s earlier",
   "tubitle.library.meaning": "Meaning",
   "tubitle.library.noExplanation": "No saved meaning or analysis for this record. Revisit the video for context.",
   "tubitle.wordnet.loading": "Looking up definitions…",

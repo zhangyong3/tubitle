@@ -10,7 +10,7 @@ import { historyNavigationAction } from "../shared/history-navigation";
 import { decodeTextEntities } from "../shared/text-entities";
 import { captionErrorNotice, CAPTION_NOTICE_DURATION_MS } from "./caption-errors";
 import { sourceLanguage, shouldSkipTranslation } from "../shared/languages";
-import { captionWordStart, fetchBilingualCaptions } from "./captions";
+import { fetchBilingualCaptions } from "./captions";
 import { PageLearningPanel } from "./learning-panel";
 import { SubtitleOverlay } from "./overlay";
 import { prefetchBatchPlan, type PrefetchBatchState } from "./prefetch";
@@ -550,7 +550,7 @@ async function analyzeCurrentSentence(): Promise<void> {
   }
 }
 
-function openDictionary(value: string, sentence: CaptionSentence, offset: number): void {
+function openDictionary(value: string, sentence: CaptionSentence): void {
   if (stopIfExtensionDisconnected() || !captionSession || !captionVideoId || captionVideoId !== watchVideoId()) return;
   const original = normalizeDictionaryText(value);
   if (!original) return;
@@ -560,7 +560,7 @@ function openDictionary(value: string, sentence: CaptionSentence, offset: number
     videoId: captionVideoId,
     videoTitle: currentVideoTitle(),
     sourceLanguage: captionLanguage,
-    startMs: captionWordStart(sentence, offset),
+    startMs: sentence.startMs,
     endMs: sentence.endMs,
     context: sentence.text,
     translation: subtitleTranslationEnabled(settings)

@@ -46,6 +46,9 @@ export class StudyPlayback {
     if (state === 1 || state === 3) this.player.pauseVideo();
     else this.player.playVideo();
   }
+  replayEarlier(seconds: number) {
+    if (this.videoId) this.select(this.videoId, Math.max(0, this.startSeconds - seconds), true);
+  }
   select(videoId: string, seconds: number, play: boolean) {
     this.startSeconds = seconds;
     this.clipStarted = false;

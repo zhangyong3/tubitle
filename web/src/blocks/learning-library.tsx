@@ -2,7 +2,7 @@ import { SavedDictionaries } from './saved-dictionaries';
 import { readDictionarySnapshots } from '@/lib/dictionary-snapshots';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { BookOpen, ChevronDown, ChevronLeft, ChevronRight, Pause, Play, RotateCcw, Search, Trash2 } from 'lucide-react';
+import { BookOpen, ChevronDown, ChevronLeft, ChevronRight, Pause, Play, Rewind, RotateCcw, Search, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useSession } from '@/core/auth/client';
 import { apiDelete, apiGet, apiPatch } from '@/lib/api-client';
@@ -226,6 +226,10 @@ export function LearningLibrary() {
         <Button variant="outline" disabled={!active || (activeIndex === items.length - 1 && !query.hasNextPage) || query.isFetchingNextPage} onClick={() => void next()}>{m['tubitle.library.nextRecord']()}<ChevronRight size={16} /></Button>
         <Button variant="ghost" disabled={!active?.videoId} onClick={() => playerRef.current?.toggle()}>{playing ? <Pause size={15} /> : <Play size={15} />}{playing ? m['tubitle.library.pause']() : m['tubitle.library.play']()}</Button>
         <Button variant="ghost" disabled={!active?.videoId} onClick={() => { if (active) select(active); }}><RotateCcw size={15} />{m['tubitle.library.replay']()}</Button>
+        <Button variant="ghost" disabled={!active?.videoId} onClick={() => {
+          navigation.current++;
+          playerRef.current?.replayEarlier(5);
+        }}><Rewind size={15} />{m['tubitle.library.replayEarlier']({ seconds: 5 })}</Button>
         <div className="tt-study-speed" role="group" aria-label={m['tubitle.library.speed']()}>
           <Button variant="ghost" disabled={!active?.videoId} onClick={() => playerRef.current?.changeRate(-1)}>{m['tubitle.library.slower']()}</Button>
           <Button variant="ghost" disabled={!active?.videoId} onClick={() => playerRef.current?.changeRate(0)}>{m['tubitle.library.normalSpeed']()}</Button>

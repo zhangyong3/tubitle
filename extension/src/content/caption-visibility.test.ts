@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { DEFAULT_SETTINGS } from "../shared/settings";
 import type { CaptionSentence } from "../shared/types";
+import { cuesToSentences } from "./captions";
 
 // Exercise the retained account/quota flows independently of the closed public entry.
 vi.mock('../shared/service-mode', async (importOriginal) => ({
@@ -11,7 +12,7 @@ const fixture = vi.hoisted(() => ({
   storageListeners: [] as Array<(changes: Record<string, { oldValue?: unknown; newValue?: unknown }>, area: string) => void>,
   showTranslationError: vi.fn(),
   switchTranslation: undefined as (() => void) | undefined,
-  onLookup: undefined as ((word: string, sentence: CaptionSentence, offset: number) => void) | undefined,
+  onLookup: undefined as ((word: string, sentence: CaptionSentence) => void) | undefined,
   lookupWord: vi.fn(),
   setPanelVisible: vi.fn(),
   aiNotice: vi.fn(),
@@ -190,16 +191,33 @@ it("speaks the caption lookup word locally before opening the dictionary", async
   setPressed("true");
   tick();
 
-  fixture.onLookup!("NASA", fixture.sentences[0]!, 12);
+  fixture.onLookup!("NASA", fixture.sentences[0]!);
 
   expect(speak).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ text: "NASA", lang: "en-US", voice: localVoice }));
   expect(speak).toHaveBeenCalledBefore(fixture.lookupWord);
   expect(fixture.lookupWord).toHaveBeenCalledWith("nasa", expect.objectContaining({ sourceLanguage: "en" }));
 
   getVoices.mockReturnValue([remoteVoice]);
-  fixture.onLookup!("Sentence", fixture.sentences[0]!, 18);
+  fixture.onLookup!("Sentence", fixture.sentences[0]!);
   expect(speak).toHaveBeenCalledTimes(1);
   expect(fixture.lookupWord).toHaveBeenLastCalledWith("sentence", expect.objectContaining({ sourceLanguage: "en" }));
+});
+
+it("sends the full subtitle range to the dictionary when looking up a word in a later cue", async () => {
+  const { setPressed, tick } = await openFixture();
+  setPressed("true");
+  tick();
+  const [sentence] = cuesToSentences([
+    { text: "And of course, that", startMs: 648000, endMs: 650000 },
+    { text: "really, you got to punch that really hard.", startMs: 650000, endMs: 654000 },
+  ]);
+  fixture.onLookup!("punch", sentence!);
+
+  expect(fixture.lookupWord).toHaveBeenCalledWith("punch", expect.objectContaining({
+    context: "And of course, that really, you got to punch that really hard.",
+    startMs: 648000,
+    endMs: 654000,
+  }));
 });
 
 it("drops the old UI, listeners, and frame loop after the extension is reloaded", async () => {

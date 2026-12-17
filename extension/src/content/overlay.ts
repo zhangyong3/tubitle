@@ -17,7 +17,7 @@ import {
 interface OverlayHandlers {
   onEnter: () => void;
   onLeave: () => void;
-  onLookup: (word: string, sentence: CaptionSentence, offset: number) => void;
+  onLookup: (word: string, sentence: CaptionSentence) => void;
   onCopy: (word: string) => Promise<void>;
   onPositionChange: (position: SubtitlePosition) => void;
   onAnalyze: () => void;
@@ -168,10 +168,7 @@ export class SubtitleOverlay {
     window.clearTimeout(this.wordClickTimer);
     window.clearTimeout(this.wordFeedbackTimer);
     this.english.replaceChildren();
-    let offset = 0;
     for (const token of tokenize(sentence.text)) {
-      const tokenOffset = offset;
-      offset += token.value.length;
       if (!token.word) {
         this.english.append(document.createTextNode(token.value));
         continue;
@@ -183,7 +180,7 @@ export class SubtitleOverlay {
       span.dataset.copySuccess = t("已复制");
       span.dataset.copyError = t("复制失败");
       span.addEventListener("click", (event) => this.handleWordClick(event, span, token.value));
-      span.addEventListener("dblclick", (event) => this.handleWordDoubleClick(event, token.value, sentence, tokenOffset));
+      span.addEventListener("dblclick", (event) => this.handleWordDoubleClick(event, token.value, sentence));
       this.english.append(span);
     }
     this.chinese.classList.toggle("hidden", !this.chineseVisible);
@@ -255,11 +252,11 @@ export class SubtitleOverlay {
     this.wordClickTimer = window.setTimeout(() => { void this.copyWord(word, element); }, 220);
   }
 
-  private handleWordDoubleClick(event: MouseEvent, word: string, sentence: CaptionSentence, offset: number): void {
+  private handleWordDoubleClick(event: MouseEvent, word: string, sentence: CaptionSentence): void {
     event.preventDefault();
     event.stopPropagation();
     window.clearTimeout(this.wordClickTimer);
-    this.handlers.onLookup(word, sentence, offset);
+    this.handlers.onLookup(word, sentence);
   }
 
   private async copyWord(word: string, element: HTMLElement): Promise<void> {
