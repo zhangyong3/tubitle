@@ -44,5 +44,6 @@ export async function authorizeExtension(request: Request, allowGuest = false) {
   return {
     userId: session.user.id as string,
     name: session.user.name as string,
+    image: session.user.image,
   };
 }

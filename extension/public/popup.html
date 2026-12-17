@@ -5,9 +5,55 @@
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>Tubitle</title>
     <style>
-      :root{font-family:Inter,system-ui,-apple-system,"PingFang SC",sans-serif;color:#f7f7fb;background:#12131a;color-scheme:dark}
-      body{margin:0;min-width:320px}.app{padding:18px}.brand{font-size:20px;font-weight:750}.muted{color:#9ca0af;font-size:12px;line-height:1.5}.row{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:18px 0}.toggle{width:46px;height:26px;border:0;border-radius:99px;background:#393c49;padding:3px;cursor:pointer}.toggle span{display:block;width:20px;height:20px;border-radius:50%;background:white;transition:.2s}.toggle.on{background:#7c5cff}.toggle.on span{transform:translateX(20px)}button.primary{border:1px solid #343747;border-radius:10px;background:#1d1f29;color:#fff;padding:9px 10px}button.primary{width:100%;cursor:pointer;background:#7c5cff;border-color:#7c5cff;font-weight:650}
-      .row>span:first-child{min-width:0;overflow-wrap:anywhere}.row .toggle{flex-shrink:0}.toggle{direction:ltr}
+      :root {
+        font-family: Inter, system-ui, -apple-system, "PingFang SC", sans-serif;
+        color: #f7f7fb;
+        background: #12131a;
+        color-scheme: dark;
+        --muted: #a5a7b7;
+        --accent: #7c5cff;
+      }
+      * { box-sizing: border-box; }
+      body { margin: 0; width: 320px; font-size: 13px; }
+      .app { padding: 18px; overflow-wrap: anywhere; }
+      .brand { font-size: 20px; font-weight: 750; letter-spacing: -.02em; }
+      .tagline { margin: 7px 0 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
+      .account { margin-top: 16px; padding: 12px; border: 1px solid #302d45; background: #1c1a29; border-radius: 9px; }
+      .account-notice { color: var(--muted); font-size: 12px; }
+      .card-login, .profile { display: flex; align-items: center; gap: 10px; }
+      .account-copy { flex: 1; min-width: 0; }
+      .account-copy strong { display: block; }
+      .account-copy small { display: block; color: var(--muted); font-size: 11px; margin-top: 3px; line-height: 1.45; }
+      .avatar {
+        position: relative; display: grid; place-items: center; flex: 0 0 34px; width: 34px; height: 34px;
+        border-radius: 50%; overflow: hidden; background: linear-gradient(145deg, #7356d6, #442d90);
+        border: 1px solid #967cef80; font-size: 15px; font-weight: 700; color: #f4efff;
+      }
+      .avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+      .login {
+        flex: none; padding: 5px 11px; border: 1px solid #524377; border-radius: 6px;
+        color: #c8baff; background: #302543; font-weight: 650; font-size: 12px; line-height: 1.5; text-decoration: none;
+      }
+      .login:hover { background: #40315e; }
+      .stats { display: grid; grid-template-columns: 1fr 1fr; margin: 10px 0 0; padding-top: 9px; border-top: 1px solid #363147; }
+      .metric { display: grid; align-content: start; gap: 4px; min-width: 0; }
+      .metric + .metric { border-inline-start: 1px solid #363147; padding-inline-start: 13px; }
+      .metric dt { color: var(--muted); font-size: 11px; }
+      .metric dd { margin: 0; font-size: 18px; line-height: 1.15; font-variant-numeric: tabular-nums; font-weight: 700; }
+      .metric dd[dir="ltr"] { text-align: start; }
+      [dir="rtl"] .metric dd[dir="ltr"] { text-align: right; }
+      .metric small { color: var(--muted); font-size: 11px; font-weight: 500; }
+      .controls { display: grid; gap: 17px; margin-top: 18px; }
+      .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-weight: 500; }
+      button { color: inherit; font: inherit; cursor: pointer; }
+      button:focus-visible, a:focus-visible { outline: 2px solid #c8baff; outline-offset: 3px; }
+      .toggle { flex: 0 0 46px; width: 46px; height: 26px; direction: ltr; border: 0; border-radius: 99px; background: #393c49; padding: 3px; }
+      .toggle:disabled { opacity: .5; cursor: default; }
+      .toggle span { display: block; width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: transform .18s ease; }
+      .toggle[aria-checked="true"] { background: var(--accent); }
+      .toggle[aria-checked="true"] span { transform: translateX(20px); }
+      .primary { border: 0; border-radius: 10px; padding: 9px 10px; min-height: 35px; background: var(--accent); font-weight: 690; }
+      .primary:hover { background: #896aff; }
     </style>
   </head>
   <body data-title="Tubitle"><div id="root"></div><script type="module" src="popup.js"></script></body>

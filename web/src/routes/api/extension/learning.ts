@@ -30,6 +30,7 @@ export async function handleExtensionLearning(request: Request) {
         {
           userId: access.userId,
           name: access.name,
+          image: access.image,
           plan: await planFor(access.userId),
         },
         { headers }
@@ -49,6 +50,7 @@ export async function handleExtensionLearning(request: Request) {
         {
           userId: access.userId,
           name: access.name,
+          image: access.image,
           plan: await planFor(access.userId),
         },
         { headers }

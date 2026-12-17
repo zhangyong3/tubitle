@@ -1,31 +1,69 @@
+import { useState } from 'react';
 import { t, getUiLanguage } from './shared/i18n';
 import { useI18n } from './shared/use-i18n';
 import { TUBITLE_SITE_URL, type SyncStatus } from './shared/learning-sync';
 
-export function learningDuration(durationMs = 0): string {
-  const seconds = Math.max(0, Math.floor(durationMs / 1000));
-  return [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60].map(value => String(value).padStart(2, '0')).join(':');
+function learningPageUrl(page: 'learning-library' | 'sign-in') {
+  return `${TUBITLE_SITE_URL}${getUiLanguage().startsWith('zh') ? '/zh' : ''}/${page}`;
 }
 
-interface IndicatorProps { loginNotice?: string }
-
-export function LearningSyncStatusView({ status, loginNotice }: IndicatorProps & { status?: SyncStatus }) {
+export function LearningLibraryLink() {
   useI18n();
-  const base = `${TUBITLE_SITE_URL}${getUiLanguage().startsWith('zh') ? '/zh' : ''}`;
-  return <div className={`learning-sync-indicator${status?.connected ? ' connected' : loginNotice ? ' login-required' : ''}`} role={!status?.connected && loginNotice ? 'alert' : 'status'}>
-    <div className="learning-sync-content">
-      {status?.connected ? <>
-        <a className="learning-account" href={`${base}/learning-library`} target="_blank" rel="noreferrer">{status.name || 'Tubitle'}</a>
-        <span className="learning-today">{t('今日 {0} 句', status.today?.sentences ?? 0)}</span>
-        <span className="learning-duration">{t('时长 {0}', learningDuration(status.today?.durationMs))}</span>
-        {(status.error || status.pending > 0) && <span className="learning-sync-detail">{status.error ? t(status.error) : t('学习库：{0} 条待上传', status.pending)}</span>}
-      </> : <>
-        {loginNotice && <span className="learning-login-notice">{t(loginNotice)}</span>}
-        {status || loginNotice ? <a className="learning-login-link" href={`${base}/sign-in`} target="_blank" rel="noreferrer">
-          {t(loginNotice ? '登录 Tubitle' : '登录 Tubitle，自动同步学习记录')}<span aria-hidden="true"> ↗</span>
-        </a> : <span>{t('正在检查 Tubitle 登录状态…')}</span>}
-        {status?.error && <span className="learning-sync-detail">{t(status.error)}</span>}
-      </>}
+  const label = t('学习库');
+  return <a className="subtitle-icon" href={learningPageUrl('learning-library')} target="_blank" rel="noreferrer" aria-label={label} title={label}>
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M12 6v14M12 6C9 4 6 4 3 5v14c3-1 6-1 9 1 3-2 6-2 9-1V5c-3-1-6-1-9 1Z" />
+    </svg>
+  </a>;
+}
+
+function useDismissibleMessage(message?: string) {
+  const [dismissedMessage, setDismissedMessage] = useState<string>();
+  // A changed or cleared message ends the previous dismissal.
+  if (dismissedMessage !== undefined && dismissedMessage !== message) {
+    setDismissedMessage(undefined);
+  }
+  return [message !== dismissedMessage ? message : undefined, () => setDismissedMessage(message)] as const;
+}
+
+interface IndicatorProps {
+  status?: SyncStatus;
+  loginNotice?: string;
+  checkingOwner?: boolean;
+  dismissLookupReminder?: () => void;
+}
+
+export function LearningSyncStatusView({ status, loginNotice, checkingOwner, dismissLookupReminder }: IndicatorProps) {
+  useI18n();
+  const [syncError, dismissSyncError] = useDismissibleMessage(status?.error);
+  const [loginError, dismissLoginError] = useDismissibleMessage(status?.connected ? undefined : loginNotice);
+  // Focusing the panel can start a recheck between pressing and clicking
+  // the close button. Keep the guest reminder mounted through that recheck.
+  const lookupReminder = !status?.connected && dismissLookupReminder;
+  const visibleSyncError = checkingOwner ? undefined : syncError;
+  const visibleLoginError = checkingOwner ? undefined : loginError;
+  const hasError = Boolean(visibleSyncError || visibleLoginError);
+  if (!hasError && !lookupReminder) return null;
+
+  function dismiss() {
+    if (visibleSyncError) dismissSyncError();
+    if (visibleLoginError) dismissLoginError();
+    if (lookupReminder) lookupReminder();
+  }
+
+  return <div className={`learning-sync-indicator${hasError ? '' : ' learning-sync-reminder'}`}>
+    <div className="learning-sync-content" role={hasError ? 'alert' : 'status'}>
+      {visibleLoginError && <span className="learning-login-notice" dir="auto">{t(visibleLoginError)}</span>}
+      {lookupReminder && <span dir="auto">{t('登录后同步学习记录')}</span>}
+      {(visibleLoginError || lookupReminder) && (
+        <a className="learning-login-link" href={learningPageUrl('sign-in')} target="_blank" rel="noreferrer" dir="auto">
+          {t('登录 Tubitle')}<span aria-hidden="true"> ↗</span>
+        </a>
+      )}
+      {visibleSyncError && <span className="learning-sync-detail" dir="auto">{t(visibleSyncError)}</span>}
     </div>
+    <button type="button" className="subtitle-icon learning-sync-dismiss" aria-label={t('关闭提示')} title={t('关闭提示')} onClick={dismiss}>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg>
+    </button>
   </div>;
 }

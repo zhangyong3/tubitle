@@ -9,11 +9,11 @@ import { dictionaryLanguage, normalizeOnlineDictionaries, type OnlineDictionary 
 import { HistoryDeleteButton } from "./history-delete-button";
 import { t, initializeI18n, getUiLanguage } from "./shared/i18n";
 import { useI18n } from "./shared/use-i18n";
-import { TUBITLE_SITE_URL } from "./shared/learning-sync";
 import { playbackShortcutFromEvent, shortcutsMatch } from "./content/shortcuts";
 import { WAND_PATHS } from "./content/wand-icon";
 import { historyVideoTarget } from "./shared/history-navigation";
-import { LearningSyncStatusView } from "./learning-sync-indicator";
+import { historyDateKey } from "./shared/history-retention";
+import { LearningLibraryLink, LearningSyncStatusView } from "./learning-sync-indicator";
 import { LEARNING_OWNER_KEY, learningPlaybackPosition, type LearningOwner, type SyncStatus } from "./shared/learning-sync";
 import { sendMessage } from "./shared/messaging";
 import { memo, useEffect, useRef, useState } from "react";
@@ -72,6 +72,7 @@ const EMBEDDED = EMBEDDED_MODE !== null;
 const LOOKUP_POPUP = EMBEDDED_MODE === "lookup";
 const ANALYSIS_PANEL_ID = PANEL_PARAMS.get("panelId") || undefined;
 const YOUTUBE_ORIGIN = "https://www.youtube.com";
+const LOOKUP_SYNC_DISMISSED_DAY_KEY = "lookupSyncReminderDismissedDay";
 
 interface LookupResult {
   word: string;
@@ -251,7 +252,8 @@ function App() {
   transcriptRef.current = transcript;
   const [transcriptAutoFollow, setTranscriptAutoFollow] = useState(true);
   const [result, setResult] = useState<LookupResult>();
-  const [lookup, setLookup] = useState<{ word: string; recordId?: string; owner?: LearningOwner; sourceLanguage?: string }>();
+  const [lookup, setLookup] = useState<{ word: string; recordId?: string; owner?: LearningOwner; sourceLanguage?: string; guestLookupDay?: string }>();
+  const [lookupSyncDismissedDay, setLookupSyncDismissedDay] = useState<string | null>();
   const [onlineProviders, setOnlineProviders] = useState<OnlineDictionary[]>(DEFAULT_SETTINGS.onlineDictionaries);
   const [customDictionaries, setCustomDictionaries] = useState<ExtensionSettings["customDictionaries"]>([]);
   const [lookupLanguage, setLookupLanguage] = useState(DEFAULT_SETTINGS.targetLanguage);
@@ -303,6 +305,27 @@ function App() {
     setSavedTranslation(false);
     setStudyFeedback(undefined);
   }
+
+  useEffect(() => {
+    let active = true;
+    let changed = false;
+    function onDismissalChange(changes: Record<string, chrome.storage.StorageChange>, area: string) {
+      const change = changes[LOOKUP_SYNC_DISMISSED_DAY_KEY];
+      if (area !== "local" || !change) return;
+      changed = true;
+      setLookupSyncDismissedDay(typeof change.newValue === "string" ? change.newValue : null);
+    }
+    chrome.storage.onChanged.addListener(onDismissalChange);
+    void chrome.storage.local.get(LOOKUP_SYNC_DISMISSED_DAY_KEY).then(stored => {
+      if (!active || changed) return;
+      const day = stored[LOOKUP_SYNC_DISMISSED_DAY_KEY];
+      setLookupSyncDismissedDay(typeof day === "string" ? day : null);
+    }).catch(() => undefined);
+    return () => {
+      active = false;
+      chrome.storage.onChanged.removeListener(onDismissalChange);
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -500,7 +523,10 @@ function App() {
       : [];
     if (controller.signal.aborted) return;
     const entry = entries.find(item => item.type === "dictionary" && normalizeDictionaryWord(item.word) === normalizeDictionaryWord(word));
-    setLookup({ word, recordId: entry?.id, owner, sourceLanguage: source.sourceLanguage });
+    setLookup({
+      word, recordId: entry?.id, owner, sourceLanguage: source.sourceLanguage,
+      guestLookupDay: saveToHistory && owner === null ? historyDateKey(Date.now()) : undefined,
+    });
     if (saveToHistory && owner) {
       void sendMessage({ type: "LEARNING_SYNC_ENQUEUE", owner, record: {
         clientRecordId: entry?.id || crypto.randomUUID(), kind: "word", text: word,
@@ -662,11 +688,21 @@ function App() {
     if (await sendMessage<LearningOwner>({ type: "GET_LEARNING_OWNER" }) === owner) await deleteSidebarHistory(id, owner);
   }
 
+  const today = historyDateKey(Date.now());
+  const showLookupSyncReminder = activeTab === "dictionary" && owner === null && lookup?.guestLookupDay === today
+    && lookupSyncDismissedDay !== undefined && lookupSyncDismissedDay !== today;
+
+  function dismissLookupSyncReminder() {
+    setLookupSyncDismissedDay(today);
+    void chrome.storage.local.set({ [LOOKUP_SYNC_DISMISSED_DAY_KEY]: today }).catch(() => undefined);
+  }
+
   const tabs = <>
     <header className="panel-header">
       {LOOKUP_POPUP ? <strong className="side-tabs popup-dictionary-title">{t("查词")}</strong>
         : <SidebarTabs activeTab={activeTab} onSelect={setActiveTab} />}
       {EMBEDDED && <div className="panel-actions">
+        {!LOOKUP_POPUP && <LearningLibraryLink />}
         <button type="button" className="subtitle-icon" aria-label={t("完整设置")} title={t("完整设置")} onClick={() => void chrome.runtime.openOptionsPage()}>
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M10 3h4l.6 2.4 1.7 1 2.4-.7 2 3.5-1.8 1.7v2.2l1.8 1.7-2 3.5-2.4-.7-1.7 1-.6 2.4h-4l-.6-2.4-1.7-1-2.4.7-2-3.5 1.8-1.7v-2.2L3.3 9.2l2-3.5 2.4.7 1.7-1L10 3Z" />
@@ -674,11 +710,18 @@ function App() {
           </svg>
         </button>
         <button type="button" className="subtitle-icon" aria-label={t("收起学习面板")} title={t("收起学习面板")} onClick={() => postToHost({ source: "tubitle-panel", type: "COLLAPSE_PANEL" })}>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d={LOOKUP_POPUP ? "m6 6 12 12M18 6 6 18" : "m6 15 6-6 6 6"} />
+          </svg>
         </button>
       </div>}
     </header>
-    <LearningSyncStatusView status={checkingOwner ? undefined : syncStatus} loginNotice={!checkingOwner && analysisAction.reason === "LOGIN_REQUIRED" ? analysisError : undefined} />
+    <LearningSyncStatusView
+      status={syncStatus}
+      checkingOwner={checkingOwner}
+      loginNotice={analysisAction.reason === "LOGIN_REQUIRED" ? analysisError : undefined}
+      dismissLookupReminder={showLookupSyncReminder ? dismissLookupSyncReminder : undefined}
+    />
   </>;
 
   if (activeTab === "subtitles") {

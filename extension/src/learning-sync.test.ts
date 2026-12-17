@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SYNC_STATE_KEY, TUBITLE_SITE_URL } from './shared/learning-sync';
 import { readAnalysisResponse } from './shared/read-analysis';
 let stored: Record<string, unknown>;
-let account: { userId: string; name: string } | undefined;
+let account: { userId: string; name: string; image?: string } | undefined;
 let offlineUpload: boolean;
 const record = { clientRecordId: 'lookup-1', kind: 'word' as const, text: 'show', videoId: 'abcdefghijk', startSeconds: 14 };
 const ok = (data: unknown = { saved: true }) => Response.json({ code: 0, data });
@@ -270,18 +270,22 @@ describe('anonymous subtitle translation', () => {
   });
 });
 
-describe('daily learning totals in the account bar', () => {
+describe('daily learning totals for the account', () => {
   it('attributes activity to the verified account and never backfills anonymous playback', async () => {
     const sync = await import('./learning-sync');
     const { learningDay } = await import('./shared/learning-activity');
     const activity = { day: learningDay(), sentences: 3, durationMs: 15000 };
     await sync.recordLearningActivity(activity, 'alice');
-    account = { userId: 'alice', name: 'Alice' };
-    expect((await sync.syncStatus()).today).toEqual({ sentences: 0, durationMs: 0 });
+    account = { userId: 'alice', name: 'Alice', image: 'https://example.test/alice.png' };
+    expect(await sync.syncStatus()).toMatchObject({
+      name: 'Alice', image: account.image, today: { sentences: 0, durationMs: 0 },
+    });
     await sync.recordLearningActivity(activity, 'alice');
     expect((await sync.syncStatus()).today).toEqual({ sentences: 3, durationMs: 15000 });
     account = { userId: 'bob', name: 'Bob' };
-    expect((await sync.syncStatus()).today).toEqual({ sentences: 0, durationMs: 0 });
+    expect(await sync.syncStatus()).toMatchObject({
+      name: 'Bob', image: undefined, today: { sentences: 0, durationMs: 0 },
+    });
     await sync.recordLearningActivity(activity, 'alice'); // Alice's delayed batch arrives after Bob's login.
     expect((await sync.syncStatus()).today).toEqual({ sentences: 0, durationMs: 0 });
     await sync.recordLearningActivity({ ...activity, sentences: 1 }, 'bob');

@@ -2,36 +2,111 @@ import { t, initializeI18n } from "./shared/i18n";
 import { useI18n } from "./shared/use-i18n";
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { TUBITLE_SITE_URL, type SyncStatus } from "./shared/learning-sync";
+import { sendMessage } from "./shared/messaging";
 import { getSettings, updateSettings } from "./shared/settings";
 import type { ExtensionSettings } from "./shared/types";
+
+function formatDuration(durationMs: number) {
+  const seconds = Math.floor(durationMs / 1000);
+  return [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60]
+    .map(value => String(value).padStart(2, "0"))
+    .join(":");
+}
+
+function avatarUrl(image?: string | null) {
+  if (!image?.trim()) return undefined;
+  try {
+    const url = new URL(image, TUBITLE_SITE_URL);
+    return url.protocol === "https:" || url.origin === TUBITLE_SITE_URL ? url.href : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function AccountCard({ status }: { status?: SyncStatus }) {
+  const language = useI18n();
+  const [failedImage, setFailedImage] = useState<string>();
+
+  if (status?.connected) {
+    const name = status.name?.trim() || "Tubitle";
+    const image = avatarUrl(status.image);
+    const count = new Intl.NumberFormat(language).format(status.today?.sentences ?? 0);
+    return (
+      <section className="account">
+        <div className="profile">
+          <span className="avatar" aria-hidden="true">
+            {Array.from(name)[0]?.toLocaleUpperCase(language)}
+            {image && image !== failedImage && (
+              <img src={image} alt="" referrerPolicy="no-referrer" onError={() => setFailedImage(image)} />
+            )}
+          </span>
+          <strong dir="auto">{name}</strong>
+        </div>
+        <dl className="stats">
+          <div className="metric">
+            <dt>{t("今日观看句子")}</dt>
+            <dd>{count}{language.startsWith("zh") && <small> 句</small>}</dd>
+          </div>
+          <div className="metric">
+            <dt>{t("今日观看时长")}</dt>
+            <dd dir="ltr">{formatDuration(status.today?.durationMs ?? 0)}</dd>
+          </div>
+        </dl>
+      </section>
+    );
+  }
+
+  const notice = status ? status.error : "正在检查 Tubitle 登录状态…";
+  if (notice) {
+    return <section className="account account-notice" role="status">{t(notice)}</section>;
+  }
+
+  const signInUrl = `${TUBITLE_SITE_URL}${language.startsWith("zh") ? "/zh" : ""}/sign-in`;
+  return (
+    <section className="account card-login">
+      <div className="account-copy">
+        <strong>{t("登录 Tubitle")}</strong>
+        <small>{t("同步学习记录，查看今日观看数据")}</small>
+      </div>
+      <a className="login" href={signInUrl} target="_blank" rel="noreferrer">{t("登录")}</a>
+    </section>
+  );
+}
 
 function App() {
   useI18n();
   const [settings, setSettings] = useState<ExtensionSettings>();
+  const [status, setStatus] = useState<SyncStatus>();
 
   useEffect(() => {
     void getSettings().then(setSettings);
+    let active = true;
+    void sendMessage<SyncStatus>({ type: "LEARNING_SYNC_STATUS" }).then(value => {
+      if (active) setStatus(value);
+    }).catch(() => {
+      if (active) setStatus({ connected: false, pending: 0, error: "暂时无法连接 Tubitle，请稍后重试" });
+    });
+    return () => { active = false; };
   }, []);
 
-  async function patch(value: Partial<ExtensionSettings>) {
-    const next = await updateSettings(value);
-    setSettings(next);
+  async function toggleSubtitles() {
+    if (settings) setSettings(await updateSettings({ enabled: !settings.enabled }));
   }
 
-  if (!settings) return <div className="app"><div className="brand">Tubitle</div><p className="muted">{t("正在加载…")}</p></div>;
   return (
     <div className="app">
       <div className="brand">Tubitle</div>
-      <p className="muted" lang="en">Learn English with YouTube</p>
-      <div className="row">
-        <span>{t("启用字幕插件")}</span>
-        <button className={`toggle ${settings.enabled ? "on" : ""}`} onClick={() => void patch({ enabled: !settings.enabled })} aria-label={t("启用字幕插件")}><span /></button>
+      <p className="tagline" lang="en">Learn English with YouTube</p>
+      <AccountCard status={status} />
+      <div className="controls">
+        <div className="row">
+          <span>{t("启用字幕插件")}</span>
+          <button type="button" className="toggle" role="switch" aria-checked={settings?.enabled ?? false}
+            disabled={!settings} onClick={() => void toggleSubtitles()} aria-label={t("启用字幕插件")}><span /></button>
+        </div>
+        <button type="button" className="primary" onClick={() => void chrome.runtime.openOptionsPage()}>{t("完整设置")}</button>
       </div>
-      <div className="row">
-        <span>{t("显示翻译")}</span>
-        <button className={`toggle ${settings.showChinese ? "on" : ""}`} onClick={() => void patch({ showChinese: !settings.showChinese })} aria-label={t("显示翻译")}><span /></button>
-      </div>
-      <button className="primary" onClick={() => void chrome.runtime.openOptionsPage()}>{t("完整设置")}</button>
     </div>
   );
 }

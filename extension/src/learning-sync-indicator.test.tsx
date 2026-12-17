@@ -1,31 +1,69 @@
 import { expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { LearningSyncStatusView, learningDuration } from './learning-sync-indicator';
+import { LearningLibraryLink, LearningSyncStatusView } from './learning-sync-indicator';
 import { setUiLanguage } from './shared/i18n';
 
-it('makes sign-in a visible hyperlink, and shows AI login notices in the same bar', () => {
-  setUiLanguage('zh-CN');
-  const html = renderToStaticMarkup(<LearningSyncStatusView status={{ connected: false, pending: 0 }} loginNotice="请先登录 Tubitle 后使用 AI 解析" />);
-  expect(html).toContain('learning-login-link');
-  expect(html).toContain('/zh/sign-in');
-  expect(html).toContain('请先登录 Tubitle 后使用 AI 解析');
-  expect(html).toContain('role="alert"');
-});
-it('shows the account name and real current-day totals after login', () => {
-  setUiLanguage('zh-CN');
-  const html = renderToStaticMarkup(<LearningSyncStatusView status={{ connected: true, name: 'Alice', pending: 0, today: { sentences: 42, durationMs: 3723000 } }} loginNotice="请先登录 Tubitle 后使用 AI 解析" />);
-  expect(html).toContain('Alice');
-  expect(html).toContain('今日 42 句');
-  expect(html).toContain('时长 01:02:03');
-  expect(html).not.toContain('/sign-in');
-  expect(html).not.toContain('请先登录');
-  expect(learningDuration(0)).toBe('00:00:00');
+it('renders no bar during sign-in checks or normal sync, including pending uploads', () => {
+  expect(renderToStaticMarkup(<LearningSyncStatusView />)).toBe('');
+  expect(renderToStaticMarkup(<LearningSyncStatusView status={{ connected: false, pending: 0 }} />)).toBe('');
+  expect(renderToStaticMarkup(<LearningSyncStatusView status={{
+    connected: true, name: 'Alice', pending: 2, today: { sentences: 42, durationMs: 3723000 }
+  }} />)).toBe('');
+  expect(renderToStaticMarkup(<LearningSyncStatusView checkingOwner status={{ connected: false, pending: 0, error: 'Connection failed' }} />)).toBe('');
 });
 
-it.each(['en', 'ja', 'fr', 'de'])('uses unprefixed account pages for %s', (language) => {
+it('shows a dismissible alert on sync errors', () => {
+  setUiLanguage('en');
+  const html = renderToStaticMarkup(<LearningSyncStatusView status={{ connected: true, pending: 3, error: 'Connection failed' }} />);
+  expect(html).toContain('role="alert"');
+  expect(html).toContain('Connection failed');
+  expect(html).toContain('aria-label="Dismiss notice"');
+  expect(html).not.toContain('pending uploads');
+});
+
+it('keeps the sign-in link for an AI login error', () => {
+  setUiLanguage('zh-CN');
+  const html = renderToStaticMarkup(<LearningSyncStatusView status={{ connected: false, pending: 0 }} loginNotice="请先登录 Tubitle 后使用 AI 解析" />);
+  expect(html).toContain('/zh/sign-in');
+  expect(html).toContain('请先登录 Tubitle 后使用 AI 解析');
+  expect(html).toContain('aria-label="关闭提示"');
+  expect(renderToStaticMarkup(<LearningSyncStatusView status={{ connected: true, pending: 0 }} loginNotice="请先登录 Tubitle 后使用 AI 解析" />)).toBe('');
+});
+
+it('shows a dismissible sign-in reminder for a guest lookup', () => {
+  setUiLanguage('zh-CN');
+  const dismissLookupReminder = () => undefined;
+  const status = { connected: false, pending: 0, owner: null };
+  const html = renderToStaticMarkup(<LearningSyncStatusView status={status} dismissLookupReminder={dismissLookupReminder} />);
+  expect(html).toContain('role="status"');
+  expect(html).toContain('登录后同步学习记录');
+  expect(html).toContain('/zh/sign-in');
+  expect(html).toContain('aria-label="关闭提示"');
+  expect(renderToStaticMarkup(<LearningSyncStatusView status={status} />)).toBe('');
+  expect(renderToStaticMarkup(<LearningSyncStatusView status={{ connected: true, pending: 0 }} dismissLookupReminder={dismissLookupReminder} />)).toBe('');
+});
+
+it('keeps the guest reminder dismiss button mounted while focus rechecks the account', () => {
+  setUiLanguage('en');
+  const html = renderToStaticMarkup(<LearningSyncStatusView
+    status={{ connected: false, pending: 0, owner: null }}
+    checkingOwner
+    dismissLookupReminder={() => undefined}
+  />);
+  expect(html).toContain('Sign in to sync your learning history');
+  expect(html).toContain('aria-label="Dismiss notice"');
+});
+
+it.each([
+  ['zh-CN', '/zh'],
+  ['zh-TW', '/zh'],
+  ['en', ''],
+  ['ja', ''],
+  ['fr', ''],
+  ['de', ''],
+])('opens the localized learning library in a new tab for %s', (language, prefix) => {
   setUiLanguage(language);
-  const account = renderToStaticMarkup(<LearningSyncStatusView status={{ connected: true, name: 'Mike', pending: 0 }} />);
-  const login = renderToStaticMarkup(<LearningSyncStatusView status={{ connected: false, pending: 0 }} />);
-  expect(account).toMatch(/href="https?:\/\/[^/]+\/learning-library"/);
-  expect(login).toMatch(/href="https?:\/\/[^/]+\/sign-in"/);
+  const link = renderToStaticMarkup(<LearningLibraryLink />);
+  expect(link).toMatch(new RegExp(`href="https?://[^/]+${prefix}/learning-library"`));
+  expect(link).toContain('target="_blank"');
 });

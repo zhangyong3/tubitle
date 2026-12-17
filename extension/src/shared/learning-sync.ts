@@ -32,6 +32,7 @@ export interface SyncStatus {
   today?: import("./learning-activity").DailyLearningStats;
   connected: boolean;
   name?: string;
+  image?: string | null;
   pending: number;
   lastSyncedAt?: number;
   error?: string;

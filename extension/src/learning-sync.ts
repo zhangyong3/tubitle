@@ -1,6 +1,6 @@
 import { addDailyLearning, readDailyLearning, type LearningActivity } from "./shared/learning-activity";
 import { LEARNING_OWNER_KEY, SYNC_STATE_KEY, TUBITLE_SITE_URL, syncRecordWithoutOfflineDictionary, type LearningOwner, type SyncRecord, type SyncStatus } from './shared/learning-sync';
-interface Account { userId: string; name: string; plan?: 'free' | 'pro' }
+interface Account { userId: string; name: string; image?: string | null; plan?: 'free' | 'pro' }
 export const ACTIVITY_SYNC_INTERVAL_MS = 10 * 60 * 1000;
 interface ActivityTotals { sentences: number; durationMs: number; syncedSentences?: number; syncedDurationMs?: number }
 interface AccountData {
@@ -157,7 +157,16 @@ export async function syncStatus(cached = false): Promise<SyncStatus> {
   const state = await read();
   if (!verified) return { connected: false, pending: 0, error: connectionError };
   const owner = state.account?.userId ?? null;
-  return { owner, today: owner ? await readDailyLearning(owner) : undefined, connected: !!owner, name: state.account?.name, pending: state.queue.length, lastSyncedAt: state.lastSyncedAt, error: state.error };
+  return {
+    owner,
+    today: owner ? await readDailyLearning(owner) : undefined,
+    connected: !!owner,
+    name: state.account?.name,
+    image: state.account?.image,
+    pending: state.queue.length,
+    lastSyncedAt: state.lastSyncedAt,
+    error: state.error,
+  };
 }
 export async function enqueueLearning(record: SyncRecord, owner: string) {
   if (!owner) return;

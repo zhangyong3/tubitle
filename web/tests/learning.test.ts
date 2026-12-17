@@ -372,14 +372,22 @@ test('manual record creation is no longer available', async () => {
 
 
 test('extension account discovery accepts credentialed GET without Origin but still validates session and writes', async () => {
+  const { eq } = await import('drizzle-orm');
   const { testLogin } = await import('./helpers/login');
+  const { handleExtensionLearning } = await import('../src/routes/api/extension/learning');
   const { authorizeExtension } = await import('../src/server/learning/extension-auth');
   const login = await testLogin('no-origin');
+  const image = 'https://example.test/avatar.png';
+  await db().update(user).set({ image }).where(eq(user.id, login.userId));
   const headers = { cookie: login.cookie, 'x-tubitle-extension': '1' };
   const url = 'http://localhost:3000/api/extension/learning';
   const access = await authorizeExtension(new Request(url, { headers }));
   assert.equal(access.response?.status, undefined);
   assert.equal(access.userId, login.userId);
+  globalThis.__minIntervalRateLimitStore = new Map();
+  const profile = await handleExtensionLearning(new Request(url, { headers }));
+  assert.equal(profile.status, 200);
+  assert.equal((await profile.json()).data.image, image);
   for (const extra of [{ origin: 'https://evil.test' }, { origin: 'null' }, { 'x-tubitle-extension': '' }] as Record<string, string>[]) {
     const denied = await authorizeExtension(new Request(url, { headers: { ...headers, ...extra } }));
     assert.equal(denied.response?.status, 403);
