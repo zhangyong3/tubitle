@@ -37,11 +37,15 @@ const { config, credit, subscription, user } =
 const { eq } = await import('drizzle-orm');
 const { getMembershipCredits, MembershipCreditsError, VoiceProRequiredError } =
   await import('../src/lib/membership-credits');
-const { chargeVoiceCredit, revokeVoiceCredit, voiceAccess } =
-  await import('../src/server/voice/access');
+const {
+  chargeVoiceCredit,
+  finalizeVoiceCredit,
+  revokeVoiceCredit,
+  voiceAccess,
+} = await import('../src/server/voice/access');
 const { issueVoiceTicket, verifyVoiceTicket } =
   await import('../src/server/voice/ticket');
-const { geminiLiveKey, voiceOpeningTurn } =
+const { geminiLiveKey, geminiSetup, voiceOpeningTurn } =
   await import('../src/server/voice/gemini');
 const { filterPublicConfigs, getAdminConfigs, getAllConfigs, saveConfigs } =
   await import('../src/modules/config/service');
@@ -56,6 +60,35 @@ test('each opening prompt starts a complete Gemini turn without microphone audio
       focused ? /selected subtitle/ : /video.s topic/
     );
   }
+});
+
+test('the English teacher models pronunciation and waits for an attempt before feedback', () => {
+  const { systemInstruction, tools, generationConfig } = geminiSetup(
+    {
+      videoId: 'abcdefghijk',
+      title: 'Test video',
+      focusSentence: 'Put it off.',
+      subtitles: [],
+      partialTranscript: false,
+    },
+    'Kore'
+  );
+  const prompt = systemInstruction.parts[0].text;
+  assert.deepEqual(generationConfig.speechConfig, {
+    voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Kore' } },
+  });
+  assert.match(prompt, /match the learner's latest question/);
+  assert.match(prompt, /English teacher/);
+  assert.match(prompt, /slang.*word stress and sentence stress/);
+  assert.match(prompt, /wait for the learner to answer in English/);
+  assert.match(prompt, /give a hint or a sample answer/);
+  assert.match(prompt, /a farewell used in an English exercise/);
+  assert.deepEqual(
+    tools.flatMap(({ functionDeclarations }) =>
+      functionDeclarations.map(({ name }) => name)
+    ),
+    ['end_voice_session']
+  );
 });
 test('admin Gemini credentials are encrypted, masked and refreshed for new sessions', async () => {
   const previousEncryptionKey = process.env.CONFIG_ENCRYPTION_KEY;
@@ -125,7 +158,7 @@ test('only Pro can use voice, and concurrent sessions cannot spend the same cred
   const video = { videoId: 'abcdefghijk', videoTitle: 'How to listen' };
   await assert.rejects(voiceAccess('free'), VoiceProRequiredError);
   await assert.rejects(
-    chargeVoiceCredit('free', 'free:1', video),
+    chargeVoiceCredit('free', 'free', 1, video),
     VoiceProRequiredError
   );
   assert.equal((await getMembershipCredits('free')).balance, 100);
@@ -136,7 +169,7 @@ test('only Pro can use voice, and concurrent sessions cannot spend the same cred
     .where(eq(credit.id, membership.grantId));
   const requests = ['session-a:1', 'session-b:1'];
   const results = await Promise.allSettled(
-    requests.map((requestId) => chargeVoiceCredit('pro', requestId, video))
+    requests.map((requestId) => chargeVoiceCredit('pro', requestId, 1, video))
   );
   assert.equal(
     results.filter(({ status }) => status === 'fulfilled').length,
@@ -151,12 +184,37 @@ test('only Pro can use voice, and concurrent sessions cannot spend the same cred
   );
   const winner =
     requests[results.findIndex(({ status }) => status === 'fulfilled')];
-  await chargeVoiceCredit('pro', winner, video);
+  await chargeVoiceCredit('pro', winner, 1, video);
   assert.equal((await voiceAccess('pro')).balance, 0);
   await Promise.all([
-    revokeVoiceCredit('pro', winner),
-    revokeVoiceCredit('pro', winner),
+    revokeVoiceCredit('pro', winner, 1),
+    revokeVoiceCredit('pro', winner, 1),
   ]);
+  assert.equal((await voiceAccess('pro')).balance, 1);
+
+  await db()
+    .update(credit)
+    .set({ remainingCredits: 3 })
+    .where(eq(credit.id, membership.grantId));
+  const session = 'multi-slice-test';
+  await chargeVoiceCredit('pro', session, 1, video);
+  await Promise.all([
+    chargeVoiceCredit('pro', session, 2, video),
+    chargeVoiceCredit('pro', session, 2, video),
+  ]);
+  await chargeVoiceCredit('pro', session, 3, video);
+  await Promise.all([
+    revokeVoiceCredit('pro', session, 3),
+    revokeVoiceCredit('pro', session, 3),
+  ]);
+  await finalizeVoiceCredit('pro', session, 9_000);
+  const [row] = await db()
+    .select()
+    .from(credit)
+    .where(eq(credit.id, 'voice:' + session));
+  assert.equal(row.credits, -2);
+  assert.equal(row.description, 'AI voice chat · 0:09');
+  assert.equal(JSON.parse(row.consumedDetail ?? '[]').length, 2);
   assert.equal((await voiceAccess('pro')).balance, 1);
 });
 

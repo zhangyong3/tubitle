@@ -13,6 +13,7 @@ interface LearningPanelHandlers {
   onSeek: (index: number) => void;
   onShortcut: (shortcut: string) => void;
   onVoicePlayback: (videoId: string, play: boolean) => boolean;
+  onVoiceState: (videoId: string | undefined, input: number) => void;
   onStudy: (videoId: string, sentenceId: string) => void;
   onPrefetch: (indexes: number[]) => void;
   onSubtitleMode?: (mode: import("../shared/subtitle-display").SubtitleDisplayMode) => void;
@@ -104,6 +105,7 @@ export class PageLearningPanel {
     if (visible) this.updateLayout();
     else {
       this.setPlaybackActive(false);
+      this.handlers.onVoiceState(undefined, 0);
       this.post({ source: "tubitle-host", type: "PANEL_HIDDEN" });
     }
   }
@@ -178,6 +180,11 @@ export class PageLearningPanel {
     else this.pendingLookup = message;
   }
 
+  endVoice(): void {
+    this.handlers.onVoiceState(undefined, 0);
+    this.post({ source: "tubitle-host", type: "END_VOICE" });
+  }
+
   destroy(): void {
     this.frameReady = false;
     window.removeEventListener("message", this.onMessage);
@@ -216,6 +223,11 @@ export class PageLearningPanel {
       this.post({ source: "tubitle-host", type: "VOICE_PLAYBACK_PAUSED", paused, requestId: message.requestId });
     } else if (message.type === "RESUME_AFTER_VOICE") {
       this.handlers.onVoicePlayback(message.videoId, true);
+    } else if (message.type === "VOICE_PLAYER_STATE") {
+      if (!message.visible) this.handlers.onVoiceState(undefined, 0);
+      else if (this.visible && !this.host.hasAttribute("data-collapsed") && Number.isFinite(message.input)) {
+        this.handlers.onVoiceState(message.videoId, Math.max(0, Math.min(1, message.input)));
+      }
     } else if (message.type === "STUDY_CAPTION") {
       this.handlers.onStudy(message.videoId, message.sentenceId);
     } else if (message.type === "PREFETCH_CAPTIONS" && Array.isArray(message.indexes)) {
@@ -242,6 +254,7 @@ export class PageLearningPanel {
     this.launcher.setAttribute("aria-expanded", String(!collapsed));
     if (collapsed) {
       this.setPlaybackActive(false);
+      this.handlers.onVoiceState(undefined, 0);
       this.post({ source: "tubitle-host", type: "PANEL_HIDDEN" });
     }
   }

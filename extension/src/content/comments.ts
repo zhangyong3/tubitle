@@ -9,7 +9,7 @@ import { sourceLanguage } from "../shared/languages";
 import { requestSubtitleTranslation } from "../shared/subtitle-translation";
 import { decodeTextEntities } from "../shared/text-entities";
 import type { ExtensionSettings } from "../shared/types";
-import { WAND_ICON } from "./wand-icon";
+import { AI_TRANSLATION_ICON } from "../shared/ai-translation-icon";
 
 const COMMENTS = "ytd-watch-flexy:not([hidden]) ytd-comments";
 const COMMENT = "ytd-comment-view-model, ytd-comment-renderer";
@@ -331,7 +331,7 @@ export class YouTubeComments {
     const output = surface(RESULT_STYLE);
     const button = document.createElement("button");
     button.type = "button";
-    button.innerHTML = WAND_ICON;
+    button.innerHTML = AI_TRANSLATION_ICON;
     const translation = document.createElement("div");
     translation.className = "result";
     const analysis = document.createElement("div");

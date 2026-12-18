@@ -1,4 +1,4 @@
-import { VoiceMicrophoneSettings } from "./voice-microphone-settings";
+import { VoiceSettings } from "./voice-settings";
 import { dictionaryPermissionOrigins, ONLINE_DICTIONARIES } from "./shared/online-dictionaries";
 import { WIKTIONARY_ORIGIN } from "./shared/wiktionary-audio";
 import { parseCustomDictionaryUrl, type CustomDictionary } from "./shared/custom-dictionaries";
@@ -330,7 +330,7 @@ export function App({ initialCategory = "general", languageSetup = false, extens
           {testedProvider === "llm" && providerMessage && <p className="hint" role="status">{t(providerMessage)}</p>}
         </>}
         </section>
-        <VoiceMicrophoneSettings />
+        <VoiceSettings active={activeCategory === "services"} />
         </div>
         <div className="compact-settings" hidden={activeCategory !== "dictionary"}>
           <section className="card"><h2>{t("在线词典（可多选）")}</h2>

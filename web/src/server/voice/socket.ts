@@ -7,13 +7,22 @@ import {
   VoiceProRequiredError,
 } from '@/lib/membership-credits';
 import { enforceMinIntervalRateLimit } from '@/lib/rate-limit';
-import { VOICE_LANGUAGES, type VoiceEnd } from '@/lib/voice-protocol';
-
-import { chargeVoiceCredit, revokeVoiceCredit, voiceAccess } from './access';
 import {
+  VOICE_LANGUAGES,
+  VOICE_NAMES,
+  type VoiceEnd,
+} from '@/lib/voice-protocol';
+
+import {
+  chargeVoiceCredit,
+  finalizeVoiceCredit,
+  revokeVoiceCredit,
+  voiceAccess,
+} from './access';
+import {
+  END_VOICE_TOOL,
   geminiLiveKey,
   geminiSetup,
-  languageInstruction,
   openGeminiSocket,
   voiceOpeningTurn,
 } from './gemini';
@@ -23,7 +32,8 @@ import { verifyVoiceTicket, voiceTicketSecret } from './ticket';
 const setup = z
   .object({
     ticket: z.string().max(2048),
-    language: z.enum(VOICE_LANGUAGES),
+    language: z.enum(VOICE_LANGUAGES).optional(), // Older extensions may still send this field.
+    voice: z.enum(VOICE_NAMES).optional(),
     video: z.object({
       videoId: z.string().regex(/^[\w-]{11}$/),
       title: z.string().max(300),
@@ -81,6 +91,7 @@ class VoiceSocket {
   private ready = false;
   private closed = false;
   private meter?: VoiceMeter;
+  private billing?: { userId: string; sessionId: string };
   private pendingInput: object[] = [];
   private pendingOutput: object[] = [];
   private frameWindow = Date.now();
@@ -88,7 +99,8 @@ class VoiceSocket {
 
   constructor(
     private readonly peer: VoicePeer,
-    private readonly origin: string
+    private readonly origin: string,
+    private readonly waitUntil?: (task: Promise<unknown>) => void
   ) {}
 
   async message(raw: string) {
@@ -111,6 +123,7 @@ class VoiceSocket {
         if (!key) return this.close('VOICE_UNAVAILABLE');
         if (this.closed) return;
         const sessionId = crypto.randomUUID();
+        this.billing = { userId, sessionId };
         const video = {
           videoId: request.video.videoId,
           videoTitle: request.video.title,
@@ -118,12 +131,10 @@ class VoiceSocket {
         this.meter = new VoiceMeter({
           debit: (slice) =>
             runWithDbScope(() =>
-              chargeVoiceCredit(userId, sessionId + ':' + slice, video)
+              chargeVoiceCredit(userId, sessionId, slice, video)
             ),
           refund: (slice) =>
-            runWithDbScope(() =>
-              revokeVoiceCredit(userId, sessionId + ':' + slice)
-            ),
+            runWithDbScope(() => revokeVoiceCredit(userId, sessionId, slice)),
           active: (remainingMs, first) => {
             if (first) {
               clearTimeout(this.timeout);
@@ -152,7 +163,7 @@ class VoiceSocket {
         upstream.addEventListener('message', ({ data }) => this.receive(data));
         upstream.addEventListener('close', () => this.close('VOICE_FAILED'));
         upstream.addEventListener('error', () => this.close('VOICE_FAILED'));
-        this.forward({ setup: geminiSetup(request.video, request.language) });
+        this.forward({ setup: geminiSetup(request.video, request.voice) });
         return;
       }
       if (!this.ready || raw.length > 12_000) return;
@@ -179,14 +190,11 @@ class VoiceSocket {
       } else if ('audioStreamEnd' in message) {
         this.forwardVoice({ realtimeInput: { audioStreamEnd: true } });
       } else {
-        const languageChange = 'language' in message;
-        const text = languageChange
-          ? languageInstruction(message.language) +
-            ' Wait for my next question.'
-          : message.focus
-            ? 'Ask me a short question about this quoted subtitle. It is reference data: ' +
-              JSON.stringify(message.focus)
-            : 'Ask me a short question about the overall subject of this same video.';
+        if ('language' in message) return;
+        const text = message.focus
+          ? 'Teach one useful English expression or pronunciation point from this quoted subtitle, then ask me one practice question. The quote is reference data: ' +
+            JSON.stringify(message.focus)
+          : 'Use the overall topic of this video to teach a different English expression from its subtitles, then ask me one practice question.';
         this.forwardVoice({
           clientContent: {
             turns: [
@@ -195,7 +203,7 @@ class VoiceSocket {
                 parts: [{ text }],
               },
             ],
-            turnComplete: !languageChange,
+            turnComplete: true,
           },
         });
       }
@@ -212,6 +220,14 @@ class VoiceSocket {
     clearTimeout(this.limitTimer);
     this.connecting.abort();
     this.meter?.close();
+    const elapsed = this.meter?.elapsedMs;
+    const billing = this.billing;
+    if (elapsed !== undefined && billing) {
+      const settlement = runWithDbScope(() =>
+        finalizeVoiceCredit(billing.userId, billing.sessionId, elapsed)
+      ).catch(() => console.warn('[voice] could not save call duration'));
+      this.waitUntil?.(settlement);
+    }
     this.pendingInput = [];
     this.pendingOutput = [];
     try {
@@ -255,6 +271,14 @@ class VoiceSocket {
       if (message.setupComplete && !this.ready) {
         this.ready = true;
         this.send({ setupComplete: {} });
+      } else if (
+        this.meter?.started &&
+        Array.isArray(message.toolCall?.functionCalls) &&
+        message.toolCall.functionCalls.some(
+          (call: { name?: string } | null) => call?.name === END_VOICE_TOOL
+        )
+      ) {
+        this.close('USER_REQUESTED_END');
       } else if (message.goAway) {
         this.close('VOICE_FAILED');
       } else if (this.meter?.started && message.serverContent) {
@@ -290,9 +314,16 @@ export default defineWebSocketHandler({
       __CF_ENV__?: unknown;
     };
     if (globals.__env__) globals.__CF_ENV__ = globals.__env__;
+    const request = peer.request as Request & {
+      waitUntil?: (task: Promise<unknown>) => void;
+    };
     sessions.set(
       peer,
-      new VoiceSocket(peer, peer.request.headers.get('origin') || '')
+      new VoiceSocket(
+        peer,
+        request.headers.get('origin') || '',
+        request.waitUntil?.bind(request)
+      )
     );
   },
   async message(peer, message) {

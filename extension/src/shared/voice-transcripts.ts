@@ -6,11 +6,19 @@ export interface VoiceLine {
 export interface SavedVoiceTranscript {
   id: string;
   videoId: string;
+  videoTitle?: string;
   startedAt: number;
   lines: VoiceLine[];
+  recording?: Blob;
 }
 
 const STORE = "transcripts";
+const listeners = new Set<(record: SavedVoiceTranscript) => void>();
+
+export function subscribeVoiceTranscripts(listener: (record: SavedVoiceTranscript) => void): () => void {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+}
 
 function openVoiceTranscripts(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -38,15 +46,25 @@ export async function loadVoiceTranscripts(videoId: string): Promise<SavedVoiceT
   }
 }
 
-export async function saveVoiceTranscript(transcript: SavedVoiceTranscript): Promise<void> {
+export async function saveVoiceTranscript(transcript: SavedVoiceTranscript): Promise<SavedVoiceTranscript> {
   const database = await openVoiceTranscripts();
   try {
-    await new Promise<void>((resolve, reject) => {
+    const saved = await new Promise<SavedVoiceTranscript>((resolve, reject) => {
       const transaction = database.transaction(STORE, "readwrite");
-      transaction.oncomplete = () => resolve();
+      let record = transcript;
+      transaction.oncomplete = () => resolve(record);
       transaction.onabort = () => reject(transaction.error);
-      transaction.objectStore(STORE).put(transcript);
+      const store = transaction.objectStore(STORE);
+      const existing = store.get(transcript.id);
+      existing.onsuccess = () => {
+        const previous = existing.result as SavedVoiceTranscript | undefined;
+        // A text-only save queued near hangup must never erase the paired recording.
+        if (previous?.recording && !transcript.recording) record = previous;
+        else store.put(record);
+      };
     });
+    for (const listener of listeners) listener(saved);
+    return saved;
   } finally {
     database.close();
   }

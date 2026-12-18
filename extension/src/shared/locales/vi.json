@@ -446,5 +446,22 @@
   "说完了": "Nói xong",
   "麦克风输入": "Đầu vào micrô",
   "麦克风 {0}": "Micrô {0}",
-  "无法切换麦克风": "Không thể chuyển micrô."
+  "无法切换麦克风": "Không thể chuyển micrô.",
+  "录制本次对话": "Ghi âm cuộc trò chuyện này",
+  "开始录音": "Bắt đầu ghi âm",
+  "正在录音": "Đang ghi âm",
+  "下载录音": "Tải bản ghi âm",
+  "无法保存语聊录音": "Không thể lưu bản ghi âm cuộc trò chuyện",
+  "语聊录音": "Bản ghi âm cuộc trò chuyện",
+  "默认": "Mặc định",
+  "已选麦克风不可用": "Micrô đã chọn không khả dụng",
+  "测试麦克风": "Thử micrô",
+  "结束测试": "Dừng thử",
+  "AI 音色": "Giọng AI",
+  "试听": "Nghe thử",
+  "停止试听": "Dừng nghe thử",
+  "选择音色后可免费试听 Google Chirp 3 HD 的同名英文样音。": "Chọn giọng để nghe miễn phí mẫu tiếng Anh cùng tên từ Google Chirp 3 HD.",
+  "无法播放样音，请重试。": "Không thể phát mẫu. Vui lòng thử lại.",
+  "录制语聊": "Ghi âm cuộc trò chuyện",
+  "开启后，录音和文字会在挂断时自动保存到本机。设置从下一次语聊起生效。": "Khi bật, âm thanh và văn bản sẽ được lưu trên thiết bị này khi kết thúc cuộc gọi. Cài đặt có hiệu lực từ cuộc trò chuyện tiếp theo."
 }

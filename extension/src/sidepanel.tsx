@@ -1,3 +1,4 @@
+import { VoiceHistory } from "./voice-history";
 import { VoicePanel } from "./voice-panel";
 import { startPanelAutoReturn } from "./shared/panel-auto-return";
 import { SubtitleToolbar } from "./subtitle-toolbar";
@@ -11,7 +12,6 @@ import { HistoryDeleteButton } from "./history-delete-button";
 import { t, initializeI18n, getUiLanguage } from "./shared/i18n";
 import { useI18n } from "./shared/use-i18n";
 import { playbackShortcutFromEvent, shortcutsMatch } from "./content/shortcuts";
-import { WAND_PATHS } from "./content/wand-icon";
 import { historyVideoTarget } from "./shared/history-navigation";
 import { historyDateKey } from "./shared/history-retention";
 import { DismissibleNotice, LearningLibraryLink, LearningSyncStatusView } from "./learning-sync-indicator";
@@ -78,6 +78,7 @@ function App() {
   const [hostReady, setHostReady] = useState(!LOOKUP_POPUP);
   const [autoReturnSeconds, setAutoReturnSeconds] = useState(0);
   const [playing, setPlaying] = useState(false);
+  const [historyAudioPlaying, setHistoryAudioPlaying] = useState(false);
   const [voiceSentence, setVoiceSentence] = useState<{ videoId: string; id: string }>();
   const shortcutsRef = useRef(DEFAULT_SETTINGS.shortcuts);
   const [transcript, setTranscript] = useState<TranscriptPanelSnapshot>();
@@ -282,11 +283,11 @@ function App() {
 
   useEffect(() => {
     return startPanelAutoReturn({
-      embedded: EMBEDDED, playing, tab: activeTab, seconds: autoReturnSeconds, analysisStatus
+      embedded: EMBEDDED, playing: playing && !historyAudioPlaying, tab: activeTab, seconds: autoReturnSeconds, analysisStatus
     }, () => {
       setActiveTab((current) => current === activeTab ? "subtitles" : current);
     });
-  }, [activeTab, autoReturnSeconds, playing, transcript?.videoId, activeTab === "analysis" ? analysisStatus : undefined, activeTab === "analysis" ? analysisSentence : undefined]);
+  }, [activeTab, autoReturnSeconds, playing, historyAudioPlaying, transcript?.videoId, activeTab === "analysis" ? analysisStatus : undefined, activeTab === "analysis" ? analysisSentence : undefined]);
 
   function stopAnalysisStream() {
     analysisController.current?.abort();
@@ -640,7 +641,7 @@ function App() {
         </div>
         </> : <div className="status">
           {beforeWand}<span className="analysis-wand" role="img" aria-label={t("AI 解析本句")}>
-            <svg viewBox="0 0 24 24" aria-hidden="true">{WAND_PATHS.map(path => <path key={path} d={path} />)}</svg>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d={AI_TRANSLATION_ICON_PATH} /></svg>
           </span>{afterWand}
         </div>}
         </main>
@@ -650,6 +651,7 @@ function App() {
 
   if (activeTab === "history") {
     const visibleHistory = checkingOwner ? [] : filterRecentHistory(history, historyRetentionDays, historyClock);
+    const empty = <div className="status empty">{t("暂无历史记录。查词、保存译文或完成语句分析后会显示在这里。")}</div>;
     return (
       <div className="sidepanel-shell">
         {tabs}
@@ -666,6 +668,9 @@ function App() {
             {visibleHistory.length > 0 && <HistoryDeleteButton clearAll label={t("清空")} onDelete={() => clearHistory().catch(() => setPlaybackError("删除失败，请重试"))} />}
           </header>
           {playbackError && <p className="error" role="alert">{t(playbackError)}</p>}
+          {transcript?.videoId && <VoiceHistory key={transcript.videoId} videoId={transcript.videoId} videoTitle={transcript.videoTitle}
+            onPlayingChange={setHistoryAudioPlaying}
+            empty={!checkingOwner && !visibleHistory.length ? empty : undefined} />}
           {checkingOwner ? null : visibleHistory.length > 0 ? (
             <div className="history-tree">
               {groupHistoryByDate(visibleHistory).map((group, dateIndex) => (
@@ -700,7 +705,7 @@ function App() {
                 </details>
               ))}
             </div>
-          ) : <div className="status empty">{t("暂无历史记录。查词、保存译文或完成语句分析后会显示在这里。")}</div>}
+          ) : !transcript?.videoId && empty}
         </main>
       </div>
     );

@@ -1,4 +1,5 @@
 import { PlayerNotice } from "./player-notice";
+import { PlayerVoiceControl } from "./player-voice-control";
 import { AiSubtitleSession, subtitleCredits, subtitleCharacters, MAX_SUBTITLE_CHARACTERS } from "../shared/ai-subtitles";
 import { subtitleDisplayMode, subtitleDisplayPatch, subtitleTranslationEnabled } from "../shared/subtitle-display";
 import { requestChromeTranslation } from "../shared/chrome-translator";
@@ -64,6 +65,7 @@ let positionPending = false;
 const translations = new Map<string, string>();
 const officialTranslations = new Map<string, string>();
 const playerNotice = new PlayerNotice();
+let playerVoice: PlayerVoiceControl | undefined;
 const aiCueIndexes = new Map<string, number>();
 let aiCredits = 0;
 let aiAvailable = false;
@@ -235,6 +237,15 @@ const learningPanel = new PageLearningPanel({
   },
   onSeek: (index) => seekTo(index),
   onShortcut: runPlaybackShortcut,
+  onVoiceState: (videoId, input) => {
+    const player = videoId && videoId === watchVideoId() && document.querySelector("#movie_player");
+    if (!player) {
+      playerVoice?.hide();
+      return;
+    }
+    playerVoice ??= new PlayerVoiceControl(() => learningPanel.endVoice());
+    playerVoice.show(player, input);
+  },
   onVoicePlayback: (videoId, play) => {
     const video = videoElement();
     if (!videoId || videoId !== watchVideoId() || !video ||
@@ -701,6 +712,7 @@ function stopIfExtensionDisconnected(error?: unknown): boolean {
   nativeCaptionStyle.remove();
   overlay.destroy();
   playerNotice.destroy();
+  playerVoice?.hide();
   learningPanel.destroy();
   unsubscribeUiLanguage?.();
   return true;
@@ -977,6 +989,7 @@ globalThis.speechSynthesis?.getVoices();
 unsubscribeUiLanguage = subscribeUiLanguage(() => {
   overlay.localize();
   playerNotice.localize();
+  playerVoice?.localize();
   autoPauseControl?.localize();
   learningPanel.localize();
   comments.localize();

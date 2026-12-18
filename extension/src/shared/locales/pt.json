@@ -446,5 +446,22 @@
   "说完了": "Terminei de falar",
   "麦克风输入": "Entrada do microfone",
   "麦克风 {0}": "Microfone {0}",
-  "无法切换麦克风": "Não foi possível trocar o microfone."
+  "无法切换麦克风": "Não foi possível trocar o microfone.",
+  "录制本次对话": "Gravar esta conversa",
+  "开始录音": "Começar a gravar",
+  "正在录音": "Gravando",
+  "下载录音": "Baixar gravação",
+  "无法保存语聊录音": "Não foi possível salvar a gravação",
+  "语聊录音": "Gravação da conversa",
+  "默认": "Padrão",
+  "已选麦克风不可用": "Microfone selecionado indisponível",
+  "测试麦克风": "Testar microfone",
+  "结束测试": "Parar teste",
+  "AI 音色": "Voz da IA",
+  "试听": "Ouvir amostra",
+  "停止试听": "Parar amostra",
+  "选择音色后可免费试听 Google Chirp 3 HD 的同名英文样音。": "Escolha uma voz para ouvir gratuitamente a amostra em inglês com o mesmo nome no Google Chirp 3 HD.",
+  "无法播放样音，请重试。": "Não foi possível reproduzir a amostra. Tente novamente.",
+  "录制语聊": "Gravar conversas",
+  "开启后，录音和文字会在挂断时自动保存到本机。设置从下一次语聊起生效。": "Ao ativar, o áudio e o texto são salvos neste dispositivo ao terminar a chamada. As configurações valem a partir da próxima conversa."
 }

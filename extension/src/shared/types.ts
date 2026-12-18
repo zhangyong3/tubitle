@@ -129,6 +129,7 @@ export type TranscriptPanelHostMessage =
   | { source: "tubitle-host"; type: "TRANSCRIPT_ACTIVE"; activeIndex: number; currentTimeMs: number; durationMs: number }
   | { source: "tubitle-host"; type: "PANEL_PLAYBACK"; playing: boolean }
   | { source: "tubitle-host"; type: "VOICE_PLAYBACK_PAUSED"; requestId: string; paused: boolean }
+  | { source: "tubitle-host"; type: "END_VOICE" }
   | { source: "tubitle-host"; type: "PANEL_HIDDEN" }
   | { source: "tubitle-host"; type: "TRANSCRIPT_TRANSLATION"; sentenceId: string; translation?: string; error?: string; aiTranslation?: boolean }
   | { source: "tubitle-host"; type: "STUDY_TRANSLATION"; owner: import("./learning-sync").LearningOwner; videoId: string; sentence: CaptionSentence; translation?: string; error?: string }
@@ -145,6 +146,7 @@ export type TranscriptPanelFrameMessage =
   | { source: "tubitle-panel"; type: "PLAYBACK_SHORTCUT"; shortcut: string }
   | { source: "tubitle-panel"; type: "PAUSE_FOR_VOICE"; videoId: string; requestId: string }
   | { source: "tubitle-panel"; type: "RESUME_AFTER_VOICE"; videoId: string }
+  | { source: "tubitle-panel"; type: "VOICE_PLAYER_STATE"; videoId: string; visible: boolean; input: number }
   | { source: "tubitle-panel"; type: "STUDY_CAPTION"; videoId: string; sentenceId: string }
   | { source: "tubitle-panel"; type: "PREFETCH_CAPTIONS"; indexes: number[] }
   | { source: "tubitle-panel"; type: "COLLAPSE_PANEL" };

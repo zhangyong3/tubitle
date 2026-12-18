@@ -173,6 +173,7 @@ export async function planConsume(params: {
   now?: Date;
 }): Promise<{
   consumedCredit: NewCredit;
+  debitSteps: (q: any) => AtomicStep[];
   steps: (q: any) => AtomicStep[];
 } | null> {
   const {
@@ -239,37 +240,38 @@ export async function planConsume(params: {
     metadata: metadata || '',
   };
 
+  const debitSteps = (q: any): AtomicStep[] => [
+    ...[params.grantId, params.bonusGrantId]
+      .filter(
+        (id): id is string =>
+          !!id && consumedItems.some((item) => item.creditId === id)
+      )
+      .map((id) =>
+        guard({
+          table: credit,
+          column: 'userId',
+          where: eq(credit.id, id),
+          require: and(
+            eq(credit.status, CreditStatus.ACTIVE),
+            gt(credit.expiresAt, params.now ?? new Date())
+          )!,
+          message: 'Insufficient credits',
+        })
+      ),
+    ...consumedItems.map((item) =>
+      q
+        .update(credit)
+        .set({
+          remainingCredits: sql`${credit.remainingCredits} - ${item.creditsConsumed}`,
+        })
+        .where(eq(credit.id, item.creditId))
+    ),
+    ...grantsStayNonNegative(consumedItems.map((i) => i.creditId)),
+  ];
   return {
     consumedCredit,
-    steps: (q) => [
-      ...[params.grantId, params.bonusGrantId]
-        .filter(
-          (id): id is string =>
-            !!id && consumedItems.some((item) => item.creditId === id)
-        )
-        .map((id) =>
-          guard({
-            table: credit,
-            column: 'userId',
-            where: eq(credit.id, id),
-            require: and(
-              eq(credit.status, CreditStatus.ACTIVE),
-              gt(credit.expiresAt, params.now ?? new Date())
-            )!,
-            message: 'Insufficient credits',
-          })
-        ),
-      ...consumedItems.map((item) =>
-        q
-          .update(credit)
-          .set({
-            remainingCredits: sql`${credit.remainingCredits} - ${item.creditsConsumed}`,
-          })
-          .where(eq(credit.id, item.creditId))
-      ),
-      ...grantsStayNonNegative(consumedItems.map((i) => i.creditId)),
-      q.insert(credit).values(consumedCredit),
-    ],
+    debitSteps,
+    steps: (q) => [...debitSteps(q), q.insert(credit).values(consumedCredit)],
   };
 }
 

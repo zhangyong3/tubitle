@@ -16,6 +16,7 @@ export class VoiceMeter {
   private closed = false;
   private deadline?: number;
   private paidUntil = 0;
+  private endedAt?: number;
   private timer?: ReturnType<typeof setTimeout>;
 
   constructor(
@@ -31,11 +32,22 @@ export class VoiceMeter {
     return this.deadline !== undefined && !this.closed;
   }
 
+  get elapsedMs(): number | undefined {
+    if (this.deadline === undefined) return undefined;
+    const startedAt = this.deadline - VOICE_LIMIT_MS;
+    return Math.max(
+      0,
+      Math.min(this.endedAt ?? this.now(), this.deadline, this.paidUntil) -
+        startedAt
+    );
+  }
+
   start(): Promise<void> {
     return this.slice || this.closed ? Promise.resolve() : this.advance();
   }
 
   close(): void {
+    this.endedAt ??= this.now();
     this.closed = true;
     clearTimeout(this.timer);
   }
@@ -63,13 +75,15 @@ export class VoiceMeter {
         return;
       }
       this.deadline ??= now + VOICE_LIMIT_MS;
-      this.paidUntil = this.deadline - VOICE_LIMIT_MS + slice * VOICE_CREDIT_MS;
-      if (now >= this.paidUntil) {
+      const paidUntil =
+        this.deadline - VOICE_LIMIT_MS + slice * VOICE_CREDIT_MS;
+      if (now >= paidUntil) {
         await this.events.refund(slice);
         this.close();
         this.events.failed(new Error('Voice credit authorization timed out'));
         return;
       }
+      this.paidUntil = paidUntil;
       this.timer = setTimeout(() => void this.advance(), this.paidUntil - now);
       this.events.active(this.deadline - now, slice === 1);
     } catch (error) {

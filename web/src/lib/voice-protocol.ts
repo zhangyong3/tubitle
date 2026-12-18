@@ -2,7 +2,14 @@ export const VOICE_CREDITS_PER_MINUTE = 10;
 export const VOICE_LIMIT_MS = 15 * 60_000;
 export const VOICE_CREDIT_MS = 60_000 / VOICE_CREDITS_PER_MINUTE;
 export const VOICE_LANGUAGES = ['auto', 'zh', 'en', 'source'] as const;
-export type VoiceLanguage = (typeof VOICE_LANGUAGES)[number];
+export const VOICE_NAMES = [
+  'Kore',
+  'Aoede',
+  'Puck',
+  'Charon',
+  'Zephyr',
+] as const;
+export type VoiceName = (typeof VOICE_NAMES)[number];
 
 export interface VoiceReference {
   videoId: string;
@@ -19,7 +26,7 @@ export type VoiceFailure =
   | 'INSUFFICIENT_CREDITS'
   | 'VOICE_UNAVAILABLE'
   | 'VOICE_FAILED';
-export type VoiceEnd = VoiceFailure | 'TIME_LIMIT';
+export type VoiceEnd = VoiceFailure | 'TIME_LIMIT' | 'USER_REQUESTED_END';
 
 export interface VoiceTicket {
   ticket: string;

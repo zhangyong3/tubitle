@@ -8,14 +8,28 @@ it("waits before streaming, handles barge-in, and releases recording on disconne
   const stream = { getTracks: () => [track], getAudioTracks: () => [track] };
   const alternate = { enabled: true, stop: vi.fn(), addEventListener: vi.fn(), label: "USB microphone", getSettings: () => ({ deviceId: "usb" }) };
   const alternateStream = { getTracks: () => [alternate], getAudioTracks: () => [alternate] };
-  const playback = { connect: vi.fn(), start: vi.fn(), stop: vi.fn(), disconnect: vi.fn() };
+  const playback = { connect: vi.fn(), start: vi.fn(), stop: vi.fn(), disconnect: vi.fn(), onended: () => {} };
+  const recordingTrack = { stop: vi.fn() };
+  const recordingDestination = { stream: { getTracks: () => [recordingTrack] } };
+  const micConnect = vi.fn();
+  class Recorder extends EventTarget {
+    state = "inactive";
+    mimeType = "audio/webm;codecs=opus";
+    start() { this.state = "recording"; }
+    stop() {
+      this.state = "inactive";
+      this.dispatchEvent(Object.assign(new Event("dataavailable"), { data: new Blob(["recording"]) }));
+      this.dispatchEvent(new Event("stop"));
+    }
+  }
   const audio = {
     currentTime: 0,
     sampleRate: 16_000,
     resume: vi.fn().mockResolvedValue(undefined),
     close: vi.fn().mockResolvedValue(undefined),
     audioWorklet: { addModule: vi.fn().mockResolvedValue(undefined) },
-    createMediaStreamSource: () => ({ connect: vi.fn(), disconnect: vi.fn() }),
+    createMediaStreamSource: () => ({ connect: micConnect, disconnect: vi.fn() }),
+    createMediaStreamDestination: vi.fn(() => recordingDestination),
     createBuffer: () => ({ duration: 0.01, getChannelData: () => new Float32Array(1) }),
     createBufferSource: () => playback
   };
@@ -36,20 +50,29 @@ it("waits before streaming, handles barge-in, and releases recording on disconne
   const getUserMedia = vi.fn().mockResolvedValueOnce(stream).mockResolvedValueOnce(alternateStream);
   vi.stubGlobal("navigator", { mediaDevices: { getUserMedia } });
   vi.stubGlobal("AudioContext", vi.fn(function () { return audio; }));
+  vi.stubGlobal("MediaRecorder", Recorder);
   vi.stubGlobal("AudioWorkletNode", vi.fn(function () { return { port, connect: vi.fn(), disconnect: vi.fn() }; }));
   vi.stubGlobal("WebSocket", Object.assign(vi.fn(function () { return socket; }), { OPEN: 1 }));
   const getToken = vi.fn().mockResolvedValue({ ok: true, data: { ticket: "signed-ticket", balance: 10 } });
-  vi.stubGlobal("chrome", { runtime: { sendMessage: getToken, getURL: (path: string) => path } });
+  let savedDevice = "";
+  let record: boolean | undefined;
+  let voice: string | undefined;
+  vi.stubGlobal("chrome", {
+    runtime: { sendMessage: getToken, getURL: (path: string) => path },
+    storage: { local: {
+      get: vi.fn(async () => ({ voiceMicrophoneDeviceId: savedDevice, voiceRecordByDefault: record, voiceReplyName: voice }))
+    } }
+  });
 
-  const events = { ready: vi.fn(), active: vi.fn(), disconnected: vi.fn(), speaking: vi.fn(), transcript: vi.fn(), input: vi.fn(), microphones: vi.fn() };
+  const events = { ready: vi.fn(), active: vi.fn(), disconnected: vi.fn(), speaking: vi.fn(), transcript: vi.fn(), input: vi.fn(), ended: vi.fn(), recording: vi.fn(), recorded: vi.fn() };
   const session = new GeminiLiveSession(events);
   const receive = (message: object) => socket.onmessage({ data: JSON.stringify(message) });
   const audioFrame = () => port.onmessage({ data: new ArrayBuffer(2) });
   const video = { videoId: "abcdefghijk", title: "Example", subtitles: [], partialTranscript: false };
-  await session.connect(video, "auto");
+  await session.connect(video);
   expect(getToken).toHaveBeenCalledWith({ type: "VOICE_TICKET" });
   socket.onopen();
-  expect(JSON.parse(socket.send.mock.calls[0]![0])).toEqual({ ticket: "signed-ticket", video, language: "auto" });
+  expect(JSON.parse(socket.send.mock.calls[0]![0])).toEqual({ ticket: "signed-ticket", video });
   receive({ setupComplete: {} });
   expect(events.ready).toHaveBeenCalledOnce();
   expect(track.enabled).toBe(false);
@@ -63,8 +86,11 @@ it("waits before streaming, handles barge-in, and releases recording on disconne
   expect(JSON.parse(socket.send.mock.calls[1]![0])).toEqual({ start: true });
   audioFrame();
   expect(socket.send).toHaveBeenCalledTimes(2);
+  expect(audio.createMediaStreamDestination).not.toHaveBeenCalled();
   receive({ active: { remainingMs: 900_000 } });
   expect(events.active).toHaveBeenCalledWith(900_000);
+  expect(events.recording).toHaveBeenCalledWith(true);
+  expect(micConnect).toHaveBeenCalledWith(recordingDestination);
   audioFrame();
   expect(track.enabled).toBe(true);
   expect(JSON.parse(socket.send.mock.calls[2]![0])).toEqual({ audio: "AAA=" });
@@ -85,6 +111,7 @@ it("waits before streaming, handles barge-in, and releases recording on disconne
   } });
   expect(events.transcript.mock.calls).toEqual([["user", "Hello", true], ["assistant", "Hi", true]]);
   expect(playback.start).toHaveBeenCalledOnce();
+  expect(playback.connect).toHaveBeenCalledWith(recordingDestination);
   receive({ serverContent: { interrupted: true } });
   expect(playback.stop).toHaveBeenCalledOnce();
 
@@ -94,18 +121,55 @@ it("waits before streaming, handles barge-in, and releases recording on disconne
   audioFrame();
   expect(socket.send).toHaveBeenCalledTimes(sent.length + 1);
 
-  await session.switchMicrophone("usb");
+  session.setMuted(false);
+  expect(track.enabled).toBe(true);
+  receive({ serverContent: { modelTurn: { parts: [{ inlineData: { data: "AAA=", mimeType: "audio/pcm" } }] } } });
+  receive({ ended: "USER_REQUESTED_END" });
+  socket.onclose();
+  expect(events.disconnected).not.toHaveBeenCalled();
+  expect(events.ended).not.toHaveBeenCalled();
+  playback.onended();
+  expect(events.ended).toHaveBeenCalledOnce();
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(events.recorded).toHaveBeenCalledWith(expect.objectContaining({ type: "audio/webm;codecs=opus" }));
+  expect(recordingTrack.stop).toHaveBeenCalledOnce();
+  expect(track.stop).toHaveBeenCalledOnce();
+  expect(audio.close).toHaveBeenCalledOnce();
+
+  savedDevice = "usb";
+  voice = "Kore";
+  record = false;
+  getUserMedia.mockResolvedValueOnce(alternateStream);
+  const next = new GeminiLiveSession(events);
+  await next.connect(video);
   expect(getUserMedia).toHaveBeenLastCalledWith(expect.objectContaining({
     audio: expect.objectContaining({ deviceId: { exact: "usb" } })
   }));
-  expect(events.microphones).toHaveBeenLastCalledWith([{ id: "usb", label: "USB microphone" }], "usb");
-  expect(track.stop).toHaveBeenCalledOnce();
-  expect(alternate.enabled).toBe(false);
-  session.setMuted(false);
-  expect(alternate.enabled).toBe(true);
-  socket.onclose();
-  expect(events.disconnected).toHaveBeenCalledOnce();
-  expect(track.stop).toHaveBeenCalledOnce();
-  expect(alternate.stop).toHaveBeenCalledOnce();
-  expect(audio.close).toHaveBeenCalledOnce();
+  socket.onopen();
+  expect(JSON.parse(socket.send.mock.lastCall![0])).toEqual({ ticket: "signed-ticket", video, voice: "Kore" });
+  receive({ setupComplete: {} });
+  next.startCapture();
+  audioFrame();
+  receive({ active: { remainingMs: 900_000 } });
+  expect(audio.createMediaStreamDestination).toHaveBeenCalledOnce();
+  next.close();
+
+  const builtIn = { ...alternate, stop: vi.fn(), label: "MacBook Microphone", getSettings: () => ({ deviceId: "internal" }) };
+  const builtInStream = { getTracks: () => [builtIn], getAudioTracks: () => [builtIn] };
+  savedDevice = "";
+  vi.stubGlobal("navigator", { mediaDevices: {
+    getUserMedia,
+    enumerateDevices: vi.fn().mockResolvedValue([
+      { kind: "audioinput", deviceId: "usb", label: "USB microphone" },
+      { kind: "audioinput", deviceId: "internal", label: "MacBook Microphone" }
+    ])
+  } });
+  getUserMedia.mockResolvedValueOnce(alternateStream).mockResolvedValueOnce(builtInStream);
+  const first = new GeminiLiveSession(events);
+  await first.connect(video);
+  expect(getUserMedia).toHaveBeenLastCalledWith(expect.objectContaining({
+    audio: expect.objectContaining({ deviceId: { exact: "internal" } })
+  }));
+  first.close();
 });

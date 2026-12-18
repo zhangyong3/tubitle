@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { GeminiLiveSession, type MicrophoneDevice } from "./gemini-live-session";
+import { GeminiLiveSession } from "./gemini-live-session";
 import { t } from "./shared/i18n";
+import { downloadVoiceRecording, VoiceMessage } from "./voice-history";
 import { loadVoiceTranscripts, saveVoiceTranscript, type SavedVoiceTranscript, type VoiceLine } from "./shared/voice-transcripts";
 import type { TranscriptPanelFrameMessage, TranscriptPanelHostMessage, TranscriptPanelSnapshot } from "./shared/types";
 import { voiceReference } from "./shared/voice-context";
 import { TUBITLE_SITE_URL } from "./shared/learning-sync";
-import { VOICE_CREDITS_PER_MINUTE, VOICE_LIMIT_MS, type VoiceLanguage } from "../../web/src/lib/voice-protocol";
 
 type Phase = "idle" | "connecting" | "live" | "ended" | "error";
 
@@ -21,24 +21,23 @@ export function VoicePanel({ snapshot, sentenceRequest, onSentenceRequestHandled
   const [phase, setPhase] = useState<Phase>("idle");
   const [deadline, setDeadline] = useState<number>();
   const [remainingSeconds, setRemainingSeconds] = useState(0);
-  const [language, setLanguage] = useState<VoiceLanguage>("auto");
   const [focusId, setFocusId] = useState<string | null | undefined>(
     sentenceRequest?.videoId === snapshot?.videoId ? sentenceRequest?.id : undefined
   );
   const [lines, setLines] = useState<VoiceLine[]>([]);
   const [saved, setSaved] = useState<SavedVoiceTranscript[]>([]);
-  const [draft, setDraft] = useState<{ id: string; startedAt: number }>();
+  const [draft, setDraft] = useState<SavedVoiceTranscript>();
+  const recordedDraft = useRef<string | undefined>(undefined);
   const [storageStatus, setStorageStatus] = useState("");
   const [saving, setSaving] = useState(false);
+  const [recording, setRecording] = useState(false);
+  const [recordingError, setRecordingError] = useState(false);
+  const [recordingFile, setRecordingFile] = useState<SavedVoiceTranscript>();
   const [error, setError] = useState("");
   const [paused, setPaused] = useState(false);
   const [muted, setMuted] = useState(false);
   const [speaking, setSpeaking] = useState(false);
   const [inputLevel, setInputLevel] = useState(0);
-  const [microphones, setMicrophones] = useState<MicrophoneDevice[]>([]);
-  const [microphoneId, setMicrophoneId] = useState("");
-  const [switchingMicrophone, setSwitchingMicrophone] = useState(false);
-  const [microphoneError, setMicrophoneError] = useState("");
   const [inputTranscribed, setInputTranscribed] = useState(false);
   const sessionRef = useRef<GeminiLiveSession | undefined>(undefined);
   const liveSession = useRef<GeminiLiveSession | undefined>(undefined);
@@ -49,6 +48,14 @@ export function VoicePanel({ snapshot, sentenceRequest, onSentenceRequestHandled
   const savedDraft = saved.find(({ id }) => id === draft?.id);
   const canSave = Boolean(draft && lines.length && savedDraft?.lines !== lines);
 
+  useEffect(() => {
+    if (!videoId) return;
+    postToHost({ source: "tubitle-panel", type: "VOICE_PLAYER_STATE", videoId, visible: busy, input: busy && !muted ? inputLevel : 0 });
+  }, [videoId, busy, muted, inputLevel, postToHost]);
+
+  useEffect(() => () => {
+    if (videoId) postToHost({ source: "tubitle-panel", type: "VOICE_PLAYER_STATE", videoId, visible: false, input: 0 });
+  }, [videoId, postToHost]);
 
   useEffect(() => {
     if (deadline === undefined) return;
@@ -119,7 +126,7 @@ export function VoicePanel({ snapshot, sentenceRequest, onSentenceRequestHandled
           setError("无法暂停当前视频");
           setPhase("error");
         }
-      } else if (message.type === "PANEL_HIDDEN" || (message.type === "PANEL_PLAYBACK" && message.playing && liveSession.current === session)) {
+      } else if (message.type === "END_VOICE" || message.type === "PANEL_HIDDEN" || (message.type === "PANEL_PLAYBACK" && message.playing && liveSession.current === session)) {
         stop();
       }
     }
@@ -133,19 +140,20 @@ export function VoicePanel({ snapshot, sentenceRequest, onSentenceRequestHandled
   }, []);
 
   function start(sentenceId: string | undefined) {
-    if (!snapshot?.videoId || sessionRef.current) return;
+    if (!snapshot?.videoId || sessionRef.current || recording) return;
     const videoId = snapshot.videoId;
     setFocusId(sentenceId ?? null);
     setError("");
     setStorageStatus("");
-    if (phase !== "error" || !draft) {
-      setLines([]);
-      setDraft({ id: crypto.randomUUID(), startedAt: Date.now() });
-    }
+    const chat = phase === "error" && draft && recordedDraft.current !== draft.id
+      ? { ...draft, lines }
+      : { id: crypto.randomUUID(), videoId, videoTitle: snapshot.videoTitle, startedAt: Date.now(), lines: [] };
+    setDraft(chat);
+    setLines(chat.lines);
     setSpeaking(false);
     setMuted(false);
     setInputLevel(0);
-    setMicrophoneError("");
+    setRecordingError(false);
     setInputTranscribed(false);
     setPhase("connecting");
     const session = new GeminiLiveSession({
@@ -171,36 +179,40 @@ export function VoicePanel({ snapshot, sentenceRequest, onSentenceRequestHandled
         setError(message);
         setPhase("error");
       },
+      ended: stop,
+      recording: (active) => {
+        if (active) recordedDraft.current = chat.id;
+        setRecording(active);
+      },
+      recorded: async (blob) => {
+        setRecording(false);
+        if (!blob) {
+          setRecordingError(true);
+          return;
+        }
+        const record = { ...chat, recording: blob };
+        setRecordingFile(record);
+        try {
+          const savedRecord = await saveVoiceTranscript(record);
+          setSaved((current) => [...current.filter(({ id }) => id !== savedRecord.id), savedRecord].sort((a, b) => a.startedAt - b.startedAt));
+          setStorageStatus("对话已保存到本机");
+        } catch {
+          setRecordingError(true);
+        }
+      },
       speaking: setSpeaking,
       input: setInputLevel,
-      microphones: (devices, activeId) => {
-        setMicrophones(devices);
-        setMicrophoneId(activeId);
-      },
       transcript: (speaker, text, newLine) => {
         if (speaker === "user") setInputTranscribed(true);
-        setLines((current) => {
-          let index = newLine ? -1 : current.length - 1;
-          while (index >= 0 && current[index]?.speaker !== speaker) index--;
-          if (index < 0) return [...current, { speaker, text }];
-          return current.map((line, i) => i === index ? { speaker, text: line.text + text } : line);
-        });
+        let index = newLine ? -1 : chat.lines.length - 1;
+        while (index >= 0 && chat.lines[index]?.speaker !== speaker) index--;
+        chat.lines = index < 0 ? [...chat.lines, { speaker, text }]
+          : chat.lines.map((line, i) => i === index ? { speaker, text: line.text + text } : line);
+        setLines(chat.lines);
       }
     });
     sessionRef.current = session;
-    void session.connect(voiceReference(snapshot, sentenceId), language);
-  }
-
-  async function switchMicrophone(deviceId: string) {
-    setSwitchingMicrophone(true);
-    setMicrophoneError("");
-    try {
-      await sessionRef.current?.switchMicrophone(deviceId);
-    } catch {
-      setMicrophoneError("无法切换麦克风");
-    } finally {
-      setSwitchingMicrophone(false);
-    }
+    void session.connect(voiceReference(snapshot, sentenceId));
   }
 
   function openSettings() {
@@ -213,8 +225,8 @@ export function VoicePanel({ snapshot, sentenceRequest, onSentenceRequestHandled
     setSaving(true);
     setStorageStatus("");
     try {
-      await saveVoiceTranscript(record);
-      setSaved((current) => [...current.filter(({ id }) => id !== record.id), record].sort((a, b) => a.startedAt - b.startedAt));
+      const savedRecord = await saveVoiceTranscript(recordingFile?.id === record.id ? { ...record, recording: recordingFile.recording } : record);
+      setSaved((current) => [...current.filter(({ id }) => id !== savedRecord.id), savedRecord].sort((a, b) => a.startedAt - b.startedAt));
       setStorageStatus("对话已保存到本机");
     } catch {
       setStorageStatus("无法保存对话，请重试");
@@ -234,7 +246,7 @@ export function VoicePanel({ snapshot, sentenceRequest, onSentenceRequestHandled
   return <main className="voice-page" id="voice-panel" role="tabpanel" aria-labelledby="voice-tab">
     <div className="voice-heading">
       <h1 dir="auto">{snapshot?.videoTitle || t("AI 语聊")}</h1>
-      <button type="button" disabled={!videoId || phase === "connecting"} onClick={discussVideo}>{t("聊整个视频")}</button>
+      <button type="button" disabled={!videoId || phase === "connecting" || (!busy && recording)} onClick={discussVideo}>{t("聊整个视频")}</button>
     </div>
     <div className="voice-log" ref={log}>
       {saved.filter(({ id }) => id !== draft?.id).map((record) => <section key={record.id}>
@@ -247,15 +259,6 @@ export function VoicePanel({ snapshot, sentenceRequest, onSentenceRequestHandled
     </div>
     <footer className="voice-controls">
       {error && <p className="voice-error" role="alert">{t(error)}</p>}
-      {phase === "live" && microphones.length > 0 && <div className="voice-row voice-input">
-        <label>{t("麦克风输入")} <select value={microphoneId} disabled={switchingMicrophone}
-          onChange={(event) => void switchMicrophone(event.target.value)}>
-          {microphones.map((device, index) => <option key={device.id} value={device.id}>
-            {device.label || t("麦克风 {0}", index + 1)}
-          </option>)}
-        </select></label>
-        {microphoneError && <span role="alert">{t(microphoneError)}</span>}
-      </div>}
       {phase === "live" && !muted && <div className="voice-row voice-input">
         <meter min={0} max={1} value={inputLevel} aria-label={t("麦克风音量")} />
         <span>{inputLevel > 0 ? t("本机检测到声音") : t("本机未检测到声音")}</span>
@@ -277,33 +280,20 @@ export function VoicePanel({ snapshot, sentenceRequest, onSentenceRequestHandled
         </>}
         {!busy && <>
           {paused && <button type="button" onClick={onResume}>{t("继续播放")}</button>}
-          <button className="voice-primary" type="button" disabled={!snapshot?.videoId} onClick={() => start(focusId === undefined ? snapshot?.sentences[snapshot.activeIndex]?.id : focusId ?? undefined)}>{actionLabel}</button>
+          <button className="voice-primary" type="button" disabled={!snapshot?.videoId || recording} onClick={() => start(focusId === undefined ? snapshot?.sentences[snapshot.activeIndex]?.id : focusId ?? undefined)}>{actionLabel}</button>
           {error.includes("麦克风") && <button type="button" onClick={openSettings}>{t("授权麦克风")}</button>}
           {error === "请先登录 Tubitle 后使用语聊" && <button type="button" onClick={() => void chrome.tabs.create({ url: TUBITLE_SITE_URL + "/sign-in" })}>{t("登录")}</button>}
           {error === "AI 语聊仅限 Pro 会员" && <button type="button" onClick={() => void chrome.tabs.create({ url: TUBITLE_SITE_URL + "/pricing" })}>{t("查看 / 升级套餐")}</button>}
         </>}
-        <label className="voice-language">{t("回复语言")} <select value={language} disabled={phase === "connecting"} onChange={(event) => {
-          const next = event.target.value as VoiceLanguage;
-          setLanguage(next);
-          sessionRef.current?.setLanguage(next);
-        }}>
-          <option value="auto">{t("自动")}</option>
-          <option value="source">{t("视频原语言")}</option>
-          <option value="zh">中文</option>
-          <option value="en">English</option>
-        </select></label>
         {lines.length > 0 && <button type="button" disabled={!canSave || saving} onClick={() => void save()}>{t("保存对话")}</button>}
+      </div>
+      <div className="voice-row voice-input">
+        {recording && <span role="status">{t("正在录音")}</span>}
+        {!busy && recordingFile && <button type="button" onClick={() => downloadVoiceRecording(recordingFile)}>{t("下载录音")}</button>}
+        {recordingError && <span role="alert">{t("无法保存语聊录音")}</span>}
       </div>
       {storageStatus && <p role="status">{t(storageStatus)}</p>}
       {phase === "ended" && <p role="status">{t("对话已结束，麦克风已关闭")}</p>}
-      {phase === "idle" && <p>{t("Pro 专享 · {0} 积分/分钟 · 单次最多 {1} 分钟", VOICE_CREDITS_PER_MINUTE, VOICE_LIMIT_MS / 60_000)}</p>}
-      {phase === "idle" && <p>{t("开始语聊时视频会暂停。麦克风音频、视频标题和相关字幕将发送给 Gemini。")}</p>}
     </footer>
   </main>;
-}
-
-function VoiceMessage({ line }: { line: VoiceLine }) {
-  return <div className="voice-line">
-    <span>{line.speaker === "user" ? t("你") : "AI"}</span><p dir="auto">{line.text}</p>
-  </div>;
 }

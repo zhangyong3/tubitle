@@ -1,6 +1,10 @@
 import { sendMessage } from "./shared/messaging";
 import { TUBITLE_SITE_URL } from "./shared/learning-sync";
-import type { VoiceEnd, VoiceLanguage, VoiceReference, VoiceTicket } from "../../web/src/lib/voice-protocol";
+import { getVoicePreferences } from "./shared/voice-preferences";
+import { VoiceRecording } from "./voice-recording";
+import type { VoiceEnd, VoiceReference, VoiceTicket } from "../../web/src/lib/voice-protocol";
+
+const BUILT_IN_MICROPHONE = /built[ -]?in|integrated|internal|macbook|内[置建]|內[置建]|内蔵|내장|intégré|integrad[oa]|integriert|встроен/i;
 
 type Speaker = "user" | "assistant";
 type LiveMessage = {
@@ -16,18 +20,15 @@ type LiveMessage = {
   };
 };
 
-export interface MicrophoneDevice {
-  id: string;
-  label: string;
-}
-
 interface SessionEvents {
   ready: () => void;
   active: (remainingMs: number) => void;
   disconnected: (error: string) => void;
+  ended?: () => void;
+  recording?: (active: boolean) => void;
+  recorded?: (blob: Blob | undefined) => void;
   speaking: (active: boolean) => void;
   input: (level: number) => void;
-  microphones: (devices: MicrophoneDevice[], activeId: string) => void;
   transcript: (speaker: Speaker, text: string, newLine: boolean) => void;
 }
 
@@ -40,6 +41,9 @@ export class GeminiLiveSession {
   private timer?: ReturnType<typeof setTimeout>;
   private captureTimer?: ReturnType<typeof setTimeout>;
   private closed = false;
+  private finishing = false;
+  private recordOnConnect = false;
+  private recording?: VoiceRecording;
   private ready = false;
   private priming = false;
   private capturing = false;
@@ -56,7 +60,7 @@ export class GeminiLiveSession {
 
   constructor(private readonly events: SessionEvents) {}
 
-  async connect(video: VoiceReference, language: VoiceLanguage): Promise<void> {
+  async connect(video: VoiceReference): Promise<void> {
     try {
       if (!navigator.mediaDevices?.getUserMedia) throw new Error("当前页面无法访问麦克风");
       const audio = new AudioContext();
@@ -67,7 +71,10 @@ export class GeminiLiveSession {
       let admission = await sendMessage<VoiceTicket>({ type: "VOICE_TICKET" });
       const issuedAt = Date.now();
       if (this.closed) return;
-      const stream = await this.requestMicrophone();
+      const preferences = await getVoicePreferences();
+      this.recordOnConnect = preferences.record;
+      if (this.closed) return;
+      const stream = await this.openPreferredMicrophone(preferences.microphone);
       if (this.closed) {
         stream.getTracks().forEach((track) => track.stop());
         return;
@@ -106,7 +113,7 @@ export class GeminiLiveSession {
       const socket = new WebSocket(url);
       this.socket = socket;
       socket.binaryType = "arraybuffer";
-      socket.onopen = () => this.send({ ticket, video, language });
+      socket.onopen = () => this.send({ ticket, video, ...(preferences.voice ? { voice: preferences.voice } : {}) });
       socket.onmessage = ({ data }: MessageEvent<string | ArrayBuffer>) => {
         try {
           this.receive(JSON.parse(typeof data === "string" ? data : new TextDecoder().decode(data)) as LiveMessage);
@@ -115,7 +122,9 @@ export class GeminiLiveSession {
         }
       };
       socket.onerror = () => this.fail("Gemini 语聊连接失败");
-      socket.onclose = () => this.fail(this.ready ? "Gemini 语聊已断开" : "语聊暂不可用，请稍后重试");
+      socket.onclose = () => {
+        if (!this.finishing) this.fail(this.ready ? "Gemini 语聊已断开" : "语聊暂不可用，请稍后重试");
+      };
       this.timer = setTimeout(() => this.fail("Gemini 语聊连接超时"), 18_000);
     } catch (error) {
       const name = error instanceof Error ? error.name : "";
@@ -165,11 +174,6 @@ export class GeminiLiveSession {
     this.send({ audioStreamEnd: true });
   }
 
-  setLanguage(language: VoiceLanguage): void {
-    this.interrupt();
-    this.send({ language });
-  }
-
   focusOn(sentence?: string): void {
     this.interrupt();
     this.send({ focus: sentence?.slice(0, 1600) ?? null });
@@ -178,6 +182,22 @@ export class GeminiLiveSession {
   interrupt(): void {
     this.discardAudio = this.responseActive;
     this.stopPlayback();
+    if (this.finishing) this.finishFromModel();
+  }
+
+  private startRecording(): void {
+    if (!this.audio || this.recording) return;
+    try {
+      const recording = new VoiceRecording(this.audio);
+      this.recording = recording;
+      if (this.microphone) recording.add(this.microphone);
+      for (const source of this.playback) recording.add(source);
+      this.events.recording?.(true);
+    } catch {
+      void this.recording?.stop();
+      this.recording = undefined;
+      this.events.recorded?.(undefined);
+    }
   }
 
   close(): void {
@@ -191,7 +211,16 @@ export class GeminiLiveSession {
     this.capture?.disconnect();
     this.stream?.getTracks().forEach((track) => track.stop());
     this.socket?.close();
-    void this.audio?.close().catch(() => undefined);
+    const closeAudio = () => void this.audio?.close().catch(() => undefined);
+    if (this.recording) {
+      void this.recording.stop().then((blob) => this.events.recorded?.(blob)).finally(closeAudio);
+    } else closeAudio();
+  }
+
+  private finishFromModel(): void {
+    if (this.closed) return;
+    this.close();
+    this.events.ended?.();
   }
 
   private fail(error: string): void {
@@ -204,32 +233,29 @@ export class GeminiLiveSession {
     if (!this.closed && this.socket?.readyState === WebSocket.OPEN) this.socket.send(JSON.stringify(message));
   }
 
-  async switchMicrophone(deviceId: string): Promise<void> {
-    const audio = this.audio;
-    const capture = this.capture;
-    if (!audio || !capture || !this.capturing || this.closed) return;
-    const next = await this.requestMicrophone(deviceId);
-    if (this.closed) {
-      next.getTracks().forEach((track) => track.stop());
-      return;
+  private async openPreferredMicrophone(saved: string): Promise<MediaStream> {
+    if (saved) {
+      try {
+        return await this.requestMicrophone(saved);
+      } catch (error) {
+        if (!(error instanceof DOMException) || !["OverconstrainedError", "NotFoundError", "NotReadableError"].includes(error.name)) throw error;
+      }
     }
-    let source: MediaStreamAudioSourceNode | undefined;
+    // Device labels can be blank until microphone access is granted.
+    const fallback = await this.requestMicrophone();
+    const devices = await navigator.mediaDevices.enumerateDevices?.().catch(() => []);
+    if (this.closed) return fallback;
+    const inputs = devices?.filter(({ kind, deviceId }) => kind === "audioinput" && deviceId && deviceId !== "default");
+    const builtIn = inputs?.find(({ label }) => BUILT_IN_MICROPHONE.test(label));
+    if (!builtIn || fallback.getAudioTracks().some((track) =>
+      track.getSettings().deviceId === builtIn.deviceId || track.label === builtIn.label
+    )) return fallback;
     try {
-      if (!this.muted) source = audio.createMediaStreamSource(next);
-    } catch (error) {
-      next.getTracks().forEach((track) => track.stop());
-      throw error;
-    }
-    this.finishSpeech();
-    this.setInputLevel(0);
-    const previous = this.stream;
-    this.disconnectMicrophone();
-    this.useMicrophone(next, !this.muted);
-    previous?.getTracks().forEach((track) => track.stop());
-    capture.port.postMessage("reset");
-    if (source) {
-      this.microphone = source;
-      source.connect(capture);
+      const preferred = await this.requestMicrophone(builtIn.deviceId);
+      fallback.getTracks().forEach((track) => track.stop());
+      return preferred;
+    } catch {
+      return fallback;
     }
   }
 
@@ -246,31 +272,13 @@ export class GeminiLiveSession {
     });
   }
 
-  private useMicrophone(stream: MediaStream, enabled = false): void {
+  private useMicrophone(stream: MediaStream): void {
     this.stream = stream;
-    const tracks = stream.getAudioTracks();
-    for (const track of tracks) {
-      track.enabled = enabled;
+    for (const track of stream.getAudioTracks()) {
+      track.enabled = false;
       track.addEventListener("ended", () => {
         if (this.stream === stream) this.fail("麦克风已断开");
       });
-    }
-    const track = tracks[0];
-    const id = track?.getSettings?.().deviceId ?? "";
-    const current = { id, label: track?.label ?? "" };
-    const devices = navigator.mediaDevices.enumerateDevices?.();
-    if (devices) {
-      void devices.then((values) => {
-        if (this.closed || this.stream !== stream) return;
-        const microphones = values.filter(({ kind, deviceId }) => kind === "audioinput" && deviceId)
-          .map(({ deviceId, label }) => ({ id: deviceId, label }));
-        if (!microphones.some((entry) => entry.id === id)) microphones.unshift(current);
-        this.events.microphones(microphones, id);
-      }).catch(() => {
-        if (!this.closed && this.stream === stream) this.events.microphones([current], id);
-      });
-    } else {
-      this.events.microphones([current], id);
     }
   }
 
@@ -280,6 +288,7 @@ export class GeminiLiveSession {
     this.capture.port.postMessage("reset");
     this.microphone = this.audio.createMediaStreamSource(this.stream);
     this.microphone.connect(this.capture);
+    this.recording?.add(this.microphone);
   }
 
   private disconnectMicrophone(): void {
@@ -330,10 +339,23 @@ export class GeminiLiveSession {
       clearTimeout(this.timer);
       this.capturing = true;
       this.setMuted(false);
+      if (this.recordOnConnect) this.startRecording();
       this.events.active(message.active.remainingMs);
     }
+    if (message.ended === "USER_REQUESTED_END") {
+      this.finishing = true;
+      this.capturing = false;
+      clearTimeout(this.captureTimer);
+      this.disconnectMicrophone();
+      const stream = this.stream;
+      this.stream = undefined;
+      stream?.getTracks().forEach((track) => track.stop());
+      if (!this.playback.size) this.finishFromModel();
+      else this.timer = setTimeout(() => this.finishFromModel(), 8000);
+      return;
+    }
     if (message.ended) {
-      const reasons: Record<VoiceEnd, string> = {
+      const reasons: Record<Exclude<VoiceEnd, "USER_REQUESTED_END">, string> = {
         LOGIN_REQUIRED: "请先登录 Tubitle 后使用语聊",
         PRO_REQUIRED: "AI 语聊仅限 Pro 会员",
         INSUFFICIENT_CREDITS: "积分不足，语聊已停止",
@@ -382,13 +404,17 @@ export class GeminiLiveSession {
     const source = audio.createBufferSource();
     source.buffer = buffer;
     source.connect(audio.destination);
+    this.recording?.add(source);
     const start = Math.max(this.nextPlayback, audio.currentTime + 0.035);
     this.nextPlayback = start + buffer.duration;
     if (!this.playback.size) this.events.speaking(true);
     this.playback.add(source);
     source.onended = () => {
       source.disconnect();
-      if (this.playback.delete(source) && !this.playback.size && !this.closed) this.events.speaking(false);
+      if (this.playback.delete(source) && !this.playback.size && !this.closed) {
+        if (this.finishing) this.finishFromModel();
+        else this.events.speaking(false);
+      }
     };
     source.start(start);
   }
