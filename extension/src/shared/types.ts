@@ -112,7 +112,7 @@ export interface TranscriptPanelSnapshot {
   error?: string;
 }
 
-export type TranscriptPanelTab = "subtitles" | "dictionary" | "analysis" | "history";
+export type TranscriptPanelTab = "subtitles" | "dictionary" | "analysis" | "voice" | "history";
 
 export interface SubtitleLookupSource {
   videoId: string;
@@ -128,9 +128,12 @@ export type TranscriptPanelHostMessage =
   | { source: "tubitle-host"; type: "TRANSCRIPT_STATE"; state: TranscriptPanelSnapshot }
   | { source: "tubitle-host"; type: "TRANSCRIPT_ACTIVE"; activeIndex: number; currentTimeMs: number; durationMs: number }
   | { source: "tubitle-host"; type: "PANEL_PLAYBACK"; playing: boolean }
+  | { source: "tubitle-host"; type: "VOICE_PLAYBACK_PAUSED"; requestId: string; paused: boolean }
+  | { source: "tubitle-host"; type: "PANEL_HIDDEN" }
   | { source: "tubitle-host"; type: "TRANSCRIPT_TRANSLATION"; sentenceId: string; translation?: string; error?: string; aiTranslation?: boolean }
   | { source: "tubitle-host"; type: "STUDY_TRANSLATION"; owner: import("./learning-sync").LearningOwner; videoId: string; sentence: CaptionSentence; translation?: string; error?: string }
-  | { source: "tubitle-host"; type: "OPEN_PANEL_TAB"; tab: TranscriptPanelTab }
+  | { source: "tubitle-host"; type: "OPEN_PANEL_TAB"; tab: Exclude<TranscriptPanelTab, "voice"> }
+  | { source: "tubitle-host"; type: "OPEN_PANEL_TAB"; tab: "voice"; sentence?: { videoId: string; id: string } }
   | { source: "tubitle-host"; type: "LOOKUP_WORD"; word: string; subtitle?: SubtitleLookupSource };
 
 export type TranscriptPanelFrameMessage =
@@ -140,6 +143,8 @@ export type TranscriptPanelFrameMessage =
   | { source: "tubitle-panel"; type: "SEEK_HISTORY"; videoId: string; startMs: number }
   | { source: "tubitle-panel"; type: "SEEK_TO_CAPTION"; index: number }
   | { source: "tubitle-panel"; type: "PLAYBACK_SHORTCUT"; shortcut: string }
+  | { source: "tubitle-panel"; type: "PAUSE_FOR_VOICE"; videoId: string; requestId: string }
+  | { source: "tubitle-panel"; type: "RESUME_AFTER_VOICE"; videoId: string }
   | { source: "tubitle-panel"; type: "STUDY_CAPTION"; videoId: string; sentenceId: string }
   | { source: "tubitle-panel"; type: "PREFETCH_CAPTIONS"; indexes: number[] }
   | { source: "tubitle-panel"; type: "COLLAPSE_PANEL" };
@@ -153,6 +158,8 @@ export interface SentenceAnalysis {
 }
 
 export type ExtensionMessage =
+  | { type: "START_VOICE_FROM_CAPTION"; panelId: string; sentence: { videoId: string; id: string } }
+  | { type: "VOICE_TICKET" }
   | { type: "AI_SUBTITLES"; request: import("./ai-subtitles").AiSubtitleRequest }
   | { type: "LEARNING_ACTIVITY"; owner: string; activity: import("./learning-activity").LearningActivity; synchronize?: boolean }
   | { type: "GET_LEARNING_OWNER" }

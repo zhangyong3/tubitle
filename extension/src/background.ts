@@ -1,4 +1,4 @@
-import { refreshAccount, flushTargetLanguage, queueTargetLanguage, requestAccountAiSubtitles } from "./learning-sync";
+import { refreshAccount, flushTargetLanguage, queueTargetLanguage, requestAccountAiSubtitles, requestVoiceTicket } from "./learning-sync";
 import { readAnalysisResponse } from "./shared/read-analysis";
 import { handleInstallStatus } from "./shared/install-status";
 import { requestSentenceAnalysis } from "./analysis-provider";
@@ -18,6 +18,7 @@ import { MAX_ANALYSIS_TEXT_LENGTH } from "../../web/src/lib/analysis-prompt";
 const learningTabs = new Set<number>();
 
 chrome.runtime.onMessageExternal.addListener(handleInstallStatus);
+void chrome.storage.local.remove("geminiLiveApiKey").catch(() => undefined);
 
 interface TranslationJob {
   key?: string; text: string; provider: TranslationProvider;
@@ -276,6 +277,16 @@ chrome.runtime.onMessage.addListener((message: ExtensionMessage, _sender, sendRe
 
       }
       switch (message.type) {
+        case "START_VOICE_FROM_CAPTION":
+          sendResponse({ ok: true, data: null });
+          break;
+        case "VOICE_TICKET": {
+          if (_sender.id !== chrome.runtime.id || _sender.url?.split("?")[0] !== chrome.runtime.getURL("sidepanel.html")) {
+            throw new Error("仅允许学习面板启动语聊");
+          }
+          sendResponse({ ok: true, data: await requestVoiceTicket() });
+          break;
+        }
         case "AI_SUBTITLES": sendResponse({ ok: true, data: await requestAccountAiSubtitles(message.request) }); break;
         case "LEARNING_ACTIVITY": {
           if (_sender.tab?.id !== undefined) learningTabs.add(_sender.tab.id);

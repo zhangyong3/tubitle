@@ -21,14 +21,15 @@ interface OverlayHandlers {
   onCopy: (word: string) => Promise<void>;
   onPositionChange: (position: SubtitlePosition) => void;
   onAnalyze: () => void;
+  onAskVoice: () => void;
   onSwitchTranslation: () => void;
 }
 
 const STYLES = `
   :host{all:initial;position:fixed;z-index:2147483646;left:50%;top:74%;transform:translate(-50%,-50%);width:min(900px,88vw);pointer-events:none;font-family:Inter,system-ui,-apple-system,"PingFang SC",sans-serif}
   *{box-sizing:border-box}.panel{position:relative;display:none;pointer-events:auto;text-align:center;color:#fff}.panel.visible{display:block}
-  .caption{display:none;position:relative;flex-direction:column;align-items:center;gap:5px;max-width:100%;padding:10px 16px 11px;border-radius:12px;background:rgba(48,48,48,.28);cursor:grab;touch-action:none}.caption.visible{display:inline-flex}.caption.dragging{cursor:grabbing}
-  .english,.chinese{max-width:100%;line-height:1.42;text-wrap:balance;overflow-wrap:anywhere;cursor:default;text-shadow:0 1px 3px rgba(0,0,0,.92),0 0 5px rgba(0,0,0,.55)}.english{font-size:var(--tt-english-size,19px);font-weight:680;letter-spacing:.01em;color:var(--tt-english-color,#fff)}.chinese{font-size:var(--tt-chinese-size,20px);font-weight:520;color:var(--tt-chinese-color,#ffe58f)}.chinese.hidden{display:none}
+  .caption{display:none;position:relative;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:5px;max-width:100%;padding:10px 16px 11px;border-radius:12px;background:rgba(48,48,48,.28);cursor:grab;touch-action:none}.caption.visible{display:inline-grid}.caption.dragging{cursor:grabbing}
+  .english,.chinese{grid-column:1;max-width:100%;line-height:1.42;text-wrap:balance;overflow-wrap:anywhere;cursor:default;text-shadow:0 1px 3px rgba(0,0,0,.92),0 0 5px rgba(0,0,0,.55)}.english{font-size:var(--tt-english-size,19px);font-weight:680;letter-spacing:.01em;color:var(--tt-english-color,#fff)}.chinese{font-size:var(--tt-chinese-size,20px);font-weight:520;color:var(--tt-chinese-color,#ffe58f)}.chinese.hidden{display:none}
   .english{white-space:pre-line}
   .ai-translation-mark{display:inline-flex;margin-inline-end:5px;vertical-align:middle;color:#d6c6ff;filter:drop-shadow(0 1px 2px rgba(0,0,0,.65))}
   .ai-translation-mark[hidden]{display:none}.ai-translation-mark svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
@@ -36,7 +37,9 @@ const STYLES = `
   @keyframes ai-translation-intro{from{opacity:.55;filter:drop-shadow(0 0 4px #b29aff)}to{opacity:1}}
   .translation-switch{margin-inline-start:8px;padding:2px 7px;border:1px solid rgba(255,255,255,.45);border-radius:5px;background:rgba(12,13,18,.8);color:#fff;font-family:inherit;font-size:12px;font-weight:600;line-height:1.5;cursor:pointer;white-space:nowrap}.translation-switch[hidden]{display:none}.translation-switch:hover{background:#534387}.translation-switch:focus-visible{outline:2px solid #fff;outline-offset:2px}
   .word{position:relative;border-radius:4px;cursor:pointer;transition:background .12s,color .12s;user-select:none}.word:hover{background:#7c5cff;color:#fff}.word.copied::after,.word.copy-error::after{content:attr(data-copy-success);position:absolute;z-index:4;left:50%;top:-8px;transform:translate(-50%,-100%);border:1px solid rgba(255,255,255,.22);border-radius:7px;padding:4px 7px;background:#7c5cff;color:#fff;font-size:11px;font-weight:700;white-space:nowrap;box-shadow:0 4px 14px rgba(0,0,0,.35)}.word.copy-error::after{content:attr(data-copy-error);background:#b83a4b}
-  .analyze-action{position:absolute;right:7px;bottom:7px;display:grid;width:32px;height:32px;place-items:center;appearance:none;border:0;padding:0;background:transparent;color:#d8ceff;opacity:0;visibility:hidden;pointer-events:none;transform:translate(3px,3px) scale(.88);cursor:pointer;transition:opacity .15s,transform .15s,visibility .15s,color .15s}.caption:hover .analyze-action,.analyze-action:focus-visible{opacity:1;visibility:visible;pointer-events:auto;transform:none}.analyze-action:hover,.analyze-action:focus-visible{outline:none;color:#fff}.analyze-action:hover svg,.analyze-action:focus-visible svg{filter:drop-shadow(0 0 5px #b29aff);transform:scale(1.15)}.analyze-action:active svg{filter:drop-shadow(0 0 7px #b29aff);transform:scale(.86)}.analyze-action svg{width:19px;height:19px;overflow:visible;filter:drop-shadow(0 1px 2px rgba(0,0,0,.8));transition:transform .12s,filter .12s;fill:none;stroke:currentColor;stroke-width:1.55;stroke-linecap:round;stroke-linejoin:round}
+  .caption-actions{grid-area:1/2/span 2/3;display:flex;align-items:center}.caption-action{display:grid;width:32px;height:32px;place-items:center;appearance:none;border:0;padding:0;background:transparent;color:#d8ceff;opacity:0;pointer-events:none;transform:translate(3px,3px) scale(.88);cursor:pointer;transition:opacity .15s,transform .15s,visibility .15s,color .15s}.caption:hover .caption-action,.caption:focus-within .caption-action{opacity:1;pointer-events:auto;transform:none}.caption-action:hover,.caption-action:focus-visible{outline:none;color:#fff}.caption-action:hover svg,.caption-action:focus-visible svg{filter:drop-shadow(0 0 5px #b29aff);transform:scale(1.15)}.caption-action:active svg{filter:drop-shadow(0 0 7px #b29aff);transform:scale(.86)}.caption-action svg{width:19px;height:19px;overflow:visible;filter:drop-shadow(0 1px 2px rgba(0,0,0,.8));transition:transform .12s,filter .12s;fill:none;stroke:currentColor;stroke-width:1.55;stroke-linecap:round;stroke-linejoin:round}
+  .caption-actions{opacity:0;pointer-events:none}.caption:hover .caption-actions,.caption:focus-within .caption-actions{opacity:1}
+  @media(hover:none){.caption-actions,.caption-action{opacity:1}.caption-action{pointer-events:auto;transform:none}}
   .status{display:none;margin:0 auto 8px;width:max-content;max-width:80vw;padding:7px 11px;border-radius:8px;background:rgba(12,13,18,.85);color:#d9dae2;font-size:12px}.status.visible{display:block}.status.error{color:#ffb4b4}
 `;
 
@@ -74,12 +77,15 @@ export class SubtitleOverlay {
     this.panel.innerHTML = `
       <div class="status"></div>
       <div class="caption">
-        <button class="analyze-action" type="button" data-action="analyze" >
-          ${WAND_ICON}
-        </button>
         <div class="english"></div>
         <div class="chinese">
           <span class="ai-translation-mark" role="img" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${AI_TRANSLATION_ICON_PATH}"/></svg></span><span class="translation-text"></span><button class="translation-switch" type="button" hidden></button>
+        </div>
+        <div class="caption-actions">
+          <button class="caption-action" type="button" data-action="analyze">${WAND_ICON}</button>
+          <button class="caption-action" type="button" data-action="voice">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5.5 11.5v.5a6.5 6.5 0 0 0 13 0v-.5M12 18.5V22m-3 0h6"/></svg>
+          </button>
         </div>
       </div>`;
     root.append(this.panel);
@@ -103,6 +109,9 @@ export class SubtitleOverlay {
     this.panel.querySelector('[data-action="analyze"]')?.addEventListener("click", () => {
       this.handlers.onAnalyze();
     });
+    this.panel.querySelector('[data-action="voice"]')?.addEventListener("click", (event) => {
+      if (event.isTrusted) this.handlers.onAskVoice();
+    });
     this.localize();
     document.documentElement.append(this.host);
   }
@@ -112,7 +121,10 @@ export class SubtitleOverlay {
     this.aiTranslationMark.setAttribute("aria-label", this.aiTranslationMark.title);
     this.translationSwitch.textContent = t("切换翻译引擎");
     if (this.translationError) this.renderTranslationError();
-    const action = this.panel.querySelector<HTMLButtonElement>(".analyze-action")!;
+    const voice = this.panel.querySelector<HTMLButtonElement>('[data-action="voice"]')!;
+    voice.title = t("问这句");
+    voice.setAttribute("aria-label", voice.title);
+    const action = this.panel.querySelector<HTMLButtonElement>('[data-action="analyze"]')!;
     action.title = t("AI 解析本句");
     action.setAttribute("aria-label", action.title);
     if (this.status.dataset.message) this.status.textContent = t(this.status.dataset.message);

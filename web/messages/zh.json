@@ -30,6 +30,7 @@
   "settings.credits.renewed": "新一期积分已到账，本期赠送 {count} 积分。",
   "settings.credits.dismissNotice": "知道了",
   "settings.credits.scene_podcast": "个性化播客",
+  "settings.credits.scene_voice": "AI 语聊",
   "settings.credits.scene_subtitle": "AI 字幕翻译",
   "settings.credits.scene_pdf": "PDF 下载",
   "settings.credits.scene_analysis": "AI 语句分析",
@@ -1940,5 +1941,8 @@
   "common.editor.horizontal_rule": "分隔线",
   "common.editor.undo": "撤销",
   "common.editor.redo": "やり直し",
-  "common.editor.link_url": "链接地址"
+  "common.editor.link_url": "链接地址",
+  "admin.settings.groups.gemini_live.title": "Gemini Live 语聊",
+  "admin.settings.fields.gemini_live_api_key": "Gemini Live API Key",
+  "admin.settings.tips.gemini_live_api_key": "填写有 Live API 权限的 Google AI Studio API Key。保存后对新会话生效。清空并保存即可停用语聊。"
 }

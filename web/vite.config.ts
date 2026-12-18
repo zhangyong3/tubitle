@@ -178,6 +178,12 @@ export default defineConfig({
       srcDirectory: 'src',
     }),
     viteReact(),
-    nitro(),
+    nitro({
+      features: { websocket: true },
+      handlers: [{
+        route: '/api/extension/voice/socket',
+        handler: new URL('./src/server/voice/socket.ts', import.meta.url).pathname,
+      }],
+    }),
   ],
 });

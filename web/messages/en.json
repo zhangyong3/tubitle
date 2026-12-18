@@ -30,6 +30,7 @@
   "settings.credits.renewed": "Your monthly credits have reset. This cycle includes {count} credits.",
   "settings.credits.dismissNotice": "Dismiss",
   "settings.credits.scene_podcast": "Personalized podcast",
+  "settings.credits.scene_voice": "AI voice chat",
   "settings.credits.scene_subtitle": "AI subtitle translation",
   "settings.credits.scene_pdf": "PDF download",
   "settings.credits.scene_analysis": "AI sentence analysis",
@@ -1940,5 +1941,8 @@
   "common.editor.horizontal_rule": "Horizontal rule",
   "common.editor.undo": "Undo",
   "common.editor.redo": "Redo",
-  "common.editor.link_url": "Link URL"
+  "common.editor.link_url": "Link URL",
+  "admin.settings.groups.gemini_live.title": "Gemini Live voice chat",
+  "admin.settings.fields.gemini_live_api_key": "Gemini Live API Key",
+  "admin.settings.tips.gemini_live_api_key": "Use a Google AI Studio API key with Live API access. Changes apply to new voice chats. Clear the field and save to disable voice chat."
 }

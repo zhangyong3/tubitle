@@ -212,6 +212,11 @@ const overlay = new SubtitleOverlay({
     savePageSettings({ subtitlePosition: position });
   },
   onAnalyze: () => void analyzeCurrentSentence(),
+  onAskVoice: () => {
+    if (stopIfExtensionDisconnected() || !captionVideoId || captionVideoId !== watchVideoId()) return;
+    const sentence = sentences[activeIndex];
+    if (sentence) learningPanel.openTab("voice", { videoId: captionVideoId, id: sentence.id });
+  },
   onSwitchTranslation: () => {
     void sendMessage({ type: "OPEN_TRANSLATION_SETTINGS" }).catch(stopIfExtensionDisconnected);
   }
@@ -230,6 +235,15 @@ const learningPanel = new PageLearningPanel({
   },
   onSeek: (index) => seekTo(index),
   onShortcut: runPlaybackShortcut,
+  onVoicePlayback: (videoId, play) => {
+    const video = videoElement();
+    if (!videoId || videoId !== watchVideoId() || !video ||
+        document.querySelector("#movie_player.ad-showing, #movie_player.ad-interrupting")) return false;
+    pausedByHover = false;
+    if (play) void video.play().catch(() => undefined);
+    else video.pause();
+    return true;
+  },
   onStudy: (videoId, id) => void studySentenceTranslation(videoId, id),
   onAiSubtitles: () => { if (sentences.length && captionVideoId) void aiSubtitles.toggle(aiSubtitleInput()); },
   onSubtitleMode: (mode) => savePageSettings(subtitleDisplayPatch(mode)),
@@ -793,7 +807,10 @@ function tick(timestamp: number): void {
   const video = videoElement();
   const reviewing = isReviewingFinishedVideo(video);
   if (!video?.ended || video !== finishedVideo) finishedVideo = undefined;
-  const panelVisible = Boolean((captionSession || reviewing) && !document.fullscreenElement);
+  const captionUnavailable = observedCaptionButton?.disabled || observedCaptionButton?.getAttribute("aria-disabled") === "true" ||
+    (!transcriptLoading && sentences.length === 0);
+  const topicOnly = Boolean(settings?.enabled && captionVideoId && video && !transcriptLoading && captionUnavailable);
+  const panelVisible = Boolean((captionSession || reviewing || topicOnly) && !document.fullscreenElement);
   learningPanel.setVisible(panelVisible);
   if (captionSession || reviewing) {
     if (video) {
@@ -819,14 +836,16 @@ function tick(timestamp: number): void {
           });
           autoPauseControl.attachTo(player);
         }
-        if (panelVisible) {
-          const playerHeight = player?.getBoundingClientRect?.().height || bounds.height;
-          learningPanel.updateLayout(playerHeight);
-          if (!positionPending) learningPanel.setActive(activeIndex, video.currentTime * 1000, Number.isFinite(video.duration) ? video.duration * 1000 : 0);
-        }
-        lastLayoutUpdate = timestamp;
       }
     }
+  }
+  if (video && timestamp - lastLayoutUpdate >= 200) {
+    if (panelVisible) {
+      const playerHeight = document.querySelector("#movie_player")?.getBoundingClientRect?.().height || video.getBoundingClientRect().height;
+      learningPanel.updateLayout(playerHeight);
+      if (!positionPending) learningPanel.setActive(activeIndex, video.currentTime * 1000, Number.isFinite(video.duration) ? video.duration * 1000 : 0);
+    }
+    lastLayoutUpdate = timestamp;
   }
   learningPanel.setPlaybackActive(Boolean(panelVisible && video && !video.paused && !video.seeking && !video.ended &&
     video.playbackRate > 0 && video.readyState >= video.HAVE_FUTURE_DATA &&

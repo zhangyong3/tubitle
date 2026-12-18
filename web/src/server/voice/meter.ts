@@ -1,0 +1,80 @@
+import { VOICE_CREDIT_MS, VOICE_LIMIT_MS } from '@/lib/voice-protocol';
+
+interface VoiceMeterEvents {
+  debit: (slice: number) => Promise<void>;
+  refund: (slice: number) => Promise<void>;
+  active: (remainingMs: number, first: boolean) => void;
+  expired: () => void;
+  failed: (error: unknown) => void;
+}
+
+// Each purchased quantum covers up to six seconds. Buying one just as it
+// starts gives ceil(elapsed / 6s) integer credits without reserving 150 or
+// relying on a final close callback to pay for audio already relayed.
+export class VoiceMeter {
+  private slice = 0;
+  private closed = false;
+  private deadline?: number;
+  private paidUntil = 0;
+  private timer?: ReturnType<typeof setTimeout>;
+
+  constructor(
+    private readonly events: VoiceMeterEvents,
+    private readonly now = Date.now
+  ) {}
+
+  get paid(): boolean {
+    return !this.closed && this.now() < this.paidUntil;
+  }
+
+  get started(): boolean {
+    return this.deadline !== undefined && !this.closed;
+  }
+
+  start(): Promise<void> {
+    return this.slice || this.closed ? Promise.resolve() : this.advance();
+  }
+
+  close(): void {
+    this.closed = true;
+    clearTimeout(this.timer);
+  }
+
+  private async advance(): Promise<void> {
+    if (this.closed) return;
+    if (this.deadline !== undefined && this.now() >= this.deadline) {
+      this.close();
+      this.events.expired();
+      return;
+    }
+    const slice = ++this.slice;
+    try {
+      await this.events.debit(slice);
+      const now = this.now();
+      if (
+        this.closed ||
+        (this.deadline !== undefined && now >= this.deadline)
+      ) {
+        await this.events.refund(slice);
+        if (!this.closed) {
+          this.close();
+          this.events.expired();
+        }
+        return;
+      }
+      this.deadline ??= now + VOICE_LIMIT_MS;
+      this.paidUntil = this.deadline - VOICE_LIMIT_MS + slice * VOICE_CREDIT_MS;
+      if (now >= this.paidUntil) {
+        await this.events.refund(slice);
+        this.close();
+        this.events.failed(new Error('Voice credit authorization timed out'));
+        return;
+      }
+      this.timer = setTimeout(() => void this.advance(), this.paidUntil - now);
+      this.events.active(this.deadline - now, slice === 1);
+    } catch (error) {
+      this.close();
+      this.events.failed(error);
+    }
+  }
+}

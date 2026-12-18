@@ -35,6 +35,7 @@
   "settings.credits.renewed": "月間クレジットがリセットされました。今月の付与は {count} クレジットです。",
   "settings.credits.dismissNotice": "閉じる",
   "settings.credits.scene_podcast": "パーソナライズされたポッドキャスト",
+  "settings.credits.scene_voice": "AI 音声チャット",
   "settings.credits.scene_subtitle": "AI 字幕翻訳",
   "settings.credits.scene_pdf": "PDF ダウンロード",
   "settings.credits.scene_analysis": "AI 文解析",
@@ -914,5 +915,8 @@
   "common.editor.horizontal_rule": "区切り線",
   "common.editor.undo": "元に戻す",
   "common.editor.redo": "やり直す",
-  "common.editor.link_url": "リンク先の URL"
+  "common.editor.link_url": "リンク先の URL",
+  "admin.settings.groups.gemini_live.title": "Gemini Live 音声チャット",
+  "admin.settings.fields.gemini_live_api_key": "Gemini Live API Key",
+  "admin.settings.tips.gemini_live_api_key": "Live API にアクセスできる Google AI Studio の API キーを入力してください。保存後の新しい会話に適用されます。空欄で保存すると音声チャットを無効にできます。"
 }

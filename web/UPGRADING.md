@@ -1,3 +1,7 @@
+## 2026-12-17 — Pro voice chat
+
+Set `CONFIG_ENCRYPTION_KEY` on the Tubitle web Worker (or in the server environment for Node) to allow encrypted storage. Deploy the updated web service and set the key in **Admin → Settings → AI → Gemini Live voice chat** before distributing the extension. New sessions use the saved key immediately. The old `GEMINI_LIVE_API_KEY` environment secret still applies until a value is saved in the admin page. Saving a blank value disables voice chat. The extension requests a short-lived Tubitle ticket and connects to `/api/extension/voice/socket`. If using a reverse proxy, forward WebSocket upgrades on that path. Voice usage shares the existing Pro credit balance, at one credit per six seconds and at most 150 credits per session. No database migration is required.
+
 ## 2026-12-17 — Web learning exercises
 
 The web practice page adds listening and fill-in-the-blank tabs and replaces matching with a four-option vocabulary quiz. Serve the updated web page and practice API together. The API still serves the existing matching round for mobile clients. No database migration is required.

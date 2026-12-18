@@ -216,6 +216,20 @@ async function drain() {
     await new Promise(resolve => setTimeout(resolve, 250));
   }
 }
+export async function requestVoiceTicket(): Promise<import("../../web/src/lib/voice-protocol").VoiceTicket> {
+  const account = await refreshAccount();
+  if (!account) throw new Error("请先登录 Tubitle 后使用语聊");
+  const response = await request("voice", {}, account.userId);
+  const payload = await response.json().catch(() => undefined) as
+    | { code: number; data?: import("../../web/src/lib/voice-protocol").VoiceTicket & { reason?: string } }
+    | undefined;
+  if (response.status === 401) throw new Error("请先登录 Tubitle 后使用语聊");
+  if (payload?.data?.reason === "PRO_REQUIRED") throw new Error("AI 语聊仅限 Pro 会员");
+  if (payload?.data?.reason === "INSUFFICIENT_CREDITS") throw new Error("积分不足，语聊已停止");
+  if (!response.ok || payload?.code !== 0 || !payload.data?.ticket) throw new Error("语聊暂不可用，请稍后重试");
+  return payload.data;
+}
+
 export async function requireTranscriptPdfAccess(): Promise<string> {
   const account = await refreshAccount();
   if (!account) throw new Error(TRANSCRIPT_PDF_SIGN_IN_REQUIRED);

@@ -63,6 +63,7 @@ export function getSettingTabs(): SettingTab[] {
 
 export function getSettingGroups(): SettingGroup[] {
   return [
+    { name: 'gemini_live', title: 'Gemini Live voice chat', tab: 'ai' },
     { name: 'podcast', title: 'Learning podcasts', tab: 'ai' },
     { name: 'translation', title: 'Subtitle Translation', tab: 'translation' },
     // General
@@ -300,6 +301,13 @@ export function getSettingGroups(): SettingGroup[] {
 
 export function getSettings(): Setting[] {
   return [
+    {
+      name: 'gemini_live_api_key',
+      title: 'Gemini Live API Key',
+      type: 'password',
+      group: 'gemini_live',
+      tab: 'ai',
+    },
     {
       name: 'r2_account_id',
       title: 'R2 account ID',

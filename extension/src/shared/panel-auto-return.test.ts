@@ -40,3 +40,7 @@ it('keeps dictionary timing independent of a background analysis and honors paus
   vi.advanceTimersByTime(10_000);
   expect(onReturn).toHaveBeenCalledOnce();
 });
+
+it('keeps voice chat open while the current video is playing', () => {
+  expect(startPanelAutoReturn({ ...state, tab: 'voice' }, vi.fn())).toBeUndefined();
+});

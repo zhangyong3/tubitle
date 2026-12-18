@@ -44,6 +44,8 @@ export class MembershipCreditsError extends Error {
   }
 }
 
+export class VoiceProRequiredError extends Error {}
+
 export class PodcastMonthlyLimitError extends Error {
   constructor() {
     super('PODCAST_MONTHLY_LIMIT');
@@ -257,11 +259,14 @@ export async function withMembershipCharge(params: {
     pdf: 'PDF download',
     podcast: 'Personalized podcast',
     subtitle: 'AI subtitle translation',
+    voice: 'AI voice chat',
   };
   for (let attempt = 0; attempt < 8; attempt++) {
     if (await wasCharged()) return;
     const now = params.now ?? new Date();
     const membership = await getMembershipCredits(userId, now);
+    if (action === 'voice' && membership.plan !== 'pro')
+      throw new VoiceProRequiredError();
     const subtitleDay =
       action === 'subtitle' && membership.plan === 'free'
         ? quotaDayWindow(now, membership.timeZone)

@@ -228,11 +228,21 @@ export async function saveConfigs(configs: ConfigMap) {
         ([name, value]) =>
           !PROTECTED_CONFIG_KEYS.has(name) && !isMaskedConfigValue(value)
       )
-      .map(async ([name, value]): Promise<[string, string]> =>
-        isSecretConfigKey(name)
-          ? [name, await encryptSecret(value)]
-          : [name, value]
-      )
+      .map(async ([name, value]): Promise<[string, string]> => {
+        const stored = isSecretConfigKey(name)
+          ? await encryptSecret(value)
+          : value;
+        if (
+          name === 'gemini_live_api_key' &&
+          value &&
+          !isEncryptedSecret(stored)
+        ) {
+          throw new Error(
+            'Set CONFIG_ENCRYPTION_KEY on the server before saving the Gemini Live API Key.'
+          );
+        }
+        return [name, stored];
+      })
   );
   if (entries.length === 0) {
     return;

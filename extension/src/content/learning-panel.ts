@@ -12,6 +12,7 @@ interface LearningPanelHandlers {
   onHistorySeek: (videoId: string, startMs: number) => void;
   onSeek: (index: number) => void;
   onShortcut: (shortcut: string) => void;
+  onVoicePlayback: (videoId: string, play: boolean) => boolean;
   onStudy: (videoId: string, sentenceId: string) => void;
   onPrefetch: (indexes: number[]) => void;
   onSubtitleMode?: (mode: import("../shared/subtitle-display").SubtitleDisplayMode) => void;
@@ -49,7 +50,7 @@ export class PageLearningPanel {
   private readonly launcherLabel = document.createTextNode("");
   private readonly extensionOrigin: string;
   private snapshot?: TranscriptPanelSnapshot;
-  private pendingTab?: TranscriptPanelTab;
+  private pendingTab?: Extract<TranscriptPanelHostMessage, { type: "OPEN_PANEL_TAB" }>;
   private pendingLookup?: Extract<TranscriptPanelHostMessage, { type: "LOOKUP_WORD" }>;
   private frameReady = false;
   private visible = false;
@@ -64,7 +65,7 @@ export class PageLearningPanel {
 
     this.frame.className = "frame";
     this.frame.id = "tubitle-learning-panel";
-    this.frame.allow = "translator; clipboard-write";
+    this.frame.allow = "translator; clipboard-write; microphone; autoplay";
     this.extensionOrigin = chrome.runtime.getURL("").slice(0, -1);
     const frameUrl = new URL(chrome.runtime.getURL("sidepanel.html"));
     frameUrl.searchParams.set("embedded", "1");
@@ -101,7 +102,10 @@ export class PageLearningPanel {
     this.visible = visible;
     this.host.toggleAttribute("data-visible", visible);
     if (visible) this.updateLayout();
-    else this.setPlaybackActive(false);
+    else {
+      this.setPlaybackActive(false);
+      this.post({ source: "tubitle-host", type: "PANEL_HIDDEN" });
+    }
   }
 
   setPlaybackActive(playing: boolean): void {
@@ -158,10 +162,13 @@ export class PageLearningPanel {
     this.post({ source: "tubitle-host", type: "STUDY_TRANSLATION", ...result });
   }
 
-  openTab(tab: TranscriptPanelTab): void {
-    this.pendingTab = tab;
+  openTab(tab: TranscriptPanelTab, sentence?: { videoId: string; id: string }): void {
+    const message = tab === "voice"
+      ? { source: "tubitle-host", type: "OPEN_PANEL_TAB", tab, sentence } as const
+      : { source: "tubitle-host", type: "OPEN_PANEL_TAB", tab } as const;
     this.setCollapsed(false);
-    this.post({ source: "tubitle-host", type: "OPEN_PANEL_TAB", tab });
+    if (this.frameReady) this.post(message);
+    else this.pendingTab = message;
   }
 
   lookupWord(word: string, subtitle: SubtitleLookupSource): void {
@@ -185,7 +192,10 @@ export class PageLearningPanel {
       this.frameReady = true;
       if (this.snapshot) this.post({ source: "tubitle-host", type: "TRANSCRIPT_STATE", state: this.snapshot });
       this.post({ source: "tubitle-host", type: "PANEL_PLAYBACK", playing: this.playbackActive });
-      if (this.pendingTab) this.post({ source: "tubitle-host", type: "OPEN_PANEL_TAB", tab: this.pendingTab });
+      if (this.pendingTab) {
+        this.post(this.pendingTab);
+        this.pendingTab = undefined;
+      }
       if (this.pendingLookup) {
         this.post(this.pendingLookup);
         this.pendingLookup = undefined;
@@ -200,6 +210,12 @@ export class PageLearningPanel {
       this.handlers.onSeek(message.index);
     } else if (message.type === "PLAYBACK_SHORTCUT" && typeof message.shortcut === "string" && message.shortcut.length > 0) {
       this.handlers.onShortcut(message.shortcut);
+    } else if (message.type === "PAUSE_FOR_VOICE") {
+      const paused = this.handlers.onVoicePlayback(message.videoId, false);
+      if (paused) this.setPlaybackActive(false);
+      this.post({ source: "tubitle-host", type: "VOICE_PLAYBACK_PAUSED", paused, requestId: message.requestId });
+    } else if (message.type === "RESUME_AFTER_VOICE") {
+      this.handlers.onVoicePlayback(message.videoId, true);
     } else if (message.type === "STUDY_CAPTION") {
       this.handlers.onStudy(message.videoId, message.sentenceId);
     } else if (message.type === "PREFETCH_CAPTIONS" && Array.isArray(message.indexes)) {
@@ -212,12 +228,21 @@ export class PageLearningPanel {
 
   private post(message: TranscriptPanelHostMessage): void {
     if (!this.frameReady) return;
+    if (message.type === "OPEN_PANEL_TAB" && message.tab === "voice" && message.sentence) {
+      void chrome.runtime.sendMessage({
+        type: "START_VOICE_FROM_CAPTION", panelId: this.analysisPanelId, sentence: message.sentence
+      }).catch(() => undefined);
+      return;
+    }
     this.frame.contentWindow?.postMessage(message, this.extensionOrigin);
   }
 
   private setCollapsed(collapsed: boolean): void {
     this.host.toggleAttribute("data-collapsed", collapsed);
     this.launcher.setAttribute("aria-expanded", String(!collapsed));
-    if (collapsed) this.setPlaybackActive(false);
+    if (collapsed) {
+      this.setPlaybackActive(false);
+      this.post({ source: "tubitle-host", type: "PANEL_HIDDEN" });
+    }
   }
 }

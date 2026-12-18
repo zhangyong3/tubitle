@@ -1,3 +1,4 @@
+import { VoicePanel } from "./voice-panel";
 import { startPanelAutoReturn } from "./shared/panel-auto-return";
 import { SubtitleToolbar } from "./subtitle-toolbar";
 import { AI_TRANSLATION_ICON_PATH } from "./shared/ai-translation-icon";
@@ -77,6 +78,7 @@ function App() {
   const [hostReady, setHostReady] = useState(!LOOKUP_POPUP);
   const [autoReturnSeconds, setAutoReturnSeconds] = useState(0);
   const [playing, setPlaying] = useState(false);
+  const [voiceSentence, setVoiceSentence] = useState<{ videoId: string; id: string }>();
   const shortcutsRef = useRef(DEFAULT_SETTINGS.shortcuts);
   const [transcript, setTranscript] = useState<TranscriptPanelSnapshot>();
   const [pdfExportError, setPdfExportError] = useState("");
@@ -245,12 +247,24 @@ function App() {
       } else if (message.type === "LOOKUP_WORD") {
         void search(message.word, true, message.subtitle);
       } else if (message.type === "OPEN_PANEL_TAB") {
+        if (message.tab === "voice") return;
         setActiveTab(message.tab);
       }
     };
+    const openVoice = (message: import("./shared/types").ExtensionMessage, sender: chrome.runtime.MessageSender) => {
+      if (LOOKUP_POPUP || message?.type !== "START_VOICE_FROM_CAPTION" ||
+          message.panelId !== ANALYSIS_PANEL_ID || sender.id !== chrome.runtime.id ||
+          !sender.url?.startsWith(YOUTUBE_ORIGIN + "/")) return;
+      setVoiceSentence(message.sentence);
+      setActiveTab("voice");
+    };
+    chrome.runtime.onMessage.addListener(openVoice);
     window.addEventListener("message", listener);
     postToHost({ source: "tubitle-panel", type: "PANEL_READY" });
-    return () => window.removeEventListener("message", listener);
+    return () => {
+      chrome.runtime.onMessage.removeListener(openVoice);
+      window.removeEventListener("message", listener);
+    };
   }, [hostReady]);
 
   useEffect(() => {
@@ -531,7 +545,10 @@ function App() {
   const tabs = <>
     <header className="panel-header">
       {LOOKUP_POPUP ? <strong className="side-tabs popup-dictionary-title">{t("查词")}</strong>
-        : <SidebarTabs activeTab={activeTab} onSelect={setActiveTab} />}
+        : <SidebarTabs activeTab={activeTab} onSelect={(tab) => {
+          if (tab === "voice" && activeTab !== "voice") setVoiceSentence(undefined);
+          setActiveTab(tab);
+        }} />}
       {EMBEDDED && <div className="panel-actions">
         {!LOOKUP_POPUP && <LearningLibraryLink />}
         <button type="button" className="subtitle-icon" aria-label={t("完整设置")} title={t("完整设置")} onClick={() => void chrome.runtime.openOptionsPage()}>
@@ -574,6 +591,18 @@ function App() {
         />
       </div>
     );
+  }
+
+  if (activeTab === "voice") {
+    return <div className="sidepanel-shell embedded-shell">
+      {tabs}
+      <VoicePanel key={transcript?.videoId} snapshot={transcript} sentenceRequest={voiceSentence}
+        onSentenceRequestHandled={() => setVoiceSentence(undefined)}
+        postToHost={postToHost} onResume={() => {
+          if (transcript?.videoId) postToHost({ source: "tubitle-panel", type: "RESUME_AFTER_VOICE", videoId: transcript.videoId });
+          setActiveTab("subtitles");
+        }} />
+    </div>;
   }
 
   if (activeTab === "analysis") {
@@ -734,7 +763,7 @@ function SidebarTabs({ activeTab, onSelect }: {
   onSelect: (tab: SidebarTab) => void;
 }) {
   return (
-    <nav className="side-tabs" role="tablist" aria-label={t("学习工具")}>
+    <nav className={EMBEDDED ? "side-tabs with-voice" : "side-tabs"} role="tablist" aria-label={t("学习工具")}>
       <button
         type="button"
         className={`side-tab${activeTab === "subtitles" ? " active" : ""}`}
@@ -762,6 +791,15 @@ function SidebarTabs({ activeTab, onSelect }: {
         aria-controls="analysis-panel"
         onClick={() => onSelect("analysis")}
       >{t("语句分析")}</button>
+      {EMBEDDED && <button
+        type="button"
+        className={`side-tab${activeTab === "voice" ? " active" : ""}`}
+        id="voice-tab"
+        role="tab"
+        aria-selected={activeTab === "voice"}
+        aria-controls="voice-panel"
+        onClick={() => onSelect("voice")}
+      >{t("AI 语聊")}</button>}
       <button
         type="button"
         className={`side-tab${activeTab === "history" ? " active" : ""}`}
