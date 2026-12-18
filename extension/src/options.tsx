@@ -4,13 +4,13 @@ import { WIKTIONARY_ORIGIN } from "./shared/wiktionary-audio";
 import { parseCustomDictionaryUrl, type CustomDictionary } from "./shared/custom-dictionaries";
 import { optionalTranslationOrigin } from "./shared/translation-permissions";
 import { translateInChrome } from "./shared/chrome-translator";
-import { t, initializeI18n, UI_LANGUAGES, setUiLanguage, getUiLanguage } from "./shared/i18n";
+import { t, initializeI18n, UI_LANGUAGES, setUiLanguage } from "./shared/i18n";
 import { useI18n } from "./shared/use-i18n";
 import { createSettingsAutosave } from "./shared/settings-autosave";
 import { normalizeHistoryDays } from "./shared/history-retention";
 import { useEffect, useRef, useState, type ChangeEvent, type SetStateAction, type FocusEvent, type KeyboardEvent } from "react";
 import { createRoot } from "react-dom/client";
-import { LANGUAGES } from "./shared/languages";
+import { LANGUAGES, languageName } from "./shared/languages";
 import { DEFAULT_SETTINGS, getSettings, MAX_AUTO_RETURN_SECONDS, normalizeAutoReturnSeconds, updateSettings } from "./shared/settings";
 import {
   removeOfflineDictionary,
@@ -33,10 +33,6 @@ const categories = [
   { id: "about", label: "关于 Tubitle", icon: "info", description: "" }
 ] as const;
 type CategoryId = typeof categories[number]["id"];
-
-function languageName(code: string) {
-  return new Intl.DisplayNames([getUiLanguage()], { type: "language" }).of(code === "zh" ? "zh-Hans" : code) || code;
-}
 
 function CategoryIcon({ name }: { name: string }) {
   const paths: Record<string, string> = {
@@ -431,12 +427,12 @@ export function App({ initialCategory = "general", languageSetup = false, extens
                 <label htmlFor="learning-language">{t("学习的语言")}</label>
                 <select id="learning-language" autoFocus={languageSetup} aria-describedby={languageSetup ? "language-setup-hint" : undefined}
                   value={form.learningLanguage} onChange={(event) => setForm({ ...form, learningLanguage: event.target.value })}>
-                  {LANGUAGES.map(([code]) => <option key={code} value={code}>{languageName(code)}</option>)}
+                  {LANGUAGES.map(([code]) => <option key={code} value={code}>{languageName(code, uiLanguage)}</option>)}
                 </select>
               </div>
               <div className="field"><label htmlFor="target-language">{t("目标语言（母语）")}</label>
                 <select id="target-language" value={form.targetLanguage} onChange={(event) => setForm({ ...form, targetLanguage: event.target.value })}>
-                  {LANGUAGES.map(([code]) => <option key={code} value={code}>{languageName(code)}</option>)}
+                  {LANGUAGES.map(([code]) => <option key={code} value={code}>{languageName(code, uiLanguage)}</option>)}
                 </select>
               </div>
             </section>

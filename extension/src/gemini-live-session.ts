@@ -1,5 +1,6 @@
 import { sendMessage } from "./shared/messaging";
 import { TUBITLE_SITE_URL } from "./shared/learning-sync";
+import { DEFAULT_SETTINGS, getSettings } from "./shared/settings";
 import { getVoicePreferences } from "./shared/voice-preferences";
 import { VoiceRecording } from "./voice-recording";
 import type { VoiceEnd, VoiceReference, VoiceTicket } from "../../web/src/lib/voice-protocol";
@@ -22,7 +23,7 @@ type LiveMessage = {
 
 interface SessionEvents {
   ready: () => void;
-  active: (remainingMs: number) => void;
+  active: (remainingMs: number, owner: string) => void;
   disconnected: (error: string) => void;
   ended?: () => void;
   recording?: (active: boolean) => void;
@@ -45,6 +46,7 @@ export class GeminiLiveSession {
   private recordOnConnect = false;
   private recording?: VoiceRecording;
   private ready = false;
+  private owner = "";
   private priming = false;
   private capturing = false;
   private muted = false;
@@ -68,10 +70,13 @@ export class GeminiLiveSession {
       const resumed = audio.resume();
       // Handle rejection even while Chrome is presenting its microphone prompt.
       void resumed.catch(() => undefined);
-      let admission = await sendMessage<VoiceTicket>({ type: "VOICE_TICKET" });
+      let admission = await sendMessage<VoiceTicket & { owner: string }>({ type: "VOICE_TICKET" });
       const issuedAt = Date.now();
       if (this.closed) return;
-      const preferences = await getVoicePreferences();
+      const [preferences, { learningLanguage }] = await Promise.all([
+        getVoicePreferences(),
+        getSettings().catch(() => DEFAULT_SETTINGS)
+      ]);
       this.recordOnConnect = preferences.record;
       if (this.closed) return;
       const stream = await this.openPreferredMicrophone(preferences.microphone);
@@ -105,15 +110,22 @@ export class GeminiLiveSession {
       capture.onprocessorerror = () => this.fail("麦克风处理失败");
       capture.connect(audio.destination);
 
-      if (Date.now() - issuedAt > 20_000) admission = await sendMessage<VoiceTicket>({ type: "VOICE_TICKET" });
-      const { ticket } = admission;
+      if (Date.now() - issuedAt > 20_000) admission = await sendMessage<VoiceTicket & { owner: string }>({ type: "VOICE_TICKET" });
+      const { ticket, owner } = admission;
       if (this.closed) return;
+      this.owner = owner;
       const url = new URL("/api/extension/voice/socket", TUBITLE_SITE_URL);
       url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
       const socket = new WebSocket(url);
       this.socket = socket;
       socket.binaryType = "arraybuffer";
-      socket.onopen = () => this.send({ ticket, video, ...(preferences.voice ? { voice: preferences.voice } : {}) });
+      socket.onopen = () => this.send({
+        ticket,
+        video,
+        learningLanguage,
+        ...(preferences.language !== "auto" ? { language: preferences.language } : {}),
+        ...(preferences.voice ? { voice: preferences.voice } : {})
+      });
       socket.onmessage = ({ data }: MessageEvent<string | ArrayBuffer>) => {
         try {
           this.receive(JSON.parse(typeof data === "string" ? data : new TextDecoder().decode(data)) as LiveMessage);
@@ -121,7 +133,9 @@ export class GeminiLiveSession {
           this.fail("Gemini 语聊响应无法读取");
         }
       };
-      socket.onerror = () => this.fail("Gemini 语聊连接失败");
+      socket.onerror = () => {
+        if (!this.finishing) this.fail("Gemini 语聊连接失败");
+      };
       socket.onclose = () => {
         if (!this.finishing) this.fail(this.ready ? "Gemini 语聊已断开" : "语聊暂不可用，请稍后重试");
       };
@@ -340,7 +354,7 @@ export class GeminiLiveSession {
       this.capturing = true;
       this.setMuted(false);
       if (this.recordOnConnect) this.startRecording();
-      this.events.active(message.active.remainingMs);
+      this.events.active(message.active.remainingMs, this.owner);
     }
     if (message.ended === "USER_REQUESTED_END") {
       this.finishing = true;
@@ -351,7 +365,10 @@ export class GeminiLiveSession {
       this.stream = undefined;
       stream?.getTracks().forEach((track) => track.stop());
       if (!this.playback.size) this.finishFromModel();
-      else this.timer = setTimeout(() => this.finishFromModel(), 8000);
+      else {
+        const playbackMs = Math.max(0, this.nextPlayback - (this.audio?.currentTime ?? 0)) * 1000;
+        this.timer = setTimeout(() => this.finishFromModel(), playbackMs + 5000);
+      }
       return;
     }
     if (message.ended) {

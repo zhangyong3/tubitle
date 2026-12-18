@@ -1,7 +1,11 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { GeminiLiveSession } from "./gemini-live-session";
+import { DEFAULT_SETTINGS } from "./shared/settings";
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
 
 it("waits before streaming, handles barge-in, and releases recording on disconnect", async () => {
   const track = { enabled: true, stop: vi.fn(), addEventListener: vi.fn() };
@@ -22,6 +26,7 @@ it("waits before streaming, handles barge-in, and releases recording on disconne
       this.dispatchEvent(new Event("stop"));
     }
   }
+  let audioDuration = 0.01;
   const audio = {
     currentTime: 0,
     sampleRate: 16_000,
@@ -30,7 +35,7 @@ it("waits before streaming, handles barge-in, and releases recording on disconne
     audioWorklet: { addModule: vi.fn().mockResolvedValue(undefined) },
     createMediaStreamSource: () => ({ connect: micConnect, disconnect: vi.fn() }),
     createMediaStreamDestination: vi.fn(() => recordingDestination),
-    createBuffer: () => ({ duration: 0.01, getChannelData: () => new Float32Array(1) }),
+    createBuffer: () => ({ duration: audioDuration, getChannelData: () => new Float32Array(1) }),
     createBufferSource: () => playback
   };
   const port = {
@@ -53,14 +58,19 @@ it("waits before streaming, handles barge-in, and releases recording on disconne
   vi.stubGlobal("MediaRecorder", Recorder);
   vi.stubGlobal("AudioWorkletNode", vi.fn(function () { return { port, connect: vi.fn(), disconnect: vi.fn() }; }));
   vi.stubGlobal("WebSocket", Object.assign(vi.fn(function () { return socket; }), { OPEN: 1 }));
-  const getToken = vi.fn().mockResolvedValue({ ok: true, data: { ticket: "signed-ticket", balance: 10 } });
+  const getToken = vi.fn().mockResolvedValue({ ok: true, data: { ticket: "signed-ticket", owner: "alice", balance: 10 } });
   let savedDevice = "";
   let record: boolean | undefined;
   let voice: string | undefined;
+  let language: string | undefined;
+  let learningLanguage = DEFAULT_SETTINGS.learningLanguage;
   vi.stubGlobal("chrome", {
     runtime: { sendMessage: getToken, getURL: (path: string) => path },
     storage: { local: {
-      get: vi.fn(async () => ({ voiceMicrophoneDeviceId: savedDevice, voiceRecordByDefault: record, voiceReplyName: voice }))
+      get: vi.fn(async () => ({
+        voiceMicrophoneDeviceId: savedDevice, voiceRecordByDefault: record, voiceReplyName: voice, voiceReplyLanguage: language,
+        settings: { ...DEFAULT_SETTINGS, learningLanguage }
+      }))
     } }
   });
 
@@ -72,7 +82,9 @@ it("waits before streaming, handles barge-in, and releases recording on disconne
   await session.connect(video);
   expect(getToken).toHaveBeenCalledWith({ type: "VOICE_TICKET" });
   socket.onopen();
-  expect(JSON.parse(socket.send.mock.calls[0]![0])).toEqual({ ticket: "signed-ticket", video });
+  expect(JSON.parse(socket.send.mock.calls[0]![0])).toEqual({
+    ticket: "signed-ticket", video, learningLanguage: "en"
+  });
   receive({ setupComplete: {} });
   expect(events.ready).toHaveBeenCalledOnce();
   expect(track.enabled).toBe(false);
@@ -88,7 +100,7 @@ it("waits before streaming, handles barge-in, and releases recording on disconne
   expect(socket.send).toHaveBeenCalledTimes(2);
   expect(audio.createMediaStreamDestination).not.toHaveBeenCalled();
   receive({ active: { remainingMs: 900_000 } });
-  expect(events.active).toHaveBeenCalledWith(900_000);
+  expect(events.active).toHaveBeenCalledWith(900_000, "alice");
   expect(events.recording).toHaveBeenCalledWith(true);
   expect(micConnect).toHaveBeenCalledWith(recordingDestination);
   audioFrame();
@@ -123,12 +135,16 @@ it("waits before streaming, handles barge-in, and releases recording on disconne
 
   session.setMuted(false);
   expect(track.enabled).toBe(true);
+  vi.useFakeTimers();
+  audioDuration = 10;
   receive({ serverContent: { modelTurn: { parts: [{ inlineData: { data: "AAA=", mimeType: "audio/pcm" } }] } } });
   receive({ ended: "USER_REQUESTED_END" });
   socket.onclose();
   expect(events.disconnected).not.toHaveBeenCalled();
+  vi.advanceTimersByTime(9000);
   expect(events.ended).not.toHaveBeenCalled();
   playback.onended();
+  vi.useRealTimers();
   expect(events.ended).toHaveBeenCalledOnce();
   await Promise.resolve();
   await Promise.resolve();
@@ -139,6 +155,8 @@ it("waits before streaming, handles barge-in, and releases recording on disconne
 
   savedDevice = "usb";
   voice = "Kore";
+  language = "ja";
+  learningLanguage = "fr";
   record = false;
   getUserMedia.mockResolvedValueOnce(alternateStream);
   const next = new GeminiLiveSession(events);
@@ -147,7 +165,9 @@ it("waits before streaming, handles barge-in, and releases recording on disconne
     audio: expect.objectContaining({ deviceId: { exact: "usb" } })
   }));
   socket.onopen();
-  expect(JSON.parse(socket.send.mock.lastCall![0])).toEqual({ ticket: "signed-ticket", video, voice: "Kore" });
+  expect(JSON.parse(socket.send.mock.lastCall![0])).toEqual({
+    ticket: "signed-ticket", video, voice: "Kore", language: "ja", learningLanguage: "fr"
+  });
   receive({ setupComplete: {} });
   next.startCapture();
   audioFrame();
@@ -158,6 +178,8 @@ it("waits before streaming, handles barge-in, and releases recording on disconne
   const builtIn = { ...alternate, stop: vi.fn(), label: "MacBook Microphone", getSettings: () => ({ deviceId: "internal" }) };
   const builtInStream = { getTracks: () => [builtIn], getAudioTracks: () => [builtIn] };
   savedDevice = "";
+  language = "unknown";
+  learningLanguage = "ko";
   vi.stubGlobal("navigator", { mediaDevices: {
     getUserMedia,
     enumerateDevices: vi.fn().mockResolvedValue([
@@ -168,6 +190,10 @@ it("waits before streaming, handles barge-in, and releases recording on disconne
   getUserMedia.mockResolvedValueOnce(alternateStream).mockResolvedValueOnce(builtInStream);
   const first = new GeminiLiveSession(events);
   await first.connect(video);
+  socket.onopen();
+  expect(JSON.parse(socket.send.mock.lastCall![0])).toEqual({
+    ticket: "signed-ticket", video, voice: "Kore", learningLanguage: "ko"
+  });
   expect(getUserMedia).toHaveBeenLastCalledWith(expect.objectContaining({
     audio: expect.objectContaining({ deviceId: { exact: "internal" } })
   }));

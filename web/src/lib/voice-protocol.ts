@@ -1,7 +1,10 @@
+import type { AnalysisLanguage } from './analysis-prompt';
+
 export const VOICE_CREDITS_PER_MINUTE = 10;
 export const VOICE_LIMIT_MS = 15 * 60_000;
 export const VOICE_CREDIT_MS = 60_000 / VOICE_CREDITS_PER_MINUTE;
 export const VOICE_LANGUAGES = ['auto', 'zh', 'en', 'source'] as const;
+export type VoiceReplyLanguage = 'auto' | AnalysisLanguage;
 export const VOICE_NAMES = [
   'Kore',
   'Aoede',

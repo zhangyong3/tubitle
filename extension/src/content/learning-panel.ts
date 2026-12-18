@@ -165,6 +165,7 @@ export class PageLearningPanel {
   }
 
   openTab(tab: TranscriptPanelTab, sentence?: { videoId: string; id: string }): void {
+    if (tab === "voice" && sentence) this.pauseForVoice(sentence.videoId);
     const message = tab === "voice"
       ? { source: "tubitle-host", type: "OPEN_PANEL_TAB", tab, sentence } as const
       : { source: "tubitle-host", type: "OPEN_PANEL_TAB", tab } as const;
@@ -189,6 +190,12 @@ export class PageLearningPanel {
     this.frameReady = false;
     window.removeEventListener("message", this.onMessage);
     this.host.remove();
+  }
+
+  private pauseForVoice(videoId: string): boolean {
+    const paused = this.handlers.onVoicePlayback(videoId, false);
+    if (paused) this.setPlaybackActive(false);
+    return paused;
   }
 
   private readonly onMessage = (event: MessageEvent<TranscriptPanelFrameMessage>): void => {
@@ -218,8 +225,7 @@ export class PageLearningPanel {
     } else if (message.type === "PLAYBACK_SHORTCUT" && typeof message.shortcut === "string" && message.shortcut.length > 0) {
       this.handlers.onShortcut(message.shortcut);
     } else if (message.type === "PAUSE_FOR_VOICE") {
-      const paused = this.handlers.onVoicePlayback(message.videoId, false);
-      if (paused) this.setPlaybackActive(false);
+      const paused = this.pauseForVoice(message.videoId);
       this.post({ source: "tubitle-host", type: "VOICE_PLAYBACK_PAUSED", paused, requestId: message.requestId });
     } else if (message.type === "RESUME_AFTER_VOICE") {
       this.handlers.onVoicePlayback(message.videoId, true);

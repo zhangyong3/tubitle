@@ -88,18 +88,26 @@ function CreditsPage() {
     },
     {
       header: m['settings.credits.description_col'](),
-      cell: (r) => (
-        <div className="max-w-sm min-w-48 whitespace-normal">
-          {r.transactionScene && translatedScenes.has(r.transactionScene)
-            ? creditScene(r.transactionScene) : r.description || '—'}
-          <CreditVideoLinks videos={r.videos} />
-          {r.status === 'deleted' && r.transactionType === 'consume' && (
-            <Badge variant="outline" className="ml-2">
-              {m['settings.credits.revoked']()}
-            </Badge>
-          )}
-        </div>
-      ),
+      cell: (r) => {
+        const duration =
+          r.transactionScene === 'voice'
+            ? r.description?.match(/ · (\d+:[0-5]\d)$/)?.[1]
+            : undefined;
+        return (
+          <div className="max-w-sm min-w-48 whitespace-normal">
+            {r.transactionScene && translatedScenes.has(r.transactionScene)
+              ? creditScene(r.transactionScene)
+              : r.description || '—'}
+            {duration && <span className="tabular-nums"> · {duration}</span>}
+            <CreditVideoLinks videos={r.videos} />
+            {r.status === 'deleted' && r.transactionType === 'consume' && (
+              <Badge variant="outline" className="ml-2">
+                {m['settings.credits.revoked']()}
+              </Badge>
+            )}
+          </div>
+        );
+      },
     },
     {
       header: m['settings.credits.type'](),
@@ -153,7 +161,14 @@ function CreditsPage() {
       header: m['settings.credits.date'](),
       cell: (r) => (
         <span className="text-muted-foreground text-sm">
-          {new Date(r.createdAt).toLocaleDateString(getLocale())}
+          {new Date(r.createdAt).toLocaleString(getLocale(), {
+            year: 'numeric',
+            month: 'numeric',
+            day: 'numeric',
+            hour: '2-digit',
+            minute: '2-digit',
+            second: '2-digit',
+          })}
         </span>
       ),
     },

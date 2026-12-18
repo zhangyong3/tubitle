@@ -4,6 +4,7 @@ import type { LearningItem } from '@/lib/learning';
 import { renderNotesPdf } from '@/lib/notes-pdf';
 import type { NoteSection, TranscriptNoteRow } from '@/lib/notes-pdf-row';
 import { m } from '@/paraglide/messages.js';
+import { isVoiceLearningRecord } from '@/lib/voice-learning';
 
 export function learningPdfRow(item: LearningItem): TranscriptNoteRow {
   const text = (item.kind === 'word' && item.context.trim()) || item.text;
@@ -31,8 +32,9 @@ export function learningPdfRow(item: LearningItem): TranscriptNoteRow {
     notes.push({ paragraphs: [{ text: item.translation }] });
   }
   if (item.analysis && !dictionaries.length) {
+    const voiceConversation = isVoiceLearningRecord(item.clientRecordId);
     const analysis =
-      item.kind === 'sentence'
+      item.kind === 'sentence' && !voiceConversation
         ? localizeAnalysisHeadings(item.analysis, {
             翻译: m['tubitle.library.analysis.translation'](),
             结构: m['tubitle.library.analysis.structure'](),
@@ -43,7 +45,7 @@ export function learningPdfRow(item: LearningItem): TranscriptNoteRow {
         : item.analysis;
     notes.push({
       paragraphs: [
-        { kind: 'heading', text: m['tubitle.library.pdf.analysis']() },
+        { kind: 'heading', text: voiceConversation ? m['tubitle.library.voiceChat']() : m['tubitle.library.pdf.analysis']() },
         { text: analysis },
       ],
     });

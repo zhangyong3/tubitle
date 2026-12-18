@@ -10,15 +10,21 @@ export class PlayerVoiceControl {
     const root = this.host.attachShadow({ mode: "closed" });
     const style = document.createElement("style");
     style.textContent = `
-      :host{all:initial;position:absolute;z-index:65;top:50%;left:50%;transform:translate(-50%,-50%);font-family:Inter,system-ui,sans-serif}
-      .controls{display:flex;align-items:center;gap:14px;padding:7px 8px 7px 12px;border-radius:30px;background:#16121ee8;color:#fff;box-shadow:0 2px 12px #0006}
-      .mic,button{position:relative;display:grid;place-items:center;width:36px;height:36px;border-radius:50%}
-      .mic{background:#39285b;color:#e3d5ff}
-      .mic::before{content:"";position:absolute;inset:0;border-radius:inherit;background:#a381fa;opacity:var(--mic-glow,0);transform:scale(var(--mic-scale,1));transition:transform 90ms ease-out,opacity 120ms ease-out}
-      svg{position:relative;width:19px;height:19px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-      button{border:0;background:#b52b42;color:#fff;cursor:pointer;padding:0}
+      :host{all:initial;position:absolute;z-index:65;top:50%;left:50%;transform:translate(-50%,-50%);pointer-events:none}
+      .controls{display:flex;align-items:center;gap:16px}
+      .mic,button{position:relative;display:grid;place-items:center;width:56px;height:56px;border-radius:50%;color:#fff}
+      .mic{overflow:hidden;isolation:isolate;background:#53388e}
+      .mic::before{
+        content:"";position:absolute;inset:-6px 0 0;
+        background:linear-gradient(#9d7df8,#7150d6);
+        border-radius:52% 48% 0 0 / 8px 6px 0 0;
+        transform:translateY(calc(100% - var(--mic-level,0%)));
+        transition:transform 120ms ease-out
+      }
+      svg{position:relative;width:27px;height:27px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+      button{border:0;background:#b52b42;cursor:pointer;padding:0;pointer-events:auto}
       button:hover{background:#d93c53}button:focus-visible{outline:2px solid #fff;outline-offset:2px}
-      @media(prefers-reduced-motion:reduce){.mic::before{transform:none;transition:none}}
+      @media(prefers-reduced-motion:reduce){.mic::before{transition:none}}
     `;
     const controls = document.createElement("div");
     controls.className = "controls";
@@ -38,8 +44,7 @@ export class PlayerVoiceControl {
 
   show(player: Element, input: number): void {
     if (this.host.parentElement !== player) player.append(this.host);
-    this.mic.style.setProperty("--mic-scale", String(1 + input * 0.42));
-    this.mic.style.setProperty("--mic-glow", String(input * 0.48));
+    this.mic.style.setProperty("--mic-level", `${Math.min(1, Math.max(0, input)) * 100}%`);
   }
 
   localize(): void {

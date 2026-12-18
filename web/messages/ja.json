@@ -380,6 +380,7 @@
   "tubitle.library.sourceLabel": "動画の出典",
   "tubitle.library.allWords": "単語とフレーズ",
   "tubitle.library.analysis": "文の解析を読む",
+  "tubitle.library.voiceChat": "AI 音声チャットの文字起こし",
   "tubitle.library.analysis.translation": "訳文：",
   "tubitle.library.analysis.structure": "構文：",
   "tubitle.library.analysis.vocabulary": "語彙：",

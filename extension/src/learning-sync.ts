@@ -1,4 +1,5 @@
 import { addDailyLearning, readDailyLearning, type LearningActivity } from "./shared/learning-activity";
+import { isVoiceLearningRecord } from "../../web/src/lib/voice-learning";
 import { LEARNING_OWNER_KEY, SYNC_STATE_KEY, TRANSCRIPT_PDF_SIGN_IN_REQUIRED, TUBITLE_SITE_URL, syncRecordWithoutOfflineDictionary, type LearningOwner, type SyncRecord, type SyncStatus } from './shared/learning-sync';
 interface Account { userId: string; name: string; image?: string | null; plan?: 'free' | 'pro' }
 export const ACTIVITY_SYNC_INTERVAL_MS = 10 * 60 * 1000;
@@ -171,6 +172,20 @@ export async function syncStatus(cached = false): Promise<SyncStatus> {
 export async function enqueueLearning(record: SyncRecord, owner: string) {
   if (!owner) return;
   record = syncRecordWithoutOfflineDictionary(record);
+  if (isVoiceLearningRecord(record.clientRecordId)) {
+    // The owner comes from the authenticated voice ticket. Retain the entry if
+    // the browser goes offline or signs into another account before hangup.
+    await mutate(state => {
+      const key = `account:${owner}`;
+      const account = state.account?.userId === owner ? state : (state.inactive ??= {})[key] ??= { queue: [] };
+      const index = account.queue.findIndex(item => item.clientRecordId === record.clientRecordId);
+      if (index >= 0) account.queue[index] = record;
+      else if (account.queue.length < 1000) account.queue.push(record);
+      else throw new Error('待上传记录已达上限');
+    });
+    void flushLearning().catch(() => undefined);
+    return;
+  }
   let account: Account | undefined;
   try { account = await refreshAccount(); } catch { return; }
   if (!account || account.userId !== owner) return;
@@ -216,7 +231,7 @@ async function drain() {
     await new Promise(resolve => setTimeout(resolve, 250));
   }
 }
-export async function requestVoiceTicket(): Promise<import("../../web/src/lib/voice-protocol").VoiceTicket> {
+export async function requestVoiceTicket(): Promise<import("../../web/src/lib/voice-protocol").VoiceTicket & { owner: string }> {
   const account = await refreshAccount();
   if (!account) throw new Error("请先登录 Tubitle 后使用语聊");
   const response = await request("voice", {}, account.userId);
@@ -227,7 +242,7 @@ export async function requestVoiceTicket(): Promise<import("../../web/src/lib/vo
   if (payload?.data?.reason === "PRO_REQUIRED") throw new Error("AI 语聊仅限 Pro 会员");
   if (payload?.data?.reason === "INSUFFICIENT_CREDITS") throw new Error("积分不足，语聊已停止");
   if (!response.ok || payload?.code !== 0 || !payload.data?.ticket) throw new Error("语聊暂不可用，请稍后重试");
-  return payload.data;
+  return { ticket: payload.data.ticket, owner: account.userId };
 }
 
 export async function requireTranscriptPdfAccess(): Promise<string> {

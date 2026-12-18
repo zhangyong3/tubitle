@@ -25,6 +25,26 @@ beforeEach(() => {
 });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 describe('automatic session sync', () => {
+  it('holds a completed voice transcript for the ticket owner after an account switch', async () => {
+    account = { userId: 'bob', name: 'Bob' };
+    const sync = await import('./learning-sync');
+    await sync.syncStatus();
+    const voiceRecord = {
+      ...record, clientRecordId: 'voice-chat-session', kind: 'sentence' as const,
+      text: 'I see.', analysis: 'You: What does that mean?\n\nAI: It means I understand.'
+    };
+    await sync.enqueueLearning(voiceRecord, 'alice');
+    await sync.flushLearning();
+    expect(request.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false);
+    expect(stored[SYNC_STATE_KEY]).toMatchObject({ inactive: { 'account:alice': { queue: [voiceRecord] } } });
+
+    account = { userId: 'alice', name: 'Alice' };
+    await sync.syncStatus();
+    await sync.flushLearning();
+    const [, upload] = request.mock.calls.find(([, init]) => init?.method === 'POST')!;
+    expect(upload?.headers).toMatchObject({ 'X-Tubitle-Account': 'alice' });
+    expect(JSON.parse(String(upload?.body))).toEqual(voiceRecord);
+  });
   it('retries the latest target language for its original account after an offline change', async () => {
     account = { userId: 'alice', name: 'Alice' };
     offlineUpload = true;

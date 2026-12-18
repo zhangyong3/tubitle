@@ -27,6 +27,7 @@ function owned(userId: string) {
 
 const practiceColumns = {
   id: learningRecord.id,
+  clientRecordId: learningRecord.clientRecordId,
   kind: learningRecord.kind,
   text: learningRecord.text,
   context: learningRecord.context,

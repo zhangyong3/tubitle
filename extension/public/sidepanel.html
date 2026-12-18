@@ -140,12 +140,12 @@
       .voice-line span{min-width:22px;color:var(--panel-accent,#bdaeff);font-size:12px;font-weight:650;padding-top:4px}
       .voice-line p{margin:0;border-radius:7px;padding:4px 7px;background:var(--panel-surface,#191b24);overflow-wrap:anywhere}
       .voice-controls{border-top:1px solid var(--panel-border,#292c38);padding-top:7px}.voice-controls p{margin:4px 0 0}
-      .voice-state{display:inline-flex;align-items:center;gap:5px;margin-inline-end:auto;font-size:12px;font-weight:650}
-      .voice-input{margin-block-end:6px;color:var(--panel-muted,#9297a7);font-size:12px}
-      .voice-input meter{width:42px;height:8px}
-      .voice-input button{margin-inline-start:auto}
+      .voice-live-controls{justify-content:space-between;gap:6px 12px}
+      .voice-live-controls>div:last-child{margin-inline-start:auto}
+      .voice-status{gap:4px 9px;color:var(--panel-muted,#9297a7);font-size:12px}
+      .voice-state{display:inline-flex;align-items:center;gap:5px;color:var(--panel-text,#eceef5);font-weight:650}
       .voice-clock{font-size:12px;color:var(--panel-muted,#9ca0ad);font-variant-numeric:tabular-nums}
-      .voice-state::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--panel-muted,#9ca0ad)}.voice-state[data-live=true]::before{background:var(--panel-success,#70d7a6)}.voice-state[data-speaking=true]::before{background:#8d70ff}
+      .voice-state::before{content:"";flex:none;width:7px;height:7px;border-radius:50%;background:var(--panel-muted,#9ca0ad)}.voice-state[data-live=true]::before{background:var(--panel-success,#70d7a6)}.voice-state[data-speaking=true]::before{background:#8d70ff}
     </style>
   </head>
   <body data-title="Tubitle 学习面板"><div id="root"></div><script type="module" src="sidepanel.js"></script></body>

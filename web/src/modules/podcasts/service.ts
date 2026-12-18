@@ -24,6 +24,7 @@ import {
 import { MEMBERSHIP_CREDIT_COSTS } from '@/config/learning-plans';
 import { getUuid } from '@/lib/hash';
 import { planFor } from '@/lib/learning-plan';
+import { VOICE_LEARNING_RECORD_PREFIX } from '@/lib/voice-learning';
 import {
   getMembershipCredits,
   getPodcastQuota,
@@ -121,7 +122,8 @@ const sourceOwned = (userId: string) =>
   and(
     eq(learningRecord.userId, userId),
     isNull(learningRecord.deletedAt),
-    isNotNull(learningRecord.sourceLanguage)
+    isNotNull(learningRecord.sourceLanguage),
+    sql`${learningRecord.clientRecordId} not like ${VOICE_LEARNING_RECORD_PREFIX + '%'}`
   );
 
 const supportedLanguage = (language: string) =>

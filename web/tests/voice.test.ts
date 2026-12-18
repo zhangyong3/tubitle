@@ -43,8 +43,9 @@ const {
   revokeVoiceCredit,
   voiceAccess,
 } = await import('../src/server/voice/access');
-const { issueVoiceTicket, verifyVoiceTicket } =
+const { issueVoiceTicket, verifyVoiceTicket, voiceTicketSecret } =
   await import('../src/server/voice/ticket');
+const { VoiceSocket } = await import('../src/server/voice/socket');
 const { geminiLiveKey, geminiSetup, voiceOpeningTurn } =
   await import('../src/server/voice/gemini');
 const { filterPublicConfigs, getAdminConfigs, getAllConfigs, saveConfigs } =
@@ -59,10 +60,14 @@ test('each opening prompt starts a complete Gemini turn without microphone audio
       clientContent.turns[0].parts[0].text,
       focused ? /selected subtitle/ : /video.s topic/
     );
+    assert.match(
+      clientContent.turns[0].parts[0].text,
+      /practice question in the learning language/
+    );
   }
 });
 
-test('the English teacher models pronunciation and waits for an attempt before feedback', () => {
+test('the tutor models pronunciation and defaults to English practice and automatic replies for older extensions', () => {
   const { systemInstruction, tools, generationConfig } = geminiSetup(
     {
       videoId: 'abcdefghijk',
@@ -71,18 +76,21 @@ test('the English teacher models pronunciation and waits for an attempt before f
       subtitles: [],
       partialTranscript: false,
     },
-    'Kore'
+    { voice: 'Kore' }
   );
   const prompt = systemInstruction.parts[0].text;
   assert.deepEqual(generationConfig.speechConfig, {
     voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Kore' } },
   });
   assert.match(prompt, /match the learner's latest question/);
-  assert.match(prompt, /English teacher/);
+  assert.match(prompt, /^You are the learner's teacher of English \(en\)/);
   assert.match(prompt, /slang.*word stress and sentence stress/);
-  assert.match(prompt, /wait for the learner to answer in English/);
+  assert.match(
+    prompt,
+    /wait for the learner to answer in the learning language/
+  );
   assert.match(prompt, /give a hint or a sample answer/);
-  assert.match(prompt, /a farewell used in an English exercise/);
+  assert.match(prompt, /a farewell used in a practice exercise/);
   assert.deepEqual(
     tools.flatMap(({ functionDeclarations }) =>
       functionDeclarations.map(({ name }) => name)
@@ -90,6 +98,65 @@ test('the English teacher models pronunciation and waits for an attempt before f
     ['end_voice_session']
   );
 });
+test('examples and practice follow the learning language independently of replies and subtitle quotes', () => {
+  const reference = {
+    videoId: 'abcdefghijk',
+    title: 'Test video',
+    subtitleLanguage: 'en',
+    focusSentence: 'Put it off.',
+    subtitles: [],
+    partialTranscript: false,
+  };
+  const fixed = geminiSetup(reference, {
+    learningLanguage: 'ja',
+    replyLanguage: 'zh-TW',
+  }).systemInstruction.parts[0].text;
+  const auto = geminiSetup(reference, {
+    learningLanguage: 'ja',
+  }).systemInstruction.parts[0].text;
+  for (const prompt of [fixed, auto]) {
+    assert.match(prompt, /^You are the learner's teacher of Japanese \(ja\)/);
+    assert.match(
+      prompt,
+      /Use the learning language for examples, pronunciation demonstrations, practice questions/
+    );
+    assert.match(prompt, /Quote subtitles verbatim in their original language/);
+    assert.ok(prompt.endsWith(JSON.stringify(reference)));
+  }
+  assert.match(
+    fixed,
+    /Use Traditional Chinese \(zh-TW\).*starting with the opening turn/
+  );
+  assert.doesNotMatch(fixed, /match the learner's latest question/);
+  assert.match(
+    auto,
+    /For explanations, hints, feedback.*match the learner's latest question/
+  );
+});
+
+test('the tutor identifies itself by the learning language even when the reply and subtitle languages differ', () => {
+  const reference = {
+    videoId: 'abcdefghijk',
+    title: 'Test video',
+    subtitleLanguage: 'en',
+    subtitles: [],
+    partialTranscript: false,
+  };
+  for (const [learningLanguage, teacherLanguage] of [
+    ['fr', 'French (fr)'],
+    ['zh', 'Simplified Chinese (zh)'],
+  ] as const) {
+    const prompt = geminiSetup(reference, {
+      learningLanguage,
+      replyLanguage: 'ja',
+    }).systemInstruction.parts[0].text;
+    assert.ok(
+      prompt.startsWith(`You are the learner's teacher of ${teacherLanguage}.`)
+    );
+    assert.match(prompt, /Use Japanese \(ja\) for explanations/);
+  }
+});
+
 test('admin Gemini credentials are encrypted, masked and refreshed for new sessions', async () => {
   const previousEncryptionKey = process.env.CONFIG_ENCRYPTION_KEY;
   const previousGeminiKey = process.env.GEMINI_LIVE_API_KEY;
@@ -216,6 +283,115 @@ test('only Pro can use voice, and concurrent sessions cannot spend the same cred
   assert.equal(row.description, 'AI voice chat · 0:09');
   assert.equal(JSON.parse(row.consumedDetail ?? '[]').length, 2);
   assert.equal((await voiceAccess('pro')).balance, 1);
+});
+
+test('the relay acknowledges hangup and sends the complete farewell before closing', async (t) => {
+  const userId = 'pro-farewell';
+  await db()
+    .insert(user)
+    .values({ id: userId, name: 'Farewell', email: 'farewell@example.test' });
+  await db()
+    .insert(subscription)
+    .values({
+      id: userId,
+      userId,
+      subscriptionNo: userId,
+      subscriptionId: userId,
+      paymentProvider: 'test',
+      status: 'active',
+      productId: 'tubitle-pro-monthly',
+      currentPeriodEnd: new Date(Date.now() + 86_400_000),
+    });
+  await db().delete(config).where(eq(config.name, 'gemini_live_api_key'));
+  const previousKey = process.env.GEMINI_LIVE_API_KEY;
+  const originalWebSocket = globalThis.WebSocket;
+  process.env.GEMINI_LIVE_API_KEY = 'test-farewell-key';
+  const upstreamSent: unknown[] = [];
+  let upstream: FakeWebSocket;
+  class FakeWebSocket extends EventTarget {
+    static readonly OPEN = 1;
+    readonly readyState = 1;
+    readonly bufferedAmount = 0;
+    constructor() {
+      super();
+      upstream = this;
+      queueMicrotask(() => this.dispatchEvent(new Event('open')));
+    }
+    send(data: string) {
+      upstreamSent.push(JSON.parse(data));
+    }
+    close() {
+      this.dispatchEvent(new Event('close'));
+    }
+    receive(data: object) {
+      this.dispatchEvent(
+        new MessageEvent('message', { data: JSON.stringify(data) })
+      );
+    }
+  }
+  globalThis.WebSocket = FakeWebSocket as unknown as typeof WebSocket;
+  const origin = 'chrome-extension://' + 'a'.repeat(32);
+  const peerSent: unknown[] = [];
+  let closed = false;
+  const settlements: Promise<unknown>[] = [];
+  const relay = new VoiceSocket(
+    {
+      send: (data) => peerSent.push(JSON.parse(data)),
+      close: () => {
+        closed = true;
+      },
+    },
+    origin,
+    (task) => settlements.push(task)
+  );
+  t.after(async () => {
+    relay.close();
+    globalThis.WebSocket = originalWebSocket;
+    if (previousKey === undefined) delete process.env.GEMINI_LIVE_API_KEY;
+    else process.env.GEMINI_LIVE_API_KEY = previousKey;
+    await Promise.all(settlements);
+  });
+
+  await relay.message(
+    JSON.stringify({
+      ticket: issueVoiceTicket(userId, origin, voiceTicketSecret()),
+      video: {
+        videoId: 'abcdefghijk',
+        title: 'Lesson',
+        subtitles: [],
+        partialTranscript: false,
+      },
+    })
+  );
+  upstream!.receive({ setupComplete: {} });
+  await relay.message(JSON.stringify({ start: true }));
+  const tool = { id: 'end-1', name: 'end_voice_session' };
+  upstream!.receive({ toolCall: { functionCalls: [tool] } });
+  assert.deepEqual(upstreamSent.at(-1), {
+    toolResponse: {
+      functionResponses: [{ ...tool, response: { accepted: true } }],
+    },
+  });
+  upstream!.receive({ serverContent: { turnComplete: true } });
+  assert.equal(closed, false);
+
+  const audio = {
+    modelTurn: {
+      parts: [{ inlineData: { data: 'AAA=', mimeType: 'audio/pcm' } }],
+    },
+  };
+  const transcript = { outputTranscription: { text: 'See you next time.' } };
+  upstream!.receive({ serverContent: audio });
+  upstream!.receive({ serverContent: transcript });
+  assert.equal(closed, false);
+  upstream!.receive({ serverContent: { generationComplete: true } });
+  assert.equal(closed, true);
+  assert.deepEqual(peerSent.slice(-4), [
+    { serverContent: audio },
+    { serverContent: transcript },
+    { serverContent: { generationComplete: true } },
+    { ended: 'USER_REQUESTED_END' },
+  ]);
 });
 
 test('a relay ticket expires and is bound to its extension origin', () => {

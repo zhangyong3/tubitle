@@ -7,6 +7,10 @@ export const LANGUAGES = [
   ["it", "意大利语"], ["ar", "阿拉伯语"], ["th", "泰语"], ["vi", "越南语"]
 ] as const;
 
+export function languageName(code: string, locale: string): string {
+  return new Intl.DisplayNames([locale], { type: "language" }).of(code === "zh" ? "zh-Hans" : code) || code;
+}
+
 export function languageFamily(language: string): string {
   return language.toLowerCase().split("-")[0]!;
 }

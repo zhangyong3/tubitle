@@ -17,9 +17,9 @@ const languageNames = {
 
 export const MAX_ANALYSIS_TEXT_LENGTH = 20_000;
 
-export function isAnalysisLanguage(
-  code: string
-): code is keyof typeof languageNames {
+export type AnalysisLanguage = keyof typeof languageNames;
+
+export function isAnalysisLanguage(code: string): code is AnalysisLanguage {
   return Object.hasOwn(languageNames, code);
 }
 

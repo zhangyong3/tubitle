@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { DEFAULT_SETTINGS } from "./shared/settings";
 import { catalogs } from "./shared/locales/catalogs";
 import { UI_LANGUAGES, setUiLanguage } from "./shared/i18n";
+import { LANGUAGES } from "./shared/languages";
 
 const preview = vi.hoisted(() => ({ stateIndex: 0 }));
 vi.mock("react", async (importOriginal) => {
@@ -75,6 +76,11 @@ it("combines subtitle services with Chrome selected and removes redundant contro
   expect(providers).toContain('value="edge-free" selected=""');
   expect(providers).not.toContain('value="hy-mt-local"');
   expect(html).toContain('id="analysis-service-mode"');
+  expect(html).toContain('<label for="voice-reply-language">Reply language</label>');
+  const replyOptions = html.match(/<select id="voice-reply-language"[\s\S]*?<\/select>/)?.[0] ?? "";
+  expect(replyOptions).toContain('<option value="auto" selected="">Auto</option>');
+  expect([...replyOptions.matchAll(/<option value="([^"]+)"/g)].map(([, code]) => code))
+    .toEqual(["auto", ...LANGUAGES.map(([code]) => code)]);
 });
 
 it("shows online, offline, and custom dictionaries on the same settings page", () => {

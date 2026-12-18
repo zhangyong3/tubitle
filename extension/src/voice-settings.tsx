@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { t } from "./shared/i18n";
+import { getUiLanguage, t } from "./shared/i18n";
+import { LANGUAGES, languageName } from "./shared/languages";
 import {
-  DEFAULT_VOICE_PREFERENCES, getVoicePreferences, VOICE_PREFERENCE_KEYS, type VoicePreferences
+  DEFAULT_VOICE_PREFERENCES, getVoicePreferences, normalizeVoiceReplyLanguage, VOICE_PREFERENCE_KEYS, type VoicePreferences
 } from "./shared/voice-preferences";
 import { VOICE_NAMES, type VoiceName } from "../../web/src/lib/voice-protocol";
 
@@ -196,6 +197,14 @@ export function VoiceSettings({ active }: { active: boolean }) {
       </div>
       <p id="voice-preview-hint" className="hint">{t("选择音色后可免费试听 Google Chirp 3 HD 的同名英文样音。")}</p>
       {previewFailed && <p className="hint field-error" role="status">{t("无法播放样音，请重试。")}</p>}
+    </div>
+    <div className="field">
+      <label htmlFor="voice-reply-language">{t("回复语言")}</label>
+      <select id="voice-reply-language" value={preferences.language} disabled={!loaded} onChange={(event) =>
+        void save("language", normalizeVoiceReplyLanguage(event.target.value))}>
+        <option value="auto">{t("自动")}</option>
+        {LANGUAGES.map(([code]) => <option key={code} value={code}>{languageName(code, getUiLanguage())}</option>)}
+      </select>
     </div>
     <label>
       <input type="checkbox" checked={preferences.record} disabled={!loaded} onChange={(event) =>

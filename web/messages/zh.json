@@ -1519,6 +1519,7 @@
   "admin.user_detail.timeline_learning_saved": "收藏学习内容",
   "admin.settings.fields.openai_model": "句子解析模型",
   "tubitle.library.analysis": "查看句子分析",
+  "tubitle.library.voiceChat": "AI 语聊记录",
   "tubitle.library.analysis.translation": "翻译：",
   "tubitle.library.analysis.structure": "结构：",
   "tubitle.library.analysis.vocabulary": "词汇：",

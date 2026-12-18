@@ -8,6 +8,7 @@ import { useSession } from '@/core/auth/client';
 import { apiDelete, apiGet, apiPatch } from '@/lib/api-client';
 import { estimateLearningClipEnd, formatVideoTime, videoLink, type LearningList, type LearningItem } from '@/lib/learning';
 import { localizeAnalysisHeadings } from '@/lib/analysis-headings';
+import { isVoiceLearningRecord } from '@/lib/voice-learning';
 import { m } from '@/paraglide/messages.js';
 import { getLocale } from '@/paraglide/runtime.js';
 import { useConfirm } from '@/hooks/use-confirm';
@@ -85,6 +86,7 @@ export function LearningLibrary() {
     return [...unique.values()];
   }, [query.data]);
   const active = items.find(item => item.id === selectedId) || items[0];
+  const voiceConversation = isVoiceLearningRecord(active?.clientRecordId);
   const activeIndex = active ? items.findIndex(item => item.id === active.id) : -1;
   const selected = bulkIds ? items.filter(item => bulkIds.has(item.id)) : [];
   const clipEnd = active && playbackMode !== 'manual'
@@ -322,8 +324,8 @@ export function LearningLibrary() {
         </div>
         {active.translation && <section className="tt-study-explanation"><h3>{m['tubitle.library.meaning']()}</h3><p>{active.translation}</p></section>}
         {active.analysis && !readDictionarySnapshots(active.analysis).length && <section className="tt-study-explanation">
-          <h3>{m['tubitle.library.analysis']()}</h3>
-          <div>{active.kind === 'sentence' ? localizeAnalysisHeadings(active.analysis, {
+          <h3>{voiceConversation ? m['tubitle.library.voiceChat']() : m['tubitle.library.analysis']()}</h3>
+          <div className={voiceConversation ? 'whitespace-pre-wrap break-words' : undefined} dir={voiceConversation ? 'auto' : undefined}>{active.kind === 'sentence' && !voiceConversation ? localizeAnalysisHeadings(active.analysis, {
             翻译: m['tubitle.library.analysis.translation'](),
             结构: m['tubitle.library.analysis.structure'](),
             词汇: m['tubitle.library.analysis.vocabulary'](),

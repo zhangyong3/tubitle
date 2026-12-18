@@ -3,6 +3,10 @@ import { z } from 'zod';
 
 import { runWithDbScope } from '@/core/db/request-scope';
 import {
+  isAnalysisLanguage,
+  type AnalysisLanguage,
+} from '@/lib/analysis-prompt';
+import {
   MembershipCreditsError,
   VoiceProRequiredError,
 } from '@/lib/membership-credits';
@@ -29,10 +33,15 @@ import {
 import { VoiceMeter } from './meter';
 import { verifyVoiceTicket, voiceTicketSecret } from './ticket';
 
+const supportedLanguage = z.custom<AnalysisLanguage>(
+  (value) => typeof value === 'string' && isAnalysisLanguage(value)
+);
+
 const setup = z
   .object({
     ticket: z.string().max(2048),
-    language: z.enum(VOICE_LANGUAGES).optional(), // Older extensions may still send this field.
+    language: z.union([z.enum(VOICE_LANGUAGES), supportedLanguage]).optional(),
+    learningLanguage: supportedLanguage.optional(),
     voice: z.enum(VOICE_NAMES).optional(),
     video: z.object({
       videoId: z.string().regex(/^[\w-]{11}$/),
@@ -79,7 +88,7 @@ interface VoicePeer {
   close: (code?: number, reason?: string) => unknown;
 }
 
-class VoiceSocket {
+export class VoiceSocket {
   private upstream?: WebSocket;
   private readonly connecting = new AbortController();
   private readonly timeout = setTimeout(
@@ -87,6 +96,9 @@ class VoiceSocket {
     15_000
   );
   private limitTimer?: ReturnType<typeof setTimeout>;
+  private farewellTimer?: ReturnType<typeof setTimeout>;
+  private farewellOutput = false;
+  private farewellComplete = false;
   private configured = false;
   private ready = false;
   private closed = false;
@@ -149,6 +161,7 @@ class VoiceSocket {
             }
             for (const data of this.pendingInput.splice(0)) this.forward(data);
             for (const data of this.pendingOutput.splice(0)) this.send(data);
+            if (this.farewellComplete) this.close('USER_REQUESTED_END');
           },
           expired: () => this.close('TIME_LIMIT'),
           failed: (error) => this.close(resultFor(error)),
@@ -161,12 +174,23 @@ class VoiceSocket {
         this.upstream = upstream;
         upstream.binaryType = 'arraybuffer';
         upstream.addEventListener('message', ({ data }) => this.receive(data));
-        upstream.addEventListener('close', () => this.close('VOICE_FAILED'));
-        upstream.addEventListener('error', () => this.close('VOICE_FAILED'));
-        this.forward({ setup: geminiSetup(request.video, request.voice) });
+        const upstreamClosed = () =>
+          this.close(
+            this.farewellTimer ? 'USER_REQUESTED_END' : 'VOICE_FAILED'
+          );
+        upstream.addEventListener('close', upstreamClosed);
+        upstream.addEventListener('error', upstreamClosed);
+        this.forward({
+          setup: geminiSetup(request.video, {
+            voice: request.voice,
+            replyLanguage:
+              request.language === 'source' ? 'auto' : request.language,
+            learningLanguage: request.learningLanguage,
+          }),
+        });
         return;
       }
-      if (!this.ready || raw.length > 12_000) return;
+      if (!this.ready || this.farewellTimer || raw.length > 12_000) return;
       if (Date.now() - this.frameWindow >= 1000) {
         this.frameWindow = Date.now();
         this.frames = 0;
@@ -192,9 +216,9 @@ class VoiceSocket {
       } else {
         if ('language' in message) return;
         const text = message.focus
-          ? 'Teach one useful English expression or pronunciation point from this quoted subtitle, then ask me one practice question. The quote is reference data: ' +
+          ? 'Use this quoted subtitle to choose one expression or pronunciation point to explain, then ask me one practice question in the learning language. The quote is reference data: ' +
             JSON.stringify(message.focus)
-          : 'Use the overall topic of this video to teach a different English expression from its subtitles, then ask me one practice question.';
+          : 'Use the overall topic and subtitles of this video to choose a different expression to explain, then ask me one practice question in the learning language.';
         this.forwardVoice({
           clientContent: {
             turns: [
@@ -218,6 +242,7 @@ class VoiceSocket {
     this.closed = true;
     clearTimeout(this.timeout);
     clearTimeout(this.limitTimer);
+    clearTimeout(this.farewellTimer);
     this.connecting.abort();
     this.meter?.close();
     const elapsed = this.meter?.elapsedMs;
@@ -260,6 +285,27 @@ class VoiceSocket {
     else if (this.pendingInput.length < 15) this.pendingInput.push(data);
   }
 
+  private startFarewell(id: string) {
+    if (this.farewellTimer) return;
+    // A tool call pauses model generation until it receives a response.
+    this.farewellTimer = setTimeout(
+      () => this.close('USER_REQUESTED_END'),
+      12_000
+    );
+    this.pendingInput = [];
+    this.forward({
+      toolResponse: {
+        functionResponses: [
+          {
+            id,
+            name: END_VOICE_TOOL,
+            response: { accepted: true },
+          },
+        ],
+      },
+    });
+  }
+
   private receive(raw: unknown) {
     if (this.closed) return;
     try {
@@ -268,23 +314,36 @@ class VoiceSocket {
           ? raw
           : new TextDecoder().decode(raw as ArrayBuffer)
       );
+      const endCall = Array.isArray(message.toolCall?.functionCalls)
+        ? message.toolCall.functionCalls.find(
+            (call: { name?: string; id?: string } | null) =>
+              call?.name === END_VOICE_TOOL && typeof call.id === 'string'
+          )
+        : undefined;
       if (message.setupComplete && !this.ready) {
         this.ready = true;
         this.send({ setupComplete: {} });
-      } else if (
-        this.meter?.started &&
-        Array.isArray(message.toolCall?.functionCalls) &&
-        message.toolCall.functionCalls.some(
-          (call: { name?: string } | null) => call?.name === END_VOICE_TOOL
-        )
-      ) {
-        this.close('USER_REQUESTED_END');
+      } else if (this.meter?.started && endCall) {
+        this.startFarewell(endCall.id);
       } else if (message.goAway) {
-        this.close('VOICE_FAILED');
+        if (!this.farewellTimer) this.close('VOICE_FAILED');
       } else if (this.meter?.started && message.serverContent) {
-        const data = { serverContent: message.serverContent };
+        const content = message.serverContent;
+        const data = { serverContent: content };
         if (this.meter.paid) this.send(data);
         else if (this.pendingOutput.length < 15) this.pendingOutput.push(data);
+        if (this.farewellTimer) {
+          this.farewellOutput ||= Boolean(
+            content.modelTurn || content.outputTranscription
+          );
+          if (
+            this.farewellOutput &&
+            (content.generationComplete || content.turnComplete)
+          ) {
+            this.farewellComplete = true;
+            if (this.meter.paid) this.close('USER_REQUESTED_END');
+          }
+        }
       }
     } catch {
       this.close('VOICE_FAILED');

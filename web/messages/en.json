@@ -1519,6 +1519,7 @@
   "admin.user_detail.timeline_learning_saved": "Expression saved",
   "admin.settings.fields.openai_model": "Sentence analysis model",
   "tubitle.library.analysis": "Read sentence analysis",
+  "tubitle.library.voiceChat": "AI voice chat transcript",
   "tubitle.library.analysis.translation": "Translation:",
   "tubitle.library.analysis.structure": "Structure:",
   "tubitle.library.analysis.vocabulary": "Vocabulary:",
