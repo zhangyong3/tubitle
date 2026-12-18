@@ -8,16 +8,25 @@ export interface SavedVoiceTranscript {
   videoId: string;
   videoTitle?: string;
   startedAt: number;
+  focusSentence?: string;
+  durationSeconds?: number;
   lines: VoiceLine[];
   recording?: Blob;
 }
 
 const STORE = "transcripts";
-const listeners = new Set<(record: SavedVoiceTranscript) => void>();
+const CHANNEL = "tubitle-voice-transcripts";
 
-export function subscribeVoiceTranscripts(listener: (record: SavedVoiceTranscript) => void): () => void {
-  listeners.add(listener);
-  return () => { listeners.delete(listener); };
+export function subscribeVoiceTranscripts(listener: () => void): () => void {
+  const channel = new BroadcastChannel(CHANNEL);
+  channel.onmessage = listener;
+  return () => channel.close();
+}
+
+function notifyVoiceTranscriptsChanged(): void {
+  const channel = new BroadcastChannel(CHANNEL);
+  channel.postMessage(null);
+  channel.close();
 }
 
 function openVoiceTranscripts(): Promise<IDBDatabase> {
@@ -32,11 +41,12 @@ function openVoiceTranscripts(): Promise<IDBDatabase> {
   });
 }
 
-export async function loadVoiceTranscripts(videoId: string): Promise<SavedVoiceTranscript[]> {
+export async function loadVoiceTranscripts(videoId?: string): Promise<SavedVoiceTranscript[]> {
   const database = await openVoiceTranscripts();
   try {
     const transcripts = await new Promise<SavedVoiceTranscript[]>((resolve, reject) => {
-      const request = database.transaction(STORE).objectStore(STORE).index("videoId").getAll(videoId);
+      const store = database.transaction(STORE).objectStore(STORE);
+      const request = videoId === undefined ? store.getAll() : store.index("videoId").getAll(videoId);
       request.onsuccess = () => resolve(request.result as SavedVoiceTranscript[]);
       request.onerror = () => reject(request.error);
     });
@@ -63,8 +73,25 @@ export async function saveVoiceTranscript(transcript: SavedVoiceTranscript): Pro
         else store.put(record);
       };
     });
-    for (const listener of listeners) listener(saved);
+    notifyVoiceTranscriptsChanged();
     return saved;
+  } finally {
+    database.close();
+  }
+}
+
+export async function deleteVoiceTranscripts(ids: readonly string[]): Promise<void> {
+  if (!ids.length) return;
+  const database = await openVoiceTranscripts();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const transaction = database.transaction(STORE, "readwrite");
+      transaction.oncomplete = () => resolve();
+      transaction.onabort = () => reject(transaction.error);
+      const store = transaction.objectStore(STORE);
+      for (const id of ids) store.delete(id);
+    });
+    notifyVoiceTranscriptsChanged();
   } finally {
     database.close();
   }

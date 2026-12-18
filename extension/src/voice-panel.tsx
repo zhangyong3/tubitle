@@ -153,9 +153,10 @@ export function VoicePanel({ snapshot, sentenceRequest, onSentenceRequestHandled
     setFocusId(sentenceId ?? null);
     setError("");
     setStorageStatus("");
-    const chat = phase === "error" && draft && recordedDraft.current !== draft.id
+    const sentence = source.sentences.find(({ id }) => id === sentenceId);
+    const chat: SavedVoiceTranscript = phase === "error" && draft && recordedDraft.current !== draft.id
       ? { ...draft, lines }
-      : { id: crypto.randomUUID(), videoId, videoTitle: snapshot.videoTitle, startedAt: Date.now(), lines: [] };
+      : { id: crypto.randomUUID(), videoId, videoTitle: snapshot.videoTitle, startedAt: Date.now(), focusSentence: sentence?.text, lines: [] };
     setDraft(chat);
     setLines(chat.lines);
     setSpeaking(false);
@@ -166,15 +167,19 @@ export function VoicePanel({ snapshot, sentenceRequest, onSentenceRequestHandled
     const conversations: SentenceConversation[] = [];
     let focused: SentenceConversation | undefined;
     let owner = "";
+    let callStartedAt: number | undefined;
     const focus = (sentence?: TranscriptPanelSentence) => {
       if (sentence?.id === focused?.sentence.id) return;
       focused = sentence ? { id: crypto.randomUUID(), sentence, lines: [] } : undefined;
       if (focused) conversations.push(focused);
     };
-    focus(source.sentences.find(({ id }) => id === sentenceId));
+    focus(sentence);
     sentenceSync.current = {
       focus,
       finish: () => {
+        if (callStartedAt !== undefined) {
+          chat.durationSeconds = Math.ceil((performance.now() - callStartedAt) / 1000);
+        }
         if (!owner) return;
         for (const { id, sentence, lines } of conversations) {
           const record = voiceLearningRecord(id, source, sentence, lines);
@@ -196,6 +201,7 @@ export function VoicePanel({ snapshot, sentenceRequest, onSentenceRequestHandled
       },
       active: (remainingMs, account) => {
         owner = account;
+        callStartedAt = performance.now();
         setRemainingSeconds(Math.ceil(remainingMs / 1000));
         setDeadline(performance.now() + remainingMs);
         setPhase("live");

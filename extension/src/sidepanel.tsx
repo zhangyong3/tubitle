@@ -1,25 +1,23 @@
-import { VoiceHistory } from "./voice-history";
+import { HistoryPanel } from "./history-panel";
 import { VoicePanel } from "./voice-panel";
 import { startPanelAutoReturn } from "./shared/panel-auto-return";
 import { SubtitleToolbar } from "./subtitle-toolbar";
 import { AI_TRANSLATION_ICON_PATH } from "./shared/ai-translation-icon";
-import { OnlineDictionaries } from "./online-dictionaries";
+import { DictionaryLookupResults, type DictionaryLookupConfig } from "./dictionary-lookup-results";
 import { DictionaryHeadword } from "./dictionary-pronunciation";
 import { AnalysisText } from "./analysis-text";
 import { copyAnalysisToClipboard } from "./shared/analysis-copy";
 import { dictionaryLanguage, normalizeOnlineDictionaries, type OnlineDictionary } from "./shared/online-dictionaries";
-import { HistoryDeleteButton } from "./history-delete-button";
-import { t, initializeI18n, getUiLanguage } from "./shared/i18n";
+import { t, initializeI18n } from "./shared/i18n";
 import { useI18n } from "./shared/use-i18n";
 import { playbackShortcutFromEvent, shortcutsMatch } from "./content/shortcuts";
-import { historyVideoTarget } from "./shared/history-navigation";
 import { historyDateKey } from "./shared/history-retention";
 import { DismissibleNotice, LearningLibraryLink, LearningSyncStatusView } from "./learning-sync-indicator";
 import { LEARNING_OWNER_KEY, TRANSCRIPT_PDF_SIGN_IN_REQUIRED, learningPlaybackPosition, type LearningOwner, type SyncStatus } from "./shared/learning-sync";
 import { sendMessage } from "./shared/messaging";
 import { memo, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { DictionaryDefinition, invalidateOfflineDictionary, lookupOfflineWord, type LookupResult } from "./offline-dictionary-definition";
+import { invalidateOfflineDictionary } from "./offline-dictionary-definition";
 import type {
   ExtensionSettings,
   SubtitleLookupSource,
@@ -37,8 +35,7 @@ import {
 } from "./shared/analysis-stream";
 import { DEFAULT_SETTINGS, getSettings, normalizeAutoReturnSeconds } from "./shared/settings";
 import {
-  clearSidebarHistory,
-  deleteSidebarHistory,
+  deleteSidebarHistoryEntries,
   DEFAULT_HISTORY_RETENTION_DAYS,
   parseSidebarHistory,
   getSidebarHistory,
@@ -47,7 +44,6 @@ import {
   recordTranslationHistory,
   sidebarHistoryKey,
   filterRecentHistory,
-  groupHistoryByDate,
   type AnalysisHistoryEntry,
   type SidebarHistoryEntry
 } from "./shared/sidebar-history";
@@ -75,6 +71,7 @@ function postToHost(message: TranscriptPanelFrameMessage): void {
 function App() {
   useI18n();
   const [activeTab, setActiveTab] = useState<SidebarTab>(EMBEDDED && !LOOKUP_POPUP ? "subtitles" : "dictionary");
+  const lookupMode = useRef<"dictionary" | "analysis">("dictionary");
   const [hostReady, setHostReady] = useState(!LOOKUP_POPUP);
   const [autoReturnSeconds, setAutoReturnSeconds] = useState(0);
   const [playing, setPlaying] = useState(false);
@@ -86,7 +83,6 @@ function App() {
   const transcriptRef = useRef<TranscriptPanelSnapshot | undefined>(undefined);
   transcriptRef.current = transcript;
   const [transcriptAutoFollow, setTranscriptAutoFollow] = useState(true);
-  const [result, setResult] = useState<LookupResult>();
   const [lookup, setLookup] = useState<{ word: string; recordId?: string; owner?: LearningOwner; sourceLanguage?: string; guestLookupDay?: string }>();
   const [lookupSyncDismissedDay, setLookupSyncDismissedDay] = useState<string | null>();
   const [onlineProviders, setOnlineProviders] = useState<OnlineDictionary[]>(DEFAULT_SETTINGS.onlineDictionaries);
@@ -96,8 +92,7 @@ function App() {
   lookupLanguageRef.current = lookupLanguage;
   const [offlineConfigured, setOfflineConfigured] = useState(false);
   const [offlineRevision, setOfflineRevision] = useState(0);
-  const wordNetController = useRef<AbortController | undefined>(undefined);
-  const [playbackError, setPlaybackError] = useState("");
+  const lookupController = useRef<AbortController | undefined>(undefined);
   const [savedTranslation, setSavedTranslation] = useState(false);
   const [analysisSentence, setAnalysisSentence] = useState("");
   const [analysisText, setAnalysisText] = useState("");
@@ -128,11 +123,9 @@ function App() {
     setLookup(current => current?.owner === next ? current : undefined);
     setSyncStatus(current => current?.owner === next ? current : undefined);
     if (previous === undefined) return;
-    wordNetController.current?.abort();
+    lookupController.current?.abort();
     stopAnalysisStream();
     upstreamText.current = "";
-    setResult(undefined);
-    setPlaybackError("");
     setAnalysisSentence("");
     setAnalysisText("");
     setAnalysisError("");
@@ -246,10 +239,10 @@ function App() {
           if (ownerRef.current === owner) setStudyFeedback({ videoId, text: "无法保存句子译文", error: true });
         });
       } else if (message.type === "LOOKUP_WORD") {
-        void search(message.word, true, message.subtitle);
+        void search(message.word, message.subtitle);
       } else if (message.type === "OPEN_PANEL_TAB") {
         if (message.tab === "voice") return;
-        setActiveTab(message.tab);
+        openTab(message.tab);
       }
     };
     const openVoice = (message: import("./shared/types").ExtensionMessage, sender: chrome.runtime.MessageSender) => {
@@ -289,6 +282,11 @@ function App() {
     });
   }, [activeTab, autoReturnSeconds, playing, historyAudioPlaying, transcript?.videoId, activeTab === "analysis" ? analysisStatus : undefined, activeTab === "analysis" ? analysisSentence : undefined]);
 
+  function openTab(tab: SidebarTab) {
+    if (tab === "dictionary" || tab === "analysis") lookupMode.current = tab;
+    setActiveTab(tab);
+  }
+
   function stopAnalysisStream() {
     analysisController.current?.abort();
     analysisController.current = undefined;
@@ -296,7 +294,7 @@ function App() {
 
   function analyze(query: AnalysisQuery, owner: LearningOwner) {
     stopAnalysisStream();
-    setActiveTab("analysis");
+    openTab("analysis");
     setSavedTranslation(false);
     setAnalysisSentence(query.sentence);
     setAnalysisText("");
@@ -336,16 +334,14 @@ function App() {
     });
   }
 
-  async function search(input: string, saveToHistory = true, subtitle?: SubtitleLookupSource) {
+  async function search(input: string, subtitle?: SubtitleLookupSource) {
     const word = normalizeDictionaryText(input);
     if (!word) return;
-    wordNetController.current?.abort();
+    lookupController.current?.abort();
     const controller = new AbortController();
-    wordNetController.current = controller;
-    setActiveTab("dictionary");
+    lookupController.current = controller;
+    openTab("dictionary");
     setLookup(undefined);
-    setPlaybackError("");
-    setResult(undefined);
 
     const lookupSnapshot = transcriptRef.current;
     const lookupTargetLanguage = lookupLanguageRef.current;
@@ -359,22 +355,21 @@ function App() {
       context: lookupSentence?.text,
       translation: lookupSentence?.translation
     };
-    const owner = saveToHistory
-      ? await sendMessage<LearningOwner>({ type: "GET_LEARNING_OWNER" }).catch(() => undefined)
-      : ownerRef.current;
-    if (controller.signal.aborted || (!saveToHistory && owner === undefined)) return;
-    const entries = saveToHistory && owner !== undefined
+    const owner = await sendMessage<LearningOwner>({ type: "GET_LEARNING_OWNER" }).catch(() => undefined);
+    if (controller.signal.aborted) return;
+    const entries = owner !== undefined
       ? await recordDictionaryHistory(word, historyRetentionDaysRef.current, {
           videoId: source.videoId, videoTitle: source.videoTitle, startMs: source.startMs, endMs: source.endMs, context: source.context,
+          sourceLanguage: source.sourceLanguage,
         }, owner).catch(() => [])
       : [];
     if (controller.signal.aborted) return;
     const entry = entries.find(item => item.type === "dictionary" && normalizeDictionaryWord(item.word) === normalizeDictionaryWord(word));
     setLookup({
       word, recordId: entry?.id, owner, sourceLanguage: source.sourceLanguage,
-      guestLookupDay: saveToHistory && owner === null ? historyDateKey(Date.now()) : undefined,
+      guestLookupDay: owner === null ? historyDateKey(Date.now()) : undefined,
     });
-    if (saveToHistory && owner) {
+    if (owner) {
       void sendMessage({ type: "LEARNING_SYNC_ENQUEUE", owner, record: {
         clientRecordId: entry?.id || crypto.randomUUID(), kind: "word", text: word,
         sourceLanguage: ((language) => language === "auto" ? undefined : language)(dictionaryLanguage(word, source.sourceLanguage)), targetLanguage: lookupTargetLanguage,
@@ -385,26 +380,7 @@ function App() {
     }
   }
 
-  useEffect(() => {
-    setResult(undefined);
-    setPlaybackError("");
-    if (!lookup || !offlineConfigured) return;
-    let cancelled = false;
-    void lookupOfflineWord(lookup.word).then((next) => {
-      if (!cancelled) {
-        setResult(next);
-
-      }
-      else for (const url of next.audioUrls ?? []) URL.revokeObjectURL(url);
-    });
-    return () => { cancelled = true; };
-  }, [lookup, offlineConfigured, offlineRevision]);
-
-  useEffect(() => () => wordNetController.current?.abort(), []);
-
-  useEffect(() => () => {
-    for (const url of result?.audioUrls ?? []) URL.revokeObjectURL(url);
-  }, [result]);
+  useEffect(() => () => lookupController.current?.abort(), []);
 
   useEffect(() => () => stopAnalysisStream(), []);
 
@@ -512,7 +488,7 @@ function App() {
   function openSavedAnalysis(entry: Exclude<SidebarHistoryEntry, { type: "dictionary" }>) {
     stopAnalysisStream();
     upstreamText.current = entry.result;
-    setActiveTab("analysis");
+    openTab("analysis");
     setSavedTranslation(entry.type === "translation");
     setAnalysisSentence(entry.sentence);
     setAnalysisText(entry.result);
@@ -523,14 +499,11 @@ function App() {
     setCopyStatus("复制到笔记");
   }
 
-  async function clearHistory() {
-    if (owner === undefined) return;
-    if (await sendMessage<LearningOwner>({ type: "GET_LEARNING_OWNER" }) === owner) await clearSidebarHistory(owner);
-  }
-
-  async function deleteHistory(id: string) {
-    if (owner === undefined) return;
-    if (await sendMessage<LearningOwner>({ type: "GET_LEARNING_OWNER" }) === owner) await deleteSidebarHistory(id, owner);
+  async function deleteHistory(ids: string[]) {
+    if (owner === undefined || await sendMessage<LearningOwner>({ type: "GET_LEARNING_OWNER" }) !== owner) {
+      throw new Error("History owner changed");
+    }
+    await deleteSidebarHistoryEntries(ids, owner);
   }
 
   const today = historyDateKey(Date.now());
@@ -548,7 +521,7 @@ function App() {
       {LOOKUP_POPUP ? <strong className="side-tabs popup-dictionary-title">{t("查词")}</strong>
         : <SidebarTabs activeTab={activeTab} onSelect={(tab) => {
           if (tab === "voice" && activeTab !== "voice") setVoiceSentence(undefined);
-          setActiveTab(tab);
+          openTab(tab === "dictionary" ? lookupMode.current : tab);
         }} />}
       {EMBEDDED && <div className="panel-actions">
         {!LOOKUP_POPUP && <LearningLibraryLink />}
@@ -607,7 +580,6 @@ function App() {
   }
 
   if (activeTab === "analysis") {
-    const [beforeWand, afterWand] = t("在 YouTube 字幕中点击{0}，即可在这里查看解析。", "{0}").split("{0}");
     return (
       <div className="sidepanel-shell">
         {tabs}
@@ -618,7 +590,7 @@ function App() {
           onPdfExportError={setPdfExportError}
           visible={false}
         />
-        <main className="analysis-page" id="analysis-panel" role="tabpanel" aria-labelledby="analysis-tab">
+        <main className="analysis-page" id="lookup-panel" role="tabpanel" aria-labelledby="lookup-tab">
         {checkingOwner ? null : analysisSentence.trim() ? <>
         {savedTranslation && <header className="analysis-header"><h1>{t("句子译文")}</h1></header>}
         <section className="analysis-original">
@@ -639,19 +611,23 @@ function App() {
         <div className={`analysis-progress ${analysisStatus}`} hidden={analysisAction.reason === "LOGIN_REQUIRED"}>
           {analysisStatus === "streaming" ? (analysisText ? t("大模型正在生成，内容会实时显示…") : t("正在获取解析…")) : analysisStatus === "done" ? t("解析完成") : t("解析未完整完成")}
         </div>
-        </> : <div className="status">
-          {beforeWand}<span className="analysis-wand" role="img" aria-label={t("AI 解析本句")}>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d={AI_TRANSLATION_ICON_PATH} /></svg>
-          </span>{afterWand}
-        </div>}
+        </> : <LookupEmptyState />}
         </main>
       </div>
     );
   }
 
+  const dictionaryConfig: DictionaryLookupConfig = {
+    providers: onlineProviders,
+    customDictionaries,
+    targetLanguage: lookupLanguage,
+    offlineConfigured,
+    offlineRevision,
+    historyDays: historyRetentionDays
+  };
+
   if (activeTab === "history") {
     const visibleHistory = checkingOwner ? [] : filterRecentHistory(history, historyRetentionDays, historyClock);
-    const empty = <div className="status empty">{t("暂无历史记录。查词、保存译文或完成语句分析后会显示在这里。")}</div>;
     return (
       <div className="sidepanel-shell">
         {tabs}
@@ -662,51 +638,9 @@ function App() {
           onPdfExportError={setPdfExportError}
           visible={false}
         />
-        <main className="history-page" id="history-panel" role="tabpanel" aria-labelledby="history-tab">
-          <header className="history-header">
-            <div><h1>{t("历史记录")}</h1></div>
-            {visibleHistory.length > 0 && <HistoryDeleteButton clearAll label={t("清空")} onDelete={() => clearHistory().catch(() => setPlaybackError("删除失败，请重试"))} />}
-          </header>
-          {playbackError && <p className="error" role="alert">{t(playbackError)}</p>}
-          {transcript?.videoId && <VoiceHistory key={transcript.videoId} videoId={transcript.videoId} videoTitle={transcript.videoTitle}
-            onPlayingChange={setHistoryAudioPlaying}
-            empty={!checkingOwner && !visibleHistory.length ? empty : undefined} />}
-          {checkingOwner ? null : visibleHistory.length > 0 ? (
-            <div className="history-tree">
-              {groupHistoryByDate(visibleHistory).map((group, dateIndex) => (
-                <details className="history-date" key={group.date} open={dateIndex === 0}>
-                  <summary><span>{group.date}</span><small>{t("记录数：{0}", group.entries.length)}</small></summary>
-                  <div className="history-date-branches">
-                    {(["dictionary", "analysis", "translation"] as const).map((kind) => {
-                      const entries = group.entries.filter((entry) => entry.type === kind);
-                      const label = kind === "dictionary" ? "查词" : kind === "analysis" ? "句子分析" : "句子翻译";
-                      return entries.length ? <details className="history-category" key={kind} open>
-                        <summary>{t(label)}<small>{entries.length}</small></summary>
-                        <div className="history-list">
-                          {entries.map((entry) => {
-                            const target = historyVideoTarget(entry);
-                            return <article className="history-item history-tree-item" key={entry.id}>
-                              <button type="button" className="history-jump" onClick={() => entry.type === "dictionary" ? void search(entry.word, false) : openSavedAnalysis(entry)} title={entry.type === "dictionary" ? t("查看查词记录") : t("查看句子记录")}>
-                                <span className="history-content"><strong>{entry.type === "dictionary" ? entry.word : entry.sentence}</strong>
-                                  {entry.type !== "dictionary" && <small>{analysisPreview(entry.result)}</small>}
-                                  <small>{target ? `${entry.videoTitle || t("原视频")} · ${formatCaptionTime(target.startMs)}` : t("无视频位置")}</small>
-                                </span>
-                              </button>
-                              <div className="history-record-actions">
-                                <time dateTime={new Date(entry.createdAt).toISOString()}>{formatHistoryTime(entry.createdAt)}</time>
-                                <HistoryDeleteButton label={t("删除记录：{0}", entry.type === "dictionary" ? entry.word : entry.sentence)} onDelete={() => deleteHistory(entry.id).catch(() => setPlaybackError("删除失败，请重试"))} />
-                              </div>
-                            </article>;
-                          })}
-                        </div>
-                      </details> : null;
-                    })}
-                  </div>
-                </details>
-              ))}
-            </div>
-          ) : !transcript?.videoId && empty}
-        </main>
+        <HistoryPanel key={sidebarHistoryKey(owner ?? null)} entries={visibleHistory} checkingOwner={checkingOwner}
+          dictionaryConfig={dictionaryConfig}
+          onDelete={deleteHistory} onPlayingChange={setHistoryAudioPlaying} />
       </div>
     );
   }
@@ -723,9 +657,9 @@ function App() {
       />
       <main
         className="page dictionary-page"
-        id="dictionary-panel"
+        id={LOOKUP_POPUP ? "dictionary-panel" : "lookup-panel"}
         role={LOOKUP_POPUP ? undefined : "tabpanel"}
-        aria-labelledby={LOOKUP_POPUP ? undefined : "dictionary-tab"}
+        aria-labelledby={LOOKUP_POPUP ? undefined : "lookup-tab"}
       >
         {checkingOwner ? null : lookup ? (
           <>
@@ -734,39 +668,32 @@ function App() {
               {lookupLanguage === "en" && <a className="dictionary-link" href={`https://www.ldoceonline.com/search/?${new URLSearchParams({ q: lookup.word })}`}
                 target="_blank" rel="noopener noreferrer">{t("在朗文查看")}<span aria-hidden="true">↗</span></a>}
             </div>
-            {offlineConfigured && (
-              <section className="dictionary-source" aria-labelledby="offline-heading">
-                <h2 id="offline-heading">{t("离线词典")}</h2>
-                {playbackError && <div className="audio-error">{t(playbackError)}</div>}
-                {!result ? <div className="status">{t("正在查询离线词典…")}</div>
-                  : result.error ? <div className="status error">{t(result.error)}</div>
-                  : result.definition ? (
-                    <DictionaryDefinition
-                      html={result.definition}
-                      css={result.css}
-                      onSearch={(entry) => void search(entry)}
-                      onPlaybackError={setPlaybackError}
-                    />
-                  ) : <div className="status empty">{t("离线词典中没有找到完全匹配的词条。")}</div>}
-              </section>
-            )}
-            <OnlineDictionaries word={lookup.word} language={dictionaryLanguage(lookup.word, transcript?.sourceLanguage)} targetLanguage={lookupLanguage} providers={onlineProviders} customDictionaries={customDictionaries} offlineConfigured={offlineConfigured} historyDays={historyRetentionDays} recordId={lookup.recordId} owner={lookup.owner} />
-            {offlineConfigured && !!result?.suggestions.length && (
-              <div className="suggestions"><div className="brand">{t("相关词条")}</div>{result.suggestions.map((word) => (
-                <button type="button" key={word} onClick={() => void search(word)}>{word}</button>
-              ))}</div>
-            )}
+            <DictionaryLookupResults word={lookup.word} sourceLanguage={lookup.sourceLanguage ?? transcript?.sourceLanguage}
+              config={dictionaryConfig} recordId={lookup.recordId} owner={lookup.owner} onSearch={(word) => void search(word)} />
           </>
-        ) : <div className="status">{t("在 YouTube 字幕中双击词语，即可在这里查询。")}</div>}
+        ) : <LookupEmptyState />}
       </main>
     </div>
   );
+}
+
+function LookupEmptyState() {
+  const [beforeIcon, afterIcon] = t("在 YouTube 字幕中点击{0}，即可在这里查看解析。", "{0}").split("{0}");
+  return <div className="status lookup-empty">
+    <p>{t("在 YouTube 字幕中双击词语，即可在这里查询。")}</p>
+    {!LOOKUP_POPUP && <p>
+      {beforeIcon}<span className="analysis-wand" role="img" aria-label={t("AI 解析本句")}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d={AI_TRANSLATION_ICON_PATH} /></svg>
+      </span>{afterIcon}
+    </p>}
+  </div>;
 }
 
 function SidebarTabs({ activeTab, onSelect }: {
   activeTab: SidebarTab;
   onSelect: (tab: SidebarTab) => void;
 }) {
+  const lookupActive = activeTab === "dictionary" || activeTab === "analysis";
   return (
     <nav className={EMBEDDED ? "side-tabs with-voice" : "side-tabs"} role="tablist" aria-label={t("学习工具")}>
       <button
@@ -780,22 +707,13 @@ function SidebarTabs({ activeTab, onSelect }: {
       >{t("字幕")}</button>
       <button
         type="button"
-        className={`side-tab${activeTab === "dictionary" ? " active" : ""}`}
-        id="dictionary-tab"
+        className={`side-tab${lookupActive ? " active" : ""}`}
+        id="lookup-tab"
         role="tab"
-        aria-selected={activeTab === "dictionary"}
-        aria-controls="dictionary-panel"
+        aria-selected={lookupActive}
+        aria-controls="lookup-panel"
         onClick={() => onSelect("dictionary")}
-      >{t("查词")}</button>
-      <button
-        type="button"
-        className={`side-tab${activeTab === "analysis" ? " active" : ""}`}
-        id="analysis-tab"
-        role="tab"
-        aria-selected={activeTab === "analysis"}
-        aria-controls="analysis-panel"
-        onClick={() => onSelect("analysis")}
-      >{t("语句分析")}</button>
+      >{t("查词与分析")}</button>
       {EMBEDDED && <button
         type="button"
         className={`side-tab${activeTab === "voice" ? " active" : ""}`}
@@ -996,15 +914,6 @@ const TranscriptCueRow = memo(function TranscriptCueRow({ sentence, index, activ
     </li>
   );
 });
-
-function analysisPreview(value: string): string {
-  return value.replace(/\s+/g, " ").trim().slice(0, 100);
-}
-
-function formatHistoryTime(createdAt: number): string {
-  const date = new Date(createdAt);
-  return date.toLocaleTimeString(getUiLanguage(), { hour: "2-digit", minute: "2-digit" });
-}
 
 initializeI18n(true);
 createRoot(document.getElementById("root")!).render(<App />);

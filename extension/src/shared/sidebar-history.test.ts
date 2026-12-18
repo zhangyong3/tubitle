@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { filterRecentHistory, groupHistoryByDate, parseSidebarHistory, saveDictionarySnapshot, recordDictionaryHistory, recordAnalysisHistory, pruneSidebarHistory, deleteSidebarHistory, getSidebarHistory, sidebarHistoryKey, clearSidebarHistory, type SidebarHistoryEntry } from './sidebar-history';
+import { filterRecentHistory, groupHistoryByDate, parseSidebarHistory, saveDictionarySnapshot, recordDictionaryHistory, recordAnalysisHistory, pruneSidebarHistory, deleteSidebarHistory, deleteSidebarHistoryEntries, getSidebarHistory, sidebarHistoryKey, clearSidebarHistory, type SidebarHistoryEntry } from './sidebar-history';
 import { getSettings, updateSettings } from './settings';
 import { historyCutoff, normalizeHistoryDays } from './history-retention';
 import { historyNavigationAction, historyVideoTarget } from './history-navigation';
@@ -16,6 +16,14 @@ beforeEach(() => {
 });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 const word = (id: string, createdAt: number): SidebarHistoryEntry => ({ id, type: 'dictionary', word: id, createdAt });
+it('deletes only the selected IDs from the specified local account history', async () => {
+  const now = Date.now();
+  stored[sidebarHistoryKey('alice')] = [word('first', now), word('second', now), word('third', now)];
+  stored[sidebarHistoryKey('bob')] = [word('first', now), word('second', now)];
+  await deleteSidebarHistoryEntries(['first', 'second'], 'alice');
+  expect((await getSidebarHistory('alice')).map(({ id }) => id)).toEqual(['third']);
+  expect((await getSidebarHistory('bob')).map(({ id }) => id)).toEqual(['first', 'second']);
+});
 it('opens only the verified account history when switching accounts in the same browser', async () => {
   stored.sidebarHistory = [word('unowned', Date.now())];
   await recordDictionaryHistory('alice-word', 30, {}, 'alice');
@@ -68,9 +76,9 @@ describe('history by calendar day', () => {
     vi.useFakeTimers(); vi.setSystemTime(new Date(2026, 10, 15, 10));
     await recordDictionaryHistory('show', 30, { videoId: 'abcdefghijk', startMs: 1234, videoTitle: 'First video' }, null);
     vi.setSystemTime(new Date(2026, 10, 16, 10));
-    const entries = await recordDictionaryHistory('show', 30, { videoId: 'lmnopqrstuv', startMs: 4567 }, null);
+    const entries = await recordDictionaryHistory('show', 30, { videoId: 'lmnopqrstuv', startMs: 4567, sourceLanguage: 'en-US' }, null);
     expect(entries).toHaveLength(1);
-    expect(entries[0]).toMatchObject({ videoId: 'lmnopqrstuv', startMs: 4567 });
+    expect(entries[0]).toMatchObject({ videoId: 'lmnopqrstuv', startMs: 4567, sourceLanguage: 'en-US' });
     expect(groupHistoryByDate(entries)).toHaveLength(1);
     await recordAnalysisHistory({ requestId: 'qa', sentence: 'Show up.', createdAt: Date.now(), videoId: 'abcdefghijk', videoTitle: 'A video', startMs: 9900 }, 'A full analysis', 30, null);
     expect((stored[SIDEBAR_HISTORY_KEY] as SidebarHistoryEntry[])[0]).toMatchObject({ type: 'analysis', videoTitle: 'A video', startMs: 9900 });

@@ -1,6 +1,6 @@
 import "fake-indexeddb/auto";
 import { expect, it } from "vitest";
-import { loadVoiceTranscripts, saveVoiceTranscript } from "./voice-transcripts";
+import { deleteVoiceTranscripts, loadVoiceTranscripts, saveVoiceTranscript } from "./voice-transcripts";
 
 it("keeps each video's saved chats and updates a saved draft without duplicating it", async () => {
   const first = { id: "chat-1", videoId: "video-a", startedAt: 1, lines: [{ speaker: "user" as const, text: "What does this mean?" }] };
@@ -23,4 +23,19 @@ it("reopens a recording with its final text and preserves it across a late manua
   const [saved] = await loadVoiceTranscripts(draft.videoId);
   expect(saved?.lines).toEqual(final.lines);
   expect(await saved?.recording?.text()).toBe("audio");
+});
+
+it("lists saved chats across videos and removes only the selected recordings and transcripts", async () => {
+  const recording = new Blob(["audio"], { type: "audio/webm" });
+  const first = { id: "bulk-a-1", videoId: "bulk-a", startedAt: 1000, lines: [], recording };
+  const second = { ...first, id: "bulk-b-1", videoId: "bulk-b", startedAt: 2000, recording: undefined };
+  const remaining = { ...first, id: "bulk-b-2", videoId: "bulk-b", startedAt: 3000 };
+  await Promise.all([first, second, remaining].map(saveVoiceTranscript));
+
+  const relevant = async () => (await loadVoiceTranscripts()).filter(({ videoId }) => videoId.startsWith("bulk-"));
+  expect((await relevant()).map(({ id }) => id)).toEqual([first.id, second.id, remaining.id]);
+  await deleteVoiceTranscripts([first.id, second.id, "missing"]);
+  expect(await loadVoiceTranscripts(first.videoId)).toEqual([]);
+  expect(await relevant()).toEqual([remaining]);
+  expect(await (await loadVoiceTranscripts(remaining.videoId))[0]?.recording?.text()).toBe("audio");
 });
