@@ -51,7 +51,17 @@ export async function consumeSubtitleApiRate(
       Math.max(1, Math.ceil(((minute + 1) * 60_000 - now) / 1000))
     );
 }
-export async function pruneSubtitleApiRates(now = new Date()) {
+const PRUNE_INTERVAL_MS = 3600_000;
+let lastPrunedAt = 0;
+
+export async function pruneSubtitleApiRates(now = new Date()): Promise<boolean> {
+  const ts = now.getTime();
+  if (
+    lastPrunedAt > 0 &&
+    ts >= lastPrunedAt &&
+    ts - lastPrunedAt < PRUNE_INTERVAL_MS
+  )
+    return false;
   await db()
     .delete(translationQuota)
     .where(
@@ -60,4 +70,6 @@ export async function pruneSubtitleApiRates(now = new Date()) {
         lt(translationQuota.day, analysisDay(now))
       )
     );
+  lastPrunedAt = ts;
+  return true;
 }

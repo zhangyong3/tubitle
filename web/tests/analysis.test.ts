@@ -517,3 +517,42 @@ test('budget reservations enforce a shared cap and use the current setting', asy
   await saveConfigs({ [key]: '0.17' });
   await assert.rejects(reserveAiBudget(key, 1, now), /AI_BUDGET_EXHAUSTED/);
 });
+
+test('guest analysis token issuance is capped at 5 per day per IP', async () => {
+  const { issueGuestAnalysisToken, guestAnalysisId } = await import(
+    '../src/server/learning/guest-analysis'
+  );
+  const makeRequest = (ip: string) =>
+    new Request('http://localhost:3000/api/extension/analysis', {
+      headers: { 'cf-connecting-ip': ip },
+    });
+
+  const ipA = '203.0.113.10';
+  const ipB = '203.0.113.11';
+
+  for (let i = 0; i < 5; i++) {
+    const token = await issueGuestAnalysisToken(makeRequest(ipA));
+    assert.ok(
+      guestAnalysisId(
+        new Request('http://localhost:3000/api/extension/analysis', {
+          headers: { 'x-tubitle-analysis-guest': token },
+        })
+      )
+    );
+  }
+
+  await assert.rejects(issueGuestAnalysisToken(makeRequest(ipA)), {
+    code: 'GUEST_ISSUE_LIMIT',
+    status: 429,
+    message: '试用暂不可用，请稍后重试',
+  });
+
+  const otherIpToken = await issueGuestAnalysisToken(makeRequest(ipB));
+  assert.ok(
+    guestAnalysisId(
+      new Request('http://localhost:3000/api/extension/analysis', {
+        headers: { 'x-tubitle-analysis-guest': otherIpToken },
+      })
+    )
+  );
+});

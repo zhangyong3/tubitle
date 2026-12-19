@@ -4,6 +4,7 @@ import {
   desc,
   eq,
   gt,
+  gte,
   inArray,
   isNotNull,
   isNull,
@@ -511,6 +512,28 @@ export async function updateProgress(
       )
     );
 }
+export const MAX_PODCAST_ATTEMPTS = 3;
+
+export async function failExhausted(now = new Date()) {
+  await db()
+    .update(episode)
+    .set({
+      status: 'failed',
+      errorCode: 'GENERATION_FAILED',
+      leaseToken: null,
+      leaseUntil: null,
+      retryAt: null,
+    })
+    .where(
+      and(
+        inArray(episode.status, ['queued', 'working', 'retry']),
+        gte(episode.attempts, MAX_PODCAST_ATTEMPTS),
+        gt(episode.expiresAt, now),
+        sql`(${episode.leaseUntil} is null or ${episode.leaseUntil} < ${sqlTime(now)})`
+      )
+    );
+}
+
 export async function claim(id: string, now = new Date()) {
   const token = getUuid();
   const result = await db()
@@ -519,6 +542,7 @@ export async function claim(id: string, now = new Date()) {
       leaseToken: token,
       leaseUntil: new Date(now.getTime() + 150000),
       status: 'working',
+      attempts: sql`${episode.attempts} + 1`,
       errorCode: null,
       retryAt: null,
     })
@@ -526,12 +550,33 @@ export async function claim(id: string, now = new Date()) {
       and(
         eq(episode.id, id),
         inArray(episode.status, ['queued', 'working', 'retry']),
+        lt(episode.attempts, MAX_PODCAST_ATTEMPTS),
         gt(episode.expiresAt, now),
         sql`(${episode.leaseUntil} is null or ${episode.leaseUntil} < ${sqlTime(now)})`,
         sql`(${episode.retryAt} is null or ${episode.retryAt} <= ${sqlTime(now)})`
       )
     );
-  if (affectedRows(result) === 0) return null;
+  if (affectedRows(result) === 0) {
+    await db()
+      .update(episode)
+      .set({
+        status: 'failed',
+        errorCode: 'GENERATION_FAILED',
+        leaseToken: null,
+        leaseUntil: null,
+        retryAt: null,
+      })
+      .where(
+        and(
+          eq(episode.id, id),
+          inArray(episode.status, ['queued', 'working', 'retry']),
+          gte(episode.attempts, MAX_PODCAST_ATTEMPTS),
+          gt(episode.expiresAt, now),
+          sql`(${episode.leaseUntil} is null or ${episode.leaseUntil} < ${sqlTime(now)})`
+        )
+      );
+    return null;
+  }
   const [row] = await db()
     .select()
     .from(episode)
@@ -641,16 +686,18 @@ export async function publish(
     throw error;
   }
 }
-export async function pendingIds(limit = 25) {
+export async function pendingIds(limit = 25, now = new Date()) {
+  await failExhausted(now);
   return db()
     .select({ id: episode.id })
     .from(episode)
     .where(
       and(
         inArray(episode.status, ['queued', 'working', 'retry']),
-        gt(episode.expiresAt, new Date()),
-        sql`(${episode.retryAt} is null or ${episode.retryAt} <= ${sqlTime(new Date())})`,
-        sql`(${episode.leaseUntil} is null or ${episode.leaseUntil} < ${sqlTime(new Date())})`
+        lt(episode.attempts, MAX_PODCAST_ATTEMPTS),
+        gt(episode.expiresAt, now),
+        sql`(${episode.retryAt} is null or ${episode.retryAt} <= ${sqlTime(now)})`,
+        sql`(${episode.leaseUntil} is null or ${episode.leaseUntil} < ${sqlTime(now)})`
       )
     )
     .orderBy(asc(episode.createdAt))

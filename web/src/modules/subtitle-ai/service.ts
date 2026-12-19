@@ -25,6 +25,11 @@ import {
 } from '@/lib/subtitle-ai';
 import { pruneSubtitleApiRates } from '@/lib/subtitle-ai-rate-limit';
 
+export const MAX_SUBTITLE_REPAIR_ATTEMPTS = 1;
+type StoredSubtitleInput = AiSubtitleInput & {
+  repairAttempts?: number;
+};
+
 export class SubtitleAiError extends Error {
   constructor(
     message: string,
@@ -79,12 +84,63 @@ export async function reconcile(id: string) {
   const job = await readJob(id);
   if (!job || !['completed', 'failed'].includes(job.status)) return;
   if (job.status === 'completed') {
-    const input = JSON.parse(job.input) as AiSubtitleInput;
+    const input = JSON.parse(job.input) as StoredSubtitleInput;
     if (subtitleTargetMismatch(JSON.parse(job.result), input.target)) {
-      // Repair the shared result in place. Existing paid access keeps its
-      // original charge, so correcting a bad translation never charges again.
+      const repairAttempts = input.repairAttempts ?? 0;
+      const now = new Date();
+      if (repairAttempts < MAX_SUBTITLE_REPAIR_ATTEMPTS) {
+        // Repair the shared result in place at most once. Existing paid access
+        // keeps its original charge, so correcting a bad translation never
+        // charges again. Never reset createdAt so the 2h timeout still bounds
+        // runaway jobs.
+        try {
+          const nextInput = JSON.stringify({
+            ...input,
+            repairAttempts: repairAttempts + 1,
+          });
+          await atomic((q) => [
+            guard({
+              table: jobs,
+              column: 'status',
+              where: eq(jobs.id, id),
+              require: and(
+                eq(jobs.status, 'completed'),
+                eq(jobs.result, job.result)
+              )!,
+              message: 'SUBTITLE_CACHE_CHANGED',
+            }),
+            q
+              .update(jobs)
+              .set({
+                status: 'queued',
+                input: nextInput,
+                progress: 0,
+                result: '[]',
+                leaseToken: null,
+                leaseUntil: null,
+                retryAt: now,
+                updatedAt: now,
+              })
+              .where(eq(jobs.id, id)),
+            q
+              .update(access)
+              .set({ status: 'pending' })
+              .where(
+                and(eq(access.translationId, id), eq(access.status, 'completed'))
+              ),
+          ]);
+        } catch (error) {
+          if (
+            !(error instanceof AtomicGuardError) ||
+            error.message !== 'SUBTITLE_CACHE_CHANGED'
+          )
+            throw error;
+        }
+        return;
+      }
+      // Repair budget exhausted: fail the job so pending accesses settle/refund
+      // cleanly without touching already-completed accesses.
       try {
-        const now = new Date();
         await atomic((q) => [
           guard({
             table: jobs,
@@ -99,23 +155,12 @@ export async function reconcile(id: string) {
           q
             .update(jobs)
             .set({
-              status: 'queued',
-              progress: 0,
-              result: '[]',
-              attempts: 0,
+              status: 'failed',
               leaseToken: null,
               leaseUntil: null,
-              retryAt: now,
-              createdAt: now,
               updatedAt: now,
             })
             .where(eq(jobs.id, id)),
-          q
-            .update(access)
-            .set({ status: 'pending' })
-            .where(
-              and(eq(access.translationId, id), eq(access.status, 'completed'))
-            ),
         ]);
       } catch (error) {
         if (
@@ -123,14 +168,15 @@ export async function reconcile(id: string) {
           error.message !== 'SUBTITLE_CACHE_CHANGED'
         )
           throw error;
+        return;
       }
+    } else {
+      await db()
+        .update(access)
+        .set({ status: 'completed' })
+        .where(and(eq(access.translationId, id), eq(access.status, 'pending')));
       return;
     }
-    await db()
-      .update(access)
-      .set({ status: 'completed' })
-      .where(and(eq(access.translationId, id), eq(access.status, 'pending')));
-    return;
   }
   const pending = await db()
     .select()
@@ -219,7 +265,8 @@ export async function completedVideoTranslation(
       matchesInput('videoId', videoId),
       matchesInput('target', target)
     ))
-    .orderBy(desc(access.createdAt), desc(jobs.updatedAt), desc(jobs.id));
+    .orderBy(desc(access.createdAt), desc(jobs.updatedAt), desc(jobs.id))
+    .limit(20);
   for (const row of results) {
     const input = JSON.parse(row.input) as AiSubtitleInput;
     const translations = JSON.parse(row.result) as string[];
@@ -278,7 +325,11 @@ export async function submit(
       .update(jobs)
       .set({
         status: 'queued',
-        input: JSON.stringify({ ...JSON.parse(job.input), trialUserId }),
+        input: JSON.stringify({
+          ...JSON.parse(job.input),
+          trialUserId,
+          repairAttempts: 0,
+        }),
         attempts: 0,
         // This identity has exactly the same source, target and model. Keep the
         // validated prefix on an explicit retry; the runner repairs bad-language
@@ -399,8 +450,22 @@ export async function claim(id: string, now = new Date()) {
   const job = await readJob(id);
   return job?.leaseToken === token && job.status === 'running' ? job : null;
 }
-export async function pendingIds(limit = 25) {
-  const now = new Date();
+export async function pendingIds(
+  limit = 25,
+  options: { staleMs?: number; now?: Date } = {}
+) {
+  const now = options.now ?? new Date();
+  const staleCutoff =
+    options.staleMs && options.staleMs > 0
+      ? new Date(now.getTime() - options.staleMs)
+      : null;
+  const queuedReady = staleCutoff
+    ? and(
+        eq(jobs.status, 'queued'),
+        lte(jobs.updatedAt, staleCutoff),
+        lte(jobs.retryAt, staleCutoff)
+      )
+    : eq(jobs.status, 'queued');
   const rows = await db()
     .select({ id: jobs.id })
     .from(jobs)
@@ -408,7 +473,7 @@ export async function pendingIds(limit = 25) {
       and(
         lte(jobs.retryAt, now),
         or(
-          eq(jobs.status, 'queued'),
+          queuedReady,
           and(eq(jobs.status, 'running'), lte(jobs.leaseUntil, now))
         ),
         sql`exists(select 1 from ${access} where ${access.translationId} = ${jobs.id} and ${access.status} = 'pending')`
@@ -435,14 +500,15 @@ export async function settlePending() {
     );
   const rows = await db()
     .select({ id: jobs.id })
-    .from(jobs)
-    .innerJoin(access, eq(access.translationId, jobs.id))
+    .from(access)
+    .innerJoin(jobs, eq(access.translationId, jobs.id))
     .where(
       and(
-        inArray(jobs.status, ['failed', 'completed']),
-        eq(access.status, 'pending')
+        eq(access.status, 'pending'),
+        inArray(jobs.status, ['failed', 'completed'])
       )
     )
     .limit(100);
-  for (const row of rows) await reconcile(row.id);
+  for (const id of new Set<string>(rows.map((row: { id: string }) => row.id)))
+    await reconcile(id);
 }

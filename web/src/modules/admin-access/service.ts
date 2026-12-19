@@ -13,6 +13,7 @@ import {
 
 import { matchPermission } from '@/core/auth/rbac';
 import { db } from '@/core/db';
+import { atomic, type AtomicStep } from '@/core/db/atomic';
 import {
   adminExecution,
   apikey,
@@ -73,18 +74,26 @@ async function assertRolesWithin(
     );
 }
 
+const USER_ROLE_CHUNK_SIZE = 20;
+
 async function setRoles(userId: string, roleIds: string[]) {
-  await db().delete(userRole).where(eq(userRole.userId, userId));
-  if (roleIds.length)
-    await db()
-      .insert(userRole)
-      .values(
-        [...new Set(roleIds)].map((roleId) => ({
-          id: getUuid(),
-          userId,
-          roleId,
-        }))
+  const rows = [...new Set(roleIds)].map((roleId) => ({
+    id: getUuid(),
+    userId,
+    roleId,
+  }));
+
+  await atomic((q) => {
+    const steps: AtomicStep[] = [
+      q.delete(userRole).where(eq(userRole.userId, userId)),
+    ];
+    for (let i = 0; i < rows.length; i += USER_ROLE_CHUNK_SIZE) {
+      steps.push(
+        q.insert(userRole).values(rows.slice(i, i + USER_ROLE_CHUNK_SIZE))
       );
+    }
+    return steps;
+  });
 }
 
 export async function createAgent(input: {

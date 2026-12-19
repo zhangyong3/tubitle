@@ -2,6 +2,7 @@ import { and, desc, eq, gt, inArray, isNull, or } from 'drizzle-orm';
 
 import { matchAnyPermission, matchPermission, ROLES } from '@/core/auth/rbac';
 import { db } from '@/core/db';
+import { atomic, type AtomicStep } from '@/core/db/atomic';
 import { permission, role, rolePermission, userRole } from '@/config/db/schema';
 import { getUuid } from '@/lib/hash';
 
@@ -59,25 +60,31 @@ export async function createPermission(data: {
 
 // --- Role-Permission mapping ---
 
+const ROLE_PERMISSION_CHUNK_SIZE = 20;
+
 export async function assignPermissionsToRole(
   roleId: string,
   permissionIds: string[]
 ) {
-  // Remove existing
-  await db().delete(rolePermission).where(eq(rolePermission.roleId, roleId));
+  const rows = [...new Set(permissionIds)].map((pid) => ({
+    id: getUuid(),
+    roleId,
+    permissionId: pid,
+  }));
 
-  // Insert new
-  if (permissionIds.length > 0) {
-    await db()
-      .insert(rolePermission)
-      .values(
-        permissionIds.map((pid) => ({
-          id: getUuid(),
-          roleId,
-          permissionId: pid,
-        }))
+  await atomic((q) => {
+    const steps: AtomicStep[] = [
+      q.delete(rolePermission).where(eq(rolePermission.roleId, roleId)),
+    ];
+    for (let i = 0; i < rows.length; i += ROLE_PERMISSION_CHUNK_SIZE) {
+      steps.push(
+        q
+          .insert(rolePermission)
+          .values(rows.slice(i, i + ROLE_PERMISSION_CHUNK_SIZE))
       );
-  }
+    }
+    return steps;
+  });
 }
 
 // --- User-Role mapping ---

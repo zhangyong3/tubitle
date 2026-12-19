@@ -655,6 +655,11 @@ export async function synthesize(
       }
     );
     if (!response.ok) throw new Error('TTS_PROVIDER_FAILED');
+    const contentLength = Number(response.headers?.get?.('content-length'));
+    if (Number.isFinite(contentLength) && contentLength > 24_000_000) {
+      await response.body?.cancel?.().catch(() => undefined);
+      throw new Error('TTS_OUTPUT_INVALID');
+    }
     const result = (await response.json()) as any;
     usage = result.usageMetadata;
     const candidate = result.candidates?.[0];
@@ -678,7 +683,8 @@ export async function synthesize(
       content.length > 16000000
     )
       throw new Error('TTS_OUTPUT_INVALID');
-    const audio = new Uint8Array(Buffer.from(content, 'base64'));
+    const buf = Buffer.from(content, 'base64');
+    const audio = new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength);
     const durationMs = options.literal
       ? mp3Duration(audio)
       : wavDuration(audio);

@@ -40,7 +40,7 @@ export async function issueGuestAnalysisToken(request: Request) {
     throw new Error('Guest analysis signing key unavailable');
   const now = new Date();
   const ip = request.headers.get('cf-connecting-ip') || 'unknown';
-  const id = 'guest-issue:' + now.toISOString().slice(0, 16) + ':' + digest(ip);
+  const id = 'guest-issue:' + analysisDay(now) + ':' + digest(ip);
   const where = eq(aiAllowance.id, id);
   await ensureAllowance(id);
   try {
@@ -49,7 +49,7 @@ export async function issueGuestAnalysisToken(request: Request) {
         table: aiAllowance,
         column: 'used',
         where,
-        require: sql`${aiAllowance.used} < ${ip === 'unknown' ? 120 : 20}`,
+        require: sql`${aiAllowance.used} < ${ip === 'unknown' ? 30 : 5}`,
         message: 'GUEST_ISSUE_LIMIT',
       }),
       q

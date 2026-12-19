@@ -908,7 +908,11 @@ export const subtitleTranslationAccess = table(
     credits: int('credits').notNull(),
     createdAt: timestamp('created_at', { mode: 'date', fsp: 3 }).notNull(),
   },
-  (t) => [index('idx_subtitle_access_job').on(t.translationId, t.status)]
+  (t) => [
+    index('idx_subtitle_access_job').on(t.translationId, t.status),
+    index('idx_subtitle_access_status_job').on(t.status, t.translationId),
+    index('idx_subtitle_access_user_status').on(t.userId, t.status),
+  ]
 );
 
 export const inviteCode = table(

@@ -49,9 +49,9 @@ export async function runEpisode(
   id: string,
   config: Record<string, string>,
   providers: Providers = defaults
-) {
+): Promise<boolean> {
   const row = await service.claim(id);
-  if (!row) return;
+  if (!row) return false;
   let readyEpisode: { id: string; title: string; durationMs: number };
   try {
     ttsLanguage(row.sourceLanguage);
@@ -84,7 +84,7 @@ export async function runEpisode(
         status: 'queued',
         attempts: 0,
       });
-      return;
+      return true;
     }
     const script: PodcastScript = JSON.parse(row.script);
     const manifest: AudioSegment[] = JSON.parse(row.manifest || '[]');
@@ -93,7 +93,7 @@ export async function runEpisode(
       const segment = script.segments[index];
       const { audio, durationMs } = await call(() =>
         providers.speech(segment.spokenText, segment.language, config, {
-          literal: row.attempts > 0,
+          literal: row.attempts > 1,
         })
       );
       if (
@@ -114,7 +114,7 @@ export async function runEpisode(
         status: 'queued',
         attempts: 0,
       });
-      return;
+      return true;
     }
     const duration = manifest.reduce((n, s) => n + s.durationMs, 0);
     if (duration <= 0 || duration > 360000)
@@ -136,19 +136,22 @@ export async function runEpisode(
       'AUDIO_DURATION_OUT_OF_RANGE',
       'TTS_LANGUAGE_UNSUPPORTED',
     ].includes(safe);
+    const nextStatus = blocked
+      ? 'blocked'
+      : terminal || row.attempts >= service.MAX_PODCAST_ATTEMPTS
+        ? 'failed'
+        : 'retry';
     await service
       .checkpoint(id, row.leaseToken, {
-        status: blocked
-          ? 'blocked'
-          : terminal || row.attempts >= 2
-            ? 'failed'
-            : 'retry',
-        attempts: row.attempts + 1,
+        status: nextStatus,
         errorCode: safe,
-        retryAt: new Date(Date.now() + 60000 * 2 ** row.attempts),
+        retryAt:
+          nextStatus === 'retry'
+            ? new Date(Date.now() + 60000 * 2 ** Math.max(0, row.attempts - 1))
+            : null,
       })
       .catch(() => undefined);
-    return;
+    return true;
   }
 
   if (config.resend_api_key && config.resend_sender_email) {
@@ -170,6 +173,7 @@ export async function runEpisode(
       console.warn('[podcast] ready email failed', id);
     }
   }
+  return true;
 }
 export async function cleanupEpisode(
   id: string,

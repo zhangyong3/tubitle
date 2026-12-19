@@ -836,3 +836,194 @@ test('subtitle daily allowance resets at registration-timezone midnight and refu
     SubtitleDailyLimitError
   );
 });
+
+test('reconcile bounds target-language repairs to 1, preserves createdAt, and fails + refunds on repeated mismatch', async () => {
+  await db().insert(user).values({
+    id: 'repair-cap',
+    name: 'RepairCap',
+    email: 'repair-cap@example.test',
+  });
+  const source = { ...input(1, 'repaircap01'), target: 'ja' };
+  const task = await service.start('repair-cap', source, model);
+  const originalCreatedAt = new Date(Date.now() - 30 * 60_000);
+  const wrong =
+    '我们谈论了天气，并决定在下雨之前回家。这就是为什么他们说应该早点出发。';
+  await db()
+    .update(jobs)
+    .set({
+      status: 'completed',
+      progress: 1,
+      result: JSON.stringify([wrong]),
+      createdAt: originalCreatedAt,
+    })
+    .where(eq(jobs.id, task.id));
+
+  // First mismatch: allowed 1 repair, preserves createdAt, increments repairAttempts.
+  const first = await service.result('repair-cap', task.id);
+  assert.equal(first?.status, 'queued');
+  let job = await service.readJob(task.id);
+  assert.equal(job?.createdAt.getTime(), originalCreatedAt.getTime());
+  assert.equal(JSON.parse(job!.input).repairAttempts, 1);
+
+  // Simulate the single repair run completing with mismatched Chinese output again.
+  await db()
+    .update(jobs)
+    .set({
+      status: 'completed',
+      progress: 1,
+      result: JSON.stringify([wrong]),
+    })
+    .where(eq(jobs.id, task.id));
+
+  // Second mismatch must mark the job failed (no infinite loop) and refund pending access once.
+  assert.equal((await service.result('repair-cap', task.id))?.status, 'failed');
+  job = await service.readJob(task.id);
+  assert.equal(job?.status, 'failed');
+  assert.equal(job?.createdAt.getTime(), originalCreatedAt.getTime());
+  assert.equal((await getMembershipCredits('repair-cap')).balance, 100);
+  // Repeated reconcile must not double-refund.
+  await service.reconcile(task.id);
+  assert.equal((await getMembershipCredits('repair-cap')).balance, 100);
+});
+
+test('runner mid-job mismatch stops after 1 repair without calling LLM again and refunds pending access', async () => {
+  await db().insert(user).values({
+    id: 'runner-cap',
+    name: 'RunnerCap',
+    email: 'runner-cap@example.test',
+  });
+  const source = { ...input(10, 'runnercap01'), target: 'ja' };
+  const task = await service.start('runner-cap', source, model);
+  const wrong =
+    '我们谈论了天气，并决定在下雨之前回家。这就是为什么他们说应该早点出发。';
+  const existingInput = JSON.parse((await service.readJob(task.id))!.input);
+  await db()
+    .update(jobs)
+    .set({
+      progress: 5,
+      result: JSON.stringify(Array(5).fill(wrong)),
+      input: JSON.stringify({ ...existingInput, repairAttempts: 1 }),
+    })
+    .where(eq(jobs.id, task.id));
+
+  let providerCalls = 0;
+  globalThis.fetch = async () => {
+    providerCalls++;
+    throw new Error('should not call LLM when repair budget is exhausted');
+  };
+  assert.equal(await runChunk(task.id), true);
+  assert.equal(providerCalls, 0);
+  const job = await service.readJob(task.id);
+  assert.equal(job?.status, 'failed');
+  assert.equal((await getMembershipCredits('runner-cap')).balance, 100);
+});
+
+test('processSubtitles does not re-enqueue when claim fails, and scheduleSubtitles skips freshly queued jobs', async () => {
+  const { processSubtitles, scheduleSubtitles } =
+    await import('../src/workers/subtitle-handlers');
+  await db().insert(user).values({
+    id: 'queue-spin',
+    name: 'QueueSpin',
+    email: 'queue-spin@example.test',
+  });
+  const source = input(120, 'queuespin01');
+  const task = await service.start('queue-spin', source, model);
+
+  // Put job in future backoff so claim() returns null (runChunk returns false).
+  await db()
+    .update(jobs)
+    .set({ retryAt: new Date(Date.now() + 60_000), updatedAt: new Date() })
+    .where(eq(jobs.id, task.id));
+
+  const sent: Array<{ body: unknown; options?: unknown }> = [];
+  const fakeEnv = {
+    DB: undefined,
+    PODCAST_BUCKET: undefined,
+    DATABASE_PROVIDER: 'sqlite',
+    PODCAST_QUEUE: { send: async () => {} },
+    SUBTITLE_QUEUE: {
+      send: async (body: unknown, options?: unknown) => {
+        sent.push({ body, options });
+      },
+    },
+  };
+
+  let acks = 0;
+  let retries = 0;
+  await processSubtitles(
+    {
+      queue: 'tubitle-subtitles',
+      messages: [
+        {
+          body: { id: task.id },
+          ack() {
+            acks++;
+          },
+          retry() {
+            retries++;
+          },
+        },
+      ],
+    },
+    fakeEnv
+  );
+  assert.equal(acks, 1);
+  assert.equal(retries, 0);
+  assert.equal(sent.length, 0);
+
+  // Freshly queued job (retryAt <= now, updatedAt = now) must not be duplicated by scheduleSubtitles.
+  await db()
+    .update(jobs)
+    .set({ retryAt: new Date(), updatedAt: new Date() })
+    .where(eq(jobs.id, task.id));
+  await scheduleSubtitles(fakeEnv);
+  assert.equal(
+    sent.some((item: any) => item.body?.id === task.id),
+    false
+  );
+
+  // Stale queued job (> 2 minutes old) is picked up by scheduleSubtitles.
+  const staleAt = new Date(Date.now() - 3 * 60_000);
+  await db()
+    .update(jobs)
+    .set({ retryAt: staleAt, updatedAt: staleAt })
+    .where(eq(jobs.id, task.id));
+  await scheduleSubtitles(fakeEnv);
+  assert.equal(
+    sent.some((item: any) => item.body?.id === task.id),
+    true
+  );
+
+  // Clean up fixture so it does not affect anything else.
+  await db().update(jobs).set({ status: 'failed' }).where(eq(jobs.id, task.id));
+  await service.reconcile(task.id);
+});
+
+test('pruneSubtitleApiRates throttles to at most once per hour in the same isolate', async () => {
+  const { pruneSubtitleApiRates } =
+    await import('../src/lib/subtitle-ai-rate-limit');
+  const base = Date.parse('2035-01-02T00:00:00Z');
+  assert.equal(await pruneSubtitleApiRates(new Date(base)), true);
+  assert.equal(await pruneSubtitleApiRates(new Date(base + 60_000)), false);
+  assert.equal(await pruneSubtitleApiRates(new Date(base + 3599_000)), false);
+  assert.equal(await pruneSubtitleApiRates(new Date(base + 3600_000)), true);
+});
+
+test('SQLite P0 index migration adds subtitle_translation_access indexes idempotently', async () => {
+  const { createClient } = await import('@libsql/client');
+  const client = createClient({ url: `file:${dir}/migration-p0.db` });
+  await client.execute('CREATE TABLE user (id text primary key)');
+  await client.executeMultiple(
+    await readFile('migrations/sqlite/20261210_subtitle_ai.sql', 'utf8')
+  );
+  const p0 = await readFile('migrations/sqlite/20261220_p0_indexes.sql', 'utf8');
+  await client.executeMultiple(p0);
+  await client.executeMultiple(p0);
+  const rows = await client.execute(
+    "select name from sqlite_master where type='index' and tbl_name='subtitle_translation_access'"
+  );
+  const names = rows.rows.map((row) => String(row.name));
+  assert.ok(names.includes('idx_subtitle_access_status_job'));
+  assert.ok(names.includes('idx_subtitle_access_user_status'));
+  client.close();
+});

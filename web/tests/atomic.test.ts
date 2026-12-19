@@ -83,6 +83,14 @@ const { consume, revoke, getBalance } =
 const { createTask } = await import('../src/modules/ai-tasks/service');
 const { redeemInviteCode } =
   await import('../src/modules/invite-codes/service');
+const {
+  assignPermissionsToRole,
+  createPermission,
+  createRole,
+  getRolePermissions,
+} = await import('../src/modules/rbac/service');
+const { getDbConfigs, replaceCustomConfigs, saveConfigs } =
+  await import('../src/modules/config/service');
 
 // Concurrency scenarios need the backend's real locking: SQLite runs the batch
 // path (as D1 does), Postgres the transaction path.
@@ -449,5 +457,63 @@ for (const mode of MODES) {
       .from(schema.inviteCode)
       .where(eq(schema.inviteCode.id, code));
     assert.equal(row.usedCount, 2);
+  });
+
+  test(`[${mode}] assignPermissionsToRole handles >40 permissions atomically under D1 parameter limits`, async () => {
+    setAtomicModeForTests(mode);
+    const createdRole = await createRole({
+      name: id('bulk_role'),
+      title: 'Bulk Role',
+    });
+    const permIds: string[] = [];
+    for (let i = 0; i < 45; i++) {
+      const p = await createPermission({
+        code: `${id('perm')}.${i}`,
+        resource: 'test',
+        action: `a${i}`,
+        title: `Perm ${i}`,
+      });
+      permIds.push(p.id);
+    }
+
+    await assignPermissionsToRole(createdRole.id, permIds);
+    const assigned = await getRolePermissions(createdRole.id);
+    assert.equal(assigned.length, 45);
+
+    // Replace with a smaller set
+    await assignPermissionsToRole(createdRole.id, permIds.slice(0, 5));
+    const replaced = await getRolePermissions(createdRole.id);
+    assert.equal(replaced.length, 5);
+  });
+
+  test(`[${mode}] saveConfigs and replaceCustomConfigs persist atomically on batch path`, async () => {
+    setAtomicModeForTests(mode);
+    const k1 = id('cfg_a');
+    const k2 = id('cfg_b');
+    const k3 = id('cfg_c');
+
+    await saveConfigs({ [k1]: 'v1', [k2]: 'v2' });
+    let loaded = await getDbConfigs(true);
+    assert.equal(loaded[k1], 'v1');
+    assert.equal(loaded[k2], 'v2');
+
+    // Upsert mix of existing + new keys
+    await saveConfigs({ [k1]: 'v1-updated', [k3]: 'v3' });
+    loaded = await getDbConfigs(true);
+    assert.equal(loaded[k1], 'v1-updated');
+    assert.equal(loaded[k2], 'v2');
+    assert.equal(loaded[k3], 'v3');
+
+    // Replace custom configs: update k1, drop k2/k3, add k4
+    const k4 = id('cfg_d');
+    await replaceCustomConfigs([
+      { key: k1, value: 'v1-custom' },
+      { key: k4, value: 'v4' },
+    ]);
+    loaded = await getDbConfigs(true);
+    assert.equal(loaded[k1], 'v1-custom');
+    assert.equal(loaded[k4], 'v4');
+    assert.equal(loaded[k2], undefined);
+    assert.equal(loaded[k3], undefined);
   });
 }

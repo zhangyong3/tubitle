@@ -10,6 +10,7 @@ import { subtitleTranslation as jobs } from '@/config/db/schema';
 import { getAllConfigs } from '@/modules/config/service';
 import {
   claim,
+  MAX_SUBTITLE_REPAIR_ATTEMPTS,
   pendingIds,
   reconcile,
   settlePending,
@@ -24,15 +25,17 @@ import {
   type SubtitleWorkInput,
 } from '@/lib/subtitle-context';
 
-export async function runChunk(id: string) {
+export async function runChunk(id: string): Promise<boolean> {
   const job = await claim(id);
-  if (!job) return;
+  if (!job) return false;
   const fence = and(
     eq(jobs.id, id),
     eq(jobs.status, 'running'),
     eq(jobs.leaseToken, job.leaseToken!)
   );
-  const input = JSON.parse(job.input) as SubtitleWorkInput;
+  const input = JSON.parse(job.input) as SubtitleWorkInput & {
+    repairAttempts?: number;
+  };
   const record = (usage: SubtitleUsage) => {
     addSubtitleUsage(input, usage);
     console.info('[subtitle-ai] task usage', { id, ...usage });
@@ -67,10 +70,16 @@ export async function runChunk(id: string) {
           updatedAt: new Date(),
         })
         .where(fence);
-      return;
+      return true;
     }
     const previous = JSON.parse(job.result) as string[];
     const repair = subtitleTargetMismatch(previous, input.target);
+    if (repair) {
+      const repairAttempts = input.repairAttempts ?? 0;
+      if (repairAttempts >= MAX_SUBTITLE_REPAIR_ATTEMPTS)
+        throw new Error('AI_REPAIR_EXHAUSTED');
+      input.repairAttempts = repairAttempts + 1;
+    }
     const start = repair ? 0 : job.progress;
     const { end, output } = await call(() =>
       runAdaptiveSubtitleBatch(input, start, config, record)
@@ -107,6 +116,7 @@ export async function runChunk(id: string) {
         'AI_MODEL_CHANGED',
         'AI_TRIAL_EXPIRED',
         'AI_BUDGET_EXHAUSTED',
+        'AI_REPAIR_EXHAUSTED',
       ].includes(code);
     const retryDelay =
       code === 'AI_HTTP_429' ? 30_000 * 2 ** (job.attempts - 1) : 30_000;
@@ -130,6 +140,7 @@ export async function runChunk(id: string) {
       .where(fence);
   }
   await reconcile(id);
+  return true;
 }
 export async function tick() {
   await settlePending();

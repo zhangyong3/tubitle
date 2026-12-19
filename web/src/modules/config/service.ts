@@ -1,7 +1,8 @@
 import { AI_ALLOWANCE_DEFAULTS, allowanceValue, type AiAllowanceKey } from '@/config/ai-allowances';
-import { eq } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
 
 import { db, hasDatabaseConfigured, isCloudflareWorker } from '@/core/db';
+import { atomic, type AtomicStep } from '@/core/db/atomic';
 import { validateTranslationConfig } from '@/core/translation/config';
 import { envConfigs } from '@/config';
 import { config } from '@/config/db/schema';
@@ -252,21 +253,14 @@ export async function saveConfigs(configs: ConfigMap) {
     return;
   }
 
-  await db().transaction(async (tx: any) => {
-    for (const [name, value] of entries) {
-      const [existing] = await tx
-        .select()
-        .from(config)
-        .where(eq(config.name, name))
-        .limit(1);
-
-      if (existing) {
-        await tx.update(config).set({ value }).where(eq(config.name, name));
-      } else {
-        await tx.insert(config).values({ name, value });
-      }
-    }
-  });
+  await atomic((q) =>
+    entries.map(([name, value]) => {
+      const query = q.insert(config).values({ name, value });
+      return typeof query.onConflictDoUpdate === 'function'
+        ? query.onConflictDoUpdate({ target: config.name, set: { value } })
+        : query.onDuplicateKeyUpdate({ set: { value } });
+    })
+  );
 
   // Invalidate cache
   cachedConfigs = null;
@@ -358,7 +352,7 @@ export async function replaceCustomConfigs(
     clean.push([key, pair.value ?? '']);
   }
 
-  const dbConfigs = await getDbConfigs();
+  const dbConfigs = await getDbConfigs(true);
   const existingCustom = Object.keys(dbConfigs).filter((n) => !reserved.has(n));
   const keep = new Set(clean.map(([k]) => k));
   const toDelete = existingCustom.filter((k) => !keep.has(k));
@@ -373,22 +367,22 @@ export async function replaceCustomConfigs(
       )
   );
 
-  await db().transaction(async (tx: any) => {
-    for (const name of toDelete) {
-      await tx.delete(config).where(eq(config.name, name));
+  await atomic((q) => {
+    const steps: AtomicStep[] = [];
+    for (let i = 0; i < toDelete.length; i += 50) {
+      steps.push(
+        q.delete(config).where(inArray(config.name, toDelete.slice(i, i + 50)))
+      );
     }
     for (const [name, value] of entries) {
-      const [existing] = await tx
-        .select()
-        .from(config)
-        .where(eq(config.name, name))
-        .limit(1);
-      if (existing) {
-        await tx.update(config).set({ value }).where(eq(config.name, name));
-      } else {
-        await tx.insert(config).values({ name, value });
-      }
+      const query = q.insert(config).values({ name, value });
+      steps.push(
+        typeof query.onConflictDoUpdate === 'function'
+          ? query.onConflictDoUpdate({ target: config.name, set: { value } })
+          : query.onDuplicateKeyUpdate({ set: { value } })
+      );
     }
+    return steps;
   });
 
   // Invalidate cache

@@ -163,9 +163,9 @@ function App() {
   useEffect(() => {
     let active = true;
     let version = 0;
-    const refresh = () => {
+    const refresh = (cached = false) => {
       const request = ++version;
-      void sendMessage<SyncStatus>({ type: "LEARNING_SYNC_STATUS" }).then(status => {
+      void sendMessage<SyncStatus>({ type: "LEARNING_SYNC_STATUS", ...(cached ? { cached: true } : {}) }).then(status => {
         if (!active || request !== version) return;
         applyOwner(status.owner);
         setSyncStatus(status);
@@ -181,7 +181,7 @@ function App() {
       const change = changes[LEARNING_OWNER_KEY];
       if (area !== "local" || !change || change.oldValue === change.newValue) return;
       applyOwner(change.newValue as LearningOwner | undefined);
-      refresh();
+      refresh(true);
     };
     function recheckVisibleOwner() {
       if (document.visibilityState !== "visible") return;
@@ -190,7 +190,10 @@ function App() {
     }
     chrome.storage.onChanged.addListener(onOwnerChange);
     refresh();
-    const timer = window.setInterval(refresh, 15000);
+    const timer = window.setInterval(() => {
+      if (document.visibilityState !== "visible") return;
+      refresh(true);
+    }, 60000);
     window.addEventListener("focus", recheckVisibleOwner);
     document.addEventListener("visibilitychange", recheckVisibleOwner);
     return () => {

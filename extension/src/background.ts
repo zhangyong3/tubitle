@@ -290,6 +290,7 @@ chrome.runtime.onMessage.addListener((message: ExtensionMessage, _sender, sendRe
         case "AI_SUBTITLES": sendResponse({ ok: true, data: await requestAccountAiSubtitles(message.request) }); break;
         case "LEARNING_ACTIVITY": {
           if (_sender.tab?.id !== undefined) learningTabs.add(_sender.tab.id);
+          // refreshAccount() uses the 5-minute TTL cache so 15s playback ticks stay local.
           if (message.owner && (await refreshAccount().catch(() => undefined))?.userId === message.owner) {
             await recordLearningActivity(message.activity, message.owner);
             if (message.synchronize) await syncLearningActivity(true);

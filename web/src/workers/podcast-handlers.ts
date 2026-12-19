@@ -46,26 +46,34 @@ export async function processPodcasts(batch: QueueBatch, env: BackgroundEnv) {
       continue;
     }
     try {
-      await runEpisode(message.body.id, config);
-      const [row] = await db()
-        .select({
-          status: podcastEpisode.status,
-          retryAt: podcastEpisode.retryAt,
-        })
-        .from(podcastEpisode)
-        .where(eq(podcastEpisode.id, message.body.id));
-      if (row?.status === 'queued' || row?.status === 'retry')
-        await env.PODCAST_QUEUE.send(message.body, {
-          delaySeconds: row.retryAt
-            ? Math.max(
-                1,
-                Math.min(
-                  900,
-                  Math.ceil((row.retryAt.getTime() - Date.now()) / 1000)
+      const progressed = await runEpisode(message.body.id, config);
+      if (progressed) {
+        const now = new Date();
+        const [row] = await db()
+          .select({
+            status: podcastEpisode.status,
+            retryAt: podcastEpisode.retryAt,
+            expiresAt: podcastEpisode.expiresAt,
+          })
+          .from(podcastEpisode)
+          .where(eq(podcastEpisode.id, message.body.id));
+        if (
+          row &&
+          row.expiresAt > now &&
+          (row.status === 'queued' || row.status === 'retry')
+        )
+          await env.PODCAST_QUEUE.send(message.body, {
+            delaySeconds: row.retryAt
+              ? Math.max(
+                  1,
+                  Math.min(
+                    900,
+                    Math.ceil((row.retryAt.getTime() - now.getTime()) / 1000)
+                  )
                 )
-              )
-            : 1,
-        });
+              : 1,
+          });
+      }
       message.ack();
     } catch {
       message.retry({ delaySeconds: 60 });

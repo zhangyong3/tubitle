@@ -1006,7 +1006,11 @@ export const subtitleTranslationAccess = table(
     credits: integer('credits').notNull(),
     createdAt: timestamp('created_at').notNull(),
   },
-  (t) => [index('idx_subtitle_access_job').on(t.translationId, t.status)]
+  (t) => [
+    index('idx_subtitle_access_job').on(t.translationId, t.status),
+    index('idx_subtitle_access_status_job').on(t.status, t.translationId),
+    index('idx_subtitle_access_user_status').on(t.userId, t.status),
+  ]
 );
 
 export const aiAllowance = table('ai_allowance', {
