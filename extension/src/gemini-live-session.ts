@@ -1,3 +1,4 @@
+import { knownUiMessage } from "./shared/i18n";
 import { sendMessage } from "./shared/messaging";
 import { TUBITLE_SITE_URL } from "./shared/learning-sync";
 import { DEFAULT_SETTINGS, getSettings } from "./shared/settings";
@@ -62,7 +63,7 @@ export class GeminiLiveSession {
 
   constructor(private readonly events: SessionEvents) {}
 
-  async connect(video: VoiceReference): Promise<void> {
+  async connect(video: VoiceReference, sessionId?: string): Promise<void> {
     try {
       if (!navigator.mediaDevices?.getUserMedia) throw new Error("当前页面无法访问麦克风");
       const audio = new AudioContext();
@@ -70,7 +71,7 @@ export class GeminiLiveSession {
       const resumed = audio.resume();
       // Handle rejection even while Chrome is presenting its microphone prompt.
       void resumed.catch(() => undefined);
-      let admission = await sendMessage<VoiceTicket & { owner: string }>({ type: "VOICE_TICKET" });
+      let admission = await sendMessage<VoiceTicket & { owner: string }>({ type: "VOICE_TICKET", ...(sessionId ? { sessionId } : {}) });
       const issuedAt = Date.now();
       if (this.closed) return;
       const [preferences, { learningLanguage }] = await Promise.all([
@@ -110,7 +111,7 @@ export class GeminiLiveSession {
       capture.onprocessorerror = () => this.fail("麦克风处理失败");
       capture.connect(audio.destination);
 
-      if (Date.now() - issuedAt > 20_000) admission = await sendMessage<VoiceTicket & { owner: string }>({ type: "VOICE_TICKET" });
+      if (Date.now() - issuedAt > 20_000) admission = await sendMessage<VoiceTicket & { owner: string }>({ type: "VOICE_TICKET", ...(sessionId ? { sessionId } : {}) });
       const { ticket, owner } = admission;
       if (this.closed) return;
       this.owner = owner;
@@ -240,7 +241,7 @@ export class GeminiLiveSession {
   private fail(error: string): void {
     if (this.closed) return;
     this.close();
-    this.events.disconnected(error);
+    this.events.disconnected(knownUiMessage(error, "语聊暂不可用，请稍后重试"));
   }
 
   private send(message: object): void {
@@ -376,9 +377,11 @@ export class GeminiLiveSession {
         LOGIN_REQUIRED: "请先登录 Tubitle 后使用语聊",
         PRO_REQUIRED: "AI 语聊仅限 Pro 会员",
         INSUFFICIENT_CREDITS: "积分不足，语聊已停止",
+        VOICE_DAILY_LIMIT: "今天的免费语聊已用完，请明天再试",
+        VOICE_BUDGET_EXHAUSTED: "今日语聊体验额度已用完，请稍后再试",
         VOICE_UNAVAILABLE: "语聊暂不可用，请稍后重试",
         VOICE_FAILED: "Gemini 语聊已断开",
-        TIME_LIMIT: "本次语聊已达 15 分钟上限"
+        TIME_LIMIT: "本次语聊已达到时长上限"
       };
       this.fail(reasons[message.ended] || "Gemini 语聊已断开");
       return;

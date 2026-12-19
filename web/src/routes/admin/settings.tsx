@@ -88,6 +88,22 @@ function AdminSettingsPage() {
     if (loadedConfigs) setConfigs(loadedConfigs);
   }, [loadedConfigs]);
 
+  const { data: aiAllowances } = useQuery({
+    queryKey: ['admin-ai-allowances'],
+    enabled: activeTab === 'ai',
+    refetchInterval: 15_000,
+    queryFn: () =>
+      apiGet<{
+        resetsAt: string;
+        limits: {
+          key: string;
+          used: number;
+          reserved: number;
+          remaining: number;
+        }[];
+      }>('/api/admin/config?view=ai-allowances'),
+  });
+
   const { data: loadedCustom } = useQuery({
     queryKey: ['admin-config-custom'],
     queryFn: () =>
@@ -160,6 +176,7 @@ function AdminSettingsPage() {
     onSuccess: () => {
       toast.success(m['admin.settings.save_success']());
       queryClient.invalidateQueries({ queryKey: ['admin-config'] });
+      queryClient.invalidateQueries({ queryKey: ['admin-ai-allowances'] });
       queryClient.invalidateQueries({ queryKey: ['public-config'] });
       // Root loader carries the site theme; re-run it to repaint.
       router.invalidate();
@@ -349,23 +366,50 @@ function AdminSettingsPage() {
                   </CardHeader>
                   {!collapsed.has(group.name) && (
                     <CardContent className="space-y-4">
+                      {group.name === 'ai_allowances' && aiAllowances && (
+                        <p className="text-muted-foreground text-sm">
+                          {m['admin.settings.ai_allowances.reset']({
+                            time: new Date(
+                              aiAllowances.resetsAt
+                            ).toLocaleString(),
+                          })}
+                        </p>
+                      )}
                       {groupSettings.map((setting) => (
-                        <SettingField
-                          key={setting.name}
-                          setting={setting}
-                          label={tDynamic(
-                            `admin.settings.fields.${setting.name}`
-                          )}
-                          placeholder={
-                            placeholders[setting.name] ?? setting.placeholder
-                          }
-                          tip={fieldTip(setting.name)}
-                          extra={fieldExtra(setting.name, configs)}
-                          value={
-                            configs[setting.name] ?? setting.defaultValue ?? ''
-                          }
-                          onChange={(v) => handleChange(setting.name, v)}
-                        />
+                        <div key={setting.name} className="space-y-1">
+                          {group.name === 'ai_allowances' &&
+                            aiAllowances?.limits
+                              .filter(({ key }) => key === setting.name)
+                              .map(({ key, used, reserved, remaining }) => (
+                                <p
+                                  key={key}
+                                  className="text-muted-foreground text-xs"
+                                >
+                                  {m['admin.settings.ai_allowances.usage']({
+                                    used,
+                                    reserved,
+                                    remaining,
+                                  })}
+                                </p>
+                              ))}
+                          <SettingField
+                            setting={setting}
+                            label={tDynamic(
+                              `admin.settings.fields.${setting.name}`
+                            )}
+                            placeholder={
+                              placeholders[setting.name] ?? setting.placeholder
+                            }
+                            tip={fieldTip(setting.name)}
+                            extra={fieldExtra(setting.name, configs)}
+                            value={
+                              configs[setting.name] ??
+                              setting.defaultValue ??
+                              ''
+                            }
+                            onChange={(v) => handleChange(setting.name, v)}
+                          />
+                        </div>
                       ))}
                     </CardContent>
                   )}
@@ -568,6 +612,11 @@ function SettingField({
       <Label htmlFor={setting.name}>{label}</Label>
       <Input
         id={setting.name}
+        step={
+          setting.name.startsWith('ai_') && setting.name.endsWith('_budget')
+            ? 'any'
+            : undefined
+        }
         type={
           setting.type === 'password'
             ? 'password'

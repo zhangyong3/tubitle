@@ -966,3 +966,28 @@ export const betaRedemption = table(
   },
   (t) => [index('idx_beta_redemption_code').on(t.inviteCodeId)]
 );
+
+export const aiAllowance = table('ai_allowance', {
+  id: varchar191('id').primaryKey(),
+  used: int('used').notNull().default(0),
+  reserved: int('reserved').notNull().default(0),
+});
+
+export const aiGuestAnalysis = table(
+  'ai_guest_analysis',
+  {
+    id: varchar191('id').primaryKey(),
+    guest: varchar191('guest').notNull(),
+    day: varchar191('day').notNull(),
+    inputHash: varchar191('input_hash').notNull(),
+    createdAt: int('created_at').notNull(),
+    result: longtext('result'),
+  },
+  (t) => [index('idx_ai_guest_day').on(t.guest, t.day)]
+);
+
+export const aiProTrial = table('ai_pro_trial', {
+  userId: varchar191('user_id').primaryKey().references(() => user.id, { onDelete: 'cascade' }),
+  grantId: varchar191('grant_id').notNull(),
+  endsAt: timestamp('ends_at').notNull(),
+});

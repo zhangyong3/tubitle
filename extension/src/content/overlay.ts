@@ -1,6 +1,6 @@
 import { AI_TRANSLATION_ICON } from "../shared/ai-translation-icon";
 import { dictionaryTokens } from "../shared/dictionary-lookup";
-import { t } from "../shared/i18n";
+import { knownUiMessage, t } from "../shared/i18n";
 import type {
   CaptionSentence,
   SubtitleAppearance,
@@ -249,7 +249,7 @@ export class SubtitleOverlay {
   private renderTranslationError(): void {
     this.aiTranslationMark.hidden = true;
     this.aiTranslationMark.removeAttribute("data-intro");
-    const detail = t(this.translationError || "翻译暂时不可用");
+    const detail = t(knownUiMessage(this.translationError, "翻译暂时不可用"));
     this.translationText.textContent = this.translationError === "今日匿名双语翻译额度已用完，请登录Tubitle开启更高额度" ? detail : t("翻译暂时不可用");
     this.translationText.title = detail;
     this.translationSwitch.hidden = false;

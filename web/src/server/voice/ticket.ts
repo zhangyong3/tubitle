@@ -20,24 +20,26 @@ export function issueVoiceTicket(
   userId: string,
   origin: string,
   secret: string,
-  now = Date.now()
+  now = Date.now(),
+  sessionId?: string
 ): string {
   const body = Buffer.from(
     JSON.stringify({
       userId,
       origin,
+      sessionId,
       expires: now + validityMs,
     })
   ).toString('base64url');
   return body + '.' + signature(body, secret).toString('base64url');
 }
 
-export function verifyVoiceTicket(
+export function verifyVoiceAdmission(
   ticket: string,
   origin: string,
   secret: string,
   now = Date.now()
-): string | undefined {
+): { userId: string; sessionId?: string } | undefined {
   if (!secret || ticket.length > 2048) return;
   const parts = ticket.split('.');
   if (parts.length !== 2) return;
@@ -56,8 +58,22 @@ export function verifyVoiceTicket(
       payload.expires <= now
     )
       return;
-    return payload.userId;
+    const sessionId =
+      typeof payload.sessionId === 'string' &&
+      /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/.test(payload.sessionId)
+        ? payload.sessionId
+        : undefined;
+    return { userId: payload.userId, sessionId };
   } catch {
     return;
   }
+}
+
+export function verifyVoiceTicket(
+  ticket: string,
+  origin: string,
+  secret: string,
+  now = Date.now()
+) {
+  return verifyVoiceAdmission(ticket, origin, secret, now)?.userId;
 }

@@ -1,6 +1,15 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { readLearningBody } from '@/server/learning/api';
 import { authorizeExtension } from '@/server/learning/extension-auth';
+import {
+  completeGuestAnalysis,
+  guestAnalysisId,
+  guestCompleted,
+  guestQuota,
+  issueGuestAnalysisToken,
+  refundGuestAnalysis,
+  reserveGuestAnalysis,
+} from '@/server/learning/guest-analysis';
 import { z } from 'zod';
 
 import {
@@ -9,10 +18,13 @@ import {
 } from '@/core/ai/openai-analysis';
 import * as analysis from '@/modules/analysis/service';
 import { getAllConfigs } from '@/modules/config/service';
+import { AiBudgetError, budgetScope } from '@/lib/ai-budget';
+import { aiTrialOffer } from '@/lib/ai-trial';
 import {
   isAnalysisLanguage,
   MAX_ANALYSIS_TEXT_LENGTH,
 } from '@/lib/analysis-prompt';
+import { getMembershipCredits } from '@/lib/membership-credits';
 import { enforceMinIntervalRateLimit } from '@/lib/rate-limit';
 import { respData, respJson } from '@/lib/resp';
 
@@ -31,6 +43,7 @@ const input = z
 // Non-literal import also permits the Node deployment and isolated API tests.
 const CF_WORKERS_MODULE = 'cloudflare:workers';
 const analysisFailureMessages: Record<string, string> = {
+  AI_BUDGET_EXHAUSTED: '今日 AI 试用服务已达上限，请稍后再试。',
   TRUNCATED: '大模型达到输出长度上限，解析被截断。本次未扣除积分，请重试。',
   TIMEOUT: 'AI 解析超时，本次未扣除积分，请重试。',
   STREAM_READ_FAILED: '大模型连接意外中断，本次未扣除积分，请重试。',
@@ -44,39 +57,76 @@ export async function handleExtensionAnalysis(request: Request) {
   if (limited) return limited;
   let reservation: { id: string; result: string | null } | undefined;
   let userId: string | undefined;
+  const refund = (id: string) =>
+    userId ? analysis.refund(userId, id) : refundGuestAnalysis(id);
   try {
-    const access = await authorizeExtension(request);
+    const access = await authorizeExtension(request, true);
     if (access.response) return access.response;
     userId = access.userId;
-    const userLimited = enforceMinIntervalRateLimit(request, {
-      intervalMs: 200,
-      keyPrefix: 'analysis-user',
-      extraKey: userId,
-    });
+    const guest = guestAnalysisId(request);
+    if (!userId && !guest) {
+      if (request.method === 'GET')
+        return respData(
+          { guestToken: await issueGuestAnalysisToken(request) },
+          { headers }
+        );
+      return respJson(
+        -1,
+        '请重新获取访客额度',
+        { reason: 'GUEST_TOKEN_REQUIRED' },
+        { status: 401, headers }
+      );
+    }
+    const userLimited =
+      userId &&
+      enforceMinIntervalRateLimit(request, {
+        intervalMs: 200,
+        keyPrefix: 'analysis-user',
+        extraKey: userId,
+      });
     if (userLimited) return userLimited;
+    const guestUses = userId ? await guestCompleted(userId, guest) : 0;
     if (request.method === 'GET')
-      return respData(await analysis.quota(access.userId), { headers });
+      return respData(
+        userId
+          ? await analysis.quota(userId, undefined, guestUses)
+          : await guestQuota(guest!),
+        { headers }
+      );
     const parsed = input.safeParse(await readLearningBody(request, 128 * 1024));
     if (!parsed.success)
       return respJson(-1, '解析请求格式无效', undefined, {
         status: 400,
         headers,
       });
-    reservation = await analysis.reserve(
-      access.userId,
-      parsed.data.requestId,
-      parsed.data.sentence,
-      undefined,
-      parsed.data.targetLanguage,
-      parsed.data.videoId
-        ? [
-            {
-              videoId: parsed.data.videoId,
-              videoTitle: parsed.data.videoTitle || '',
-            },
-          ]
-        : undefined
-    );
+    const budget = !userId
+      ? 'ai_guest_analysis_budget'
+      : (await getMembershipCredits(userId)).trialEndsAt
+        ? 'ai_trial_budget'
+        : undefined;
+    reservation = userId
+      ? await analysis.reserve(
+          access.userId,
+          parsed.data.requestId,
+          parsed.data.sentence,
+          undefined,
+          parsed.data.targetLanguage,
+          parsed.data.videoId
+            ? [
+                {
+                  videoId: parsed.data.videoId,
+                  videoTitle: parsed.data.videoTitle || '',
+                },
+              ]
+            : undefined,
+          guestUses
+        )
+      : await reserveGuestAnalysis(
+          guest!,
+          parsed.data.requestId,
+          parsed.data.sentence,
+          parsed.data.targetLanguage
+        );
     const owner = userId;
     const claimed = reservation;
     const config = claimed.result ? {} : await getAllConfigs();
@@ -105,15 +155,21 @@ export async function handleExtensionAnalysis(request: Request) {
             send({ choices: [{ delta: { content } }] });
           if (claimed.result) delta(claimed.result);
           else {
-            const generated = await generateAnalysis(
-              parsed.data.sentence,
-              parsed.data.targetLanguage,
-              config,
-              signal,
-              delta
-            );
+            const generate = () =>
+              generateAnalysis(
+                parsed.data.sentence,
+                parsed.data.targetLanguage,
+                config,
+                signal,
+                delta
+              );
+            const generated = await (budget
+              ? budgetScope.run(budget, generate)
+              : generate());
             signal.throwIfAborted();
-            await analysis.complete(owner, claimed.id, generated.text);
+            if (owner)
+              await analysis.complete(owner, claimed.id, generated.text);
+            else await completeGuestAnalysis(claimed.id, generated.text);
             if (generated.streamFailure)
               console.info('[sentence-analysis] recovered', {
                 code: generated.streamFailure,
@@ -125,13 +181,15 @@ export async function handleExtensionAnalysis(request: Request) {
           const code =
             error instanceof AnalysisProviderError
               ? error.code
-              : 'ANALYSIS_FAILED';
+              : error instanceof AiBudgetError
+                ? error.message
+                : 'ANALYSIS_FAILED';
           if (!signal.aborted) {
             const status =
               error instanceof AnalysisProviderError ? error.status : undefined;
             console.warn('[sentence-analysis]', { code, status });
           }
-          if (!claimed.result) await analysis.refund(owner, claimed.id);
+          if (!claimed.result) await refund(claimed.id);
           send({
             error: {
               message:
@@ -163,15 +221,24 @@ export async function handleExtensionAnalysis(request: Request) {
       },
     });
   } catch (error) {
-    if (reservation && !reservation.result && userId)
-      await analysis.refund(userId, reservation.id);
-    if (error instanceof analysis.AnalysisError)
+    if (reservation && !reservation.result) await refund(reservation.id);
+    if (error instanceof analysis.AnalysisError) {
+      let reason = error.code;
+      if (userId && reason === 'QUOTA_EXHAUSTED') {
+        const offer = await aiTrialOffer(userId);
+        if (offer.eligible)
+          reason = offer.available
+            ? 'ANALYSIS_TRIAL_OFFER'
+            : 'ANALYSIS_TRIAL_UNAVAILABLE';
+        else if (offer.firstTrial) reason = 'ANALYSIS_IN_PROGRESS';
+      }
       return respJson(
         -1,
         error.message,
-        { reason: error.code, quota: error.detail },
+        { reason, quota: error.detail },
         { status: error.status, headers }
       );
+    }
     const invalid =
       error instanceof SyntaxError ||
       (error instanceof Error &&

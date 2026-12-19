@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { DismissibleNotice, LearningLibraryLink, LearningSyncStatusView } from './learning-sync-indicator';
 import { setUiLanguage, t } from './shared/i18n';
-import { TRANSCRIPT_PDF_SIGN_IN_REQUIRED } from './shared/learning-sync';
+import { learningPageUrl, TRANSCRIPT_PDF_SIGN_IN_REQUIRED } from './shared/learning-sync';
 
 it('renders no bar during sign-in checks or normal sync, including pending uploads', () => {
   expect(renderToStaticMarkup(<LearningSyncStatusView />)).toBe('');
@@ -76,4 +76,13 @@ it.each([
   const link = renderToStaticMarkup(<LearningLibraryLink />);
   expect(link).toMatch(new RegExp(`href="https?://[^/]+${prefix}/learning-library"`));
   expect(link).toContain('target="_blank"');
+});
+
+it.each([
+  ['en', '/pricing'],
+  ['zh-CN', '/zh/pricing'],
+  ['zh-TW', '/zh/pricing'],
+  ['ja', '/ja/pricing'],
+])('opens the pricing page matching %s', (language, path) => {
+  expect(new URL(learningPageUrl('pricing', language)).pathname).toBe(path);
 });

@@ -96,6 +96,8 @@ function episodeError(code: string, admin: boolean) {
       return m['podcast.INSUFFICIENT_CREDITS']();
     case 'PODCAST_MONTHLY_LIMIT':
       return m['podcast.PODCAST_MONTHLY_LIMIT']();
+    case 'AI_BUDGET_EXHAUSTED':
+      return m['tubitle.membership.trial_unavailable']();
     case 'SCRIPT_TEACHING_ORDER':
       return admin ? code : m['podcast.scriptFormatError']();
     case 'SCRIPT_COVERAGE':

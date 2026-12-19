@@ -14,6 +14,8 @@ import {
   reconcile,
   settlePending,
 } from '@/modules/subtitle-ai/service';
+import { budgetScope } from '@/lib/ai-budget';
+import { activeAiProTrial, activeProSubscription } from '@/lib/learning-plan';
 import { subtitleTargetMismatch } from '@/lib/subtitle-ai';
 import {
   addSubtitleUsage,
@@ -38,13 +40,17 @@ export async function runChunk(id: string) {
   try {
     if (job.attempts > 3) throw new Error('AI_RETRY_EXHAUSTED');
     const config = await getAllConfigs();
+    const sponsor = input.trialUserId;
+    const paid = sponsor ? await activeProSubscription(sponsor) : null;
+    if (sponsor && !paid && !(await activeAiProTrial(sponsor, new Date())))
+      throw new Error('AI_TRIAL_EXPIRED');
+    const call = <T>(fn: () => Promise<T>) =>
+      sponsor && !paid ? budgetScope.run('ai_trial_budget', fn) : fn();
     if (subtitleModel(config) !== job.model)
       throw new Error('AI_MODEL_CHANGED');
     if (needsSubtitleContext(input) && !input.translationContext) {
-      input.translationContext = await summarizeSubtitleContext(
-        input,
-        config,
-        record
+      input.translationContext = await call(() =>
+        summarizeSubtitleContext(input, config, record)
       );
       // One model call per lease/queue message. Persist the brief before the
       // first translation so crashes and other workers do not read the full
@@ -66,11 +72,8 @@ export async function runChunk(id: string) {
     const previous = JSON.parse(job.result) as string[];
     const repair = subtitleTargetMismatch(previous, input.target);
     const start = repair ? 0 : job.progress;
-    const { end, output } = await runAdaptiveSubtitleBatch(
-      input,
-      start,
-      config,
-      record
+    const { end, output } = await call(() =>
+      runAdaptiveSubtitleBatch(input, start, config, record)
     );
     const combined = [...(repair ? [] : previous), ...output];
     if (
@@ -99,7 +102,12 @@ export async function runChunk(id: string) {
         : 'AI_REQUEST_FAILED';
     const terminal =
       job.attempts >= 3 ||
-      ['AI_NOT_CONFIGURED', 'AI_MODEL_CHANGED'].includes(code);
+      [
+        'AI_NOT_CONFIGURED',
+        'AI_MODEL_CHANGED',
+        'AI_TRIAL_EXPIRED',
+        'AI_BUDGET_EXHAUSTED',
+      ].includes(code);
     const retryDelay =
       code === 'AI_HTTP_429' ? 30_000 * 2 ** (job.attempts - 1) : 30_000;
     console.warn('[subtitle-ai] chunk failed', {

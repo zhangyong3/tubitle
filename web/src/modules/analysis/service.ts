@@ -59,7 +59,7 @@ async function maintain(userId: string, now: Date, day: string) {
     );
 }
 
-export async function quota(userId: string, now = new Date()) {
+export async function quota(userId: string, now = new Date(), guestUses = 0) {
   const window = quotaDayWindow(now, await userQuotaTimeZone(userId));
   await maintain(userId, now, window.day);
   const membership = await getMembershipCredits(userId, now);
@@ -68,7 +68,7 @@ export async function quota(userId: string, now = new Date()) {
     .from(analysisUsage)
     .where(dailyUses(userId, window.day));
   const limit = ANALYSIS_DAILY_LIMITS[membership.plan];
-  const used = Number(row.used);
+  const used = Number(row.used) + (limit === null ? 0 : guestUses);
   return {
     plan: membership.plan,
     limit,
@@ -91,9 +91,10 @@ export async function reserve(
   sentence: string,
   now = new Date(),
   targetLanguage = 'zh',
-  videos?: CreditVideo[]
+  videos?: CreditVideo[],
+  guestUses = 0
 ) {
-  const currentQuota = await quota(userId, now);
+  const currentQuota = await quota(userId, now, guestUses);
   const { day, limit } = currentQuota;
   // Keep legacy Simplified Chinese retries compatible with existing reservations.
   const input =
@@ -129,7 +130,7 @@ export async function reserve(
   const exhausted = (detail: typeof currentQuota) =>
     new AnalysisError(
       'QUOTA_EXHAUSTED',
-      '今日免费解析已达 3 次，请明日再试或升级 Pro',
+      `今日免费解析已达 ${limit} 次，请明日再试或升级 Pro`,
       403,
       detail
     );
@@ -158,7 +159,7 @@ export async function reserve(
             table: user,
             column: 'id',
             where: eq(user.id, userId),
-            require: sql`(select count(*) from ${analysisUsage} where ${dailyUses(userId, day)}) < ${limit}`,
+            require: sql`(select count(*) from ${analysisUsage} where ${dailyUses(userId, day)}) < ${limit - guestUses}`,
             message: 'QUOTA_EXHAUSTED',
           }),
         q.insert(analysisUsage).values({
@@ -181,13 +182,13 @@ export async function reserve(
       error instanceof AtomicGuardError &&
       error.message === 'QUOTA_EXHAUSTED'
     )
-      throw exhausted(await quota(userId, now));
+      throw exhausted(await quota(userId, now, guestUses));
     if (error instanceof MembershipCreditsError)
       throw new AnalysisError(
         error.message,
         '积分不足，无法进行 AI 语句分析',
         403,
-        await quota(userId, now)
+        await quota(userId, now, guestUses)
       );
     throw error;
   }

@@ -1,5 +1,7 @@
+import { SignInButton } from "./sign-in-button";
+import { PanelError, PanelErrorOutlet, PanelErrors } from "./panel-errors";
 import { HistoryPanel } from "./history-panel";
-import { VoicePanel } from "./voice-panel";
+import { VoiceErrorNotice, VoicePanel, type VoiceNoticeKind } from "./voice-panel";
 import { startPanelAutoReturn } from "./shared/panel-auto-return";
 import { SubtitleToolbar } from "./subtitle-toolbar";
 import { AI_TRANSLATION_ICON_PATH } from "./shared/ai-translation-icon";
@@ -8,12 +10,12 @@ import { DictionaryHeadword } from "./dictionary-pronunciation";
 import { AnalysisText } from "./analysis-text";
 import { copyAnalysisToClipboard } from "./shared/analysis-copy";
 import { dictionaryLanguage, normalizeOnlineDictionaries, type OnlineDictionary } from "./shared/online-dictionaries";
-import { t, initializeI18n } from "./shared/i18n";
+import { t, getUiLanguage, initializeI18n, knownUiMessage } from "./shared/i18n";
 import { useI18n } from "./shared/use-i18n";
 import { playbackShortcutFromEvent, shortcutsMatch } from "./content/shortcuts";
 import { historyDateKey } from "./shared/history-retention";
-import { DismissibleNotice, LearningLibraryLink, LearningSyncStatusView } from "./learning-sync-indicator";
-import { LEARNING_OWNER_KEY, TRANSCRIPT_PDF_SIGN_IN_REQUIRED, learningPlaybackPosition, type LearningOwner, type SyncStatus } from "./shared/learning-sync";
+import { LearningLibraryLink, LearningSyncStatusView } from "./learning-sync-indicator";
+import { LEARNING_OWNER_KEY, TRANSCRIPT_PDF_SIGN_IN_REQUIRED, learningPageUrl, learningPlaybackPosition, type LearningOwner, type SyncStatus } from "./shared/learning-sync";
 import { sendMessage } from "./shared/messaging";
 import { memo, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -76,6 +78,7 @@ function App() {
   const [autoReturnSeconds, setAutoReturnSeconds] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [historyAudioPlaying, setHistoryAudioPlaying] = useState(false);
+  const [voiceNotices, setVoiceNotices] = useState<Partial<Record<VoiceNoticeKind, string>>>({});
   const [voiceSentence, setVoiceSentence] = useState<{ videoId: string; id: string }>();
   const shortcutsRef = useRef(DEFAULT_SETTINGS.shortcuts);
   const [transcript, setTranscript] = useState<TranscriptPanelSnapshot>();
@@ -99,8 +102,9 @@ function App() {
   const [analysisLanguage, setAnalysisLanguage] = useState<string>();
   const [analysisStatus, setAnalysisStatus] = useState<"streaming" | "done" | "error">("streaming");
   const [analysisError, setAnalysisError] = useState("");
-  const [analysisAction, setAnalysisAction] = useState<{reason?: string; actionUrl?: string}>({});
+  const [analysisAction, setAnalysisAction] = useState<string>();
   const [copyStatus, setCopyStatus] = useState("复制到笔记");
+  const [copyFailed, setCopyFailed] = useState(false);
   const [studyFeedback, setStudyFeedback] = useState<{ videoId: string; text: string; error?: boolean }>();
   const ownerRef = useRef<LearningOwner | undefined>(undefined);
   const [owner, setOwner] = useState<LearningOwner>();
@@ -129,7 +133,8 @@ function App() {
     setAnalysisSentence("");
     setAnalysisText("");
     setAnalysisError("");
-    setAnalysisAction({});
+    setCopyFailed(false);
+    setAnalysisAction(undefined);
     setSavedTranslation(false);
     setStudyFeedback(undefined);
   }
@@ -299,7 +304,8 @@ function App() {
     setAnalysisSentence(query.sentence);
     setAnalysisText("");
     setAnalysisError("");
-    setAnalysisAction({});
+    setCopyFailed(false);
+    setAnalysisAction(undefined);
     setAnalysisStatus("streaming");
     setCopyStatus("复制到笔记");
     upstreamText.current = "";
@@ -328,8 +334,8 @@ function App() {
       void recordAnalysisHistory({ ...query, targetLanguage: analysisTargetLanguage }, upstreamText.current, historyRetentionDaysRef.current, owner).catch(() => undefined);
     }).catch((error: unknown) => {
       if (controller.signal.aborted || analysisController.current !== controller) return;
-      setAnalysisAction(error instanceof Error ? error as Error & {reason?: string; actionUrl?: string} : {});
-      setAnalysisError(error instanceof Error ? error.message : String(error));
+      setAnalysisAction(error instanceof Error ? (error as Error & { reason?: string }).reason : undefined);
+      setAnalysisError(knownUiMessage(error instanceof Error ? error.message : error, "AI 解析暂不可用，本次未扣除积分"));
       setAnalysisStatus("error");
     });
   }
@@ -476,11 +482,12 @@ function App() {
 
   async function copyAnalysis() {
     if (!analysisSentence.trim()) return;
+    setCopyFailed(false);
     try {
       await copyAnalysisToClipboard(analysisSentence, analysisText, { language: analysisLanguage, plain: savedTranslation });
       setCopyStatus("已复制 ✓");
     } catch {
-      setCopyStatus("复制失败");
+      setCopyFailed(true);
     }
     window.setTimeout(() => setCopyStatus("复制到笔记"), 1200);
   }
@@ -494,7 +501,8 @@ function App() {
     setAnalysisText(entry.result);
     setAnalysisLanguage(entry.type === "analysis" ? entry.targetLanguage : undefined);
     setAnalysisError("");
-    setAnalysisAction({});
+    setCopyFailed(false);
+    setAnalysisAction(undefined);
     setAnalysisStatus("done");
     setCopyStatus("复制到笔记");
   }
@@ -516,7 +524,7 @@ function App() {
   }
 
   const pdfExportNeedsSignIn = pdfExportError === TRANSCRIPT_PDF_SIGN_IN_REQUIRED;
-  const tabs = <>
+  const tabs = <div className="panel-top">
     <header className="panel-header">
       {LOOKUP_POPUP ? <strong className="side-tabs popup-dictionary-title">{t("查词")}</strong>
         : <SidebarTabs activeTab={activeTab} onSelect={(tab) => {
@@ -538,18 +546,38 @@ function App() {
         </button>
       </div>}
     </header>
+    <PanelErrorOutlet />
+    {activeTab === "voice" && Object.entries(voiceNotices).map(([kind, message]) => message && (
+      <VoiceErrorNotice key={kind} error={message}
+        onDismiss={() => setVoiceNotices(current => ({ ...current, [kind]: undefined }))} />
+    ))}
+    {activeTab === "analysis" && analysisError && (
+      <PanelError message={t(analysisError)}>
+        {(analysisAction === "LOGIN_REQUIRED" || analysisAction === "GUEST_QUOTA_EXHAUSTED") && <SignInButton />}
+        {analysisAction === "ANALYSIS_TRIAL_OFFER" &&
+          <a className="learning-login-link" href={learningPageUrl("settings/membership", getUiLanguage())}
+            target="_blank" rel="noreferrer">{t("领取 7 天 Pro")}</a>}
+        {analysisAction === "ANALYSIS_TRIAL_UNAVAILABLE" && <span>{t("今日 AI 试用服务已达上限，请稍后再试。")}</span>}
+        {(analysisAction === "INSUFFICIENT_CREDITS" || analysisAction === "QUOTA_EXHAUSTED") &&
+          <a className="learning-login-link"
+            href={learningPageUrl(analysisAction === "INSUFFICIENT_CREDITS" ? "settings/membership" : "pricing", getUiLanguage())}
+            target="_blank" rel="noreferrer">
+            {analysisAction === "INSUFFICIENT_CREDITS" ? t("查看积分") : t("查看 / 升级套餐")}
+          </a>}
+      </PanelError>
+    )}
+    {activeTab === "analysis" && copyFailed && <PanelError message={t("复制失败")} />}
     {activeTab === "subtitles" && pdfExportError && (
-      <DismissibleNotice error={!pdfExportNeedsSignIn} onDismiss={() => setPdfExportError("")}>
-        <span dir="auto">{pdfExportNeedsSignIn ? t(pdfExportError) : t("无法下载字幕 PDF：{0}", t(pdfExportError))}</span>
-      </DismissibleNotice>
+      <PanelError message={pdfExportNeedsSignIn ? t(pdfExportError) : t("无法下载字幕 PDF：{0}", t(pdfExportError))}>
+        {pdfExportNeedsSignIn && <SignInButton />}
+      </PanelError>
     )}
     <LearningSyncStatusView
       status={syncStatus}
       checkingOwner={checkingOwner}
-      loginNotice={analysisAction.reason === "LOGIN_REQUIRED" ? analysisError : undefined}
       dismissLookupReminder={showLookupSyncReminder ? dismissLookupSyncReminder : undefined}
     />
-  </>;
+  </div>;
 
   if (activeTab === "subtitles") {
     return (
@@ -572,6 +600,7 @@ function App() {
       {tabs}
       <VoicePanel key={transcript?.videoId} snapshot={transcript} sentenceRequest={voiceSentence}
         onSentenceRequestHandled={() => setVoiceSentence(undefined)}
+        onNotice={(kind, message) => setVoiceNotices(current => ({ ...current, [kind]: message }))}
         postToHost={postToHost} onResume={() => {
           if (transcript?.videoId) postToHost({ source: "tubitle-panel", type: "RESUME_AFTER_VOICE", videoId: transcript.videoId });
           setActiveTab("subtitles");
@@ -604,13 +633,9 @@ function App() {
           {analysisText ? <AnalysisText value={analysisText} language={analysisLanguage} plain={savedTranslation} /> : <div className="analysis-waiting">{analysisStatus === "streaming" ? t("正在获取解析…") : t("未生成解析")}</div>}
           {analysisStatus === "streaming" && <span className="typewriter-cursor" aria-hidden="true" />}
         </section>
-        {analysisError && analysisAction.reason !== "LOGIN_REQUIRED" && <div className="analysis-stream-error">{t(analysisError)}
-          {analysisAction.reason === "INSUFFICIENT_CREDITS" && analysisAction.actionUrl && <button type="button" onClick={() => void chrome.tabs.create({ url: analysisAction.actionUrl })}>{t("查看积分")}</button>}
-          {analysisAction.reason === "QUOTA_EXHAUSTED" && analysisAction.actionUrl && <button type="button" onClick={() => void chrome.tabs.create({ url: analysisAction.actionUrl })}>{t("查看 / 升级套餐")}</button>}
+        {analysisStatus !== "error" && <div className={`analysis-progress ${analysisStatus}`}>
+          {analysisStatus === "streaming" ? (analysisText ? t("大模型正在生成，内容会实时显示…") : t("正在获取解析…")) : t("解析完成")}
         </div>}
-        <div className={`analysis-progress ${analysisStatus}`} hidden={analysisAction.reason === "LOGIN_REQUIRED"}>
-          {analysisStatus === "streaming" ? (analysisText ? t("大模型正在生成，内容会实时显示…") : t("正在获取解析…")) : analysisStatus === "done" ? t("解析完成") : t("解析未完整完成")}
-        </div>
         </> : <LookupEmptyState />}
         </main>
       </div>
@@ -722,7 +747,7 @@ function SidebarTabs({ activeTab, onSelect }: {
         aria-selected={activeTab === "voice"}
         aria-controls="voice-panel"
         onClick={() => onSelect("voice")}
-      >{t("AI 语聊")}</button>}
+      >{t("语聊")}</button>}
       <button
         type="button"
         className={`side-tab${activeTab === "history" ? " active" : ""}`}
@@ -846,23 +871,18 @@ function TranscriptPage({ snapshot, autoFollow, onAutoFollowChange, onPdfExportE
         <div><span style={{ width: `${progress}%` }} /></div>
         <time>{formatCaptionTime(snapshot?.durationMs ?? 0)}</time>
       </div>
-      {studyFeedback && (
-        <div className={`transcript-feedback${studyFeedback.error ? " error" : ""}`} role="status">
-          {t(studyFeedback.text)}
-        </div>
-      )}
-      {snapshot?.displayMode === "bilingual" && snapshot.sentences.some(sentence => sentence.translationError && !sentence.translation) && (
-        <div className="transcript-feedback error" role="status">
-          {t("翻译暂时不可用")}{" "}
-          <button type="button" className="translation-settings-action" onClick={() => {
+      {visible && studyFeedback && (studyFeedback.error ? <PanelError message={t(studyFeedback.text)} /> :
+        <div className="transcript-feedback" role="status">{t(studyFeedback.text)}</div>)}
+      {visible && snapshot?.error && <PanelError key={`transcript:${snapshot.videoId}`} message={t(snapshot.error)} />}
+      {visible && snapshot?.displayMode === "bilingual" && snapshot.sentences.some(sentence => sentence.translationError && !sentence.translation) && (
+        <PanelError key={`translation:${snapshot.videoId}`} message={t("翻译暂时不可用")}>
+          <button type="button" className="learning-login-link" onClick={() => {
             void sendMessage({ type: "OPEN_TRANSLATION_SETTINGS" }).catch(() => undefined);
           }}>{t("切换翻译引擎")}</button>
-        </div>
+        </PanelError>
       )}
-      {snapshot?.displayMode === "hidden" ? null : snapshot?.loading ? (
+      {snapshot?.displayMode === "hidden" || snapshot?.error ? null : snapshot?.loading ? (
         <div className="transcript-state">{t("正在读取当前视频字幕…")}</div>
-      ) : snapshot?.error ? (
-        <div className="transcript-state error">{t(snapshot.error)}</div>
       ) : snapshot?.sentences.length ? (
         <ol
           className="transcript-list"
@@ -901,12 +921,12 @@ const TranscriptCueRow = memo(function TranscriptCueRow({ sentence, index, activ
         <span className="timeline-node" aria-hidden="true">{active ? "▶" : ""}</span>
         <span className="transcript-copy">
           <strong>{sentence.text}</strong>
-          {!sentence.translationSkipped && <small className={sentence.translationError ? "translation-error" : ""} title={sentence.translationError ? t(sentence.translationError) : undefined}>
+          {!sentence.translationSkipped && (!sentence.translationError || sentence.translation) && <small>
             {active && sentence.translation && sentence.aiTranslation &&
               <svg className="transcript-ai-mark" viewBox="0 0 24 24" role="img" aria-label={t("已应用 AI 智能翻译")}>
                 <path d={AI_TRANSLATION_ICON_PATH} />
               </svg>}
-            {sentence.translation || t(sentence.translationError ? "翻译暂时不可用" : "正在翻译…")}
+            {sentence.translation || t("正在翻译…")}
           </small>}
         </span>
       </button>
@@ -916,4 +936,4 @@ const TranscriptCueRow = memo(function TranscriptCueRow({ sentence, index, activ
 });
 
 initializeI18n(true);
-createRoot(document.getElementById("root")!).render(<App />);
+createRoot(document.getElementById("root")!).render(<PanelErrors><App /></PanelErrors>);

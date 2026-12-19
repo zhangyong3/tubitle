@@ -1,10 +1,12 @@
+import { readLearningBody } from '@/server/learning/api';
 import { authorizeExtension } from '@/server/learning/extension-auth';
+import { z } from 'zod';
 
-import { VoiceProRequiredError } from '@/lib/membership-credits';
+import { aiTrialOffer } from '@/lib/ai-trial';
 import { enforceMinIntervalRateLimit } from '@/lib/rate-limit';
 import { respData, respJson } from '@/lib/resp';
 
-import { voiceAccess } from './access';
+import { canResumeFreeVoice, freeVoiceUsed, voiceAccess } from './access';
 import { geminiLiveKey } from './gemini';
 import { issueVoiceTicket, voiceTicketSecret } from './ticket';
 
@@ -35,7 +37,34 @@ export async function handleVoiceTicket(request: Request): Promise<Response> {
       extraKey: access.userId,
     });
     if (userLimited) return userLimited;
+    const body = z
+      .object({ sessionId: z.string().uuid().optional() })
+      .safeParse(await readLearningBody(request, 1024));
+    if (!body.success)
+      return respJson(-1, 'Invalid voice session', undefined, {
+        status: 400,
+        headers,
+      });
+    const sessionId = body.data.sessionId;
     const membership = await voiceAccess(access.userId);
+    if (
+      membership.plan === 'free' &&
+      (await freeVoiceUsed(access.userId, membership.timeZone)) &&
+      !(await canResumeFreeVoice(access.userId, membership.timeZone, sessionId))
+    ) {
+      const offer = await aiTrialOffer(access.userId);
+      return respJson(
+        -1,
+        'Today’s free voice session has been used',
+        {
+          reason:
+            offer.eligible && offer.available
+              ? 'VOICE_TRIAL_OFFER'
+              : 'VOICE_DAILY_LIMIT',
+        },
+        { status: 429, headers }
+      );
+    }
     if (membership.balance <= 0) {
       return respJson(
         -1,
@@ -54,18 +83,18 @@ export async function handleVoiceTicket(request: Request): Promise<Response> {
       );
     }
     return respData(
-      { ticket: issueVoiceTicket(access.userId, origin, secret) },
+      {
+        ticket: issueVoiceTicket(
+          access.userId,
+          origin,
+          secret,
+          Date.now(),
+          sessionId
+        ),
+      },
       { headers }
     );
-  } catch (error) {
-    if (error instanceof VoiceProRequiredError) {
-      return respJson(
-        -1,
-        'Pro membership required',
-        { reason: 'PRO_REQUIRED' },
-        { status: 403, headers }
-      );
-    }
+  } catch {
     return respJson(
       -1,
       'Voice chat unavailable',

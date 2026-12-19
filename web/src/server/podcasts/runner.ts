@@ -12,8 +12,10 @@ import {
 } from '@/config/db/schema';
 import { getAllConfigs } from '@/modules/config/service';
 import * as service from '@/modules/podcasts/service';
+import { budgetScope } from '@/lib/ai-budget';
 import { getUuid } from '@/lib/hash';
 import { planFor } from '@/lib/learning-plan';
+import { getMembershipCredits } from '@/lib/membership-credits';
 import {
   DAY_MS,
   oldestUsageDay,
@@ -56,6 +58,9 @@ export async function runEpisode(
     ttsLanguage(row.translationLanguage);
     if (row.kind === 'pro' && (await planFor(row.userId)) !== 'pro')
       throw new Error('PRO_EXPIRED');
+    const membership = await getMembershipCredits(row.userId);
+    const call = <T>(fn: () => Promise<T>) =>
+      membership.trialEndsAt ? budgetScope.run('ai_trial_budget', fn) : fn();
     const records = await service.sourcesFor(id);
     if (
       records.length === 0 ||
@@ -65,11 +70,13 @@ export async function runEpisode(
     )
       throw new Error('SOURCE_DELETED');
     if (!row.script) {
-      const script = await providers.script(
-        records.map((s: any) => s.record),
-        row.sourceLanguage,
-        row.translationLanguage,
-        config
+      const script = await call(() =>
+        providers.script(
+          records.map((s: any) => s.record),
+          row.sourceLanguage,
+          row.translationLanguage,
+          config
+        )
       );
       await service.checkpoint(id, row.leaseToken, {
         script: JSON.stringify(script),
@@ -84,11 +91,10 @@ export async function runEpisode(
     const index = manifest.length;
     if (index < script.segments.length) {
       const segment = script.segments[index];
-      const { audio, durationMs } = await providers.speech(
-        segment.spokenText,
-        segment.language,
-        config,
-        { literal: row.attempts > 0 }
+      const { audio, durationMs } = await call(() =>
+        providers.speech(segment.spokenText, segment.language, config, {
+          literal: row.attempts > 0,
+        })
       );
       if (
         durationMs > 90000 ||
@@ -122,6 +128,7 @@ export async function runEpisode(
       'PRO_EXPIRED',
       'INSUFFICIENT_CREDITS',
       'PODCAST_MONTHLY_LIMIT',
+      'AI_BUDGET_EXHAUSTED',
     ].includes(safe);
     const terminal = [
       'SOURCE_DELETED',

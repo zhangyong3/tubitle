@@ -1,3 +1,4 @@
+import { PanelError } from "./panel-errors";
 import { useEffect, useRef, useState } from "react";
 import { t } from "./shared/i18n";
 import { type SavedVoiceTranscript, type VoiceLine } from "./shared/voice-transcripts";
@@ -22,7 +23,7 @@ export type PlaybackChange = (element: HTMLAudioElement, playing: boolean) => vo
 type FixWebmDuration = typeof import("webm-duration-fix").default;
 
 function SavedRecording({ record, onPlaybackChange }: { record: SavedVoiceTranscript; onPlaybackChange: PlaybackChange }) {
-  const [status, setStatus] = useState<"loading" | "ready" | "unseekable">("loading");
+  const [status, setStatus] = useState<"loading" | "ready" | "unseekable" | "failed">("loading");
   const player = useRef<HTMLAudioElement>(null);
   const recording = record.recording;
   useEffect(() => {
@@ -64,13 +65,17 @@ function SavedRecording({ record, onPlaybackChange }: { record: SavedVoiceTransc
         if (!disposed) useOriginalPlayback();
       });
     };
+    const onError = () => {
+      if (repairedUrl) useOriginalPlayback();
+      else setStatus("failed");
+    };
     element.addEventListener("loadedmetadata", onMetadata);
-    element.addEventListener("error", useOriginalPlayback);
+    element.addEventListener("error", onError);
     element.src = originalUrl;
     return () => {
       disposed = true;
       element.removeEventListener("loadedmetadata", onMetadata);
-      element.removeEventListener("error", useOriginalPlayback);
+      element.removeEventListener("error", onError);
       element.removeAttribute("src");
       element.load();
       URL.revokeObjectURL(originalUrl);
@@ -83,7 +88,8 @@ function SavedRecording({ record, onPlaybackChange }: { record: SavedVoiceTransc
   }, [recording, onPlaybackChange]);
   return <div className="voice-history-audio">
     {status === "loading" && <span className="brand" role="status">{t("正在加载…")}</span>}
-    <audio ref={player} controls={status !== "loading"} hidden={status === "loading"} preload="metadata"
+    {status === "failed" && <PanelError message={t("音频播放失败，该格式可能不受浏览器支持。")} />}
+    <audio ref={player} controls={status !== "loading" && status !== "failed"} hidden={status === "loading" || status === "failed"} preload="metadata"
       className={status === "unseekable" ? "voice-audio-unseekable" : undefined} aria-label={t("语聊录音")}
       onPlay={(event) => onPlaybackChange(event.currentTarget, true)}
       onPause={(event) => onPlaybackChange(event.currentTarget, false)}

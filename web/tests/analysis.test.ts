@@ -37,10 +37,10 @@ test('Beijing midnight defines the daily boundary', () => {
   assert.equal(analysisDay(new Date('2026-11-16T16:00:00Z')), '2026-11-17');
   assert.equal(analysisResetAt(new Date('2026-11-16T15:59:59Z')), '2026-11-16T16:00:00.000Z');
 });
-test('concurrent requests cannot exceed three free uses', async () => {
+test('concurrent requests cannot exceed five free uses', async () => {
   const results = await Promise.allSettled(Array.from({length: 12}, (_, i) => analysis.reserve('free', `req-${i}`, 'Hello.')));
-  assert.equal(results.filter(r => r.status === 'fulfilled').length, 3);
-  assert.equal((await analysis.quota('free')).creditBalance, 97);
+  assert.equal(results.filter(r => r.status === 'fulfilled').length, 5);
+  assert.equal((await analysis.quota('free')).creditBalance, 95);
   assert.equal((await analysis.quota('free')).remaining, 0);
   assert.ok(results.filter(r => r.status === 'rejected').every(r => r.status === 'rejected' && r.reason.code === 'QUOTA_EXHAUSTED'));
 });
@@ -61,24 +61,24 @@ test('only an active recognized Pro subscription grants 1500 credits with no dai
   const now = new Date();
   await db().insert(subscription).values(['pro', 'expired'].map(id => ({ id, userId: id, subscriptionNo: id, subscriptionId: id, paymentProvider: 'test', status: 'active', productId: 'tubitle-pro-monthly', currentPeriodEnd: new Date(now.getTime() + (id === 'pro' ? 86400000 : -86400000)) })));
   assert.equal((await analysis.quota('pro')).limit, null);
-  assert.equal((await analysis.quota('expired')).limit, 3);
+  assert.equal((await analysis.quota('expired')).limit, 5);
   const results = await Promise.allSettled(Array.from({length: 31}, (_, i) => analysis.reserve('pro', `pro-${i}`, 'Hello.')));
   assert.equal(results.filter(r => r.status === 'fulfilled').length, 31);
   assert.equal((await analysis.quota('pro')).creditBalance, 1469);
 });
 test('previous day usage does not reduce the next day quota', async () => {
   await analysis.reserve('reset', 'old', 'Hello.', new Date('2026-11-16T15:59:59Z'));
-  assert.equal((await analysis.quota('reset', new Date('2026-11-16T16:00:00Z'))).remaining, 3);
+  assert.equal((await analysis.quota('reset', new Date('2026-11-16T16:00:00Z'))).remaining, 5);
 });
 
-test('API requires login, blocks exhausted accounts, refunds provider failures and caches success', async () => {
+test('API requires a login or a visitor credential, blocks exhausted accounts, refunds provider failures and caches success', async () => {
   const { handleExtensionAnalysis } = await import('../src/routes/api/extension/analysis');
   const { testLogin } = await import('./helpers/login');
   const { saveConfigs } = await import('../src/modules/config/service');
   await db().insert(user).values({ id: 'api', name: 'API QA', email: 'api@example.test' });
   const credential = await testLogin('analysis');
   const exhausted = await testLogin('exhausted');
-  await Promise.all(Array.from({length:3}, (_,i) => analysis.reserve(exhausted.userId, `exhausted-${i}`, 'Hello.')));
+  await Promise.all(Array.from({length:5}, (_,i) => analysis.reserve(exhausted.userId, `exhausted-${i}`, 'Hello.')));
   const realFetch = globalThis.fetch;
   let calls = 0;
   let fail = false;
@@ -103,7 +103,7 @@ test('API requires login, blocks exhausted accounts, refunds provider failures a
     assert.equal(calls, 0);
     const denied = await send(exhausted);
     assert.equal(denied.status, 403);
-    assert.equal((await denied.json()).data.reason, 'QUOTA_EXHAUSTED');
+    assert.equal((await denied.json()).data.reason, 'ANALYSIS_IN_PROGRESS');
     assert.equal(calls, 0);
     assert.equal((await send(credential, crypto.randomUUID(), { plan: 'pro' })).status, 400);
     assert.equal((await send(credential, crypto.randomUUID(), { targetLanguage: 'invalid language' })).status, 400);
@@ -351,10 +351,12 @@ test('quota windows use registration time zone and handle daylight-saving transi
   await analysis.reserve('timezone-la', 'local-1', 'Hello.', before);
   await analysis.reserve('timezone-la', 'local-2', 'Hi.', before);
   await analysis.reserve('timezone-la', 'local-3', 'Hey.', before);
+  await analysis.reserve('timezone-la', 'local-4', 'Morning.', before);
+  await analysis.reserve('timezone-la', 'local-5', 'Evening.', before);
   const exhausted = await analysis.quota('timezone-la', before);
   assert.equal(exhausted.remaining, 0);
   assert.equal(exhausted.resetsAt, '2026-11-17T08:00:00.000Z');
-  assert.equal((await analysis.quota('timezone-la', new Date('2026-11-17T08:00:00Z'))).remaining, 3);
+  assert.equal((await analysis.quota('timezone-la', new Date('2026-11-17T08:00:00Z'))).remaining, 5);
 });
 
 test('monthly membership grants reset at clamped anniversaries and never accumulate', async () => {
@@ -432,4 +434,86 @@ test('membership anniversaries preserve the local clock across short months and 
   const march = membershipCreditPeriod(losAngeles, losAngeles, 'America/Los_Angeles');
   assert.equal(march.end.toISOString(), '2026-03-08T10:30:00.000Z'); // March 8 at 03:30 after the gap.
   assert.equal(membershipCreditPeriod(losAngeles, march.end, 'America/Los_Angeles').end.toISOString(), '2026-04-08T09:30:00.000Z');
+});
+
+test('anonymous analysis enforces a shared daily quota and applies it after sign-in', async () => {
+  const { handleExtensionAnalysis } = await import('../src/routes/api/extension/analysis');
+  const { testLogin } = await import('./helpers/login');
+  const { saveConfigs } = await import('../src/modules/config/service');
+  const credential = await testLogin('guest-conversion');
+  await saveConfigs({
+    openai_base_url: 'https://api.deepseek.com/v1',
+    openai_api_key: 'test-only-key',
+    openai_model: 'deepseek-flash',
+  });
+  const common = { origin: 'chrome-extension://' + 'a'.repeat(32), 'x-tubitle-extension': '1' };
+  const endpoint = 'http://localhost:3000/api/extension/analysis';
+  const admission = await handleExtensionAnalysis(new Request(endpoint, { headers: common }));
+  const { guestToken } = (await admission.json()).data;
+  const post = (login?: typeof credential) => {
+    globalThis.__minIntervalRateLimitStore?.clear();
+    return handleExtensionAnalysis(new Request(endpoint, {
+      method: 'POST',
+      headers: { ...common, 'content-type': 'application/json', 'x-tubitle-analysis-guest': guestToken,
+        ...(login ? { cookie: login.cookie, 'x-tubitle-account': login.userId } : {}) },
+      body: JSON.stringify({ requestId: crypto.randomUUID(), sentence: 'Hi.' }),
+    }));
+  };
+  const oldFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async () => {
+    calls++;
+    return Response.json({
+      usage: { prompt_tokens: 200, completion_tokens: 20 },
+      choices: [{ finish_reason: 'stop', message: { content: 'Hello.' } }],
+    });
+  };
+  try {
+    const first = await Promise.all([post(), post(), post()]);
+    assert.deepEqual(first.map((r) => r.status).sort(), [200, 200, 429]);
+    for (const response of first) await response.text();
+    assert.equal(calls, 2);
+    for (let i = 0; i < 3; i++) assert.match(await (await post(credential)).text(), /Hello/);
+    const denied = await post(credential);
+    assert.equal(denied.status, 403);
+    assert.equal((await denied.json()).data.reason, 'ANALYSIS_TRIAL_OFFER');
+    const { aiTrialOffer, claimAiTrial } = await import('../src/lib/ai-trial');
+    assert.deepEqual(await aiTrialOffer(credential.userId), { eligible: true, available: true, firstTrial: true });
+    await saveConfigs({ ai_trial_daily_claims: '0' });
+    const paused = await post(credential);
+    assert.equal((await paused.json()).data.reason, 'ANALYSIS_TRIAL_UNAVAILABLE');
+    assert.equal(await claimAiTrial(credential.userId), null);
+    await saveConfigs({ ai_trial_daily_claims: '5' });
+    assert.equal((await analysis.quota(credential.userId)).creditBalance, 97);
+    assert.equal(calls, 5);
+    assert.ok(await claimAiTrial(credential.userId));
+    assert.equal((await analysis.quota(credential.userId)).creditBalance, 300);
+    assert.equal((await aiTrialOffer(credential.userId)).eligible, false);
+    const { aiProTrial } = await import('../src/config/db/schema');
+    const { eq } = await import('drizzle-orm');
+    await db().update(aiProTrial).set({ endsAt: new Date(Date.now() - 1) })
+      .where(eq(aiProTrial.userId, credential.userId));
+    const alreadyClaimed = await post(credential);
+    assert.equal((await alreadyClaimed.json()).data.reason, 'QUOTA_EXHAUSTED');
+    assert.equal(await claimAiTrial(credential.userId), null);
+  } finally {
+    globalThis.fetch = oldFetch;
+  }
+});
+
+test('budget reservations enforce a shared cap and use the current setting', async () => {
+  const { reserveAiBudget, allowanceState } = await import('../src/lib/ai-budget');
+  const { saveConfigs } = await import('../src/modules/config/service');
+  const now = new Date('2026-12-19T04:00:00Z');
+  const key = 'ai_free_voice_budget';
+  await saveConfigs({ [key]: '0.30' });
+  const reservations = await Promise.allSettled(Array.from({ length: 4 }, () => reserveAiBudget(key, 100000, now)));
+  const accepted = reservations.flatMap((item) => item.status === 'fulfilled' ? [item.value] : []);
+  assert.equal(accepted.length, 3);
+  await Promise.all([accepted[0](25000), accepted[0](25000), accepted[1](), accepted[2](50000)]);
+  const state = await allowanceState(key + ':2026-12-19');
+  assert.equal(state.used, 175000);
+  assert.equal(state.reserved, 0);
+  await saveConfigs({ [key]: '0.17' });
+  await assert.rejects(reserveAiBudget(key, 1, now), /AI_BUDGET_EXHAUSTED/);
 });

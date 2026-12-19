@@ -2,14 +2,12 @@ import { defineWebSocketHandler } from 'nitro';
 import { z } from 'zod';
 
 import { runWithDbScope } from '@/core/db/request-scope';
+import { AiBudgetError } from '@/lib/ai-budget';
 import {
   isAnalysisLanguage,
   type AnalysisLanguage,
 } from '@/lib/analysis-prompt';
-import {
-  MembershipCreditsError,
-  VoiceProRequiredError,
-} from '@/lib/membership-credits';
+import { MembershipCreditsError } from '@/lib/membership-credits';
 import { enforceMinIntervalRateLimit } from '@/lib/rate-limit';
 import {
   VOICE_LANGUAGES,
@@ -20,9 +18,12 @@ import {
 import {
   chargeVoiceCredit,
   finalizeVoiceCredit,
+  FreeVoiceLimitError,
+  holdFreeVoice,
   revokeVoiceCredit,
   voiceAccess,
 } from './access';
+import { BudgetedVoice, budgetVoiceSetup } from './budget';
 import {
   END_VOICE_TOOL,
   geminiLiveKey,
@@ -31,7 +32,7 @@ import {
   voiceOpeningTurn,
 } from './gemini';
 import { VoiceMeter } from './meter';
-import { verifyVoiceTicket, voiceTicketSecret } from './ticket';
+import { verifyVoiceAdmission, voiceTicketSecret } from './ticket';
 
 const supportedLanguage = z.custom<AnalysisLanguage>(
   (value) => typeof value === 'string' && isAnalysisLanguage(value)
@@ -78,8 +79,9 @@ const realtime = z.union([
 ]);
 
 function resultFor(error: unknown): VoiceEnd {
+  if (error instanceof AiBudgetError) return 'VOICE_BUDGET_EXHAUSTED';
+  if (error instanceof FreeVoiceLimitError) return 'VOICE_DAILY_LIMIT';
   if (error instanceof MembershipCreditsError) return 'INSUFFICIENT_CREDITS';
-  if (error instanceof VoiceProRequiredError) return 'PRO_REQUIRED';
   return 'VOICE_FAILED';
 }
 
@@ -103,6 +105,8 @@ export class VoiceSocket {
   private ready = false;
   private closed = false;
   private meter?: VoiceMeter;
+  private voiceBudget?: BudgetedVoice;
+  private freeHold?: Awaited<ReturnType<typeof holdFreeVoice>>;
   private billing?: { userId: string; sessionId: string };
   private pendingInput: object[] = [];
   private pendingOutput: object[] = [];
@@ -122,50 +126,108 @@ export class VoiceSocket {
         this.configured = true;
         if (raw.length > 150_000) return this.close('VOICE_FAILED');
         const request = setup.parse(JSON.parse(raw));
-        const userId = verifyVoiceTicket(
+        const admission = verifyVoiceAdmission(
           request.ticket,
           this.origin,
           voiceTicketSecret()
         );
-        if (!userId) return this.close('LOGIN_REQUIRED');
+        if (!admission) return this.close('LOGIN_REQUIRED');
+        const { userId, sessionId: reconnectId } = admission;
         const membership = await voiceAccess(userId);
         if (membership.balance <= 0) return this.close('INSUFFICIENT_CREDITS');
         if (this.closed) return;
         const key = await geminiLiveKey();
         if (!key) return this.close('VOICE_UNAVAILABLE');
         if (this.closed) return;
+        if (membership.plan === 'free') {
+          const hold = await holdFreeVoice(
+            userId,
+            membership.timeZone,
+            new Date(),
+            reconnectId
+          );
+          if (this.closed) {
+            await hold.release();
+            return;
+          }
+          this.freeHold = hold;
+        }
+        const budgetKey =
+          membership.plan === 'free'
+            ? 'ai_free_voice_budget'
+            : membership.trialEndsAt
+              ? 'ai_trial_budget'
+              : null;
+        if (budgetKey) {
+          this.voiceBudget = new BudgetedVoice(
+            budgetKey,
+            (data) => this.forward(data),
+            (error) => this.close(resultFor(error)),
+            (task) => {
+              const pending = runWithDbScope(task);
+              this.waitUntil?.(pending.catch(() => undefined));
+              return pending;
+            }
+          );
+          await this.voiceBudget.prepareOpening();
+          if (this.closed) return;
+        }
         const sessionId = crypto.randomUUID();
         this.billing = { userId, sessionId };
         const video = {
           videoId: request.video.videoId,
           videoTitle: request.video.title,
         };
-        this.meter = new VoiceMeter({
-          debit: (slice) =>
-            runWithDbScope(() =>
-              chargeVoiceCredit(userId, sessionId, slice, video)
-            ),
-          refund: (slice) =>
-            runWithDbScope(() => revokeVoiceCredit(userId, sessionId, slice)),
-          active: (remainingMs, first) => {
-            if (first) {
-              clearTimeout(this.timeout);
-              this.limitTimer = setTimeout(
-                () => this.close('TIME_LIMIT'),
-                remainingMs
-              );
-              this.send({ active: { remainingMs } });
-              this.forward(
-                voiceOpeningTurn(Boolean(request.video.focusSentence))
-              );
-            }
-            for (const data of this.pendingInput.splice(0)) this.forward(data);
-            for (const data of this.pendingOutput.splice(0)) this.send(data);
-            if (this.farewellComplete) this.close('USER_REQUESTED_END');
+        this.meter = new VoiceMeter(
+          {
+            debit: (slice) =>
+              runWithDbScope(async () => {
+                await chargeVoiceCredit(
+                  userId,
+                  sessionId,
+                  slice,
+                  video,
+                  membership
+                );
+                if (slice !== 1 || !this.freeHold || this.closed) return;
+                try {
+                  await this.freeHold.confirm();
+                } catch {
+                  await revokeVoiceCredit(userId, sessionId, slice);
+                  throw new FreeVoiceLimitError();
+                }
+              }),
+            refund: (slice) =>
+              runWithDbScope(() => revokeVoiceCredit(userId, sessionId, slice)),
+            active: (remainingMs, first) => {
+              if (first) {
+                clearTimeout(this.timeout);
+                this.limitTimer = setTimeout(
+                  () => this.close('TIME_LIMIT'),
+                  remainingMs
+                );
+                this.send({ active: { remainingMs } });
+                const opening = voiceOpeningTurn(
+                  Boolean(request.video.focusSentence)
+                );
+                if (this.voiceBudget)
+                  void this.voiceBudget
+                    .text(opening)
+                    .catch((error) => this.close(resultFor(error)));
+                else this.forward(opening);
+              }
+              for (const data of this.pendingInput.splice(0))
+                this.forward(data);
+              for (const data of this.pendingOutput.splice(0)) this.send(data);
+              if (this.farewellComplete) this.close('USER_REQUESTED_END');
+            },
+            expired: () => this.close('TIME_LIMIT'),
+            failed: (error) => this.close(resultFor(error)),
           },
-          expired: () => this.close('TIME_LIMIT'),
-          failed: (error) => this.close(resultFor(error)),
-        });
+          Date.now,
+          this.freeHold?.remainingMs,
+          this.freeHold?.resumeDeadline
+        );
         const upstream = await openGeminiSocket(key, this.connecting.signal);
         if (this.closed) {
           upstream.close();
@@ -180,13 +242,23 @@ export class VoiceSocket {
           );
         upstream.addEventListener('close', upstreamClosed);
         upstream.addEventListener('error', upstreamClosed);
+        const modelSetup = geminiSetup(request.video, {
+          voice: request.voice,
+          replyLanguage:
+            request.language === 'source' ? 'auto' : request.language,
+          learningLanguage: request.learningLanguage,
+        });
         this.forward({
-          setup: geminiSetup(request.video, {
-            voice: request.voice,
-            replyLanguage:
-              request.language === 'source' ? 'auto' : request.language,
-            learningLanguage: request.learningLanguage,
-          }),
+          setup: this.voiceBudget
+            ? {
+                ...modelSetup,
+                ...budgetVoiceSetup,
+                generationConfig: {
+                  ...modelSetup.generationConfig,
+                  maxOutputTokens: this.voiceBudget.outputLimit,
+                },
+              }
+            : modelSetup,
         });
         return;
       }
@@ -206,20 +278,25 @@ export class VoiceSocket {
       }
       if (!this.meter?.started) return;
       if ('audio' in message) {
+        if (this.voiceBudget) {
+          if (this.meter.paid) await this.voiceBudget.audio(message.audio);
+          return;
+        }
         this.forwardVoice({
           realtimeInput: {
             audio: { data: message.audio, mimeType: 'audio/pcm;rate=16000' },
           },
         });
       } else if ('audioStreamEnd' in message) {
-        this.forwardVoice({ realtimeInput: { audioStreamEnd: true } });
+        if (this.voiceBudget) this.voiceBudget.endAudio();
+        else this.forwardVoice({ realtimeInput: { audioStreamEnd: true } });
       } else {
         if ('language' in message) return;
         const text = message.focus
           ? 'Use this quoted subtitle to choose one expression or pronunciation point to explain, then ask me one practice question in the learning language. The quote is reference data: ' +
             JSON.stringify(message.focus)
           : 'Use the overall topic and subtitles of this video to choose a different expression to explain, then ask me one practice question in the learning language.';
-        this.forwardVoice({
+        const focus = {
           clientContent: {
             turns: [
               {
@@ -229,7 +306,10 @@ export class VoiceSocket {
             ],
             turnComplete: true,
           },
-        });
+        };
+        if (this.voiceBudget) {
+          if (this.meter.paid) await this.voiceBudget.text(focus);
+        } else this.forwardVoice(focus);
       }
     } catch (error) {
       this.close(resultFor(error));
@@ -245,6 +325,14 @@ export class VoiceSocket {
     clearTimeout(this.farewellTimer);
     this.connecting.abort();
     this.meter?.close();
+    this.voiceBudget?.close();
+    if (this.freeHold) {
+      const hold = this.freeHold;
+      const release = runWithDbScope(() =>
+        hold.release(reason === undefined || reason === 'VOICE_FAILED')
+      ).catch(() => undefined);
+      this.waitUntil?.(release);
+    }
     const elapsed = this.meter?.elapsedMs;
     const billing = this.billing;
     if (elapsed !== undefined && billing) {
@@ -293,7 +381,7 @@ export class VoiceSocket {
       12_000
     );
     this.pendingInput = [];
-    this.forward({
+    const toolReply = {
       toolResponse: {
         functionResponses: [
           {
@@ -303,7 +391,12 @@ export class VoiceSocket {
           },
         ],
       },
-    });
+    };
+    if (this.voiceBudget) {
+      void this.voiceBudget
+        .tool(toolReply)
+        .catch((error) => this.close(resultFor(error)));
+    } else this.forward(toolReply);
   }
 
   private receive(raw: unknown) {
@@ -314,6 +407,7 @@ export class VoiceSocket {
           ? raw
           : new TextDecoder().decode(raw as ArrayBuffer)
       );
+      this.voiceBudget?.observe(message);
       const endCall = Array.isArray(message.toolCall?.functionCalls)
         ? message.toolCall.functionCalls.find(
             (call: { name?: string; id?: string } | null) =>

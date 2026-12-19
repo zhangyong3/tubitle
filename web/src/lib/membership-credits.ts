@@ -24,6 +24,7 @@ import {
 } from '@/modules/credits/service';
 import { creditVideoMetadata, type CreditVideo } from '@/lib/credit-video';
 import {
+  activeAiProTrial,
   activeBetaRedemption,
   activeProSubscription,
 } from '@/lib/learning-plan';
@@ -43,8 +44,6 @@ export class MembershipCreditsError extends Error {
     super('INSUFFICIENT_CREDITS');
   }
 }
-
-export class VoiceProRequiredError extends Error {}
 
 export class PodcastMonthlyLimitError extends Error {
   constructor() {
@@ -112,12 +111,14 @@ export async function getMembershipCredits(userId: string, now = new Date()) {
     .where(eq(user.id, userId));
   if (!account) throw new Error('Membership account not found');
 
-  const [subscription, beta] = await Promise.all([
+  const [subscription, beta, activeTrial] = await Promise.all([
     activeProSubscription(userId, now),
     activeBetaRedemption(userId, now),
+    activeAiProTrial(userId, now),
   ]);
+  const trial = subscription ? null : activeTrial;
   const plan: keyof typeof MONTHLY_MEMBERSHIP_CREDITS =
-    subscription || beta ? 'pro' : 'free';
+    subscription || beta || trial ? 'pro' : 'free';
   const anchor =
     subscription?.createdAt ?? beta?.redeemedAt ?? account.createdAt;
   const period = membershipCreditPeriod(
@@ -133,8 +134,8 @@ export async function getMembershipCredits(userId: string, now = new Date()) {
         Infinity
     )
   );
-  const allowance = MONTHLY_MEMBERSHIP_CREDITS[plan];
-  const grantId = membershipCreditId([
+  const allowance = trial ? 300 : MONTHLY_MEMBERSHIP_CREDITS[plan];
+  const grantId = trial?.grantId ?? membershipCreditId([
     userId,
     subscription?.id ?? beta?.grantId ?? 'free',
     period.start.toISOString(),
@@ -153,7 +154,7 @@ export async function getMembershipCredits(userId: string, now = new Date()) {
   };
 
   let current = await read();
-  if (!current) {
+  if (!current && !trial) {
     const insert = db()
       .insert(credit)
       .values({
@@ -186,7 +187,7 @@ export async function getMembershipCredits(userId: string, now = new Date()) {
         and(eq(credit.id, grantId), eq(credit.expiresAt, current.expiresAt))
       );
   }
-  const bonusGrantId = beta && beta.bonusCredits > 0 ? beta.grantId : undefined;
+  const bonusGrantId = !trial && beta && beta.bonusCredits > 0 ? beta.grantId : undefined;
   const [bonus] = bonusGrantId
     ? await db()
         .select({ remaining: credit.remainingCredits })
@@ -204,12 +205,13 @@ export async function getMembershipCredits(userId: string, now = new Date()) {
     timeZone: normalizeQuotaTimeZone(account.timeZone),
     grantId,
     allowance,
-    resetsAt: expiresAt.toISOString(),
+    resetsAt: (trial?.endsAt ?? expiresAt).toISOString(),
+    trialEndsAt: trial?.endsAt ?? null,
     subscription,
     betaEndsAt: beta?.proEndsAt ?? null,
     bonusGrantId,
     renewalNotice:
-      current?.status === CreditStatus.ACTIVE &&
+      !trial && current?.status === CreditStatus.ACTIVE &&
       +period.start > +anchor &&
       current.metadata !== 'membership_reset_seen'
         ? { grantId, allowance }
@@ -265,8 +267,6 @@ export async function withMembershipCharge(params: {
     if (await wasCharged()) return;
     const now = params.now ?? new Date();
     const membership = await getMembershipCredits(userId, now);
-    if (action === 'voice' && membership.plan !== 'pro')
-      throw new VoiceProRequiredError();
     const subtitleDay =
       action === 'subtitle' && membership.plan === 'free'
         ? quotaDayWindow(now, membership.timeZone)

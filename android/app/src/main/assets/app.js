@@ -2947,12 +2947,10 @@ function showAnalysis(target, value, language = preferences.target) {
   target.replaceChildren(...sections);
 }
 
+const analysisGuestTokenKey = "tubitleAnalysisGuest";
+
 async function openAnalysis(cue) {
   const owner = account?.userId;
-  if (!owner) {
-    requireWatchAccount("登录后可解析句子");
-    return;
-  }
   if (cue.text.length > 2000) return toast("句子过长");
   const lesson = video;
   const targetLanguage = preferences.target;
@@ -2998,19 +2996,36 @@ async function openAnalysis(cue) {
   const controller = new AbortController();
   analysisController = controller;
   try {
-    const response = await fetch("/api/extension/analysis", {
-      method: "POST",
-      signal: controller.signal,
-      headers: {
-        ...identityHeaders(owner),
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        sentence: cue.text,
-        targetLanguage,
-        requestId: crypto.randomUUID(),
-      }),
-    });
+    const requestId = crypto.randomUUID();
+    const send = async () => {
+      let guestToken = localStorage.getItem(analysisGuestTokenKey);
+      if (!owner && !guestToken) {
+        const admission = await fetch("/api/extension/analysis", {
+          signal: controller.signal, headers: identityHeaders(),
+        });
+        const payload = await admission.json();
+        guestToken = payload.data?.guestToken;
+        if (!admission.ok || !guestToken)
+          throw new Error(payload.message || "匿名分析暂不可用，请稍后重试");
+        localStorage.setItem(analysisGuestTokenKey, guestToken);
+      }
+      return fetch("/api/extension/analysis", {
+        method: "POST",
+        signal: controller.signal,
+        headers: {
+          ...identityHeaders(owner),
+          ...(guestToken ? { "X-Tubitle-Analysis-Guest": guestToken } : {}),
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ sentence: cue.text, targetLanguage, requestId }),
+      });
+    };
+    let response = await send();
+    if (!owner && response.status === 401 &&
+        (await response.clone().json().catch(() => null))?.data?.reason === "GUEST_TOKEN_REQUIRED") {
+      localStorage.removeItem(analysisGuestTokenKey);
+      response = await send();
+    }
     if (!response.ok || !response.body)
       throw new Error((await response.json()).message || "解析请求失败");
     const reader = response.body
@@ -3051,7 +3066,7 @@ async function openAnalysis(cue) {
     if (!completed || !terminal || !result.trim())
       throw new Error("解析未完整完成");
     progress.textContent = visibleLabel("解析完成");
-    if (cue.origin === "comment") return;
+    if (!owner || cue.origin === "comment") return;
     const record = makeRecord(
       "sentence",
       cue.text,

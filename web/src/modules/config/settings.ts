@@ -1,3 +1,4 @@
+import { AI_ALLOWANCE_DEFAULTS } from '@/config/ai-allowances';
 /**
  * Settings definitions — tabs, groups, and fields.
  *
@@ -63,6 +64,7 @@ export function getSettingTabs(): SettingTab[] {
 
 export function getSettingGroups(): SettingGroup[] {
   return [
+    { name: 'ai_allowances', title: 'AI Membership & Trial', tab: 'ai' },
     { name: 'gemini_live', title: 'Gemini Live voice chat', tab: 'ai' },
     { name: 'podcast', title: 'Learning podcasts', tab: 'ai' },
     { name: 'translation', title: 'Subtitle Translation', tab: 'translation' },
@@ -300,7 +302,22 @@ export function getSettingGroups(): SettingGroup[] {
 }
 
 export function getSettings(): Setting[] {
+  const allowanceTitles: Record<keyof typeof AI_ALLOWANCE_DEFAULTS, string> = {
+    ai_guest_analysis_budget: 'Anonymous analysis daily budget (USD)',
+    ai_free_voice_budget: 'Free voice daily budget (USD)',
+    ai_trial_budget: 'Pro trial daily budget (USD)',
+    ai_trial_daily_claims: 'Pro trial daily claims',
+  };
   return [
+    ...Object.entries(AI_ALLOWANCE_DEFAULTS).map(([key, defaultValue]) => ({
+      name: key,
+      title: allowanceTitles[key as keyof typeof allowanceTitles],
+      type: 'number' as const,
+      group: 'ai_allowances',
+      tab: 'ai',
+      defaultValue,
+      tip: 'Resets at midnight in Asia/Shanghai. Set to 0 to pause.',
+    })),
     {
       name: 'gemini_live_api_key',
       title: 'Gemini Live API Key',

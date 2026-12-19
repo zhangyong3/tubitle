@@ -161,7 +161,7 @@ export interface SentenceAnalysis {
 
 export type ExtensionMessage =
   | { type: "START_VOICE_FROM_CAPTION"; panelId: string; sentence: { videoId: string; id: string } }
-  | { type: "VOICE_TICKET" }
+  | { type: "VOICE_TICKET"; sessionId?: string }
   | { type: "AI_SUBTITLES"; request: import("./ai-subtitles").AiSubtitleRequest }
   | { type: "LEARNING_ACTIVITY"; owner: string; activity: import("./learning-activity").LearningActivity; synchronize?: boolean }
   | { type: "GET_LEARNING_OWNER" }

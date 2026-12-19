@@ -2,15 +2,18 @@ import { and, eq, sql } from 'drizzle-orm';
 
 import { db } from '@/core/db';
 import { atomic, AtomicGuardError, guard } from '@/core/db/atomic';
-import { credit } from '@/config/db/schema';
+import { aiAllowance, credit } from '@/config/db/schema';
 import { MEMBERSHIP_CREDIT_COSTS } from '@/config/learning-plans';
 import { CreditStatus, planConsume } from '@/modules/credits/service';
+import { allowanceState, ensureAllowance } from '@/lib/ai-budget';
+import { freeVoiceKey } from '@/lib/ai-trial';
 import { creditVideoMetadata, type CreditVideo } from '@/lib/credit-video';
 import {
   getMembershipCredits,
   MembershipCreditsError,
-  VoiceProRequiredError,
 } from '@/lib/membership-credits';
+import { quotaDayWindow } from '@/lib/quota-timezone';
+import { FREE_VOICE_LIMIT_MS } from '@/lib/voice-protocol';
 
 const unitCost = MEMBERSHIP_CREDIT_COSTS.voice;
 const voiceDescription = 'AI voice chat';
@@ -44,15 +47,140 @@ function consumedGrants(detail: string | null | undefined): ConsumedGrant[] {
 
 export async function voiceAccess(userId: string) {
   const membership = await getMembershipCredits(userId);
-  if (membership.plan !== 'pro') throw new VoiceProRequiredError();
   return membership;
+}
+
+export class FreeVoiceLimitError extends Error {}
+
+export async function freeVoiceUsed(
+  userId: string,
+  timeZone: string,
+  now = new Date()
+) {
+  const state = await allowanceState(
+    freeVoiceKey(userId, quotaDayWindow(now, timeZone).day)
+  );
+  return state.used >= 1;
+}
+
+const reconnectSeconds = 30;
+const voiceSessionKey = (userId: string, day: string, sessionId: string) =>
+  'voice-reconnect:' + userId + ':' + day + ':' + sessionId;
+
+export async function canResumeFreeVoice(
+  userId: string,
+  timeZone: string,
+  sessionId?: string,
+  now = new Date()
+) {
+  if (!sessionId) return false;
+  const state = await allowanceState(
+    voiceSessionKey(userId, quotaDayWindow(now, timeZone).day, sessionId)
+  );
+  const timestamp = Math.floor(+now / 1000);
+  return (
+    state.used > timestamp &&
+    state.reserved > 0 &&
+    state.reserved > timestamp - reconnectSeconds
+  );
+}
+
+export async function holdFreeVoice(
+  userId: string,
+  timeZone: string,
+  now = new Date(),
+  sessionId?: string
+) {
+  const day = quotaDayWindow(now, timeZone);
+  const key = freeVoiceKey(userId, day.day);
+  const where = eq(aiAllowance.id, key);
+  const resumeKey = sessionId
+    ? voiceSessionKey(userId, day.day, sessionId)
+    : undefined;
+  const resumeWhere = resumeKey ? eq(aiAllowance.id, resumeKey) : undefined;
+  const timestamp = Math.floor(+now / 1000);
+  const expires = timestamp + 30;
+  await ensureAllowance(key);
+  const previous = resumeKey ? await allowanceState(resumeKey) : null;
+  const reconnecting = !!previous?.used;
+  const remainingMs = reconnecting
+    ? previous!.used * 1000 - +now
+    : Math.min(FREE_VOICE_LIMIT_MS, +day.end - +now);
+  if (remainingMs <= 0) throw new FreeVoiceLimitError();
+  try {
+    await atomic((q) =>
+      reconnecting && resumeWhere
+        ? [
+            guard({
+              table: aiAllowance,
+              column: 'used',
+              where: resumeWhere,
+              require: sql`${aiAllowance.used} > ${timestamp} and ${aiAllowance.reserved} > 0
+          and ${aiAllowance.reserved} > ${timestamp - reconnectSeconds}`,
+              message: 'VOICE_DAILY_LIMIT',
+            }),
+            q.update(aiAllowance).set({ reserved: 0 }).where(resumeWhere),
+          ]
+        : [
+            guard({
+              table: aiAllowance,
+              column: 'used',
+              where,
+              require: sql`${aiAllowance.used} = 0 and ${aiAllowance.reserved} <= ${timestamp}`,
+              message: 'VOICE_DAILY_LIMIT',
+            }),
+            q.update(aiAllowance).set({ reserved: expires }).where(where),
+          ]
+    );
+  } catch (error) {
+    if (error instanceof AtomicGuardError) throw new FreeVoiceLimitError();
+    throw error;
+  }
+  let active = reconnecting;
+  return {
+    remainingMs,
+    resumeDeadline: reconnecting ? previous!.used * 1000 : +day.end,
+    async confirm() {
+      if (reconnecting) return;
+      const deadline = Math.floor(
+        Math.min(+day.end, Date.now() + FREE_VOICE_LIMIT_MS) / 1000
+      );
+      await atomic((q) => [
+        guard({
+          table: aiAllowance,
+          column: 'used',
+          where,
+          require: sql`${aiAllowance.used} = 0 and ${aiAllowance.reserved} = ${expires}`,
+          message: 'VOICE_DAILY_LIMIT',
+        }),
+        q.update(aiAllowance).set({ reserved: 0, used: 1 }).where(where),
+        resumeKey &&
+          q.insert(aiAllowance).values({ id: resumeKey, used: deadline }),
+      ]);
+      active = true;
+    },
+    async release(resumable = true) {
+      if (active && resumeWhere) {
+        await db()
+          .update(aiAllowance)
+          .set({ reserved: resumable ? Math.floor(Date.now() / 1000) : 0 })
+          .where(resumeWhere);
+      } else if (!active) {
+        await db()
+          .update(aiAllowance)
+          .set({ reserved: 0 })
+          .where(and(where, eq(aiAllowance.reserved, expires)));
+      }
+    },
+  };
 }
 
 export async function chargeVoiceCredit(
   userId: string,
   sessionId: string,
   slice: number,
-  video: CreditVideo
+  video: CreditVideo,
+  admission?: { plan: 'free' | 'pro'; trialEndsAt: Date | null }
 ) {
   const entry = voiceEntry(userId, sessionId);
   const amount = slice * unitCost;
@@ -64,6 +192,12 @@ export async function chargeVoiceCredit(
       throw new MembershipCreditsError();
 
     const membership = await voiceAccess(userId);
+    if (
+      admission &&
+      (membership.plan !== admission.plan ||
+        +(membership.trialEndsAt ?? 0) !== +(admission.trialEndsAt ?? 0))
+    )
+      throw new MembershipCreditsError();
     const plan = await planConsume({
       userId,
       credits: unitCost,

@@ -1077,3 +1077,28 @@ export const subtitleTranslationAccess = table(
   },
   (t) => [index('idx_subtitle_access_job').on(t.translationId, t.status)]
 );
+
+export const aiAllowance = table('ai_allowance', {
+  id: text('id').primaryKey(),
+  used: integer('used').notNull().default(0),
+  reserved: integer('reserved').notNull().default(0),
+});
+
+export const aiGuestAnalysis = table(
+  'ai_guest_analysis',
+  {
+    id: text('id').primaryKey(),
+    guest: text('guest').notNull(),
+    day: text('day').notNull(),
+    inputHash: text('input_hash').notNull(),
+    createdAt: integer('created_at').notNull(),
+    result: text('result'),
+  },
+  (t) => [index('idx_ai_guest_day').on(t.guest, t.day)]
+);
+
+export const aiProTrial = table('ai_pro_trial', {
+  userId: text('user_id').primaryKey().references(() => user.id, { onDelete: 'cascade' }),
+  grantId: text('grant_id').notNull(),
+  endsAt: integer('ends_at', { mode: 'timestamp_ms' }).notNull(),
+});

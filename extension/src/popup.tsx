@@ -1,3 +1,4 @@
+import { SignInButton } from "./sign-in-button";
 import { t, initializeI18n } from "./shared/i18n";
 import { useI18n } from "./shared/use-i18n";
 import { useEffect, useState } from "react";
@@ -41,7 +42,8 @@ function AccountCard({ status }: { status?: SyncStatus }) {
               <img src={image} alt="" referrerPolicy="no-referrer" onError={() => setFailedImage(image)} />
             )}
           </span>
-          <strong dir="auto">{name}</strong>
+          <a className="profile-name" href={learningPageUrl("settings/membership", language)}
+            target="_blank" rel="noreferrer" dir="auto">{name}</a>
         </div>
         <dl className="stats">
           <div className="metric">
@@ -62,14 +64,13 @@ function AccountCard({ status }: { status?: SyncStatus }) {
     return <section className="account account-notice" role="status">{t(notice)}</section>;
   }
 
-  const signInUrl = learningPageUrl('sign-in', language);
   return (
     <section className="account card-login">
       <div className="account-copy">
         <strong>{t("登录 Tubitle")}</strong>
         <small>{t("同步学习记录，查看今日观看数据")}</small>
       </div>
-      <a className="login" href={signInUrl} target="_blank" rel="noreferrer">{t("登录")}</a>
+      <SignInButton />
     </section>
   );
 }

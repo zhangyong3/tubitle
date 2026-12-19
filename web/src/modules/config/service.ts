@@ -1,3 +1,4 @@
+import { AI_ALLOWANCE_DEFAULTS, allowanceValue, type AiAllowanceKey } from '@/config/ai-allowances';
 import { eq } from 'drizzle-orm';
 
 import { db, hasDatabaseConfigured, isCloudflareWorker } from '@/core/db';
@@ -210,6 +211,9 @@ export function assertEndpointSecretsResupplied(
  * encrypted at rest — see SECRET_SETTING_NAMES / SECRET_KEY_PATTERN.
  */
 export async function saveConfigs(configs: ConfigMap) {
+  for (const key of Object.keys(AI_ALLOWANCE_DEFAULTS) as AiAllowanceKey[]) {
+    if (configs[key] !== undefined) allowanceValue(key, configs[key]);
+  }
   const saved = await getAllConfigs(true);
   assertEndpointSecretsResupplied(configs, saved);
   if (Object.keys(configs).some((key) => key.startsWith('translation_'))) {

@@ -7,7 +7,7 @@ declare const __TUBITLE_SITE_URL__: string | undefined;
 export const TUBITLE_SITE_URL = typeof __TUBITLE_SITE_URL__ === 'string' ? __TUBITLE_SITE_URL__ : 'http://127.0.0.1:3100';
 export const TRANSCRIPT_PDF_SIGN_IN_REQUIRED = '登录后下载 PDF';
 
-export function learningPageUrl(page: 'learning-library' | 'sign-in', uiLanguage: string) {
+export function learningPageUrl(page: 'learning-library' | 'sign-in' | 'pricing' | 'settings/membership', uiLanguage: string) {
   const language = uiLanguage.split('-')[0];
   return `${TUBITLE_SITE_URL}${language === 'zh' || language === 'ja' ? `/${language}` : ''}/${page}`;
 }

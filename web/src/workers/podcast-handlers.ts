@@ -1,6 +1,8 @@
 import type { BackgroundEnv, QueueBatch } from './background-types';
 
 export async function schedulePodcasts(env: BackgroundEnv) {
+  const { purgeOldGuestAnalyses } = await import('../server/learning/guest-analysis');
+  await purgeOldGuestAnalyses().catch(() => console.warn('[ai-analysis] guest cleanup failed'));
   const { getAllConfigs } = await import('../modules/config/service');
   const config = await getAllConfigs();
   const { cleanup } = await import('../server/podcasts/runner');

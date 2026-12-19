@@ -242,9 +242,9 @@ export async function submit(
   let owner = await readAccess(userId, id);
   if (owner && owner.status !== 'refunded')
     return { task: (await result(userId, id))!, accepted: false };
-  if (
-    (await getMembershipCredits(userId)).balance < subtitleCredits(input.cues)
-  )
+  const membership = await getMembershipCredits(userId);
+  const trialUserId = membership.trialEndsAt ? userId : null;
+  if (membership.balance < subtitleCredits(input.cues))
     throw new MembershipCreditsError();
   const [pending] = await db()
     .select({ used: count() })
@@ -260,7 +260,7 @@ export async function submit(
       .values({
         id,
         status: 'queued',
-        input: JSON.stringify(input),
+        input: JSON.stringify({ ...input, trialUserId }),
         model,
         result: '[]',
         retryAt: now,
@@ -278,6 +278,7 @@ export async function submit(
       .update(jobs)
       .set({
         status: 'queued',
+        input: JSON.stringify({ ...JSON.parse(job.input), trialUserId }),
         attempts: 0,
         // This identity has exactly the same source, target and model. Keep the
         // validated prefix on an explicit retry; the runner repairs bad-language

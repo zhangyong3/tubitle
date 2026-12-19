@@ -1,15 +1,19 @@
+import { SignInButton } from "./sign-in-button";
+import { PanelError } from "./panel-errors";
 import { useEffect, useRef, useState } from "react";
 import { GeminiLiveSession } from "./gemini-live-session";
-import { t } from "./shared/i18n";
+import { getUiLanguage, t } from "./shared/i18n";
 import { downloadVoiceRecording, VoiceMessage } from "./voice-history";
 import { loadVoiceTranscripts, saveVoiceTranscript, type SavedVoiceTranscript, type VoiceLine } from "./shared/voice-transcripts";
 import type { TranscriptPanelFrameMessage, TranscriptPanelHostMessage, TranscriptPanelSentence, TranscriptPanelSnapshot } from "./shared/types";
 import { voiceReference } from "./shared/voice-context";
-import { TUBITLE_SITE_URL } from "./shared/learning-sync";
+import { learningPageUrl } from "./shared/learning-sync";
 import { appendVoiceLine, voiceLearningRecord } from "./shared/voice-learning";
 import { sendMessage } from "./shared/messaging";
 
 type Phase = "idle" | "connecting" | "live" | "ended" | "error";
+
+export type VoiceNoticeKind = "connection" | "recording" | "storage";
 
 interface VoicePanelProps {
   snapshot?: TranscriptPanelSnapshot;
@@ -17,9 +21,10 @@ interface VoicePanelProps {
   onSentenceRequestHandled: () => void;
   postToHost: (message: TranscriptPanelFrameMessage) => void;
   onResume: () => void;
+  onNotice: (kind: VoiceNoticeKind, message: string) => void;
 }
 
-export function VoicePanel({ snapshot, sentenceRequest, onSentenceRequestHandled, postToHost, onResume }: VoicePanelProps) {
+export function VoicePanel({ snapshot, sentenceRequest, onSentenceRequestHandled, postToHost, onResume, onNotice }: VoicePanelProps) {
   const [phase, setPhase] = useState<Phase>("idle");
   const [deadline, setDeadline] = useState<number>();
   const [remainingSeconds, setRemainingSeconds] = useState(0);
@@ -33,12 +38,11 @@ export function VoicePanel({ snapshot, sentenceRequest, onSentenceRequestHandled
   const [storageStatus, setStorageStatus] = useState("");
   const [saving, setSaving] = useState(false);
   const [recording, setRecording] = useState(false);
-  const [recordingError, setRecordingError] = useState(false);
   const [recordingFile, setRecordingFile] = useState<SavedVoiceTranscript>();
-  const [error, setError] = useState("");
   const [paused, setPaused] = useState(false);
   const [speaking, setSpeaking] = useState(false);
   const [inputLevel, setInputLevel] = useState(0);
+  const voiceSessionId = useRef<string | undefined>(undefined);
   const sessionRef = useRef<GeminiLiveSession | undefined>(undefined);
   const liveSession = useRef<GeminiLiveSession | undefined>(undefined);
   const sentenceSync = useRef<{ focus: (sentence?: TranscriptPanelSentence) => void; finish: () => void } | undefined>(undefined);
@@ -75,7 +79,7 @@ export function VoicePanel({ snapshot, sentenceRequest, onSentenceRequestHandled
         const known = new Set(current.map(({ id }) => id));
         return [...records.filter(({ id }) => !known.has(id)), ...current];
       });
-    }).catch(() => { if (mounted) setStorageStatus("无法读取已保存的对话"); });
+    }).catch(() => { if (mounted) onNotice("storage", "无法读取已保存的对话"); });
     return () => { mounted = false; };
   }, [videoId]);
 
@@ -108,6 +112,7 @@ export function VoicePanel({ snapshot, sentenceRequest, onSentenceRequestHandled
   }
 
   function stop() {
+    voiceSessionId.current = undefined;
     release();
     setSpeaking(false);
     setDeadline(undefined);
@@ -130,7 +135,7 @@ export function VoicePanel({ snapshot, sentenceRequest, onSentenceRequestHandled
           session.startCapture();
         } else {
           release();
-          setError("无法暂停当前视频");
+          onNotice("connection", "无法暂停当前视频");
           setPhase("error");
         }
       } else if (message.type === "END_VOICE" || message.type === "PANEL_HIDDEN" || (message.type === "PANEL_PLAYBACK" && message.playing && liveSession.current === session)) {
@@ -151,7 +156,6 @@ export function VoicePanel({ snapshot, sentenceRequest, onSentenceRequestHandled
     const source = snapshot;
     const videoId = snapshot.videoId;
     setFocusId(sentenceId ?? null);
-    setError("");
     setStorageStatus("");
     const sentence = source.sentences.find(({ id }) => id === sentenceId);
     const chat: SavedVoiceTranscript = phase === "error" && draft && recordedDraft.current !== draft.id
@@ -161,7 +165,6 @@ export function VoicePanel({ snapshot, sentenceRequest, onSentenceRequestHandled
     setLines(chat.lines);
     setSpeaking(false);
     setInputLevel(0);
-    setRecordingError(false);
     setPhase("connecting");
     type SentenceConversation = { id: string; sentence: TranscriptPanelSentence; lines: VoiceLine[] };
     const conversations: SentenceConversation[] = [];
@@ -184,7 +187,7 @@ export function VoicePanel({ snapshot, sentenceRequest, onSentenceRequestHandled
         for (const { id, sentence, lines } of conversations) {
           const record = voiceLearningRecord(id, source, sentence, lines);
           if (record) void sendMessage({ type: "LEARNING_SYNC_ENQUEUE", owner, record })
-            .catch(() => setStorageStatus("保存失败，请重试"));
+            .catch(() => onNotice("storage", "保存失败，请重试"));
         }
       }
     };
@@ -193,7 +196,7 @@ export function VoicePanel({ snapshot, sentenceRequest, onSentenceRequestHandled
         const id = crypto.randomUUID();
         const timer = setTimeout(() => {
           release();
-          setError("无法暂停当前视频");
+          onNotice("connection", "无法暂停当前视频");
           setPhase("error");
         }, 2500);
         pauseRequest.current = { id, timer };
@@ -210,7 +213,7 @@ export function VoicePanel({ snapshot, sentenceRequest, onSentenceRequestHandled
         release();
         setSpeaking(false);
         setDeadline(undefined);
-        setError(message);
+        onNotice("connection", message);
         setPhase("error");
       },
       ended: stop,
@@ -221,7 +224,7 @@ export function VoicePanel({ snapshot, sentenceRequest, onSentenceRequestHandled
       recorded: async (blob) => {
         setRecording(false);
         if (!blob) {
-          setRecordingError(true);
+          onNotice("recording", "无法保存语聊录音");
           return;
         }
         const record = { ...chat, recording: blob };
@@ -231,7 +234,7 @@ export function VoicePanel({ snapshot, sentenceRequest, onSentenceRequestHandled
           setSaved((current) => [...current.filter(({ id }) => id !== savedRecord.id), savedRecord].sort((a, b) => a.startedAt - b.startedAt));
           setStorageStatus("对话已保存到本机");
         } catch {
-          setRecordingError(true);
+          onNotice("recording", "无法保存语聊录音");
         }
       },
       speaking: setSpeaking,
@@ -243,11 +246,8 @@ export function VoicePanel({ snapshot, sentenceRequest, onSentenceRequestHandled
       }
     });
     sessionRef.current = session;
-    void session.connect(voiceReference(snapshot, sentenceId));
-  }
-
-  function openSettings() {
-    void chrome.tabs.create({ url: chrome.runtime.getURL("options.html#services") });
+    if (phase !== "error" || !voiceSessionId.current) voiceSessionId.current = crypto.randomUUID();
+    void session.connect(voiceReference(snapshot, sentenceId), voiceSessionId.current);
   }
 
   async function save() {
@@ -260,7 +260,7 @@ export function VoicePanel({ snapshot, sentenceRequest, onSentenceRequestHandled
       setSaved((current) => [...current.filter(({ id }) => id !== savedRecord.id), savedRecord].sort((a, b) => a.startedAt - b.startedAt));
       setStorageStatus("对话已保存到本机");
     } catch {
-      setStorageStatus("无法保存对话，请重试");
+      onNotice("storage", "无法保存对话，请重试");
     } finally {
       setSaving(false);
     }
@@ -295,7 +295,6 @@ export function VoicePanel({ snapshot, sentenceRequest, onSentenceRequestHandled
       </div>
     </div>
     <footer className="voice-controls">
-      {error && <p className="voice-error" role="alert">{t(error)}</p>}
       {busy ? <div className="voice-row voice-live-controls">
         <div className="voice-row voice-status">
           <span className="voice-state" role="status" data-live={phase === "live"} data-speaking={speaking}>{liveStatus}</span>
@@ -309,15 +308,21 @@ export function VoicePanel({ snapshot, sentenceRequest, onSentenceRequestHandled
       </div> : <div className="voice-row">
           {paused && <button type="button" onClick={onResume}>{t("继续播放")}</button>}
           <button className="voice-primary" type="button" disabled={!snapshot?.videoId || recording} onClick={() => start(focusId === undefined ? snapshot?.sentences[snapshot.activeIndex]?.id : focusId ?? undefined)}>{actionLabel}</button>
-          {error.includes("麦克风") && <button type="button" onClick={openSettings}>{t("授权麦克风")}</button>}
-          {error === "请先登录 Tubitle 后使用语聊" && <button type="button" onClick={() => void chrome.tabs.create({ url: TUBITLE_SITE_URL + "/sign-in" })}>{t("登录")}</button>}
-          {error === "AI 语聊仅限 Pro 会员" && <button type="button" onClick={() => void chrome.tabs.create({ url: TUBITLE_SITE_URL + "/pricing" })}>{t("查看 / 升级套餐")}</button>}
           {lines.length > 0 && <button type="button" disabled={!canSave || saving} onClick={() => void save()}>{t("保存对话")}</button>}
           {recordingFile && <button type="button" onClick={() => downloadVoiceRecording(recordingFile)}>{t("下载录音")}</button>}
         </div>}
-      {recordingError && <p role="alert">{t("无法保存语聊录音")}</p>}
-      {storageStatus && <p role="status">{t(storageStatus)}</p>}
+      {storageStatus === "对话已保存到本机" && <p role="status">{t(storageStatus)}</p>}
       {phase === "ended" && <p role="status">{t("对话已结束，麦克风已关闭")}</p>}
     </footer>
   </main>;
+}
+
+
+export function VoiceErrorNotice({ error, onDismiss }: { error: string; onDismiss: () => void }) {
+  return <PanelError message={t(error)} onDismiss={onDismiss}>
+      {error.includes("麦克风") && <button className="learning-login-link" type="button" onClick={() => void chrome.tabs.create({ url: chrome.runtime.getURL("options.html#services") })}>{t("授权麦克风")}</button>}
+      {error === "请先登录 Tubitle 后使用语聊" && <SignInButton />}
+      {error === "今天的免费语聊已用完，可以领取 7 天 Pro 和 300 积分" && <a className="learning-login-link" href={learningPageUrl("settings/membership", getUiLanguage())} target="_blank" rel="noreferrer">{t("领取 7 天 Pro")}</a>}
+      {error === "AI 语聊仅限 Pro 会员" && <a className="learning-login-link" href={learningPageUrl("pricing", getUiLanguage())} target="_blank" rel="noreferrer">{t("查看 / 升级套餐")}</a>}
+  </PanelError>;
 }

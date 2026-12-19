@@ -1,3 +1,4 @@
+import { PanelError } from "./panel-errors";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AnalysisText } from "./analysis-text";
 import { DictionaryLookupResults, type DictionaryLookupConfig } from "./dictionary-lookup-results";
@@ -147,6 +148,7 @@ export function HistoryPanel({ entries, checkingOwner, dictionaryConfig, onDelet
       setChecked(new Set());
       dialog.current?.close();
     } catch {
+      dialog.current?.close();
       setDeleteFailed(true);
     } finally {
       setDeleting(false);
@@ -184,7 +186,10 @@ export function HistoryPanel({ entries, checkingOwner, dictionaryConfig, onDelet
         <button type="button" className="collapse-panel history-confirm-delete" disabled={!selectedIds.length}
           onClick={() => confirmDelete(selectedIds)}>{t("删除所选")}</button>
       </div>}
-      {voice && voiceLoadFailed && <p className="error" role="alert">{t("无法读取已保存的对话")}</p>}
+      {voice && voiceLoadFailed && <PanelError message={t("无法读取已保存的对话")} />}
+      {deleteFailed && <PanelError message={t("删除失败，请重试")}>
+        <button type="button" className="learning-login-link" onClick={() => confirmDelete(pending)}>{t("重试")}</button>
+      </PanelError>}
       {!waiting && !items.length && !(voice && voiceLoadFailed) && <div className="status empty">{t("暂无历史记录")}</div>}
       <div className="history-tree" key={category}>
         {groupHistoryByDate(items).map((group, index) => <details className="history-date" key={group.date} open={index === 0}>
@@ -233,7 +238,6 @@ export function HistoryPanel({ entries, checkingOwner, dictionaryConfig, onDelet
     }}>
       <h2 id="history-delete-title">{t("删除所选的 {0} 条记录？", pending.length)}</h2>
       <p>{voice ? t("所选语聊的对话文字及录音会从本机删除。") : t("所选记录会从本机历史中删除。")}</p>
-      {deleteFailed && <p className="error" role="alert">{t("删除失败，请重试")}</p>}
       <div className="history-dialog-actions">
         <button className="collapse-panel" type="button" autoFocus disabled={deleting} onClick={() => dialog.current?.close()}>{t("取消")}</button>
         <button className="collapse-panel history-confirm-delete" type="button" disabled={deleting} onClick={() => void removePending()}>{t("确认删除")}</button>

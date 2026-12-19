@@ -284,7 +284,7 @@ chrome.runtime.onMessage.addListener((message: ExtensionMessage, _sender, sendRe
           if (_sender.id !== chrome.runtime.id || _sender.url?.split("?")[0] !== chrome.runtime.getURL("sidepanel.html")) {
             throw new Error("仅允许学习面板启动语聊");
           }
-          sendResponse({ ok: true, data: await requestVoiceTicket() });
+          sendResponse({ ok: true, data: await requestVoiceTicket(message.sessionId) });
           break;
         }
         case "AI_SUBTITLES": sendResponse({ ok: true, data: await requestAccountAiSubtitles(message.request) }); break;
@@ -375,7 +375,7 @@ chrome.runtime.onConnect.addListener((port) => {
     void streamAnalysis(message, controller.signal, (payload) => port.postMessage(payload))
       .catch((error) => {
         if (controller?.signal.aborted) return;
-        try { port.postMessage({ error: errorMessage(error), ...(error instanceof AnalysisAccessError ? { reason: error.reason, actionUrl: error.actionUrl } : {}) }); }
+        try { port.postMessage({ error: errorMessage(error), ...(error instanceof AnalysisAccessError ? { reason: error.reason } : {}) }); }
         catch { controller?.abort(); }
       })
       .finally(() => { try { port.disconnect(); } catch { /* already closed */ } });

@@ -35,7 +35,7 @@ const { db } = await import('../src/core/db');
 const { config, credit, subscription, user } =
   await import('../src/config/db/schema');
 const { eq } = await import('drizzle-orm');
-const { getMembershipCredits, MembershipCreditsError, VoiceProRequiredError } =
+const { getMembershipCredits, MembershipCreditsError } =
   await import('../src/lib/membership-credits');
 const {
   chargeVoiceCredit,
@@ -203,7 +203,7 @@ test('admin Gemini credentials are encrypted, masked and refreshed for new sessi
   }
 });
 
-test('only Pro can use voice, and concurrent sessions cannot spend the same credit', async () => {
+test('free accounts can spend credits on voice, and concurrent sessions cannot spend the same credit', async () => {
   await db()
     .insert(user)
     .values([
@@ -223,12 +223,9 @@ test('only Pro can use voice, and concurrent sessions cannot spend the same cred
       currentPeriodEnd: new Date(Date.now() + 86_400_000),
     });
   const video = { videoId: 'abcdefghijk', videoTitle: 'How to listen' };
-  await assert.rejects(voiceAccess('free'), VoiceProRequiredError);
-  await assert.rejects(
-    chargeVoiceCredit('free', 'free', 1, video),
-    VoiceProRequiredError
-  );
-  assert.equal((await getMembershipCredits('free')).balance, 100);
+  assert.equal((await voiceAccess('free')).plan, 'free');
+  await chargeVoiceCredit('free', 'free', 1, video);
+  assert.equal((await getMembershipCredits('free')).balance, 99);
   const membership = await voiceAccess('pro');
   await db()
     .update(credit)
@@ -507,3 +504,76 @@ for (const empty of [true, false]) {
     }
   );
 }
+
+test('one completed free call unlocks one trial with 300 points, within the shared claim limit', async () => {
+  const { claimAiTrial } = await import('../src/lib/ai-trial');
+  const { holdFreeVoice, freeVoiceUsed } = await import('../src/server/voice/access');
+  const { saveConfigs } = await import('../src/modules/config/service');
+  const { quota } = await import('../src/modules/analysis/service');
+  const users = ['trial-a', 'trial-b', 'trial-paid'];
+  await db().insert(user).values(users.map((id) => ({ id, name: id, email: id + '@example.test' })));
+  await saveConfigs({ ai_trial_daily_claims: '1', ai_trial_budget: '10' });
+  const now = new Date();
+  const tz = 'Asia/Shanghai';
+  assert.equal(await claimAiTrial(users[0], now), null);
+  const abandoned = await holdFreeVoice(users[0], tz, now);
+  await abandoned.release();
+  assert.equal(await freeVoiceUsed(users[0], tz, now), false);
+  for (const id of users) {
+    const hold = await holdFreeVoice(id, tz, now);
+    await hold.confirm();
+  }
+  await db().insert(subscription).values({
+    id: 'historical', userId: 'trial-paid', subscriptionNo: 'historical',
+    subscriptionId: 'historical', paymentProvider: 'test', productId: 'tubitle-pro-monthly',
+    status: 'expired', currentPeriodEnd: new Date(+now - 86_400_000),
+  });
+  assert.equal(await claimAiTrial('trial-paid', now), null);
+  const results = await Promise.all(users.slice(0, 2).map((id) => claimAiTrial(id, now)));
+  assert.equal(results.filter(Boolean).length, 1);
+  const winner = users[results.findIndex(Boolean)];
+  const member = await getMembershipCredits(winner, now);
+  assert.equal(member.plan, 'pro');
+  assert.equal(member.balance, 300);
+  assert.equal((await quota(winner, now)).limit, null);
+  const expiry = new Date(+now + 7 * 86_400_000);
+  assert.equal((await claimAiTrial(winner, now))?.endsAt.getTime(), +expiry);
+  assert.equal((await getMembershipCredits(winner, expiry)).balance, 100);
+  assert.equal((await getMembershipCredits(winner, expiry)).plan, 'free');
+  assert.equal(await claimAiTrial(winner, expiry), null);
+});
+
+test('short voice reconnects keep the original deadline and cannot open a second relay', async () => {
+  const { holdFreeVoice, canResumeFreeVoice, FreeVoiceLimitError } = await import('../src/server/voice/access');
+  const id = 'trial-voice-reconnect';
+  await db().insert(user).values({ id, name: id, email: id + '@example.test' });
+  const logicalSession = crypto.randomUUID();
+  const tz = 'UTC';
+  const now = new Date();
+  const start = await holdFreeVoice(id, tz, now, logicalSession);
+  await start.confirm();
+  assert.equal(await canResumeFreeVoice(id, tz, logicalSession), false);
+  await start.release();
+  assert.equal(await canResumeFreeVoice(id, tz, logicalSession), true);
+  const results = await Promise.allSettled([
+    holdFreeVoice(id, tz, new Date(), logicalSession),
+    holdFreeVoice(id, tz, new Date(), logicalSession),
+  ]);
+  const accepted = results.filter((r) => r.status === 'fulfilled');
+  assert.equal(accepted.length, 1);
+  assert.ok(accepted[0].value.resumeDeadline <= +now + 181_000);
+  await assert.rejects(holdFreeVoice(id, tz, new Date(), crypto.randomUUID()), FreeVoiceLimitError);
+  await accepted[0].value.release(false);
+  assert.equal(await canResumeFreeVoice(id, tz, logicalSession), false);
+});
+
+test('metered voice refuses to send an opening turn when the daily budget cannot reserve it', async () => {
+  const { BudgetedVoice } = await import('../src/server/voice/budget');
+  const { saveConfigs } = await import('../src/modules/config/service');
+  await saveConfigs({ ai_free_voice_budget: '0' });
+  const send = () => assert.fail('Do not send chargeable audio or text without a budget');
+  const gate = new BudgetedVoice('ai_free_voice_budget', send, send, (task) => task());
+  await assert.rejects(gate.prepareOpening(), /AI_BUDGET_EXHAUSTED/);
+  gate.close();
+  await saveConfigs({ ai_free_voice_budget: '5' });
+});

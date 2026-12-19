@@ -1,3 +1,4 @@
+import { PanelError } from "./panel-errors";
 import { useEffect, useId, useState } from "react";
 import { DictionaryDefinition, lookupOfflineWord, type LookupResult } from "./offline-dictionary-definition";
 import { OnlineDictionaries } from "./online-dictionaries";
@@ -51,9 +52,9 @@ export function DictionaryLookupResults({ word, sourceLanguage, config, onSearch
   return <>
     {offlineConfigured && <section className="dictionary-source" aria-labelledby={offlineHeading}>
       <h2 id={offlineHeading}>{t("离线词典")}</h2>
-      {playbackError && <div className="audio-error">{t(playbackError)}</div>}
+      {playbackError && <PanelError message={t(playbackError)} />}
       {!result ? <div className="status" role="status">{t("正在查询离线词典…")}</div>
-        : result.error ? <div className="status error">{t(result.error)}</div>
+        : result.error ? <PanelError message={t(result.error)} />
         : result.definition ? <DictionaryDefinition html={result.definition} css={result.css}
           onSearch={onSearch} onPlaybackError={setPlaybackError} />
         : <div className="status empty">{t("离线词典中没有找到完全匹配的词条。")}</div>}

@@ -1,3 +1,5 @@
+import { knownUiMessage } from './i18n';
+
 /** Consume both streamed platform/custom responses and older JSON responses. */
 export async function readAnalysisResponse(response: Response, onDelta: (text: string) => void, signal: AbortSignal): Promise<void> {
   if (!response.body) throw new Error('大模型没有返回可读数据流');
@@ -18,13 +20,13 @@ export async function readAnalysisResponse(response: Response, onDelta: (text: s
     if (!data || ended) return;
     if (data.trim() === '[DONE]') { ended = true; return; }
     const payload = JSON.parse(data);
-    if (payload.error) throw new Error(typeof payload.error.message === 'string' ? payload.error.message : '大模型连接意外中断');
+    if (payload.error) throw new Error(knownUiMessage(payload.error.message, 'AI 解析暂不可用，本次未扣除积分'));
     const choice = payload.choices?.[0];
     const delta = choice?.delta?.content;
-    if (delta != null && typeof delta !== 'string') throw new Error('大模型返回的数据无效');
+    if (delta != null && typeof delta !== 'string') throw new Error('大模型连接意外中断');
     if (delta) {
       contentSize += delta.length;
-      if (contentSize > 50000) throw new Error('大模型返回的内容过长');
+      if (contentSize > 50000) throw new Error('解析未完整完成');
       onDelta(delta);
     }
     if (choice?.finish_reason) finish = choice.finish_reason;
@@ -37,7 +39,7 @@ export async function readAnalysisResponse(response: Response, onDelta: (text: s
       const { value, done } = await reader.read();
       signal.throwIfAborted();
       size += value?.byteLength ?? 0;
-      if (size > 1048576) throw new Error('大模型返回的内容过长');
+      if (size > 1048576) throw new Error('解析未完整完成');
       buffer += decoder.decode(value, { stream: !done });
       let boundary: RegExpExecArray | null;
       while ((boundary = /\r?\n\r?\n/.exec(buffer))) {
@@ -46,7 +48,7 @@ export async function readAnalysisResponse(response: Response, onDelta: (text: s
       }
       if (done) { if (buffer.trim()) event(buffer); break; }
     }
-    if (finish !== 'stop' || !contentSize) throw new Error('AI 解析未完整完成，请稍后重试');
+    if (finish !== 'stop' || !contentSize) throw new Error('解析未完整完成');
   } finally {
     signal.removeEventListener('abort', abort);
     await reader.cancel().catch(() => undefined);

@@ -1,4 +1,4 @@
-export const ANALYSIS_DAILY_LIMITS = { free: 3, pro: null } as const;
+export const ANALYSIS_DAILY_LIMITS = { free: 5, pro: null } as const;
 export const MONTHLY_MEMBERSHIP_CREDITS = { free: 100, pro: 1500 } as const;
 export const MONTHLY_PODCAST_LIMITS = { free: 1, pro: 15 } as const;
 export const MEMBERSHIP_CREDIT_COSTS = {

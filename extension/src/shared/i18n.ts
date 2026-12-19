@@ -43,6 +43,12 @@ const templateMatchers = templateSources.map((source) => ({
   indexes: [...source.matchAll(/\{(\d+)\}/g)].map((match) => Number(match[1]))
 }));
 
+export function knownUiMessage(source: unknown, fallback: string): string {
+  return typeof source === "string" &&
+    (Object.hasOwn(catalogs.en!, source) || templateMatchers.some(({ pattern }) => pattern.test(source)))
+    ? source : fallback;
+}
+
 /** Chinese source keys remain stable; only known product messages are translated. */
 export function translateForLanguage(locale: UiLanguage, source: string, ...values: Array<string | number>): string {
   let key = source;

@@ -32,6 +32,8 @@ type Membership = {
   libraryTotal: number | null;
   checkoutAvailable: boolean;
   betaEndsAt: string | null;
+  trialEndsAt: string | null;
+  trialOffer: { eligible: boolean; available: boolean } | null;
   subscription: {
     status: string;
     currentPeriodEnd: string;
@@ -99,6 +101,17 @@ function MembershipPage() {
       );
     },
   });
+  const trial = useMutation({
+    mutationFn: () => apiPost('/api/user/membership', {}),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['membership'] });
+      queryClient.invalidateQueries({ queryKey: ['user-credits'] });
+    },
+    onError: () => {
+      toast.error(m['tubitle.membership.trial_unavailable']());
+      queryClient.invalidateQueries({ queryKey: ['membership'] });
+    },
+  });
   const member = query.data;
   const memberDate = new Intl.DateTimeFormat(getLocale(), {
     dateStyle: 'medium',
@@ -141,6 +154,26 @@ function MembershipPage() {
                     )}
                   </p>
                 )}
+                {member.trialEndsAt && (
+                  <p>
+                    {m['tubitle.membership.trial_until']({
+                      date: memberDate.format(new Date(member.trialEndsAt)),
+                    })}
+                  </p>
+                )}
+                {member.trialOffer?.eligible && (
+                  <div className="space-y-2">
+                    <p>{m['tubitle.membership.trial_description']()}</p>
+                    <Button
+                      disabled={!member.trialOffer.available || trial.isPending}
+                      onClick={() => trial.mutate()}
+                    >
+                      {member.trialOffer.available
+                        ? m['tubitle.membership.trial_claim']()
+                        : m['tubitle.membership.trial_unavailable']()}
+                    </Button>
+                  </div>
+                )}
                 {!member.subscription && member.betaEndsAt && (
                   <p>
                     {m['tubitle.membership.beta_until']({
@@ -164,6 +197,9 @@ function MembershipPage() {
                       ? m['tubitle.pricing.pro2']()
                       : m['tubitle.pricing.free2']()}
                   </li>
+                  {member.plan === 'free' && (
+                    <li>{m['tubitle.membership.voice_free']()}</li>
+                  )}
                   <li>{m['tubitle.pricing.pro3']()}</li>
                   <li>{m['tubitle.pricing.ankiExport']()}</li>
                   <li>
@@ -252,6 +288,9 @@ function MembershipPage() {
                       })}
                     </li>
                     <li>{m['tubitle.pricing.pro2']()}</li>
+                    {member.plan === 'free' && (
+                      <li>{m['tubitle.membership.voice_free']()}</li>
+                    )}
                     <li>{m['tubitle.pricing.pro3']()}</li>
                     <li>{m['tubitle.pricing.ankiExport']()}</li>
                     <li>{m['tubitle.pricing.proPodcast']()}</li>

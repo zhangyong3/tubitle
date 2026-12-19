@@ -15,13 +15,16 @@ export class VoiceMeter {
   private slice = 0;
   private closed = false;
   private deadline?: number;
+  private startedAt?: number;
   private paidUntil = 0;
   private endedAt?: number;
   private timer?: ReturnType<typeof setTimeout>;
 
   constructor(
     private readonly events: VoiceMeterEvents,
-    private readonly now = Date.now
+    private readonly now = Date.now,
+    private readonly limitMs = VOICE_LIMIT_MS,
+    private readonly resumeDeadline?: number
   ) {}
 
   get paid(): boolean {
@@ -34,7 +37,7 @@ export class VoiceMeter {
 
   get elapsedMs(): number | undefined {
     if (this.deadline === undefined) return undefined;
-    const startedAt = this.deadline - VOICE_LIMIT_MS;
+    const startedAt = this.startedAt!;
     return Math.max(
       0,
       Math.min(this.endedAt ?? this.now(), this.deadline, this.paidUntil) -
@@ -54,7 +57,7 @@ export class VoiceMeter {
 
   private async advance(): Promise<void> {
     if (this.closed) return;
-    if (this.deadline !== undefined && this.now() >= this.deadline) {
+    if (this.now() >= (this.deadline ?? this.resumeDeadline ?? Infinity)) {
       this.close();
       this.events.expired();
       return;
@@ -74,9 +77,12 @@ export class VoiceMeter {
         }
         return;
       }
-      this.deadline ??= now + VOICE_LIMIT_MS;
-      const paidUntil =
-        this.deadline - VOICE_LIMIT_MS + slice * VOICE_CREDIT_MS;
+      this.startedAt ??= now;
+      this.deadline ??= Math.min(
+        now + this.limitMs,
+        this.resumeDeadline ?? Infinity
+      );
+      const paidUntil = this.startedAt + slice * VOICE_CREDIT_MS;
       if (now >= paidUntil) {
         await this.events.refund(slice);
         this.close();

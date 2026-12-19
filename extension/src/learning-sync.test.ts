@@ -158,12 +158,18 @@ describe('automatic session sync', () => {
       .rejects.toThrow('账户已切换');
     expect(request.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false);
   });
-  it('provides login and upgrade actions using the configured website', async () => {
+  it('returns localized-message sources for guest and free account limits', async () => {
     const sync = await import('./learning-sync');
-    await expect(sync.requestAccountAnalysis('Hello.', crypto.randomUUID(), new AbortController().signal)).rejects.toMatchObject({ reason: 'LOGIN_REQUIRED', actionUrl: `${TUBITLE_SITE_URL}/zh/sign-in` });
+    request.mockImplementation(async (url, init) => {
+      if (!String(url).endsWith('/analysis')) return new Response('{}', { status: 401 });
+      if (init?.method === 'GET') return ok({ guestToken: 'test-visitor' });
+      expect(init?.headers).toMatchObject({ 'X-Tubitle-Analysis-Guest': 'test-visitor' });
+      return Response.json({ code: -1, data: { reason: 'GUEST_QUOTA_EXHAUSTED' } }, { status: 429 });
+    });
+    await expect(sync.requestAccountAnalysis('Hello.', crypto.randomUUID(), new AbortController().signal)).rejects.toMatchObject({ reason: 'GUEST_QUOTA_EXHAUSTED', message: '今日匿名分析已用完，登录后可继续使用' });
     account = { userId: 'alice', name: 'Alice' };
-    request.mockImplementation(async (_url, init) => init?.method === 'GET' ? ok(account) : Response.json({ code: -1, message: '额度已用完', data: { reason: 'QUOTA_EXHAUSTED' } }, { status: 403 }));
-    await expect(sync.requestAccountAnalysis('Hello.', crypto.randomUUID(), new AbortController().signal)).rejects.toMatchObject({ reason: 'QUOTA_EXHAUSTED', actionUrl: `${TUBITLE_SITE_URL}/zh/pricing` });
+    request.mockImplementation(async (_url, init) => init?.method === 'GET' ? ok(account) : Response.json({ code: -1, message: '额度已用完', data: { reason: 'QUOTA_EXHAUSTED', quota: { limit: 7 } } }, { status: 403 }));
+    await expect(sync.requestAccountAnalysis('Hello.', crypto.randomUUID(), new AbortController().signal)).rejects.toMatchObject({ reason: 'QUOTA_EXHAUSTED', message: '今日免费解析已达 7 次，请明日再试或升级 Pro' });
   });
 });
 

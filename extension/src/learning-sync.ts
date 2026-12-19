@@ -1,3 +1,5 @@
+import { knownUiMessage } from './shared/i18n';
+import { ANALYSIS_DAILY_LIMITS } from '../../web/src/config/learning-plans';
 import { addDailyLearning, readDailyLearning, type LearningActivity } from "./shared/learning-activity";
 import { isVoiceLearningRecord } from "../../web/src/lib/voice-learning";
 import { LEARNING_OWNER_KEY, SYNC_STATE_KEY, TRANSCRIPT_PDF_SIGN_IN_REQUIRED, TUBITLE_SITE_URL, syncRecordWithoutOfflineDictionary, type LearningOwner, type SyncRecord, type SyncStatus } from './shared/learning-sync';
@@ -41,12 +43,13 @@ function mutate(fn: (state: State) => void | Promise<void>, verified = false): P
   writes = next.catch(() => undefined);
   return next;
 }
-async function request(path: string, data?: unknown, userId?: string, signal?: AbortSignal) {
+async function request(path: string, data?: unknown, userId?: string, signal?: AbortSignal, guestToken?: string) {
   const init: RequestInit = {
     method: data ? 'POST' : 'GET', credentials: 'include', redirect: 'error', cache: 'no-store',
     signal: AbortSignal.any([AbortSignal.timeout(path === 'analysis' ? 65000 : 15000), ...(signal ? [signal] : [])]),
     headers: {
       'X-Tubitle-Extension': '1',
+      ...(guestToken ? { 'X-Tubitle-Analysis-Guest': guestToken } : {}),
       ...(userId ? { 'X-Tubitle-Account': userId } : {}),
       ...(data ? { 'Content-Type': 'application/json' } : {}),
       ...(path === 'analysis' && data ? { Accept: 'text/event-stream, application/json' } : {}),
@@ -218,7 +221,7 @@ async function drain() {
       const response = await request('learning', syncRecordWithoutOfflineDictionary(record), account.userId);
       if (response.status === 401) { await refreshAccount(); return; }
       const payload = await response.json() as { code?: number; message?: string };
-      if (!response.ok || payload.code !== 0) throw new Error(payload.message || '上传暂未成功，稍后自动重试');
+      if (!response.ok || payload.code !== 0) throw new Error(knownUiMessage(payload.message, '上传暂未成功，稍后自动重试'));
       await mutate(current => {
         if (current.account?.userId !== account.userId) return;
         current.queue = current.queue.filter(item => item.clientRecordId !== record.clientRecordId || JSON.stringify(item) !== JSON.stringify(record));
@@ -231,14 +234,16 @@ async function drain() {
     await new Promise(resolve => setTimeout(resolve, 250));
   }
 }
-export async function requestVoiceTicket(): Promise<import("../../web/src/lib/voice-protocol").VoiceTicket & { owner: string }> {
+export async function requestVoiceTicket(sessionId?: string): Promise<import("../../web/src/lib/voice-protocol").VoiceTicket & { owner: string }> {
   const account = await refreshAccount();
   if (!account) throw new Error("请先登录 Tubitle 后使用语聊");
-  const response = await request("voice", {}, account.userId);
+  const response = await request("voice", { sessionId }, account.userId);
   const payload = await response.json().catch(() => undefined) as
     | { code: number; data?: import("../../web/src/lib/voice-protocol").VoiceTicket & { reason?: string } }
     | undefined;
   if (response.status === 401) throw new Error("请先登录 Tubitle 后使用语聊");
+  if (payload?.data?.reason === "VOICE_TRIAL_OFFER") throw new Error("今天的免费语聊已用完，可以领取 7 天 Pro 和 300 积分");
+  if (payload?.data?.reason === "VOICE_DAILY_LIMIT") throw new Error("今天的免费语聊已用完，请明天再试");
   if (payload?.data?.reason === "PRO_REQUIRED") throw new Error("AI 语聊仅限 Pro 会员");
   if (payload?.data?.reason === "INSUFFICIENT_CREDITS") throw new Error("积分不足，语聊已停止");
   if (!response.ok || payload?.code !== 0 || !payload.data?.ticket) throw new Error("语聊暂不可用，请稍后重试");
@@ -259,7 +264,7 @@ export async function chargeTranscriptPdf(userId: string, requestId: string, vid
   if (!response.ok || payload.code !== 0) throw new Error('暂时无法确认 PDF 下载扣分，请重试');
 }
 export class AnalysisAccessError extends Error {
-  constructor(message: string, public reason?: string, public actionUrl?: string) { super(message); }
+  constructor(message: string, public reason?: string) { super(message); }
 }
 export interface AccountTranslationSelection { userId: string; provider: string; model: string; revision: string }
 function translationFailure(response: Response, message: string): Error {
@@ -280,7 +285,7 @@ export async function getAccountTranslationSelection(): Promise<AccountTranslati
     const payload = await response.json() as { code?: number; message?: string; data?: AccountTranslationSelection };
     if (response.status === 401) await refreshAccount().catch(() => undefined);
     if (!response.ok || payload.code !== 0 || typeof payload.data?.userId !== 'string' || !/^[a-f0-9]{64}$/.test(payload.data.revision)) {
-      throw translationFailure(response, payload.message || '字幕翻译暂不可用，请先登录 Tubitle 并确认服务已启用');
+      throw translationFailure(response, knownUiMessage(payload.message, '翻译暂时不可用'));
     }
     return payload.data;
   })();
@@ -300,6 +305,21 @@ export async function requestAccountTranslation(text: string, source: string, ta
   signal?.throwIfAborted();
   return payload.data.translation;
 }
+const analysisGuestKey = 'tubitleAnalysisGuest';
+let pendingGuestToken: Promise<string> | undefined;
+async function analysisGuestToken(): Promise<string> {
+  const saved = (await chrome.storage.local.get(analysisGuestKey))[analysisGuestKey];
+  if (typeof saved === 'string') return saved;
+  pendingGuestToken ??= (async () => {
+    const response = await request('analysis');
+    const payload = await response.json() as { data?: { guestToken?: string } };
+    if (!response.ok || !payload.data?.guestToken)
+      throw new AnalysisAccessError('匿名分析暂不可用，请稍后重试', 'GUEST_UNAVAILABLE');
+    await chrome.storage.local.set({ [analysisGuestKey]: payload.data.guestToken });
+    return payload.data.guestToken;
+  })().finally(() => { pendingGuestToken = undefined; });
+  return pendingGuestToken;
+}
 export async function requestAccountAnalysis(sentence: string, requestId: string, signal: AbortSignal, targetLanguage?: string, video?: import("../../web/src/lib/credit-video").CreditVideo, owner?: LearningOwner): Promise<Response> {
   signal.throwIfAborted();
   // The analysis endpoint checks the current cookie against this owner before
@@ -307,12 +327,22 @@ export async function requestAccountAnalysis(sentence: string, requestId: string
   const account = (await read()).account ?? await refreshAccount();
   if (owner !== undefined && owner !== (account?.userId ?? null)) throw new Error('账户已切换，请重新发起解析');
   signal.throwIfAborted();
-  if (!account) throw new AnalysisAccessError('请先登录 Tubitle 后使用 AI 解析', 'LOGIN_REQUIRED', `${TUBITLE_SITE_URL}/zh/sign-in`);
-  const response = await request('analysis', { sentence, requestId, targetLanguage, ...(video || {}) }, account.userId, signal);
+  const accountId = account?.userId;
+  const token = accountId
+    ? (await chrome.storage.local.get(analysisGuestKey))[analysisGuestKey] as string | undefined
+    : await analysisGuestToken();
+  let response = await request('analysis', { sentence, requestId, targetLanguage, ...(video || {}) }, accountId, signal, token);
+  if (!accountId && response.status === 401) {
+    const failure = await response.clone().json().catch(() => undefined);
+    if (failure?.data?.reason === 'GUEST_TOKEN_REQUIRED') {
+      await chrome.storage.local.remove(analysisGuestKey);
+      response = await request('analysis', { sentence, requestId, targetLanguage, ...(video || {}) }, undefined, signal, await analysisGuestToken());
+    }
+  }
   if (response.ok && response.headers.get('content-type')?.includes('text/event-stream') && response.body) {
     try {
       signal.throwIfAborted();
-      if ((await read()).account?.userId !== account.userId) throw new Error('账户已切换，请重新发起解析');
+      if ((await read()).account?.userId !== accountId) throw new Error('账户已切换，请重新发起解析');
       signal.throwIfAborted();
     } catch (error) { await response.body.cancel(); throw error; }
     const reader = response.body.getReader();
@@ -321,22 +351,38 @@ export async function requestAccountAnalysis(sentence: string, requestId: string
         const chunk = await reader.read();
         if (chunk.done) {
           // Gate completion/history on the account still owning this request.
-          if ((await refreshAccount())?.userId !== account.userId) throw new Error('账户已切换，请重新发起解析');
+          if ((await refreshAccount())?.userId !== accountId) throw new Error('账户已切换，请重新发起解析');
           controller.close();
         } else controller.enqueue(chunk.value);
       },
       cancel(reason) { return reader.cancel(reason); },
     }), { headers: response.headers });
   }
-  const payload = await response.json() as { code?: number; message?: string; data?: { reason?: string; choices?: unknown } };
-  if (!response.ok || payload.code !== 0) {
+  const payload = await response.json().catch(() => null) as {
+    code?: number; message?: string; data?: { reason?: string; quota?: { limit?: unknown }; choices?: unknown }
+  } | null;
+  if (!response.ok || payload?.code !== 0) {
     if (response.status === 401) await refreshAccount().catch(() => undefined);
-    const reason = payload.data?.reason;
-    throw new AnalysisAccessError(payload.message || 'AI 解析暂不可用，本次未扣除积分', reason,
-      reason === 'INSUFFICIENT_CREDITS' ? `${TUBITLE_SITE_URL}/settings/membership` : reason === 'QUOTA_EXHAUSTED' ? `${TUBITLE_SITE_URL}/zh/pricing` : reason === 'LOGIN_REQUIRED' ? `${TUBITLE_SITE_URL}/zh/sign-in` : undefined);
+    const reason = payload?.data?.reason;
+    const limit = payload?.data?.quota?.limit;
+    const dailyLimit = typeof limit === 'number' && Number.isSafeInteger(limit) && limit > 0 ? limit : ANALYSIS_DAILY_LIMITS.free;
+    const messages: Record<string, string> = {
+      LOGIN_REQUIRED: '请先登录 Tubitle 后使用 AI 解析',
+      GUEST_QUOTA_EXHAUSTED: '今日匿名分析已用完，登录后可继续使用',
+      INSUFFICIENT_CREDITS: '积分不足，无法进行 AI 语句分析',
+      ANALYSIS_IN_PROGRESS: '解析正在进行，请稍候',
+      QUOTA_EXHAUSTED: `今日免费解析已达 ${dailyLimit} 次，请明日再试或升级 Pro`,
+      ANALYSIS_TRIAL_OFFER: `今日免费解析已达 ${dailyLimit} 次。`,
+      ANALYSIS_TRIAL_UNAVAILABLE: `今日免费解析已达 ${dailyLimit} 次。`,
+    };
+    const message = reason && Object.hasOwn(messages, reason) ? messages[reason] : undefined;
+    throw new AnalysisAccessError(
+      message ?? knownUiMessage(payload?.message, 'AI 解析暂不可用，本次未扣除积分'),
+      reason
+    );
   }
   // Do not display/upload an old account's result after a login switch.
-  if ((await refreshAccount())?.userId !== account.userId) throw new Error('账户已切换，请重新发起解析');
+  if ((await refreshAccount())?.userId !== accountId) throw new Error('账户已切换，请重新发起解析');
   return Response.json(payload.data);
 }
 
@@ -407,6 +453,18 @@ export async function requestAccountAiSubtitles(data: import('./shared/ai-subtit
     : await request('subtitle-ai', data, account.userId);
   const payload = await response.json();
   if ((await read()).account?.userId !== account.userId) throw Object.assign(new Error('账户已切换，请重新发起翻译'), { status: 401, definitive: true });
-  if (!response.ok || payload.code !== 0) throw Object.assign(new Error(payload.message || 'AI 字幕翻译暂不可用，请稍后重试'), { status: response.status, definitive: (response.status >= 400 && response.status < 500) || payload.data?.reason === 'NOT_CONFIGURED', retryAfterMs: Number(response.headers.get('retry-after') || 0) * 1000 });
+  if (!response.ok || payload.code !== 0) {
+    const reason = payload.data?.reason;
+    const message = reason === 'SUBTITLE_DAILY_LIMIT' ? '免费用户每天仅可使用一次 AI 智能翻译，请明天再试或升级 Pro。'
+      : reason === 'INSUFFICIENT_CREDITS' ? '积分不足，无法进行 AI 字幕翻译'
+        : response.status === 401 ? '请先登录 Tubitle 后使用 AI 字幕翻译'
+          : response.status === 429 ? 'AI 字幕翻译请求过于频繁，请稍后重试'
+            : knownUiMessage(payload.message, 'AI 字幕翻译暂不可用，请稍后重试');
+    throw Object.assign(new Error(message), {
+      status: response.status,
+      definitive: (response.status >= 400 && response.status < 500) || reason === 'NOT_CONFIGURED',
+      retryAfterMs: Number(response.headers.get('retry-after') || 0) * 1000,
+    });
+  }
   return payload.data;
 }
