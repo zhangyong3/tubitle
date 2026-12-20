@@ -105,31 +105,40 @@ export default defineConfig({
           pattern: '/api/:path(.*)?',
           localized: [
             ['en', '/api/:path(.*)?'],
+            ['ko', '/api/:path(.*)?'],
+            ['ja', '/api/:path(.*)?'],
+            ['zh-TW', '/api/:path(.*)?'],
             ['zh', '/api/:path(.*)?'],
           ],
         },
-        // Published Japanese marketing pages.
+        // Published localized marketing pages.
         {
           pattern: '/',
           localized: [
+            ['ko', '/ko'],
             ['ja', '/ja'],
+            ['zh-TW', '/zh-tw'],
             ['zh', '/zh'],
             ['en', '/'],
           ],
         },
-        // Recognize the slash form so the router can redirect it to /ja.
+        // Recognize trailing-slash locale roots.
         {
           pattern: '/',
           localized: [
+            ['ko', '/ko/'],
             ['ja', '/ja/'],
-            ['zh', '/zh'],
+            ['zh-TW', '/zh-tw/'],
+            ['zh', '/zh/'],
             ['en', '/'],
           ],
         },
         {
           pattern: '/pricing',
           localized: [
+            ['ko', '/ko/pricing'],
             ['ja', '/ja/pricing'],
+            ['zh-TW', '/zh-tw/pricing'],
             ['zh', '/zh/pricing'],
             ['en', '/pricing'],
           ],
@@ -137,7 +146,9 @@ export default defineConfig({
         {
           pattern: '/blog',
           localized: [
+            ['ko', '/ko/blog'],
             ['ja', '/ja/blog'],
+            ['zh-TW', '/zh-tw/blog'],
             ['zh', '/zh/blog'],
             ['en', '/blog'],
           ],
@@ -145,7 +156,9 @@ export default defineConfig({
         {
           pattern: '/blog/language-reactor-alternative',
           localized: [
+            ['ko', '/ko/blog/language-reactor-alternative'],
             ['ja', '/ja/blog/language-reactor-alternative'],
+            ['zh-TW', '/zh-tw/blog/language-reactor-alternative'],
             ['zh', '/zh/blog/language-reactor-alternative'],
             ['en', '/blog/language-reactor-alternative'],
           ],
@@ -162,12 +175,20 @@ export default defineConfig({
           '/auth-callback',
         ].map((path) => ({
           pattern: path,
-          localized: [['ja', `/ja${path}`], ['zh', `/zh${path}`], ['en', path]] as [string, string][],
+          localized: [
+            ['ko', `/ko${path}`],
+            ['ja', `/ja${path}`],
+            ['zh-TW', `/zh-tw${path}`],
+            ['zh', `/zh${path}`],
+            ['en', path],
+          ] as [string, string][],
         })),
-        // "as-needed" prefix: zh under /zh, en (default) unprefixed.
+        // "as-needed" prefix: ko/zh-TW/zh prefixed, en (default) unprefixed.
         {
           pattern: '/:path(.*)?',
           localized: [
+            ['ko', '/ko/:path(.*)?'],
+            ['zh-TW', '/zh-tw/:path(.*)?'],
             ['zh', '/zh/:path(.*)?'],
             ['en', '/:path(.*)?'],
           ],

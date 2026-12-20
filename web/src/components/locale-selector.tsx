@@ -27,11 +27,10 @@ export function LocaleSelector({
 }) {
   const locale = getLocale();
   const pathname = usePathname();
+  const baseHref = localizeHref(pathname, { locale: baseLocale });
   const japaneseHref = localizeHref(pathname, { locale: 'ja' });
   const availableLocales =
-    japaneseHref !== localizeHref(pathname, { locale: baseLocale })
-      ? locales
-      : applicationLocales;
+    japaneseHref !== baseHref ? locales : applicationLocales;
 
   return (
     <DropdownMenu>

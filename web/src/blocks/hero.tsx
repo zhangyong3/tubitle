@@ -1,4 +1,4 @@
-import { Captions, Check, History, ScanText, Search } from 'lucide-react';
+import { Captions, Check, Mic, ScanText, Search } from 'lucide-react';
 
 import { m } from '@/paraglide/messages.js';
 import { ChromeInstallButton } from '@/components/chrome-install-button';
@@ -56,10 +56,10 @@ export function Hero() {
       </figure>
       <div className="tt-capability-strip">
         {[
+          { text: m['tubitle.showcase.tagVoice'](), icon: Mic },
           { text: m['tubitle.showcase.tag1'](), icon: Captions },
-          { text: m['tubitle.showcase.tag2'](), icon: Search },
           { text: m['tubitle.showcase.tag3'](), icon: ScanText },
-          { text: m['tubitle.showcase.tag4'](), icon: History },
+          { text: m['tubitle.showcase.tag2'](), icon: Search },
         ].map(({ text, icon: Icon }, i) => (
           <span key={text}>
             <small>0{i + 1}</small>

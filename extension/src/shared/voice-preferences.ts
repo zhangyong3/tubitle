@@ -1,21 +1,45 @@
-import { VOICE_NAMES, type VoiceName, type VoiceReplyLanguage } from "../../../web/src/lib/voice-protocol";
+import {
+  DEFAULT_VOICE_MODE,
+  VOICE_MODES,
+  VOICE_NAMES,
+  type VoiceMode,
+  type VoiceName,
+  type VoiceReplyLanguage
+} from "../../../web/src/lib/voice-protocol";
 import { LANGUAGES } from "./languages";
 
 export const VOICE_PREFERENCE_KEYS = {
+  mode: "voiceMode",
   microphone: "voiceMicrophoneDeviceId",
   voice: "voiceReplyName",
   language: "voiceReplyLanguage",
-  record: "voiceRecordByDefault"
+  record: "voiceRecordByDefault",
+  pushToTalk: "voicePushToTalk",
+  confirmLiveMode: "voiceConfirmLiveMode"
 } as const;
 
 export interface VoicePreferences {
+  mode: VoiceMode;
   microphone: string;
   voice?: VoiceName;
   language: VoiceReplyLanguage;
   record: boolean;
+  pushToTalk: boolean;
+  confirmLiveMode: boolean;
 }
 
-export const DEFAULT_VOICE_PREFERENCES: VoicePreferences = { microphone: "", language: "auto", record: true };
+export const DEFAULT_VOICE_PREFERENCES: VoicePreferences = {
+  mode: DEFAULT_VOICE_MODE,
+  microphone: "",
+  language: "auto",
+  record: true,
+  pushToTalk: false,
+  confirmLiveMode: true
+};
+
+export function normalizeVoiceMode(value: unknown): VoiceMode {
+  return VOICE_MODES.find((mode) => mode === value) ?? DEFAULT_VOICE_MODE;
+}
 
 export function normalizeVoiceReplyLanguage(value: unknown): VoiceReplyLanguage {
   return LANGUAGES.find(([code]) => code === value)?.[0] ?? DEFAULT_VOICE_PREFERENCES.language;
@@ -27,9 +51,12 @@ export async function getVoicePreferences(): Promise<VoicePreferences> {
   if (!saved) return { ...DEFAULT_VOICE_PREFERENCES, record: false };
   const voice = saved[keys.voice];
   return {
+    mode: normalizeVoiceMode(saved[keys.mode]),
     microphone: typeof saved[keys.microphone] === "string" ? saved[keys.microphone] : "",
     voice: VOICE_NAMES.find((name) => name === voice),
     language: normalizeVoiceReplyLanguage(saved[keys.language]),
-    record: saved[keys.record] !== false
+    record: saved[keys.record] !== false,
+    pushToTalk: saved[keys.pushToTalk] === true,
+    confirmLiveMode: saved[keys.confirmLiveMode] !== false
   };
 }

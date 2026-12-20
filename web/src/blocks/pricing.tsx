@@ -11,7 +11,10 @@ import { m } from '@/paraglide/messages.js';
 import { getLocale } from '@/paraglide/runtime.js';
 import { ChromeInstallButton } from '@/components/chrome-install-button';
 
-export function Pricing() {
+export function Pricing({
+  headingLevel = 'h1',
+}: { headingLevel?: 'h1' | 'h2' } = {}) {
+  const Heading = headingLevel;
   const usd = new Intl.NumberFormat(getLocale(), {
     style: 'currency',
     currency: 'USD',
@@ -22,20 +25,21 @@ export function Pricing() {
       price: usd.format(0),
       description: m['tubitle.pricing.freeDescription'](),
       features: [
+        m['tubitle.pricing.free1'](),
+        m['tubitle.pricing.freeVoice'](),
         m['tubitle.pricing.monthlyCredits']({
           count: MONTHLY_MEMBERSHIP_CREDITS.free,
         }),
-        m['tubitle.pricing.free1'](),
-        m['tubitle.pricing.offlineLookup'](),
         m['tubitle.pricing.freeSubtitle'](),
         m['tubitle.pricing.free3']({ count: ANALYSIS_DAILY_LIMITS.free }),
         m['tubitle.pricing.free2'](),
-        m['tubitle.pricing.pro3'](),
-        m['tubitle.pricing.ankiExport'](),
         m['tubitle.pricing.freePodcast'](),
         m['tubitle.pricing.podcastLimit']({
           count: MONTHLY_PODCAST_LIMITS.free,
         }),
+        m['tubitle.pricing.offlineLookup'](),
+        m['tubitle.pricing.pro3'](),
+        m['tubitle.pricing.ankiExport'](),
       ],
       cta: m['tubitle.pricing.freeCta'](),
     },
@@ -47,15 +51,13 @@ export function Pricing() {
         ) + m['tubitle.membership.perMonth'](),
       description: m['tubitle.pricing.proDescription'](),
       features: [
+        m['tubitle.pricing.proIncludesFree'](),
+        m['tubitle.pricing.proVoice'](),
         m['tubitle.pricing.monthlyCredits']({
           count: MONTHLY_MEMBERSHIP_CREDITS.pro,
         }),
-        m['tubitle.pricing.free1'](),
-        m['tubitle.pricing.offlineLookup'](),
         m['tubitle.pricing.pro1'](),
         m['tubitle.pricing.pro2'](),
-        m['tubitle.pricing.pro3'](),
-        m['tubitle.pricing.ankiExport'](),
         m['tubitle.pricing.proPodcast'](),
         m['tubitle.pricing.podcastLimit']({
           count: MONTHLY_PODCAST_LIMITS.pro,
@@ -71,7 +73,8 @@ export function Pricing() {
       aria-labelledby="pricing-title"
     >
       <header className="tt-guide-heading !pb-0">
-        <h1 id="pricing-title">{m['tubitle.pricing.pageTitle']()}</h1>
+        <p className="tt-eyebrow">{m['tubitle.pricing.eyebrow']()}</p>
+        <Heading id="pricing-title">{m['tubitle.pricing.pageTitle']()}</Heading>
         <p>{m['tubitle.pricing.description']()}</p>
       </header>
       <div className="tt-plans">

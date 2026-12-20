@@ -60,6 +60,7 @@ it("waits before streaming, handles barge-in, and releases recording on disconne
   vi.stubGlobal("WebSocket", Object.assign(vi.fn(function () { return socket; }), { OPEN: 1 }));
   const getToken = vi.fn().mockResolvedValue({ ok: true, data: { ticket: "signed-ticket", owner: "alice", balance: 10 } });
   let savedDevice = "";
+  let mode: string | undefined;
   let record: boolean | undefined;
   let voice: string | undefined;
   let language: string | undefined;
@@ -68,7 +69,7 @@ it("waits before streaming, handles barge-in, and releases recording on disconne
     runtime: { sendMessage: getToken, getURL: (path: string) => path },
     storage: { local: {
       get: vi.fn(async () => ({
-        voiceMicrophoneDeviceId: savedDevice, voiceRecordByDefault: record, voiceReplyName: voice, voiceReplyLanguage: language,
+        voiceMode: mode, voiceMicrophoneDeviceId: savedDevice, voiceRecordByDefault: record, voiceReplyName: voice, voiceReplyLanguage: language,
         settings: { ...DEFAULT_SETTINGS, learningLanguage }
       }))
     } }
@@ -83,7 +84,7 @@ it("waits before streaming, handles barge-in, and releases recording on disconne
   expect(getToken).toHaveBeenCalledWith({ type: "VOICE_TICKET" });
   socket.onopen();
   expect(JSON.parse(socket.send.mock.calls[0]![0])).toEqual({
-    ticket: "signed-ticket", video, learningLanguage: "en"
+    ticket: "signed-ticket", mode: "standard", video, learningLanguage: "en"
   });
   receive({ setupComplete: {} });
   expect(events.ready).toHaveBeenCalledOnce();
@@ -105,17 +106,24 @@ it("waits before streaming, handles barge-in, and releases recording on disconne
   expect(micConnect).toHaveBeenCalledWith(recordingDestination);
   audioFrame();
   expect(track.enabled).toBe(true);
-  expect(JSON.parse(socket.send.mock.calls[2]![0])).toEqual({ audio: "AAA=" });
+  // In standard mode, silence is gated locally (not streamed to ASR).
+  expect(socket.send).toHaveBeenCalledTimes(2);
   expect(events.input).toHaveBeenCalledWith(0);
   port.onmessage({ data: new Int16Array(640).fill(60).buffer });
   expect(events.input).toHaveBeenLastCalledWith(0.1);
-  const speech = new Int16Array(640).fill(2000);
+  const speech = new Int16Array(640);
+  for (let i = 0; i < speech.length; i++) speech[i] = Math.round(Math.sin((2 * Math.PI * 250 * i) / 16000) * 2500);
   const silence = new Int16Array(640);
   for (let i = 0; i < 5; i++) port.onmessage({ data: speech.buffer });
   expect(events.input.mock.calls.some(([level]) => level > 0)).toBe(true);
-  for (let i = 0; i < 24; i++) port.onmessage({ data: silence.buffer });
+  expect(socket.send.mock.calls.some(([raw]) => "audio" in JSON.parse(raw))).toBe(true);
+  for (let i = 0; i < 36; i++) port.onmessage({ data: silence.buffer });
   const sent = socket.send.mock.calls.map(([raw]) => JSON.parse(raw));
   expect(sent.filter((message) => message.audioStreamEnd)).toHaveLength(1);
+  // Subsequent silence after utterance end is gated again.
+  const countAfterEnd = socket.send.mock.calls.length;
+  for (let i = 0; i < 5; i++) port.onmessage({ data: silence.buffer });
+  expect(socket.send).toHaveBeenCalledTimes(countAfterEnd);
   receive({ serverContent: {
     inputTranscription: { text: "Hello" },
     outputTranscription: { text: "Hi" },
@@ -129,9 +137,8 @@ it("waits before streaming, handles barge-in, and releases recording on disconne
 
   session.setMuted(true);
   expect(track.enabled).toBe(false);
-  expect(JSON.parse(socket.send.mock.lastCall![0])).toEqual({ audioStreamEnd: true });
   audioFrame();
-  expect(socket.send).toHaveBeenCalledTimes(sent.length + 1);
+  expect(socket.send).toHaveBeenCalledTimes(countAfterEnd);
 
   session.setMuted(false);
   expect(track.enabled).toBe(true);
@@ -154,6 +161,7 @@ it("waits before streaming, handles barge-in, and releases recording on disconne
   expect(audio.close).toHaveBeenCalledOnce();
 
   savedDevice = "usb";
+  mode = "live";
   voice = "Kore";
   language = "ja";
   learningLanguage = "fr";
@@ -166,7 +174,7 @@ it("waits before streaming, handles barge-in, and releases recording on disconne
   }));
   socket.onopen();
   expect(JSON.parse(socket.send.mock.lastCall![0])).toEqual({
-    ticket: "signed-ticket", video, voice: "Kore", language: "ja", learningLanguage: "fr"
+    ticket: "signed-ticket", mode: "live", video, voice: "Kore", language: "ja", learningLanguage: "fr"
   });
   receive({ setupComplete: {} });
   next.startCapture();
@@ -192,7 +200,7 @@ it("waits before streaming, handles barge-in, and releases recording on disconne
   await first.connect(video);
   socket.onopen();
   expect(JSON.parse(socket.send.mock.lastCall![0])).toEqual({
-    ticket: "signed-ticket", video, voice: "Kore", learningLanguage: "ko"
+    ticket: "signed-ticket", mode: "live", video, voice: "Kore", learningLanguage: "ko"
   });
   expect(getUserMedia).toHaveBeenLastCalledWith(expect.objectContaining({
     audio: expect.objectContaining({ deviceId: { exact: "internal" } })

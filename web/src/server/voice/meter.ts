@@ -24,7 +24,8 @@ export class VoiceMeter {
     private readonly events: VoiceMeterEvents,
     private readonly now = Date.now,
     private readonly limitMs = VOICE_LIMIT_MS,
-    private readonly resumeDeadline?: number
+    private readonly resumeDeadline?: number,
+    private readonly creditMs = VOICE_CREDIT_MS
   ) {}
 
   get paid(): boolean {
@@ -82,7 +83,7 @@ export class VoiceMeter {
         now + this.limitMs,
         this.resumeDeadline ?? Infinity
       );
-      const paidUntil = this.startedAt + slice * VOICE_CREDIT_MS;
+      const paidUntil = this.startedAt + slice * this.creditMs;
       if (now >= paidUntil) {
         await this.events.refund(slice);
         this.close();

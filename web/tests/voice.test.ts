@@ -5,7 +5,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 
-import { VOICE_CREDIT_MS, VOICE_LIMIT_MS } from '../src/lib/voice-protocol';
+import {
+  STANDARD_VOICE_CREDIT_MS,
+  VOICE_CREDIT_MS,
+  VOICE_LIMIT_MS,
+  voiceCreditMs,
+} from '../src/lib/voice-protocol';
 import { VoiceMeter } from '../src/server/voice/meter';
 
 const dir = await mkdtemp(join(tmpdir(), 'tubitle-voice-'));
@@ -48,6 +53,14 @@ const { issueVoiceTicket, verifyVoiceTicket, voiceTicketSecret } =
 const { VoiceSocket } = await import('../src/server/voice/socket');
 const { geminiLiveKey, geminiSetup, voiceOpeningTurn } =
   await import('../src/server/voice/gemini');
+const {
+  azureVoiceName,
+  buildAzureSsml,
+  sanitizeForSpeech,
+  SentenceBuffer,
+  StandardVoiceSession,
+  standardVoiceSystemPrompt,
+} = await import('../src/server/voice/standard');
 const { filterPublicConfigs, getAdminConfigs, getAllConfigs, saveConfigs } =
   await import('../src/modules/config/service');
 
@@ -655,4 +668,244 @@ test('a voice ticket is single-use and rejects replay attempts', async (t) => {
   assert.equal(secondClosed, true);
   assert.deepEqual(secondMessages, [{ ended: 'LOGIN_REQUIRED' }]);
   assert.deepEqual(firstMessages, []);
+});
+
+test('standard voice helpers split clauses for low-latency TTS, strip markdown, and map multilingual voices', () => {
+  assert.equal(azureVoiceName('Kore'), 'en-US-AvaMultilingualNeural');
+  assert.equal(azureVoiceName('Puck'), 'en-US-AndrewMultilingualNeural');
+  assert.equal(azureVoiceName(undefined), 'en-US-AvaMultilingualNeural');
+  assert.equal(sanitizeForSpeech('**Nice** job with `take off`!'), 'Nice job with take off!');
+  assert.match(
+    buildAzureSsml('A & B <good>', 'en-US-AvaMultilingualNeural'),
+    /A &amp; B &lt;good&gt;/
+  );
+
+  const sentences = new SentenceBuffer();
+  assert.deepEqual(sentences.push('这个表达在日常英语里非常常见，'), [
+    '这个表达在日常英语里非常常见，',
+  ]);
+  assert.deepEqual(sentences.push('你可以这样说。 Try making one! '), [
+    '你可以这样说。',
+    'Try making one!',
+  ]);
+  assert.equal(sentences.flush(), null);
+
+  const prompt = standardVoiceSystemPrompt(
+    {
+      videoId: 'abcdefghijk',
+      title: 'Daily English',
+      subtitles: [],
+      partialTranscript: false,
+    },
+    { learningLanguage: 'en', replyLanguage: 'ja' }
+  );
+  assert.match(prompt, /NEVER use markdown/);
+  assert.match(prompt, /Japanese \(ja\)/);
+});
+
+test('standard voice mode meters at 4 credits per minute (15 seconds per credit)', async () => {
+  assert.equal(voiceCreditMs('standard'), STANDARD_VOICE_CREDIT_MS);
+  assert.equal(STANDARD_VOICE_CREDIT_MS, 15_000);
+  let now = 0;
+  let debits = 0;
+  const meter = new VoiceMeter(
+    {
+      debit: async () => {
+        debits += 1;
+      },
+      refund: async () => {
+        debits -= 1;
+      },
+      active: () => {},
+      expired: () => {},
+      failed: (error) => {
+        throw error;
+      },
+    },
+    () => now,
+    VOICE_LIMIT_MS,
+    undefined,
+    voiceCreditMs('standard')
+  );
+  await meter.start();
+  assert.equal(debits, 1);
+  now = 14_999;
+  assert.equal(meter.paid, true);
+  now = 15_000;
+  assert.equal(meter.paid, false);
+  meter.close();
+});
+
+test('StandardVoiceSession streams ASR -> DeepSeek SSE -> Azure 24kHz PCM and supports interrupt', async () => {
+  const events: Array<Record<string, unknown>> = [];
+  const closedReasons: Array<string | undefined> = [];
+  const asrSent: unknown[] = [];
+
+  class MockAsrSocket extends EventTarget {
+    readyState = 1;
+    bufferedAmount = 0;
+    send(data: unknown) {
+      asrSent.push(data);
+    }
+    close() {
+      this.readyState = 3;
+    }
+  }
+  const asrSocket = new MockAsrSocket();
+
+  const encoder = new TextEncoder();
+  const mockFetch = (async (input: string | URL) => {
+    const url = String(input);
+    if (url.endsWith('/chat/completions')) {
+      const sse = [
+        'data: {"choices":[{"delta":{"content":"Great job! "}}]}\n\n',
+        'data: {"choices":[{"delta":{"content":"Try another one?"}}]}\n\n',
+        'data: [DONE]\n\n',
+      ].join('');
+      return new Response(
+        new ReadableStream({
+          start(controller) {
+            controller.enqueue(encoder.encode(sse));
+            controller.close();
+          },
+        }),
+        { status: 200, headers: { 'Content-Type': 'text/event-stream' } }
+      );
+    }
+    if (url.includes('.tts.speech.microsoft.com/')) {
+      const pcm = new Uint8Array(4800).fill(7);
+      return new Response(
+        new ReadableStream({
+          start(controller) {
+            controller.enqueue(pcm);
+            controller.close();
+          },
+        }),
+        { status: 200 }
+      );
+    }
+    throw new Error(`Unexpected URL: ${url}`);
+  }) as unknown as typeof fetch;
+
+  const session = new StandardVoiceSession({
+    config: {
+      asrApiKey: 'dg-test',
+      llmBaseUrl: 'https://api.deepseek.com/v1',
+      llmApiKey: 'ds-test',
+      llmModel: 'deepseek-chat',
+      ttsApiKey: 'az-test',
+      ttsRegion: 'japaneast',
+    },
+    reference: {
+      videoId: 'abcdefghijk',
+      title: 'Test video',
+      subtitles: [],
+      partialTranscript: false,
+    },
+    voice: 'Kore',
+    replyLanguage: 'zh',
+    learningLanguage: 'en',
+    onEvent: (event) => events.push(event),
+    onClose: (reason) => closedReasons.push(reason),
+    openAsrSocket: async () => asrSocket as unknown as WebSocket,
+    fetchImpl: mockFetch,
+  });
+
+  await session.connect(new AbortController().signal);
+  assert.deepEqual(events[0], { setupComplete: {} });
+
+  // Simulate user speaking via Deepgram final transcript
+  asrSocket.dispatchEvent(
+    new MessageEvent('message', {
+      data: JSON.stringify({
+        type: 'Results',
+        is_final: true,
+        speech_final: true,
+        channel: { alternatives: [{ transcript: 'I took it for granted.' }] },
+      }),
+    })
+  );
+
+  // Wait for async LLM + TTS stream to finish
+  for (let i = 0; i < 40; i++) {
+    if (
+      events.some(
+        (e) =>
+          (e.serverContent as { turnComplete?: boolean } | undefined)
+            ?.turnComplete
+      )
+    )
+      break;
+    await new Promise((r) => setTimeout(r, 10));
+  }
+
+  const serverContents = events
+    .map((e) => e.serverContent as Record<string, unknown> | undefined)
+    .filter(Boolean);
+  assert.ok(
+    serverContents.some(
+      (c) =>
+        (c?.inputTranscription as { text?: string } | undefined)?.text?.includes(
+          'I took it for granted.'
+        )
+    )
+  );
+  assert.ok(
+    serverContents.some(
+      (c) =>
+        (c?.outputTranscription as { text?: string } | undefined)?.text ===
+        'Great job! '
+    )
+  );
+  assert.ok(
+    serverContents.some((c) => {
+      const parts = (
+        c?.modelTurn as
+          | { parts?: Array<{ inlineData?: { mimeType?: string } }> }
+          | undefined
+      )?.parts;
+      return parts?.[0]?.inlineData?.mimeType === 'audio/pcm;rate=24000';
+    })
+  );
+  assert.ok(serverContents.some((c) => c?.turnComplete === true));
+  assert.deepEqual(closedReasons, []);
+  session.close();
+});
+
+test('free accounts cannot start Live voice mode and receive PRO_REQUIRED', async (t) => {
+  const userId = 'free-live-blocked';
+  await db()
+    .insert(user)
+    .values({ id: userId, name: 'Free User', email: 'free-live@example.test' });
+  const origin = 'chrome-extension://' + 'c'.repeat(32);
+  const ticket = issueVoiceTicket(userId, origin, voiceTicketSecret());
+  const received: unknown[] = [];
+  let closed = false;
+  const socket = new VoiceSocket(
+    {
+      send: (data) => received.push(JSON.parse(data)),
+      close: () => {
+        closed = true;
+      },
+    },
+    origin
+  );
+  t.after(async () => {
+    await socket.close();
+  });
+
+  await socket.message(
+    JSON.stringify({
+      ticket,
+      mode: 'live',
+      video: {
+        videoId: 'abcdefghijk',
+        title: 'Live restriction test',
+        subtitles: [],
+        partialTranscript: false,
+      },
+    })
+  );
+  assert.equal(closed, true);
+  assert.deepEqual(received, [{ ended: 'PRO_REQUIRED' }]);
 });

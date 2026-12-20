@@ -17,7 +17,9 @@ export const envConfigs: Record<string, string> = {
   // App (public)
   app_url: publicEnv('VITE_APP_URL') ?? 'http://localhost:3000',
   app_name: publicEnv('VITE_APP_NAME') ?? 'Tubitle',
-  app_description: publicEnv('VITE_APP_DESCRIPTION') ?? 'Videos you love. English that stays.',
+  app_description:
+    publicEnv('VITE_APP_DESCRIPTION') ??
+    'Turn any YouTube video into your AI English speaking class.',
   app_logo: publicEnv('VITE_APP_LOGO') ?? '/logo.svg',
 
   // Database
@@ -35,6 +37,12 @@ export const envConfigs: Record<string, string> = {
 
   // AI voice chat (server only)
   gemini_live_api_key: procEnv.GEMINI_LIVE_API_KEY ?? '',
+  voice_asr_api_key: procEnv.DEEPGRAM_API_KEY ?? '',
+  voice_llm_base_url: procEnv.VOICE_LLM_BASE_URL ?? '',
+  voice_llm_api_key: procEnv.DEEPSEEK_API_KEY ?? '',
+  voice_llm_model: procEnv.VOICE_LLM_MODEL ?? '',
+  voice_tts_api_key: procEnv.AZURE_SPEECH_KEY ?? '',
+  voice_tts_region: procEnv.AZURE_SPEECH_REGION ?? '',
 
   // Payment - Stripe
   stripe_secret_key: procEnv.STRIPE_SECRET_KEY ?? '',

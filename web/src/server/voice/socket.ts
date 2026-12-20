@@ -15,8 +15,11 @@ import { MembershipCreditsError } from '@/lib/membership-credits';
 import { enforceMinIntervalRateLimit } from '@/lib/rate-limit';
 import {
   VOICE_LANGUAGES,
+  VOICE_MODES,
   VOICE_NAMES,
+  voiceCreditMs,
   type VoiceEnd,
+  type VoiceMode,
 } from '@/lib/voice-protocol';
 
 import {
@@ -36,6 +39,7 @@ import {
   voiceOpeningTurn,
 } from './gemini';
 import { VoiceMeter } from './meter';
+import { standardVoiceConfig, StandardVoiceSession } from './standard';
 import { verifyVoiceAdmission, voiceTicketSecret } from './ticket';
 
 const supportedLanguage = z.custom<AnalysisLanguage>(
@@ -45,6 +49,7 @@ const supportedLanguage = z.custom<AnalysisLanguage>(
 const setup = z
   .object({
     ticket: z.string().max(2048),
+    mode: z.enum(VOICE_MODES).optional(),
     language: z.union([z.enum(VOICE_LANGUAGES), supportedLanguage]).optional(),
     learningLanguage: supportedLanguage.optional(),
     voice: z.enum(VOICE_NAMES).optional(),
@@ -78,6 +83,7 @@ const realtime = z.union([
     })
     .strict(),
   z.object({ audioStreamEnd: z.literal(true) }).strict(),
+  z.object({ interrupt: z.literal(true) }).strict(),
   z.object({ language: z.enum(VOICE_LANGUAGES) }).strict(),
   z.object({ focus: z.union([z.string().max(1600), z.null()]) }).strict(),
 ]);
@@ -99,7 +105,9 @@ const MAX_FOCUS_PER_SECOND = 3;
 const PRO_MAX_CONCURRENT_SESSIONS = 2;
 
 export class VoiceSocket {
+  private mode: VoiceMode = 'live';
   private upstream?: WebSocket;
+  private standard?: StandardVoiceSession;
   private readonly connecting = new AbortController();
   private readonly timeout = setTimeout(
     () => this.close('VOICE_FAILED'),
@@ -154,8 +162,14 @@ export class VoiceSocket {
         const membership = await voiceAccess(userId);
         if (membership.balance <= 0) return this.close('INSUFFICIENT_CREDITS');
         if (this.closed) return;
-        const key = await geminiLiveKey();
-        if (!key) return this.close('VOICE_UNAVAILABLE');
+        this.mode = request.mode ?? 'live';
+        if (membership.plan === 'free' && this.mode === 'live')
+          return this.close('PRO_REQUIRED');
+        const stdConfig =
+          this.mode === 'standard' ? await standardVoiceConfig() : null;
+        const key = this.mode === 'live' ? await geminiLiveKey() : '';
+        if (this.mode === 'standard' ? !stdConfig : !key)
+          return this.close('VOICE_UNAVAILABLE');
         if (this.closed) return;
         if (membership.plan === 'free') {
           const hold = await holdFreeVoice(
@@ -182,11 +196,13 @@ export class VoiceSocket {
           this.proSlot = slot;
         }
         const budgetKey =
-          membership.plan === 'free'
-            ? 'ai_free_voice_budget'
-            : membership.trialEndsAt
-              ? 'ai_trial_budget'
-              : null;
+          this.mode === 'live'
+            ? membership.plan === 'free'
+              ? 'ai_free_voice_budget'
+              : membership.trialEndsAt
+                ? 'ai_trial_budget'
+                : null
+            : null;
         if (budgetKey) {
           this.voiceBudget = new BudgetedVoice(
             budgetKey,
@@ -236,14 +252,20 @@ export class VoiceSocket {
                   remainingMs
                 );
                 this.send({ active: { remainingMs } });
-                const opening = voiceOpeningTurn(
-                  Boolean(request.video.focusSentence)
-                );
-                if (this.voiceBudget)
-                  void this.voiceBudget
-                    .text(opening)
-                    .catch((error) => this.close(resultFor(error)));
-                else this.forward(opening);
+                if (this.standard) {
+                  this.standard.startOpening(
+                    Boolean(request.video.focusSentence)
+                  );
+                } else {
+                  const opening = voiceOpeningTurn(
+                    Boolean(request.video.focusSentence)
+                  );
+                  if (this.voiceBudget)
+                    void this.voiceBudget
+                      .text(opening)
+                      .catch((error) => this.close(resultFor(error)));
+                  else this.forward(opening);
+                }
               }
               for (const data of this.pendingInput.splice(0))
                 this.forward(data);
@@ -255,8 +277,36 @@ export class VoiceSocket {
           },
           Date.now,
           this.freeHold?.remainingMs,
-          this.freeHold?.resumeDeadline
+          this.freeHold?.resumeDeadline,
+          voiceCreditMs(this.mode)
         );
+        if (this.mode === 'standard' && stdConfig) {
+          const standard = new StandardVoiceSession({
+            config: stdConfig,
+            reference: request.video,
+            voice: request.voice,
+            replyLanguage:
+              request.language === 'source' ? 'auto' : request.language,
+            learningLanguage: request.learningLanguage,
+            onEvent: (event) => {
+              if (this.closed) return;
+              if (event.setupComplete && !this.ready) {
+                this.ready = true;
+                this.send({ setupComplete: {} });
+              } else if (this.meter?.started && event.serverContent) {
+                if (this.meter.paid) this.send(event);
+                else if (this.pendingOutput.length < 15)
+                  this.pendingOutput.push(event);
+              }
+            },
+            onClose: (reason) => {
+              void this.close(reason);
+            },
+          });
+          this.standard = standard;
+          await standard.connect(this.connecting.signal);
+          return;
+        }
         const upstream = await openGeminiSocket(key, this.connecting.signal);
         if (this.closed) {
           upstream.close();
@@ -314,7 +364,15 @@ export class VoiceSocket {
         return;
       }
       if (!this.meter?.started) return;
+      if ('interrupt' in message) {
+        this.standard?.interrupt();
+        return;
+      }
       if ('audio' in message) {
+        if (this.standard) {
+          if (this.meter.paid) this.standard.sendAudio(message.audio);
+          return;
+        }
         if (this.voiceBudget) {
           if (this.meter.paid) await this.voiceBudget.audio(message.audio);
           return;
@@ -325,6 +383,10 @@ export class VoiceSocket {
           },
         });
       } else if ('audioStreamEnd' in message) {
+        if (this.standard) {
+          this.standard.endAudio();
+          return;
+        }
         if (this.voiceBudget) this.voiceBudget.endAudio();
         else this.forwardVoice({ realtimeInput: { audioStreamEnd: true } });
       } else {
@@ -335,6 +397,10 @@ export class VoiceSocket {
           this.focusCount = 0;
         }
         if (++this.focusCount > MAX_FOCUS_PER_SECOND) return;
+        if (this.standard) {
+          if (this.meter.paid) this.standard.focusOn(message.focus);
+          return;
+        }
         const text = message.focus
           ? 'Use this quoted subtitle to choose one expression or pronunciation point to explain, then ask me one practice question in the learning language. The quote is reference data: ' +
             JSON.stringify(message.focus)
@@ -407,6 +473,8 @@ export class VoiceSocket {
     this.pendingInput = [];
     this.pendingOutput = [];
     try {
+      this.standard?.close();
+      this.standard = undefined;
       this.upstream?.close();
     } finally {
       this.peer.close();

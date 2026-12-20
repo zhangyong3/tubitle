@@ -3,8 +3,9 @@ import { sendMessage } from "./shared/messaging";
 import { TUBITLE_SITE_URL } from "./shared/learning-sync";
 import { DEFAULT_SETTINGS, getSettings } from "./shared/settings";
 import { getVoicePreferences } from "./shared/voice-preferences";
+import { SpeechGate } from "./shared/speech-vad";
 import { VoiceRecording } from "./voice-recording";
-import type { VoiceEnd, VoiceReference, VoiceTicket } from "../../web/src/lib/voice-protocol";
+import type { VoiceEnd, VoiceMode, VoiceReference, VoiceTicket } from "../../web/src/lib/voice-protocol";
 
 const BUILT_IN_MICROPHONE = /built[ -]?in|integrated|internal|macbook|内[置建]|內[置建]|内蔵|내장|intégré|integrad[oa]|integriert|встроен/i;
 
@@ -44,6 +45,8 @@ export class GeminiLiveSession {
   private captureTimer?: ReturnType<typeof setTimeout>;
   private closed = false;
   private finishing = false;
+  private mode: VoiceMode = "standard";
+  private pushToTalkMode = false;
   private recordOnConnect = false;
   private recording?: VoiceRecording;
   private ready = false;
@@ -53,6 +56,7 @@ export class GeminiLiveSession {
   private muted = false;
   private speechFrames = 0;
   private quietFrames = 0;
+  private readonly speechGate = new SpeechGate();
   private sentAudio = false;
   private level = -1;
   private discardAudio = false;
@@ -62,6 +66,14 @@ export class GeminiLiveSession {
   private transcriptOpen = { user: false, assistant: false };
 
   constructor(private readonly events: SessionEvents) {}
+
+  get voiceMode(): VoiceMode {
+    return this.mode;
+  }
+
+  get pushToTalk(): boolean {
+    return this.pushToTalkMode;
+  }
 
   async connect(video: VoiceReference, sessionId?: string): Promise<void> {
     try {
@@ -78,6 +90,8 @@ export class GeminiLiveSession {
         getVoicePreferences(),
         getSettings().catch(() => DEFAULT_SETTINGS)
       ]);
+      this.mode = preferences.mode;
+      this.pushToTalkMode = preferences.pushToTalk;
       this.recordOnConnect = preferences.record;
       if (this.closed) return;
       const stream = await this.openPreferredMicrophone(preferences.microphone);
@@ -122,6 +136,7 @@ export class GeminiLiveSession {
       socket.binaryType = "arraybuffer";
       socket.onopen = () => this.send({
         ticket,
+        mode: this.mode,
         video,
         learningLanguage,
         ...(preferences.language !== "auto" ? { language: preferences.language } : {}),
@@ -182,6 +197,7 @@ export class GeminiLiveSession {
   }
 
   finishSpeech(): void {
+    this.speechGate.reset();
     if (!this.capturing || !this.sentAudio || this.closed) return;
     this.sentAudio = false;
     this.speechFrames = 0;
@@ -197,6 +213,7 @@ export class GeminiLiveSession {
   interrupt(): void {
     this.discardAudio = this.responseActive;
     this.stopPlayback();
+    if (this.mode === "standard") this.send({ interrupt: true });
     if (this.finishing) this.finishFromModel();
   }
 
@@ -321,6 +338,28 @@ export class GeminiLiveSession {
   private sendAudio(data: ArrayBuffer): void {
     if (!this.capturing || this.muted || !data.byteLength) return;
     clearTimeout(this.captureTimer);
+
+    // Standard mode (hands-free): use adaptive speech-gated VAD so silence and
+    // ambient noise are not streamed to ASR, and learners get a 1.4 s thinking pause.
+    if (this.mode === "standard" && !this.pushToTalkMode) {
+      const assistantSpeaking = this.playback.size > 0 || this.responseActive;
+      const result = this.speechGate.process(data, assistantSpeaking);
+      this.setInputLevel(result.level);
+      if (result.speechStarted && assistantSpeaking) {
+        this.interrupt();
+      }
+      if (this.socket?.readyState !== WebSocket.OPEN) return;
+      for (const frame of result.framesToSend) {
+        if (this.socket.bufferedAmount > 128_000) break;
+        this.send({ audio: btoa(String.fromCharCode(...new Uint8Array(frame))) });
+        this.sentAudio = true;
+      }
+      if (result.speechEnded) {
+        this.finishSpeech();
+      }
+      return;
+    }
+
     const samples = new Int16Array(data);
     let energy = 0;
     for (const sample of samples) energy += sample * sample;
@@ -330,6 +369,7 @@ export class GeminiLiveSession {
     if (this.socket?.readyState !== WebSocket.OPEN || this.socket.bufferedAmount > 128_000) return;
     this.send({ audio: btoa(String.fromCharCode(...new Uint8Array(data))) });
     this.sentAudio = true;
+    if (this.pushToTalkMode) return;
     if (audible) {
       this.speechFrames = Math.min(3, this.speechFrames + 1);
       this.quietFrames = 0;
@@ -353,7 +393,7 @@ export class GeminiLiveSession {
     if (message.active && !this.capturing) {
       clearTimeout(this.timer);
       this.capturing = true;
-      this.setMuted(false);
+      this.setMuted(this.pushToTalkMode);
       if (this.recordOnConnect) this.startRecording();
       this.events.active(message.active.remainingMs, this.owner);
     }
@@ -375,7 +415,7 @@ export class GeminiLiveSession {
     if (message.ended) {
       const reasons: Record<Exclude<VoiceEnd, "USER_REQUESTED_END">, string> = {
         LOGIN_REQUIRED: "请先登录 Tubitle 后使用语聊",
-        PRO_REQUIRED: "AI 语聊仅限 Pro 会员",
+        PRO_REQUIRED: "实时语音模式仅限 Pro 会员",
         INSUFFICIENT_CREDITS: "积分不足，语聊已停止",
         VOICE_DAILY_LIMIT: "今天的免费语聊已用完，请明天再试",
         VOICE_BUDGET_EXHAUSTED: "今日语聊体验额度已用完，请稍后再试",

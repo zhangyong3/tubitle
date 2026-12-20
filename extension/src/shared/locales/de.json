@@ -490,5 +490,21 @@
   "选择音色后可免费试听 Google Chirp 3 HD 的同名英文样音。": "Wähle eine Stimme, um eine kostenlose englische Hörprobe derselben Stimme aus Google Chirp 3 HD abzuspielen.",
   "无法播放样音，请重试。": "Die Hörprobe konnte nicht abgespielt werden. Versuche es erneut.",
   "录制语聊": "Chats aufnehmen",
-  "开启后，录音和文字会在挂断时自动保存到本机。设置从下一次语聊起生效。": "Bei Aktivierung werden Audio und Text nach dem Anruf auf diesem Gerät gespeichert. Die Einstellungen gelten ab dem nächsten Chat."
+  "开启后，录音和文字会在挂断时自动保存到本机。设置从下一次语聊起生效。": "Bei Aktivierung werden Audio und Text nach dem Anruf auf diesem Gerät gespeichert. Die Einstellungen gelten ab dem nächsten Chat.",
+  "语聊模式": "Sprachmodus",
+  "标准模式（{0} 积分/分钟）": "Standard ({0} Credits/Min.)",
+  "实时拟真模式 · Gemini Live（{0} 积分/分钟）": "Live · Gemini Live ({0} Credits/Min.)",
+  "标准模式采用流式识别 + DeepSeek + 多语种语音合成，消耗积分更低，适合日常高频造句与表达练习。": "Der Standardmodus nutzt Streaming-ASR + DeepSeek + mehrsprachige Sprachausgabe bei geringem Credit-Verbrauch, ideal zum täglichen Üben.",
+  "实时拟真模式直接理解原声，支持发音与重音纠错及极速打断，消耗积分较高。": "Der Live-Modus versteht direkt Ihre Stimme für Aussprache- und Betonungsfeedback bei höherem Credit-Verbrauch.",
+  "按住空格说话": "Leertaste zum Sprechen halten",
+  "开启后，语聊中按住空格键说话、松开自动发送，避免思考停顿被提前打断。": "Wenn aktiviert, Leertaste zum Sprechen gedrückt halten und zum Senden loslassen.",
+  "标准语音": "Standard",
+  "实时语音": "Live",
+  "启用实时语音模式前弹窗提示价格": "Vor Aktivierung des Live-Modus Preis bestätigen",
+  "关闭后，切换至实时语音模式时不再弹出积分费率确认提示。": "Wenn deaktiviert, wird beim Wechsel in den Live-Modus kein Credit-Hinweis angezeigt.",
+  "启用实时语音模式": "Live-Sprachmodus aktivieren",
+  "实时语音模式（Gemini Live）仅限 Pro 会员使用，消耗 {0} 积分/分钟（标准语音模式仅需 {1} 积分/分钟）。": "Der Live-Modus (Gemini Live) ist nur für Pro-Mitglieder und kostet {0} Credits/Min. (Standardmodus: {1} Credits/Min.).",
+  "下次不再提示（可在设置中重新开启）": "Nicht erneut fragen (in den Einstellungen wieder aktivierbar)",
+  "继续启用": "Aktivieren",
+  "实时语音模式仅限 Pro 会员": "Der Live-Sprachmodus ist nur für Pro-Mitglieder"
 }

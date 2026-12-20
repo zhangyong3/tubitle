@@ -1,8 +1,8 @@
 {
   "extensionName": {
-    "message": "Tubitle - 언어 학습자를 위한 YouTube 이중 자막 번역 도구"
+    "message": "Tubitle - 유튜브 AI 영어 회화 튜터 · 이중 자막 학습"
   },
   "extensionDescription": {
-    "message": "YouTube · AI 실시간 이중 자막 번역 · 어려운 문장 분석 · 학습 기록 · 다시 보기와 복습"
+    "message": "유튜브를 AI 영어 과외로: 영상 맥락 기반 AI 음성 회화 연습, AI 문장 분석, 이중 자막, 맞춤형 복습 팟캐스트 지원."
   }
 }

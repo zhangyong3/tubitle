@@ -197,9 +197,11 @@ function MembershipPage() {
                       ? m['tubitle.pricing.pro2']()
                       : m['tubitle.pricing.free2']()}
                   </li>
-                  {member.plan === 'free' && (
-                    <li>{m['tubitle.membership.voice_free']()}</li>
-                  )}
+                  <li>
+                    {member.plan === 'pro'
+                      ? m['tubitle.membership.voice_pro']()
+                      : m['tubitle.membership.voice_free']()}
+                  </li>
                   <li>{m['tubitle.pricing.pro3']()}</li>
                   <li>{m['tubitle.pricing.ankiExport']()}</li>
                   <li>
@@ -288,9 +290,7 @@ function MembershipPage() {
                       })}
                     </li>
                     <li>{m['tubitle.pricing.pro2']()}</li>
-                    {member.plan === 'free' && (
-                      <li>{m['tubitle.membership.voice_free']()}</li>
-                    )}
+                    <li>{m['tubitle.membership.voice_pro']()}</li>
                     <li>{m['tubitle.pricing.pro3']()}</li>
                     <li>{m['tubitle.pricing.ankiExport']()}</li>
                     <li>{m['tubitle.pricing.proPodcast']()}</li>

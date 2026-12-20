@@ -2,9 +2,19 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { getUiLanguage, t } from "./shared/i18n";
 import { LANGUAGES, languageName } from "./shared/languages";
 import {
-  DEFAULT_VOICE_PREFERENCES, getVoicePreferences, normalizeVoiceReplyLanguage, VOICE_PREFERENCE_KEYS, type VoicePreferences
+  DEFAULT_VOICE_PREFERENCES,
+  getVoicePreferences,
+  normalizeVoiceMode,
+  normalizeVoiceReplyLanguage,
+  VOICE_PREFERENCE_KEYS,
+  type VoicePreferences
 } from "./shared/voice-preferences";
-import { VOICE_NAMES, type VoiceName } from "../../web/src/lib/voice-protocol";
+import {
+  STANDARD_VOICE_CREDITS_PER_MINUTE,
+  VOICE_CREDITS_PER_MINUTE,
+  VOICE_NAMES,
+  type VoiceName
+} from "../../web/src/lib/voice-protocol";
 
 interface MicrophoneTest {
   audio: AudioContext;
@@ -161,6 +171,25 @@ export function VoiceSettings({ active }: { active: boolean }) {
   return <section className="card">
     <h2>{t("AI 语聊")}</h2>
     <div className="field">
+      <label htmlFor="voice-mode">{t("语聊模式")}</label>
+      <select id="voice-mode" value={preferences.mode} disabled={!loaded} onChange={(event) =>
+        void save("mode", normalizeVoiceMode(event.target.value))}>
+        <option value="standard">{t("标准模式（{0} 积分/分钟）", STANDARD_VOICE_CREDITS_PER_MINUTE)}</option>
+        <option value="live">{t("实时拟真模式 · Gemini Live（{0} 积分/分钟）", VOICE_CREDITS_PER_MINUTE)}</option>
+      </select>
+      <p className="hint">
+        {preferences.mode === "standard"
+          ? t("标准模式采用流式识别 + DeepSeek + 多语种语音合成，消耗积分更低，适合日常高频造句与表达练习。")
+          : t("实时拟真模式直接理解原声，支持发音与重音纠错及极速打断，消耗积分较高。")}
+      </p>
+    </div>
+    <label>
+      <input type="checkbox" checked={preferences.confirmLiveMode} disabled={!loaded} onChange={(event) =>
+        void save("confirmLiveMode", event.target.checked)} />
+      {t("启用实时语音模式前弹窗提示价格")}
+    </label>
+    <p className="hint">{t("关闭后，切换至实时语音模式时不再弹出积分费率确认提示。")}</p>
+    <div className="field">
       <label htmlFor="voice-microphone">{t("麦克风输入")}</label>
       <select id="voice-microphone" value={preferences.microphone} disabled={!loaded} onChange={(event) => {
         stopTest();
@@ -206,6 +235,12 @@ export function VoiceSettings({ active }: { active: boolean }) {
         {LANGUAGES.map(([code]) => <option key={code} value={code}>{languageName(code, getUiLanguage())}</option>)}
       </select>
     </div>
+    <label>
+      <input type="checkbox" checked={preferences.pushToTalk} disabled={!loaded} onChange={(event) =>
+        void save("pushToTalk", event.target.checked)} />
+      {t("按住空格说话")}
+    </label>
+    <p className="hint">{t("开启后，语聊中按住空格键说话、松开自动发送，避免思考停顿被提前打断。")}</p>
     <label>
       <input type="checkbox" checked={preferences.record} disabled={!loaded} onChange={(event) =>
         void save("record", event.target.checked)} />

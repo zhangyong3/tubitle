@@ -31,14 +31,20 @@ export function FAQ({ billingOnly = false }: { billingOnly?: boolean }) {
       dailyAnalysis: ANALYSIS_DAILY_LIMITS.free,
     }),
   };
+  const voiceQuestion = {
+    q: m['tubitle.faq.voice.q'](),
+    a: m['tubitle.faq.voice.a'](),
+  };
   const items = billingOnly
     ? [
         creditQuestion,
+        voiceQuestion,
         {
           q: m['tubitle.faq.analysisBudget.q']({
             credits: format.format(MONTHLY_MEMBERSHIP_CREDITS.pro),
           }),
           a: m['tubitle.faq.analysisBudget.a']({
+            credits: format.format(MONTHLY_MEMBERSHIP_CREDITS.pro),
             sentences: format.format(sentencesPerCycle),
             atTen: format.format(Math.floor(sentencesPerCycle / 10)),
             atThirty: format.format(Math.floor(sentencesPerCycle / 30)),
@@ -55,6 +61,7 @@ export function FAQ({ billingOnly = false }: { billingOnly?: boolean }) {
       ]
     : [
         { q: m['tubitle.faq.4.q'](), a: m['tubitle.faq.4.a']() },
+        voiceQuestion,
         { q: m['tubitle.faq.5.q'](), a: m['tubitle.faq.5.a']() },
         { q: m['tubitle.faq.9.q'](), a: m['tubitle.faq.9.a']() },
         { q: m['tubitle.faq.1.q'](), a: m['tubitle.faq.1.a']() },
