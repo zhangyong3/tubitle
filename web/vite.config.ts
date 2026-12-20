@@ -59,7 +59,12 @@ export default defineConfig({
     // Cloud sandboxes (ShipAny Code / e2b) proxy the dev server through a
     // per-sandbox subdomain; without this Vite's host check blocks the
     // preview with "Blocked request. This host is not allowed."
-    allowedHosts: ['.e2b.app'],
+    allowedHosts: [
+      '.e2b.app',
+      '.trycloudflare.com',
+      '.ngrok-free.app',
+      '.ngrok.io',
+    ],
   },
   resolve: {
     tsconfigPaths: true,

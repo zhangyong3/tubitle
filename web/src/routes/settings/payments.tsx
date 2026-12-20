@@ -172,8 +172,8 @@ function PaymentsPage() {
     {
       header: m['settings.payments.date'](),
       cell: (o) => (
-        <span className="text-muted-foreground text-sm">
-          {new Date(o.paidAt || o.createdAt).toLocaleDateString(getLocale())}
+        <span className="text-muted-foreground text-sm whitespace-nowrap">
+          {new Date(o.paidAt || o.createdAt).toLocaleString(getLocale())}
         </span>
       ),
     },

@@ -139,7 +139,7 @@ function PaymentsPage() {
         pageSize: String(PAGE_SIZE),
       });
       if (tab === 'subscription') params.set('paymentType', 'subscription');
-      if (tab === 'one_time') params.set('paymentType', 'one_time');
+      if (tab === 'one_time') params.set('paymentType', 'one-time');
       if (statusFilter !== 'all') params.set('status', statusFilter);
       if (debouncedSearch) params.set('search', debouncedSearch);
       return apiGet<PageResult<Order>>(`/api/admin/orders?${params}`);
