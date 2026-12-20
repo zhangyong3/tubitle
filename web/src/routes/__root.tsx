@@ -157,7 +157,7 @@ function RootComponent() {
         disableTransitionOnChange
       >
         <Outlet />
-        <SandboxPreviewBridge />
+        {import.meta.env.DEV && <SandboxPreviewBridge />}
         {/* Appearance on: toasts follow the theme (globals.css). */}
         <Toaster
           position="top-center"

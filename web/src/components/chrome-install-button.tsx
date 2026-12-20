@@ -18,7 +18,8 @@ export function ChromeInstallButton({
   const { data: installed = false } = useQuery({
     queryKey: ['tubitle-extension-installed'],
     queryFn: checkInstalled,
-    refetchInterval: 10000,
+    refetchInterval: ({ state }) =>
+      state.data || state.status === 'error' ? false : 10000,
     refetchOnWindowFocus: 'always',
   });
   const href = utm

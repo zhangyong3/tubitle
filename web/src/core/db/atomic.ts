@@ -35,6 +35,12 @@ export interface AtomicGuard {
   where: SQL | undefined;
   /** Must be true for every row `where` selects. */
   require: SQL;
+  /**
+   * When true, the guard also fails if `where` matches 0 rows.
+   * Defaults to false because some guards intentionally assert absence
+   * (e.g. `require: sql\`1 = 0\``).
+   */
+  requireRow?: boolean;
   message: string;
 }
 
@@ -84,7 +90,10 @@ export async function atomic(build: (q: any) => AtomicStep[]): Promise<void> {
             .from(step.table)
             .where(step.where)
             .for('update');
-          if (rows.some((r) => Number(r.ok) !== 1))
+          if (
+            (step.requireRow && rows.length === 0) ||
+            rows.some((r) => Number(r.ok) !== 1)
+          )
             throw new AtomicGuardError(step.message);
         } else {
           await step;
@@ -102,26 +111,42 @@ export async function atomic(build: (q: any) => AtomicStep[]): Promise<void> {
     false | null | undefined
   >[];
   const guards = steps.filter(isGuard);
-  const statements = steps.map((step) => {
-    if (!isGuard(step)) return step;
+  const statements = steps.flatMap((step) => {
+    if (!isGuard(step)) return [step];
     const column = step.table[step.column];
-    return q
+    const updateStep = q
       .update(step.table)
       .set({
         [step.column]: sql`case when ${step.require} then ${column} else null end`,
       })
       .where(step.where);
+    if (!step.requireRow) return [updateStep];
+    const existsSubquery = step.where
+      ? sql`select 1 from ${step.table} where ${step.where}`
+      : sql`select 1 from ${step.table}`;
+    // Trigger an atomic SQLite error inside the batch when 0 rows match so all
+    // preceding statements roll back instead of committing on an empty UPDATE.
+    const requireRowStep = q
+      .select({
+        ok: sql`case when exists (${existsSubquery}) then 1 else json('[') end`,
+      })
+      .from(sql`(select 1)`);
+    return [requireRowStep, updateStep];
   });
   if (!statements.length) return;
   try {
     await q.batch(statements);
   } catch (error) {
     const text = errorText(error);
-    const failed = guards.find((g) =>
-      text.includes(
-        `NOT NULL constraint failed: ${tableName(g.table)}.${g.table[g.column].name}`
-      )
-    );
+    const failed =
+      guards.find((g) =>
+        text.includes(
+          `NOT NULL constraint failed: ${tableName(g.table)}.${g.table[g.column].name}`
+        )
+      ) ??
+      (text.includes('malformed JSON')
+        ? guards.find((g) => g.requireRow)
+        : undefined);
     if (failed) throw new AtomicGuardError(failed.message);
     throw error;
   }

@@ -6,8 +6,8 @@ const maxOutputTokens = 512;
 export const budgetVoiceSetup = {
   realtimeInputConfig: { automaticActivityDetection: { disabled: true } },
   contextWindowCompression: {
-    triggerTokens: 12_000,
-    slidingWindow: { targetTokens: 8_000 },
+    triggerTokens: 6_000,
+    slidingWindow: { targetTokens: 3_000 },
   },
 };
 

@@ -4,6 +4,7 @@ import { and, eq, gt, isNull, sql } from 'drizzle-orm';
 import { db } from '@/core/db';
 import { atomic, AtomicGuardError, guard } from '@/core/db/atomic';
 import {
+  aiProTrial,
   betaRedemption,
   credit,
   inviteCode,
@@ -294,7 +295,8 @@ export async function redeemBetaCode(userId: string, code: string) {
         table: user,
         column: 'name',
         where: eq(user.id, account.id),
-        require: sql`not exists (select 1 from ${subscription} where ${activeProSubscriptionConditions(account.id, now)})`,
+        require: sql`not exists (select 1 from ${subscription} where ${activeProSubscriptionConditions(account.id, now)})
+          and not exists (select 1 from ${aiProTrial} where ${eq(aiProTrial.userId, account.id)})`,
         message: 'BETA_ACTIVE_PRO',
       }),
       guard({

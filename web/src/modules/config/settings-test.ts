@@ -102,6 +102,69 @@ function configuredSuccessUrl(group: string, configs: Record<string, string>) {
   return `${configs.app_url || envConfigs.app_url || 'http://localhost:3000'}/admin/settings?test=${group}`;
 }
 
+function isPrivateOrLocalHostname(rawHost: string): {
+  blocked: boolean;
+  isLocalhost: boolean;
+} {
+  const host = rawHost.toLowerCase().replace(/^\[|\]$/g, '');
+  const isLocalhost =
+    host === 'localhost' ||
+    host.endsWith('.localhost') ||
+    host === '::1' ||
+    /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(host);
+  if (isLocalhost) return { blocked: true, isLocalhost: true };
+  if (host === '0.0.0.0' || host === '::') {
+    return { blocked: true, isLocalhost: false };
+  }
+
+  const ipv4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
+  if (ipv4) {
+    const a = Number(ipv4[1]);
+    const b = Number(ipv4[2]);
+    if (
+      a === 10 ||
+      a === 127 ||
+      (a === 172 && b >= 16 && b <= 31) ||
+      (a === 192 && b === 168) ||
+      (a === 169 && b === 254) ||
+      a === 0
+    ) {
+      return { blocked: true, isLocalhost: false };
+    }
+  }
+
+  if (
+    /^(fc|fd)[0-9a-f]{2}:/i.test(host) ||
+    /^fe[89ab][0-9a-f]:/i.test(host) ||
+    host.startsWith('::ffff:')
+  ) {
+    return { blocked: true, isLocalhost: false };
+  }
+
+  return { blocked: false, isLocalhost: false };
+}
+
+function assertSafeCustomEndpoint(rawUrl: string, label: string): string {
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl.trim());
+  } catch {
+    throw new Error(`Invalid ${label} URL`);
+  }
+  const allowLocalhost = process.env.NODE_ENV !== 'production';
+  const { blocked, isLocalhost } = isPrivateOrLocalHostname(parsed.hostname);
+
+  if (parsed.protocol !== 'https:') {
+    if (!(allowLocalhost && isLocalhost && parsed.protocol === 'http:')) {
+      throw new Error(`${label} must use HTTPS`);
+    }
+  }
+  if (blocked && !(allowLocalhost && isLocalhost)) {
+    throw new Error(`${label} cannot point to a private or local address`);
+  }
+  return parsed.toString().replace(/\/+$/, '');
+}
+
 // --- Resend ---------------------------------------------------------------
 
 async function testResend(
@@ -346,6 +409,10 @@ async function testR2(
   ]);
   if (missing) return { success: false, message: missing };
 
+  const endpoint = configs.r2_endpoint?.trim()
+    ? assertSafeCustomEndpoint(configs.r2_endpoint, 'R2 endpoint')
+    : undefined;
+
   const provider = new R2Provider({
     accountId: configs.r2_account_id || '',
     accessKeyId: configs.r2_access_key,
@@ -353,7 +420,7 @@ async function testR2(
     bucket: configs.r2_bucket_name,
     uploadPath: configs.r2_upload_path,
     region: 'auto',
-    endpoint: configs.r2_endpoint || undefined,
+    endpoint,
     publicDomain: configs.r2_domain || undefined,
   });
 
@@ -389,6 +456,9 @@ async function testOpenAI(
   inputs: Record<string, string>,
   configs: Record<string, string>
 ): Promise<TestResult> {
+  if (configs.openai_base_url?.trim()) {
+    assertSafeCustomEndpoint(configs.openai_base_url, 'OpenAI base URL');
+  }
   const model = inputs.model?.trim() || configs.openai_model;
   const { text, streamFailure } = await generateAnalysis(inputs.prompt, 'zh', { ...configs, openai_model: model });
   return {
@@ -409,11 +479,13 @@ async function testAnthropic(
   const missing = need(configs, ['anthropic_api_key']);
   if (missing) return { success: false, message: missing };
 
-  const baseUrl = (
-    configs.anthropic_base_url || 'https://api.anthropic.com'
-  ).replace(/\/+$/, '');
+  const baseUrl = configs.anthropic_base_url?.trim()
+    ? assertSafeCustomEndpoint(configs.anthropic_base_url, 'Anthropic base URL')
+    : 'https://api.anthropic.com';
   const resp = await fetch(`${baseUrl}/v1/messages`, {
     method: 'POST',
+    redirect: 'manual',
+    signal: AbortSignal.timeout(10_000),
     headers: {
       'Content-Type': 'application/json',
       'x-api-key': configs.anthropic_api_key,

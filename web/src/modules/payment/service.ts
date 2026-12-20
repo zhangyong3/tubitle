@@ -74,6 +74,8 @@ async function getPaymentManager(): Promise<PaymentManager> {
   // Rebuild manager if provider configs changed
   const hash = JSON.stringify([
     c('stripe_secret_key') || c('stripe_api_key'),
+    c('stripe_signing_secret'),
+    c('stripe_webhook_secret'),
     ...[
       'waffo_enabled',
       'waffo_environment',
@@ -85,8 +87,14 @@ async function getPaymentManager(): Promise<PaymentManager> {
     ].map(c),
     c('creem_enabled'),
     c('creem_api_key'),
+    c('creem_signing_secret'),
+    c('creem_environment'),
     c('alipay_app_id'),
+    c('alipay_public_key'),
+    c('alipay_private_key'),
     c('wechat_mch_id'),
+    c('wechat_platform_cert'),
+    c('wechat_api_v3_key'),
     c('default_payment_provider'),
   ]);
   if (manager && hash === managerConfigHash) return manager;
@@ -369,11 +377,17 @@ async function handleCheckoutSuccess(session: any, provider: string) {
     '';
   if (!sessionId) return;
 
-  // Find order by session ID
+  // Find order by session ID (scoped by paymentProvider when provided)
   const [existingOrder] = await db()
     .select()
     .from(order)
-    .where(and(eq(order.paymentSessionId, sessionId), isNull(order.deletedAt)))
+    .where(
+      and(
+        eq(order.paymentSessionId, sessionId),
+        provider ? eq(order.paymentProvider, provider) : undefined,
+        isNull(order.deletedAt)
+      )
+    )
     .limit(1);
 
   if (!existingOrder) return;

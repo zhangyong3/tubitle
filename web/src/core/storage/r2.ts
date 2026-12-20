@@ -45,10 +45,14 @@ export class R2Provider implements StorageProvider {
   }
 
   private getEndpoint() {
-    return (
-      this.configs.endpoint ||
-      `https://${this.configs.accountId}.r2.cloudflarestorage.com`
-    );
+    if (this.configs.endpoint) {
+      return this.configs.endpoint;
+    }
+    const accountId = this.configs.accountId?.trim() || '';
+    if (!/^[a-f0-9]{32}$/i.test(accountId)) {
+      throw new Error('Invalid R2 account ID');
+    }
+    return `https://${accountId}.r2.cloudflarestorage.com`;
   }
 
   getPublicUrl = (options: { key: string; bucket?: string }) => {
@@ -77,6 +81,8 @@ export class R2Provider implements StorageProvider {
       const response = await client.fetch(
         new Request(url, {
           method: 'HEAD',
+          redirect: 'manual',
+          signal: AbortSignal.timeout(15_000),
         })
       );
 
@@ -129,6 +135,8 @@ export class R2Provider implements StorageProvider {
         method: 'PUT',
         headers,
         body: bodyArray as any,
+        redirect: 'manual',
+        signal: AbortSignal.timeout(15_000),
       });
 
       const response = await client.fetch(request);
@@ -167,7 +175,10 @@ export class R2Provider implements StorageProvider {
     options: StorageDownloadUploadOptions
   ): Promise<StorageUploadResult> {
     try {
-      const response = await fetch(options.url);
+      const response = await fetch(options.url, {
+        redirect: 'manual',
+        signal: AbortSignal.timeout(15_000),
+      });
       if (!response.ok) {
         return {
           success: false,

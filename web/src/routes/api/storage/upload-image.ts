@@ -25,6 +25,66 @@ const extFromMime = (mimeType: string) => {
   return map[mimeType] || '';
 };
 
+function detectImageType(
+  bytes: Uint8Array
+): { ext: string; mime: string } | null {
+  if (bytes.length < 12) return null;
+  // PNG: 89 50 4E 47
+  if (
+    bytes[0] === 0x89 &&
+    bytes[1] === 0x50 &&
+    bytes[2] === 0x4e &&
+    bytes[3] === 0x47
+  ) {
+    return { ext: 'png', mime: 'image/png' };
+  }
+  // JPEG: FF D8 FF
+  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
+    return { ext: 'jpg', mime: 'image/jpeg' };
+  }
+  // GIF: 47 49 46 38 ("GIF8")
+  if (
+    bytes[0] === 0x47 &&
+    bytes[1] === 0x49 &&
+    bytes[2] === 0x46 &&
+    bytes[3] === 0x38
+  ) {
+    return { ext: 'gif', mime: 'image/gif' };
+  }
+  // WebP: "RIFF" .... "WEBP"
+  if (
+    bytes[0] === 0x52 &&
+    bytes[1] === 0x49 &&
+    bytes[2] === 0x46 &&
+    bytes[3] === 0x46 &&
+    bytes[8] === 0x57 &&
+    bytes[9] === 0x45 &&
+    bytes[10] === 0x42 &&
+    bytes[11] === 0x50
+  ) {
+    return { ext: 'webp', mime: 'image/webp' };
+  }
+  // ISO BMFF (AVIF / HEIC / HEIF): bytes 4..7 === "ftyp"
+  if (
+    bytes[4] === 0x66 &&
+    bytes[5] === 0x74 &&
+    bytes[6] === 0x79 &&
+    bytes[7] === 0x70
+  ) {
+    const brand = String.fromCharCode(bytes[8], bytes[9], bytes[10], bytes[11]);
+    if (brand === 'avif' || brand === 'avis') {
+      return { ext: 'avif', mime: 'image/avif' };
+    }
+    if (['heic', 'heix', 'hevc', 'hevx'].includes(brand)) {
+      return { ext: 'heic', mime: 'image/heic' };
+    }
+    if (['mif1', 'msf1', 'heif'].includes(brand)) {
+      return { ext: 'heif', mime: 'image/heif' };
+    }
+  }
+  return null;
+}
+
 // Cap for the no-storage local-disk fallback (dev). Configurable via INLINE_IMAGE_MAX_KB.
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 // Per request: bounds memory (formData() buffers the whole body) and storage use.
@@ -54,13 +114,47 @@ async function POST({ request }: { request: Request }) {
     });
     if (userLimited) return userLimited;
 
-    // Refuse oversized bodies before buffering them, when the size is declared.
-    const declared = Number(request.headers.get('content-length') || 0);
-    if (declared > MAX_REQUEST_BYTES + 64 * 1024) {
-      return respErr('Upload is larger than 20MB in total');
+    // Refuse oversized bodies before buffering them.
+    const maxBodyBytes = MAX_REQUEST_BYTES + 64 * 1024;
+    const contentLengthHeader = request.headers.get('content-length');
+    if (contentLengthHeader !== null) {
+      const declared = Number(contentLengthHeader);
+      if (!Number.isFinite(declared) || declared > maxBodyBytes) {
+        return respErr('Upload is larger than 20MB in total', { status: 413 });
+      }
     }
 
-    const formData = await request.formData();
+    let formData: FormData;
+    if (contentLengthHeader === null && request.body) {
+      const reader = request.body.getReader();
+      const chunks: Uint8Array[] = [];
+      let total = 0;
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        total += value.byteLength;
+        if (total > maxBodyBytes) {
+          await reader.cancel().catch(() => undefined);
+          return respErr('Upload is larger than 20MB in total', {
+            status: 413,
+          });
+        }
+        chunks.push(value);
+      }
+      const combined = new Uint8Array(total);
+      let offset = 0;
+      for (const chunk of chunks) {
+        combined.set(chunk, offset);
+        offset += chunk.byteLength;
+      }
+      formData = await new Response(combined, {
+        headers: {
+          'content-type': request.headers.get('content-type') || '',
+        },
+      }).formData();
+    } else {
+      formData = await request.formData();
+    }
     const files = formData.getAll('files') as File[];
     if (!files.length) return respErr('No files provided');
     if (files.length > MAX_FILES_PER_REQUEST) {
@@ -91,11 +185,23 @@ async function POST({ request }: { request: Request }) {
 
       const arrayBuffer = await file.arrayBuffer();
       const body = new Uint8Array(arrayBuffer);
+      if (body.byteLength > MAX_UPLOAD_BYTES) {
+        return respErr(`File ${file.name} is larger than 10MB`, {
+          status: 413,
+        });
+      }
+
+      const detected = detectImageType(body);
+      if (!detected) {
+        return respErr(`File ${file.name} is not a valid supported image`, {
+          status: 400,
+        });
+      }
 
       const digest = md5(body);
       // R2Provider prepends its own uploadPath (default `uploads`), so the object
       // key is the bare filename. The local fallback uses `public/uploads/<file>`.
-      const objectKey = `${digest}.${ext}`;
+      const objectKey = `${digest}.${detected.ext}`;
 
       // No storage configured → persist to public/uploads and return a short
       // local URL. Avoids inlining a giant base64 data URL into DB columns (some
@@ -143,7 +249,7 @@ async function POST({ request }: { request: Request }) {
       const result = await storage.uploadFile({
         body,
         key: objectKey,
-        contentType: file.type,
+        contentType: detected.mime,
         disposition: 'inline',
       });
 

@@ -1,7 +1,10 @@
 import { createFileRoute } from '@tanstack/react-router';
 
 import { getAuth, getAuthCookiePrefix } from '@/core/auth';
+import { getAllConfigs } from '@/modules/config/service';
 import { respData, respErr } from '@/lib/resp';
+
+const headers = { 'cache-control': 'private, no-store' };
 
 function parseCookies(header: string | null): Record<string, string> {
   const out: Record<string, string> = {};
@@ -25,10 +28,19 @@ function parseCookies(header: string | null): Record<string, string> {
  */
 async function GET({ request }: { request: Request }) {
   try {
+    const configs = await getAllConfigs();
+    const schemes = (configs.desktop_auth_schemes || '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (schemes.length === 0) {
+      return respErr('Desktop auth is not enabled', { status: 403, headers });
+    }
+
     const auth = getAuth();
     const session = await auth.api.getSession({ headers: request.headers });
     if (!session?.user) {
-      return respErr('Unauthorized');
+      return respErr('Unauthorized', { status: 401, headers });
     }
 
     const cookies = parseCookies(request.headers.get('cookie'));
@@ -39,12 +51,12 @@ async function GET({ request }: { request: Request }) {
     const token = cookies[cookieName];
 
     if (!token) {
-      return respErr('No session token found');
+      return respErr('No session token found', { status: 401, headers });
     }
 
-    return respData({ token, cookieName });
+    return respData({ token, cookieName }, { headers });
   } catch (error: any) {
-    return respErr(error.message || 'Internal error');
+    return respErr(error.message || 'Internal error', { status: 500, headers });
   }
 }
 

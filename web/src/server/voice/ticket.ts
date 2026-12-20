@@ -1,4 +1,4 @@
-import { createHmac, timingSafeEqual } from 'node:crypto';
+import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 
 import { AUTH_SECRET_PLACEHOLDER, envConfigs } from '@/config';
 
@@ -25,6 +25,7 @@ export function issueVoiceTicket(
 ): string {
   const body = Buffer.from(
     JSON.stringify({
+      jti: randomUUID(),
       userId,
       origin,
       sessionId,
@@ -39,7 +40,7 @@ export function verifyVoiceAdmission(
   origin: string,
   secret: string,
   now = Date.now()
-): { userId: string; sessionId?: string } | undefined {
+): { userId: string; jti: string; sessionId?: string } | undefined {
   if (!secret || ticket.length > 2048) return;
   const parts = ticket.split('.');
   if (parts.length !== 2) return;
@@ -51,6 +52,8 @@ export function verifyVoiceAdmission(
       return;
     const payload = JSON.parse(Buffer.from(body, 'base64url').toString());
     if (
+      typeof payload.jti !== 'string' ||
+      !/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/.test(payload.jti) ||
       typeof payload.userId !== 'string' ||
       !payload.userId ||
       payload.origin !== origin ||
@@ -63,7 +66,7 @@ export function verifyVoiceAdmission(
       /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/.test(payload.sessionId)
         ? payload.sessionId
         : undefined;
-    return { userId: payload.userId, sessionId };
+    return { userId: payload.userId, jti: payload.jti, sessionId };
   } catch {
     return;
   }

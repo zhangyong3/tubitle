@@ -76,7 +76,6 @@ export function LearningLibrary() {
     queryKey: ['learning', session?.user?.id, debounced, kind, status],
     enabled: !!session?.user,
     initialPageParam: 1,
-    refetchInterval: 15000,
     queryFn: ({ pageParam }) => apiGet<LearningList>(`/api/learning?${new URLSearchParams({ search: debounced, ...(kind ? { kind } : {}), ...(status ? { status } : {}), page: String(pageParam) })}`),
     getNextPageParam: (last, pages) => pages.reduce((count, page) => count + page.items.length, 0) < last.total ? pages.length + 1 : undefined,
   });

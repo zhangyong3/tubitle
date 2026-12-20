@@ -44,11 +44,18 @@ function buildKey(request: Request, opts: MinIntervalOptions): string {
 // Entries only matter for one interval; drop stale ones so a flood of
 // distinct IPs can't grow the map without bound.
 const MAX_ENTRIES = 10_000;
+const EVICT_COUNT = 2_000;
 const STALE_MS = 10 * 60 * 1000;
 function prune(store: Store, now: number) {
   if (store.size < MAX_ENTRIES) return;
   for (const [key, at] of store) if (now - at > STALE_MS) store.delete(key);
-  if (store.size >= MAX_ENTRIES) store.clear();
+  if (store.size >= MAX_ENTRIES) {
+    let removed = 0;
+    for (const key of store.keys()) {
+      store.delete(key);
+      if (++removed >= EVICT_COUNT) break;
+    }
+  }
 }
 
 export function enforceMinIntervalRateLimit(
@@ -88,6 +95,7 @@ export function enforceMinIntervalRateLimit(
     }
   }
   prune(store, now);
+  store.delete(key);
   store.set(key, next);
   return null;
 }

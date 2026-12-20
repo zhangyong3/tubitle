@@ -30,13 +30,35 @@ export function getDbConfigs(
   fresh = false,
   maxAge = CACHE_TTL
 ): Promise<ConfigMap> {
-  if (fresh) return loadDbConfigs(true, maxAge);
+  // Never share an in-flight DB promise across Cloudflare Workers requests
+  // (workerd forbids resolving I/O started by another request).
+  if (fresh || (globalThis as any).__CF_ENV__) {
+    return loadDbConfigs(fresh, maxAge);
+  }
   if (!loadingConfigs) {
     loadingConfigs = loadDbConfigs(false, maxAge).finally(() => {
       loadingConfigs = null;
     });
   }
   return loadingConfigs;
+}
+
+function isMissingConfigTableError(error: unknown): boolean {
+  let e: any = error;
+  for (let i = 0; e && i < 5; i++, e = e.cause) {
+    const msg = String(e?.message ?? e).toLowerCase();
+    const code = String(e?.code ?? '');
+    if (
+      code === '42P01' ||
+      code === 'ER_NO_SUCH_TABLE' ||
+      msg.includes('no such table') ||
+      msg.includes("doesn't exist") ||
+      msg.includes('does not exist')
+    ) {
+      return true;
+    }
+  }
+  return false;
 }
 
 async function loadDbConfigs(
@@ -86,8 +108,12 @@ async function loadDbConfigs(
     cacheTime = now;
     return result;
   } catch (error) {
+    if (isMissingConfigTableError(error)) {
+      console.warn('[config] config table not found yet, falling back to env');
+      return {};
+    }
     console.error('[config] failed to load db configs', error);
-    return {};
+    throw error;
   }
 }
 
@@ -162,8 +188,8 @@ export function isMaskedConfigValue(value: string): boolean {
 const ENDPOINT_SECRETS: Record<string, string[]> = {
   openai_base_url: ['openai_api_key'],
   anthropic_base_url: ['anthropic_api_key'],
-  r2_endpoint: ['r2_secret_key'],
-  r2_account_id: ['r2_secret_key'],
+  r2_endpoint: ['r2_access_key', 'r2_secret_key'],
+  r2_account_id: ['r2_access_key', 'r2_secret_key'],
   telegram_api_base: ['telegram_bot_token'],
   notify_webhook_url: ['notify_webhook_token'],
   translation_selfhosted_endpoint: ['translation_selfhosted_api_key'],

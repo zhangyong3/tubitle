@@ -45,6 +45,9 @@ function mutate(fn: (state: State) => void | Promise<void>, verified = false): P
   writes = next.catch(() => undefined);
   return next;
 }
+function isPermanentClientError(status: number): boolean {
+  return status >= 400 && status < 500 && status !== 401 && status !== 408 && status !== 429;
+}
 function parseRetryAfterMs(response: Response): number {
   const header = response.headers.get('retry-after')?.trim();
   if (!header) return 0;
@@ -155,6 +158,13 @@ export function flushTargetLanguage(): Promise<void> {
           await refreshAccount(true);
           return;
         }
+        if (isPermanentClientError(response.status)) {
+          await mutate(state => {
+            if (state.account?.userId === account.userId && state.pendingTargetLanguage === pendingTargetLanguage)
+              state.pendingTargetLanguage = undefined;
+          });
+          return;
+        }
         if (!response.ok || (await response.json()).code !== 0) return;
         await mutate(state => {
           if (state.account?.userId === account.userId && state.pendingTargetLanguage === pendingTargetLanguage)
@@ -243,7 +253,15 @@ async function drain() {
       // with authentication. A newly signed-in account cannot receive old records.
       const response = await request('learning', syncRecordWithoutOfflineDictionary(record), account.userId);
       if (response.status === 401) { await refreshAccount(true); return; }
-      const payload = await response.json() as { code?: number; message?: string };
+      const payload = await response.json().catch(() => ({})) as { code?: number; message?: string };
+      if (isPermanentClientError(response.status)) {
+        await mutate(current => {
+          if (current.account?.userId !== account.userId) return;
+          current.queue = current.queue.filter(item => item.clientRecordId !== record.clientRecordId || JSON.stringify(item) !== JSON.stringify(record));
+          current.error = knownUiMessage(payload.message, '部分记录无法同步，已跳过');
+        });
+        continue;
+      }
       if (!response.ok || payload.code !== 0) throw new Error(knownUiMessage(payload.message, '上传暂未成功，稍后自动重试'));
       await mutate(current => {
         if (current.account?.userId !== account.userId) return;

@@ -409,7 +409,7 @@ test('a relay ticket expires and is bound to its extension origin', () => {
   );
 });
 
-test('90 seconds of a connected session costs 15 credits', async (context) => {
+test('90 seconds of a connected session costs 30 credits', async (context) => {
   context.mock.timers.enable({ apis: ['setTimeout'] });
   let now = 0;
   const debit = context.mock.fn(async () => {});
@@ -429,7 +429,7 @@ test('90 seconds of a connected session costs 15 credits', async (context) => {
     await Promise.resolve();
   }
   meter.close();
-  assert.equal(debit.mock.callCount(), 15);
+  assert.equal(debit.mock.callCount(), 30);
 });
 
 test('a failed connection before activation incurs no debit and disconnect during authorization refunds it', async () => {
@@ -470,7 +470,7 @@ for (const empty of [true, false]) {
   test(
     empty
       ? 'empty balance stops the relay at the paid boundary'
-      : '15 minutes stops the relay without charging a 151st credit',
+      : '15 minutes stops the relay without charging a 301st credit',
     async (context) => {
       context.mock.timers.enable({ apis: ['setTimeout'] });
       let now = 0;
@@ -498,7 +498,7 @@ for (const empty of [true, false]) {
         await Promise.resolve();
       }
       assert.equal(meter.paid, false);
-      assert.equal(debit.mock.callCount(), empty ? 2 : 150);
+      assert.equal(debit.mock.callCount(), empty ? 2 : 300);
       assert.equal(failed.mock.callCount(), empty ? 1 : 0);
       assert.equal(expired.mock.callCount(), empty ? 0 : 1);
     }
@@ -576,4 +576,83 @@ test('metered voice refuses to send an opening turn when the daily budget cannot
   await assert.rejects(gate.prepareOpening(), /AI_BUDGET_EXHAUSTED/);
   gate.close();
   await saveConfigs({ ai_free_voice_budget: '5' });
+});
+
+test('a voice ticket is single-use and rejects replay attempts', async (t) => {
+  const userId = 'pro-replay-check';
+  await db()
+    .insert(user)
+    .values({ id: userId, name: 'Replay', email: 'replay@example.test' });
+  await db()
+    .insert(subscription)
+    .values({
+      id: userId,
+      userId,
+      subscriptionNo: userId,
+      subscriptionId: userId,
+      paymentProvider: 'test',
+      status: 'active',
+      productId: 'tubitle-pro-monthly',
+      currentPeriodEnd: new Date(Date.now() + 86_400_000),
+    });
+  await db().delete(config).where(eq(config.name, 'gemini_live_api_key'));
+  const previousKey = process.env.GEMINI_LIVE_API_KEY;
+  const originalWebSocket = globalThis.WebSocket;
+  process.env.GEMINI_LIVE_API_KEY = 'test-replay-key';
+  class FakeWebSocket extends EventTarget {
+    static readonly OPEN = 1;
+    readonly readyState = 1;
+    readonly bufferedAmount = 0;
+    constructor() {
+      super();
+      queueMicrotask(() => this.dispatchEvent(new Event('open')));
+    }
+    send() {}
+    close() {
+      this.dispatchEvent(new Event('close'));
+    }
+  }
+  globalThis.WebSocket = FakeWebSocket as unknown as typeof WebSocket;
+  const origin = 'chrome-extension://' + 'b'.repeat(32);
+  const ticket = issueVoiceTicket(userId, origin, voiceTicketSecret());
+  const firstMessages: unknown[] = [];
+  const secondMessages: unknown[] = [];
+  let secondClosed = false;
+  const first = new VoiceSocket(
+    {
+      send: (data) => firstMessages.push(JSON.parse(data)),
+      close: () => {},
+    },
+    origin
+  );
+  const second = new VoiceSocket(
+    {
+      send: (data) => secondMessages.push(JSON.parse(data)),
+      close: () => {
+        secondClosed = true;
+      },
+    },
+    origin
+  );
+  t.after(async () => {
+    await Promise.all([first.close(), second.close()]);
+    globalThis.WebSocket = originalWebSocket;
+    if (previousKey === undefined) delete process.env.GEMINI_LIVE_API_KEY;
+    else process.env.GEMINI_LIVE_API_KEY = previousKey;
+  });
+
+  const payload = JSON.stringify({
+    ticket,
+    video: {
+      videoId: 'abcdefghijk',
+      title: 'Replay lesson',
+      subtitles: [],
+      partialTranscript: false,
+    },
+  });
+  await first.message(payload);
+  await second.message(payload);
+  assert.equal(secondClosed, true);
+  assert.deepEqual(secondMessages, [{ ended: 'LOGIN_REQUIRED' }]);
+  assert.deepEqual(firstMessages, []);
 });

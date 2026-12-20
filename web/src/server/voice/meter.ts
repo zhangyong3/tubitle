@@ -8,8 +8,8 @@ interface VoiceMeterEvents {
   failed: (error: unknown) => void;
 }
 
-// Each purchased quantum covers up to six seconds. Buying one just as it
-// starts gives ceil(elapsed / 6s) integer credits without reserving 150 or
+// Each purchased quantum covers up to three seconds (20 credits/min). Buying one just as it
+// starts gives ceil(elapsed / 3s) integer credits without reserving 300 or
 // relying on a final close callback to pay for audio already relayed.
 export class VoiceMeter {
   private slice = 0;

@@ -137,13 +137,14 @@ function MembershipCreditNotice() {
         resetsAt: string;
         renewalNotice: { grantId: string; allowance: number } | null;
       }>('/api/credits?summary'),
-    refetchInterval: ({ state }) =>
-      state.data
-        ? Math.max(
-            1_000,
-            Math.min(3_600_000, Date.parse(state.data.resetsAt) - Date.now())
-          )
-        : false,
+    refetchInterval: ({ state }) => {
+      if (state.status === 'error' || !state.data?.resetsAt) return false;
+      const target = Date.parse(state.data.resetsAt);
+      if (!Number.isFinite(target)) return false;
+      const remaining = target - Date.now();
+      if (remaining <= 0) return false;
+      return Math.max(60_000, Math.min(3_600_000, remaining));
+    },
   });
   const dismiss = useMutation({
     mutationFn: (grantId: string) => apiPatch('/api/credits', { grantId }),

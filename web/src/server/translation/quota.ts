@@ -70,7 +70,9 @@ export async function consumeSubtitleQuota(
   config: Record<string, string>,
   now = new Date()
 ): Promise<void> {
-  // Registered plans no longer have a daily bilingual-subtitle sentence cap.
+  // Tubitle no longer provides a self-hosted real-time translation service; clients call
+  // third-party translation APIs (Microsoft, Google, etc.), so Free and Pro registered users
+  // intentionally have no daily bilingual-subtitle sentence cap.
   if (plan !== 'guest') return;
   const day = analysisDay(now);
   const limit = Number(

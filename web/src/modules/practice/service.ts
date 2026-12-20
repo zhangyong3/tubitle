@@ -67,7 +67,8 @@ export async function loadPractice(
           )
         )
       )
-      .orderBy(desc(learningRecord.createdAt), desc(learningRecord.id)),
+      .orderBy(desc(learningRecord.createdAt), desc(learningRecord.id))
+      .limit(500),
     db()
       .select({
         recordId: practiceAttempt.recordId,

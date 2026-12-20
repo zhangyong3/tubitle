@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { eq, sql } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 
-import { db } from '@/core/db';
+import { affectedRows, db } from '@/core/db';
 import { atomic, AtomicGuardError, guard } from '@/core/db/atomic';
 import { allowanceValue, type AiBudgetKey } from '@/config/ai-allowances';
 import { aiAllowance, config } from '@/config/db/schema';
@@ -29,6 +29,59 @@ export async function allowanceState(id: string) {
     .from(aiAllowance)
     .where(eq(aiAllowance.id, id));
   return row ?? { used: 0, reserved: 0 };
+}
+
+export async function consumeOnce(id: string, used = 1): Promise<boolean> {
+  const insert = db().insert(aiAllowance).values({ id, used, reserved: 0 });
+  if (typeof insert.onConflictDoNothing === 'function') {
+    const result = await insert.onConflictDoNothing({ target: aiAllowance.id });
+    return affectedRows(result) === 1;
+  }
+  try {
+    await insert;
+    return true;
+  } catch (error: any) {
+    if (error?.code === 'ER_DUP_ENTRY' || error?.errno === 1062) return false;
+    throw error;
+  }
+}
+
+export async function acquireVoiceSlot(
+  userId: string,
+  maxConcurrent = 2,
+  ttlSeconds = 930
+): Promise<{ release: () => Promise<void> } | null> {
+  const nowSec = Math.floor(Date.now() / 1000);
+  const expires = nowSec + ttlSeconds;
+  for (let slot = 0; slot < maxConcurrent; slot++) {
+    const key = `voice-active:${userId}:${slot}`;
+    const where = eq(aiAllowance.id, key);
+    await ensureAllowance(key);
+    try {
+      await atomic((q) => [
+        guard({
+          table: aiAllowance,
+          column: 'reserved',
+          where,
+          require: sql`${aiAllowance.reserved} <= ${nowSec}`,
+          message: 'VOICE_CONCURRENCY_LIMIT',
+        }),
+        q.update(aiAllowance).set({ reserved: expires }).where(where),
+      ]);
+      return {
+        async release() {
+          await db()
+            .update(aiAllowance)
+            .set({ reserved: 0 })
+            .where(and(where, eq(aiAllowance.reserved, expires)));
+        },
+      };
+    } catch (error) {
+      if (error instanceof AtomicGuardError) continue;
+      throw error;
+    }
+  }
+  return null;
 }
 
 export async function reserveAiBudget(

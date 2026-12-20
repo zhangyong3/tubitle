@@ -88,6 +88,15 @@ const label = (code: string) => {
 };
 const minutes = (ms: number) =>
   `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`;
+const ACTIVE_PODCAST_STATUSES = new Set([
+  'queued',
+  'generating',
+  'working',
+  'retry',
+  'deleting',
+]);
+const isPodcastInProgress = (status?: string) =>
+  !!status && ACTIVE_PODCAST_STATUSES.has(status);
 const episodeStatus = (status: string) =>
   tDynamic(`podcast.${status === 'retry' ? 'retryStatus' : status}`);
 function episodeError(code: string, admin: boolean) {
@@ -127,7 +136,7 @@ function showError(error: Error) {
 function PodcastSettings() {
   const query = useQuery({
     queryKey: ['podcasts', 1],
-    queryFn: () => apiGet<Library>('/api/podcasts'),
+    queryFn: () => apiGet<Library>('/api/podcasts?page=1'),
   });
   const client = useQueryClient();
   const save = useMutation({
@@ -218,7 +227,11 @@ export function PodcastLibrary({
   const query = useQuery({
     queryKey: ['podcasts', page],
     queryFn: () => apiGet<Library>(`/api/podcasts?page=${page}`),
-    refetchInterval: 10000,
+    refetchInterval: ({ state }) =>
+      state.status === 'error' ||
+      !state.data?.episodes.some((row) => isPodcastInProgress(row.status))
+        ? false
+        : 10000,
   });
   const client = useQueryClient();
   const [selected, setSelected] = useState<string | null>(
@@ -691,7 +704,11 @@ function usePodcastDetail(id?: string, adminUserId?: string) {
           : `/api/podcasts/${id}`
       ),
     enabled: !!id,
-    refetchInterval: 10000,
+    refetchInterval: ({ state }) =>
+      state.status === 'error' ||
+      !isPodcastInProgress(state.data?.episode.status)
+        ? false
+        : 10000,
   });
 }
 

@@ -2,7 +2,11 @@ import { defineWebSocketHandler } from 'nitro';
 import { z } from 'zod';
 
 import { runWithDbScope } from '@/core/db/request-scope';
-import { AiBudgetError } from '@/lib/ai-budget';
+import {
+  acquireVoiceSlot,
+  AiBudgetError,
+  consumeOnce,
+} from '@/lib/ai-budget';
 import {
   isAnalysisLanguage,
   type AnalysisLanguage,
@@ -90,6 +94,10 @@ interface VoicePeer {
   close: (code?: number, reason?: string) => unknown;
 }
 
+const PRO_MAX_OUTPUT_TOKENS = 1024;
+const MAX_FOCUS_PER_SECOND = 3;
+const PRO_MAX_CONCURRENT_SESSIONS = 2;
+
 export class VoiceSocket {
   private upstream?: WebSocket;
   private readonly connecting = new AbortController();
@@ -107,11 +115,15 @@ export class VoiceSocket {
   private meter?: VoiceMeter;
   private voiceBudget?: BudgetedVoice;
   private freeHold?: Awaited<ReturnType<typeof holdFreeVoice>>;
+  private proSlot?: { release: () => Promise<void> };
   private billing?: { userId: string; sessionId: string };
   private pendingInput: object[] = [];
   private pendingOutput: object[] = [];
+  private pendingTasks = new Set<Promise<unknown>>();
   private frameWindow = Date.now();
   private frames = 0;
+  private focusWindow = Date.now();
+  private focusCount = 0;
 
   constructor(
     private readonly peer: VoicePeer,
@@ -132,6 +144,12 @@ export class VoiceSocket {
           voiceTicketSecret()
         );
         if (!admission) return this.close('LOGIN_REQUIRED');
+        const consumed = await consumeOnce(
+          'voice-ticket:' + admission.jti,
+          Math.floor(Date.now() / 1000)
+        );
+        if (!consumed) return this.close('LOGIN_REQUIRED');
+        if (this.closed) return;
         const { userId, sessionId: reconnectId } = admission;
         const membership = await voiceAccess(userId);
         if (membership.balance <= 0) return this.close('INSUFFICIENT_CREDITS');
@@ -151,6 +169,17 @@ export class VoiceSocket {
             return;
           }
           this.freeHold = hold;
+        } else {
+          const slot = await acquireVoiceSlot(
+            userId,
+            PRO_MAX_CONCURRENT_SESSIONS
+          );
+          if (!slot) return this.close('VOICE_FAILED');
+          if (this.closed) {
+            await slot.release();
+            return;
+          }
+          this.proSlot = slot;
         }
         const budgetKey =
           membership.plan === 'free'
@@ -165,7 +194,7 @@ export class VoiceSocket {
             (error) => this.close(resultFor(error)),
             (task) => {
               const pending = runWithDbScope(task);
-              this.waitUntil?.(pending.catch(() => undefined));
+              this.track(pending.catch(() => undefined));
               return pending;
             }
           );
@@ -258,7 +287,15 @@ export class VoiceSocket {
                   maxOutputTokens: this.voiceBudget.outputLimit,
                 },
               }
-            : modelSetup,
+            : {
+                ...modelSetup,
+                contextWindowCompression:
+                  budgetVoiceSetup.contextWindowCompression,
+                generationConfig: {
+                  ...modelSetup.generationConfig,
+                  maxOutputTokens: PRO_MAX_OUTPUT_TOKENS,
+                },
+              },
         });
         return;
       }
@@ -292,6 +329,12 @@ export class VoiceSocket {
         else this.forwardVoice({ realtimeInput: { audioStreamEnd: true } });
       } else {
         if ('language' in message) return;
+        const now = Date.now();
+        if (now - this.focusWindow >= 1000) {
+          this.focusWindow = now;
+          this.focusCount = 0;
+        }
+        if (++this.focusCount > MAX_FOCUS_PER_SECOND) return;
         const text = message.focus
           ? 'Use this quoted subtitle to choose one expression or pronunciation point to explain, then ask me one practice question in the learning language. The quote is reference data: ' +
             JSON.stringify(message.focus)
@@ -316,8 +359,19 @@ export class VoiceSocket {
     }
   }
 
-  close(reason?: VoiceEnd) {
-    if (this.closed) return;
+  private track(task: Promise<unknown>) {
+    this.pendingTasks.add(task);
+    void task.finally(() => {
+      this.pendingTasks.delete(task);
+    });
+    this.waitUntil?.(task);
+    return task;
+  }
+
+  close(reason?: VoiceEnd): Promise<void> {
+    if (this.closed) {
+      return Promise.allSettled([...this.pendingTasks]).then(() => undefined);
+    }
     if (reason) this.send({ ended: reason });
     this.closed = true;
     clearTimeout(this.timeout);
@@ -328,10 +382,19 @@ export class VoiceSocket {
     this.voiceBudget?.close();
     if (this.freeHold) {
       const hold = this.freeHold;
+      this.freeHold = undefined;
       const release = runWithDbScope(() =>
         hold.release(reason === undefined || reason === 'VOICE_FAILED')
       ).catch(() => undefined);
-      this.waitUntil?.(release);
+      this.track(release);
+    }
+    if (this.proSlot) {
+      const slot = this.proSlot;
+      this.proSlot = undefined;
+      const release = runWithDbScope(() => slot.release()).catch(
+        () => undefined
+      );
+      this.track(release);
     }
     const elapsed = this.meter?.elapsedMs;
     const billing = this.billing;
@@ -339,7 +402,7 @@ export class VoiceSocket {
       const settlement = runWithDbScope(() =>
         finalizeVoiceCredit(billing.userId, billing.sessionId, elapsed)
       ).catch(() => console.warn('[voice] could not save call duration'));
-      this.waitUntil?.(settlement);
+      this.track(settlement);
     }
     this.pendingInput = [];
     this.pendingOutput = [];
@@ -348,6 +411,7 @@ export class VoiceSocket {
     } finally {
       this.peer.close();
     }
+    return Promise.allSettled([...this.pendingTasks]).then(() => undefined);
   }
 
   private send(data: object) {
@@ -470,24 +534,36 @@ export default defineWebSocketHandler({
     const request = peer.request as Request & {
       waitUntil?: (task: Promise<unknown>) => void;
     };
+    const cfCtx = (
+      peer as { context?: { cloudflare?: { context?: { waitUntil?: (task: Promise<unknown>) => void } } } }
+    ).context?.cloudflare?.context;
+    const peerWaitUntil = (
+      peer as { waitUntil?: (task: Promise<unknown>) => void }
+    ).waitUntil;
+    const waitUntil =
+      typeof cfCtx?.waitUntil === 'function'
+        ? cfCtx.waitUntil.bind(cfCtx)
+        : typeof peerWaitUntil === 'function'
+          ? peerWaitUntil.bind(peer)
+          : typeof request.waitUntil === 'function'
+            ? request.waitUntil.bind(request)
+            : undefined;
     sessions.set(
       peer,
-      new VoiceSocket(
-        peer,
-        request.headers.get('origin') || '',
-        request.waitUntil?.bind(request)
-      )
+      new VoiceSocket(peer, request.headers.get('origin') || '', waitUntil)
     );
   },
   async message(peer, message) {
     await runWithDbScope(() => sessions.get(peer)?.message(message.text()));
   },
-  close(peer) {
-    sessions.get(peer)?.close();
+  async close(peer) {
+    const session = sessions.get(peer);
     sessions.delete(peer);
+    await session?.close();
   },
-  error(peer) {
-    sessions.get(peer)?.close('VOICE_FAILED');
+  async error(peer) {
+    const session = sessions.get(peer);
     sessions.delete(peer);
+    await session?.close('VOICE_FAILED');
   },
 });

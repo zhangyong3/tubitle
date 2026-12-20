@@ -441,13 +441,13 @@ it('lets Free and Pro accounts spend one credit for a transcript PDF', async () 
   await expect(sync.chargeTranscriptPdf('alice', requestId)).rejects.toThrow('积分不足');
 });
 
-it('shows library quota messages and retains the unsynced record for a later retry', async () => {
+it('shows library quota messages and drops the rejected 403 record instead of retrying forever', async () => {
   account = { userId: 'alice', name: 'Alice' };
   request.mockImplementation(async (_url, init) => init?.method === 'GET' ? ok(account) : Response.json({code: -1, message: '免费版每天可新增 5 条学习库记录，请明日再试或升级 Pro'}, {status: 403}));
   const sync = await import('./learning-sync');
   await sync.enqueueLearning(record, 'alice');
   await sync.flushLearning();
-  expect(await sync.syncStatus()).toMatchObject({pending: 1, error: '免费版每天可新增 5 条学习库记录，请明日再试或升级 Pro'});
+  expect(await sync.syncStatus()).toMatchObject({pending: 0, error: '免费版每天可新增 5 条学习库记录，请明日再试或升级 Pro'});
 });
 
 it('keeps playback updates and repeated account-bar polling local until the ten-minute sync', async () => {
@@ -609,5 +609,45 @@ describe('refreshAccount TTL caching and 429 handling', () => {
     await expect(sync.requestAccountAiSubtitles({ action: 'status', id: 'job-1' }))
       .rejects.toMatchObject({ status: 401, definitive: true });
     expect(request.mock.calls.filter(([url]) => String(url).endsWith('/learning'))).toHaveLength(1);
+  });
+
+  it('drops permanently rejected 4xx items in drain and flushTargetLanguage instead of retrying forever', async () => {
+    account = { userId: 'alice', name: 'Alice' };
+    const sync = await import('./learning-sync');
+    await sync.refreshAccount();
+
+    const rejected403 = { ...record, clientRecordId: 'bad-403' };
+    const rejected400 = { ...record, clientRecordId: 'bad-400' };
+    const valid = { ...record, clientRecordId: 'good-1' };
+    stored[SYNC_STATE_KEY] = { account, accountCheckedAt: Date.now(), queue: [rejected403, rejected400, valid] };
+
+    request.mockClear();
+    request.mockImplementation(async (_url, init) => {
+      if (init?.method === 'GET') return ok(account);
+      const body = JSON.parse(String(init?.body)) as { clientRecordId?: string; targetLanguage?: string };
+      if (body.clientRecordId === 'bad-403') return Response.json({ code: -1, message: 'Forbidden' }, { status: 403 });
+      if (body.clientRecordId === 'bad-400') return new Response('Bad Request', { status: 400 });
+      if (body.targetLanguage === 'invalid-lang') return Response.json({ code: -1, message: 'Invalid' }, { status: 400 });
+      return ok();
+    });
+
+    await sync.flushLearning();
+    expect((stored[SYNC_STATE_KEY] as { queue: unknown[] }).queue).toEqual([]);
+    const uploadedIds = request.mock.calls
+      .filter(([, init]) => init?.method === 'POST')
+      .map(([, init]) => (JSON.parse(String(init?.body)) as { clientRecordId?: string }).clientRecordId);
+    expect(uploadedIds).toEqual(['bad-403', 'bad-400', 'good-1']);
+
+    // A second flush sends nothing because the permanently rejected items were dropped.
+    request.mockClear();
+    await sync.flushLearning();
+    expect(request).not.toHaveBeenCalled();
+
+    // A permanent 4xx on target language clears pendingTargetLanguage.
+    await sync.queueTargetLanguage('invalid-lang');
+    expect((stored[SYNC_STATE_KEY] as { pendingTargetLanguage?: string }).pendingTargetLanguage).toBeUndefined();
+    request.mockClear();
+    await sync.flushTargetLanguage();
+    expect(request).not.toHaveBeenCalled();
   });
 });

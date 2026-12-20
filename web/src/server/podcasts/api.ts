@@ -16,9 +16,10 @@ import {
 import { respData, respErr } from '@/lib/resp';
 
 import { ttsLanguage } from './provider';
-import { audioContentType, readAudio } from './storage';
+import { audioContentType, readAudioStream } from './storage';
 
 const headers = { 'cache-control': 'private, no-store' };
+const audioHeaders = { 'cache-control': 'private, max-age=3600' };
 export function publicEpisode(row: any) {
   if (!row) return null;
   const { leaseToken, leaseUntil, ...rest } = row;
@@ -41,45 +42,45 @@ export async function audioResponse(
     return respErr('Not found', { status: 404, headers });
   const manifest = JSON.parse(row.manifest || '[]');
   if (!manifest[index]) return respErr('Not found', { status: 404, headers });
-  const bytes = await readAudio(manifest[index].key, config);
+  const stream = await readAudioStream(
+    manifest[index].key,
+    config,
+    request.headers.get('range')
+  );
   // Re-check after storage I/O; expiration and deletion can occur while reading.
   const fresh = await service.ownedEpisode(row.userId, row.id);
-  if (!fresh || fresh.status !== 'ready')
+  if (!fresh || fresh.status !== 'ready') {
+    if (
+      stream.status !== 416 &&
+      'cancel' in stream.body &&
+      typeof stream.body.cancel === 'function'
+    ) {
+      await stream.body.cancel().catch(() => undefined);
+    }
     return respErr('Not found', { status: 404, headers });
+  }
+  if (stream.status === 416) {
+    return new Response(null, {
+      status: 416,
+      headers: { ...headers, 'content-range': `bytes */${stream.size}` },
+    });
+  }
   const h = new Headers({
-    ...headers,
+    ...audioHeaders,
     'content-type': audioContentType(manifest[index].key),
     'accept-ranges': 'bytes',
     'x-content-type-options': 'nosniff',
   });
-  const range = request.headers.get('range');
-  if (range) {
-    const m = /^bytes=(\d*)-(\d*)$/.exec(range);
-    if (!m || (!m[1] && !m[2]))
-      return new Response(null, {
-        status: 416,
-        headers: { ...headers, 'content-range': `bytes */${bytes.length}` },
-      });
-    let start = m[1] ? Number(m[1]) : Math.max(0, bytes.length - Number(m[2]));
-    let end = m[1]
-      ? m[2]
-        ? Math.min(Number(m[2]), bytes.length - 1)
-        : bytes.length - 1
-      : bytes.length - 1;
-    if (!Number.isSafeInteger(start) || start >= bytes.length || end < start)
-      return new Response(null, {
-        status: 416,
-        headers: { ...headers, 'content-range': `bytes */${bytes.length}` },
-      });
-    h.set('content-range', `bytes ${start}-${end}/${bytes.length}`);
-    h.set('content-length', String(end - start + 1));
-    return new Response(bytes.slice(start, end + 1), {
+  if (stream.status === 206) {
+    h.set('content-range', `bytes ${stream.start}-${stream.end}/${stream.size}`);
+    h.set('content-length', String(stream.end - stream.start + 1));
+    return new Response(stream.body as BodyInit, {
       status: 206,
       headers: h,
     });
   }
-  h.set('content-length', String(bytes.length));
-  return new Response(new Uint8Array(bytes).buffer, { headers: h });
+  h.set('content-length', String(stream.size));
+  return new Response(stream.body as BodyInit, { headers: h });
 }
 export async function handlePodcasts(
   request: Request,

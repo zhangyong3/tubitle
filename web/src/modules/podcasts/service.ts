@@ -145,7 +145,9 @@ export async function manualMaterials(
 ) {
   const pageSize = 20;
   const batchSize = 100;
-  const first = (page - 1) * pageSize;
+  const maxIterations = 10;
+  const safePage = Math.max(1, Math.min(25, Math.floor(page) || 1));
+  const first = (safePage - 1) * pageSize;
   const latestFirst = [desc(learningRecord.createdAt), desc(learningRecord.id)];
   // Interleave the two kinds in All so a long run of lookups doesn't bury sentences.
   const order = kind
@@ -169,7 +171,11 @@ export async function manualMaterials(
     fingerprint: string;
   }[] = [];
   const seen = new Set<string>();
-  for (let offset = 0; ; offset += batchSize) {
+  for (
+    let iter = 0, offset = 0;
+    iter < maxIterations;
+    iter++, offset += batchSize
+  ) {
     const batch: Pick<
       typeof learningRecord.$inferSelect,
       'id' | 'kind' | 'text' | 'sourceLanguage'
@@ -197,6 +203,7 @@ export async function manualMaterials(
     }
     if (batch.length < batchSize) return { rows, hasMore: false };
   }
+  return { rows, hasMore: false };
 }
 
 async function selectedMaterials(userId: string, ids: string[]) {
@@ -251,7 +258,9 @@ export async function selectSources(userId: string, now = new Date()) {
           eq(learningRecord.userId, userId),
           isNotNull(learningRecord.lastPodcastAt)
         )
-      ),
+      )
+      .orderBy(desc(learningRecord.lastPodcastAt))
+      .limit(500),
   ]);
   const seen = new Set<string>(
     used

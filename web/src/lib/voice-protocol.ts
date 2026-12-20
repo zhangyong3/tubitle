@@ -1,6 +1,6 @@
 import type { AnalysisLanguage } from './analysis-prompt';
 
-export const VOICE_CREDITS_PER_MINUTE = 10;
+export const VOICE_CREDITS_PER_MINUTE = 20;
 export const FREE_VOICE_LIMIT_MS = 3 * 60_000;
 export const VOICE_LIMIT_MS = 15 * 60_000;
 export const VOICE_CREDIT_MS = 60_000 / VOICE_CREDITS_PER_MINUTE;

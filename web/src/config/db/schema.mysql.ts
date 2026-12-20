@@ -74,6 +74,7 @@ export const session = table(
   },
   (table) => [
     index('idx_session_user_expires').on(table.userId, table.expiresAt),
+    index('idx_session_expires_at').on(table.expiresAt),
   ]
 );
 
@@ -249,6 +250,10 @@ export const order = table(
       table.paymentProvider
     ),
     index('idx_order_created_at').on(table.createdAt),
+    index('idx_order_payment_session').on(table.paymentSessionId),
+    index('idx_order_subscription_no').on(table.subscriptionNo),
+    index('idx_order_paid_at').on(table.paidAt),
+    index('idx_order_refunded_at').on(table.refundedAt),
   ]
 );
 
@@ -337,6 +342,13 @@ export const credit = table(
     ),
     index('idx_credit_order_no').on(table.orderNo),
     index('idx_credit_subscription_no').on(table.subscriptionNo),
+    index('idx_credit_created_at').on(table.createdAt),
+    index('idx_credit_user_scene_created').on(
+      table.userId,
+      table.transactionType,
+      table.transactionScene,
+      table.createdAt
+    ),
   ]
 );
 
@@ -624,6 +636,7 @@ export const guestPost = table(
   (t) => [
     index('idx_guest_post_user').on(t.userId),
     index('idx_guest_post_status').on(t.status),
+    index('idx_guest_post_order_no').on(t.orderNo),
   ]
 );
 
@@ -786,21 +799,35 @@ export const learningActivity = table(
     durationMs: int('duration_ms').notNull(),
     updatedAt: timestamp('updated_at').notNull(),
   },
-  (t) => [index('idx_learning_activity_user_day').on(t.userId, t.day)]
+  (t) => [
+    index('idx_learning_activity_user_day').on(t.userId, t.day),
+    index('idx_learning_activity_day').on(t.day),
+  ]
 );
 
 // Personalized podcasts: private content has an absolute 30-day lifetime.
-export const podcastPreference = table('podcast_preference', {
-  userId: varchar('user_id', { length: 191 })
-    .primaryKey()
-    .references(() => user.id, { onDelete: 'cascade' }),
-  language: varchar('language', { length: 191 }).notNull(),
-  enabled: int('enabled').notNull().default(0),
-  trialConsumedAt: timestamp('trial_consumed_at'),
-  nextDueAt: timestamp('next_due_at'),
-  scanAfter: timestamp('scan_after'),
-  activeEpisodeId: varchar('active_episode_id', { length: 191 }),
-});
+export const podcastPreference = table(
+  'podcast_preference',
+  {
+    userId: varchar('user_id', { length: 191 })
+      .primaryKey()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    language: varchar('language', { length: 191 }).notNull(),
+    enabled: int('enabled').notNull().default(0),
+    trialConsumedAt: timestamp('trial_consumed_at'),
+    nextDueAt: timestamp('next_due_at'),
+    scanAfter: timestamp('scan_after'),
+    activeEpisodeId: varchar('active_episode_id', { length: 191 }),
+  },
+  (t) => [
+    index('idx_podcast_pref_schedule').on(
+      t.enabled,
+      t.activeEpisodeId,
+      t.scanAfter
+    ),
+    index('idx_podcast_pref_active_episode').on(t.activeEpisodeId),
+  ]
+);
 export const podcastEpisode = table(
   'podcast_episode',
   {
@@ -987,7 +1014,10 @@ export const aiGuestAnalysis = table(
     createdAt: int('created_at').notNull(),
     result: longtext('result'),
   },
-  (t) => [index('idx_ai_guest_day').on(t.guest, t.day)]
+  (t) => [
+    index('idx_ai_guest_day').on(t.guest, t.day),
+    index('idx_ai_guest_created_at').on(t.createdAt),
+  ]
 );
 
 export const aiProTrial = table('ai_pro_trial', {

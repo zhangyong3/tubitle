@@ -7,6 +7,7 @@ import {
   aiAllowance,
   aiProTrial,
   analysisUsage,
+  betaRedemption,
   config,
   credit,
   order,
@@ -165,6 +166,7 @@ export async function claimAiTrial(userId: string, now = new Date()) {
         where: eq(user.id, userId),
         require: sql`not exists (select 1 from ${order} where ${priorPaidOrder(userId)})
           and not exists (select 1 from ${subscription} where ${priorSubscription(userId)})
+          and not exists (select 1 from ${betaRedemption} where ${eq(betaRedemption.userId, userId)})
           and ${state.reachedFreeLimit}`,
         message: 'TRIAL_UNAVAILABLE',
       }),
