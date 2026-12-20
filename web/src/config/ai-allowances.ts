@@ -1,8 +1,8 @@
 export const AI_ALLOWANCE_DEFAULTS = {
-  ai_guest_analysis_budget: '2',
-  ai_free_voice_budget: '5',
-  ai_trial_budget: '10',
-  ai_trial_daily_claims: '5',
+  ai_guest_analysis_budget: '1',
+  ai_free_voice_budget: '2',
+  ai_trial_budget: '8',
+  ai_trial_daily_claims: '10',
 } as const;
 
 export type AiAllowanceKey = keyof typeof AI_ALLOWANCE_DEFAULTS;

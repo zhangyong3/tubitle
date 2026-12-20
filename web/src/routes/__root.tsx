@@ -52,7 +52,7 @@ import '@/styles/globals.css';
 // server function so drizzle/db code never reaches the client bundle.
 const getAnalyticsConfigs = createServerFn().handler(async () => {
   const { getAllConfigs } = await import('@/modules/config/service');
-  const { getCookie } = await import('@tanstack/react-start/server');
+  const { getCookie, getCookies } = await import('@tanstack/react-start/server');
   const { safeEmbedSetting } = await import('@/lib/embed-ids');
   const configs = await getAllConfigs();
   // Host allow-list (PLAUSIBLE_SCRIPT_HOSTS) is runtime server env. A
@@ -84,7 +84,11 @@ const getAnalyticsConfigs = createServerFn().handler(async () => {
     appearanceEnabled && isColorMode(rawColorMode)
       ? rawColorMode
       : DEFAULT_COLOR_MODE;
+  const hasSessionCookie = Object.keys(getCookies()).some(
+    (name) => name === 'session_token' || name.endsWith('.session_token')
+  );
   return {
+    hasSessionCookie,
     appearanceEnabled,
     colorMode,
     colorModeForced:

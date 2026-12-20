@@ -1,3 +1,4 @@
+import * as analytics_finance from './handlers/analytics-finance';
 import * as analytics_funnel from './handlers/analytics-funnel';
 import * as analytics_overview from './handlers/analytics-overview';
 import * as analytics_report from './handlers/analytics-report';
@@ -44,6 +45,7 @@ export const handlers: Record<
   orders_update: orders.PATCH,
   orders_refund: orders_refund.POST,
   subscriptions_list: subscriptions.GET,
+  analytics_finance: analytics_finance.GET,
   analytics_funnel: analytics_funnel.GET,
   analytics_overview: analytics_overview.GET,
   analytics_report: analytics_report.GET,

@@ -224,6 +224,18 @@ export const adminOperations: AdminOperation[] = [
     empty
   ),
   op(
+    'analytics_finance',
+    'Real-time financial & AI operations monitor: today AI budget gauges, period revenue vs AI cost, gross margin, SKU/scene breakdown, trial conversion, heavy Pro watchlist, and dynamic operations recommendations.',
+    'payments.read',
+    'GET',
+    'analytics/finance',
+    z
+      .object({
+        days: z.enum(['7', '14', '30']).optional(),
+      })
+      .strict()
+  ),
+  op(
     'analytics_funnel',
     'Signup → checkout → paid conversion (distinct users, renewals excluded) for users who signed up in the window. Filter by first-touch utm_*/referrer/country (empty string = untagged); groupBy picks the breakdown dimension.',
     'payments.read',

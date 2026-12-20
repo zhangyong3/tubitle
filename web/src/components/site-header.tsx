@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowRight, Menu, X } from 'lucide-react';
+import { Menu, X } from 'lucide-react';
 
 import { useSession } from '@/core/auth/client';
 import { Link } from '@/core/i18n/navigation';
@@ -21,10 +21,18 @@ export interface NavLink {
 /** Off-site URLs render as plain <a>; internal paths use the locale-aware Link. */
 const isExternalHref = (href: string) => /^https?:\/\//.test(href);
 
-export function SiteHeader({ navLinks }: { navLinks?: NavLink[] }) {
+export function SiteHeader({
+  navLinks,
+  hasSessionHint,
+}: {
+  navLinks?: NavLink[];
+  /** SSR cookie hint: false lets logged-out guests see Sign In immediately without flicker. */
+  hasSessionHint?: boolean;
+}) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const { data: session, isPending } = useSession();
   const user = session?.user;
+  const waitForSession = isPending && hasSessionHint !== false;
 
   useEffect(() => {
     if (!mobileOpen) return;
@@ -81,12 +89,14 @@ export function SiteHeader({ navLinks }: { navLinks?: NavLink[] }) {
               email={user.email}
               image={user.image}
             />
-          ) : isPending ? (
-            <span className="size-9 shrink-0" aria-hidden="true" />
+          ) : waitForSession ? (
+            <span
+              className="bg-muted size-9 shrink-0 animate-pulse rounded-full"
+              aria-hidden="true"
+            />
           ) : (
-            <Link href="/learning-library" className={cn(buttonVariants(), 'gap-1.5')}>
-              {m['common.nav.get_started']()}
-              <ArrowRight className="size-4" />
+            <Link href="/sign-in" className={cn(buttonVariants())}>
+              {m['common.nav.sign_in']()}
             </Link>
           )}
         </div>
@@ -144,15 +154,18 @@ export function SiteHeader({ navLinks }: { navLinks?: NavLink[] }) {
                 email={user.email}
                 image={user.image}
               />
-            ) : isPending ? (
-              <span className="size-9 shrink-0" aria-hidden="true" />
+            ) : waitForSession ? (
+              <span
+                className="bg-muted size-9 shrink-0 animate-pulse rounded-full"
+                aria-hidden="true"
+              />
             ) : (
               <Link
-                href="/learning-library"
-                className={cn(buttonVariants(), 'min-h-10 gap-1.5')}
+                href="/sign-in"
+                className={cn(buttonVariants(), 'min-h-10')}
                 onClick={() => setMobileOpen(false)}
               >
-                {m['common.nav.get_started']()}
+                {m['common.nav.sign_in']()}
               </Link>
             )}
           </div>
