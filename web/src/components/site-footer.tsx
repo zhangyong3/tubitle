@@ -68,14 +68,14 @@ export function SiteFooter({
                 <p className="text-[13px] font-semibold tracking-wide text-neutral-100">
                   {col.title}
                 </p>
-                <ul className="space-y-2">
+                <ul className="space-y-1 sm:space-y-2">
                   {col.links.map((link) => (
                     <li key={link.label}>
                       {link.onClick || !link.href ? (
                         <button
                           type="button"
                           onClick={link.onClick}
-                          className="text-sm text-neutral-400 transition-colors hover:text-neutral-100"
+                          className="inline-flex min-h-9 items-center text-sm text-neutral-400 transition-colors hover:text-neutral-100 sm:min-h-0"
                         >
                           {link.label}
                         </button>
@@ -88,7 +88,7 @@ export function SiteFooter({
                               ? 'noopener noreferrer'
                               : undefined
                           }
-                          className="text-sm break-words text-neutral-400 transition-colors hover:text-neutral-100"
+                          className="inline-flex min-h-9 items-center text-sm break-words text-neutral-400 transition-colors hover:text-neutral-100 sm:min-h-0"
                         >
                           {link.label}
                         </a>
@@ -96,7 +96,7 @@ export function SiteFooter({
                         <Link
                           href={link.href}
                           target={link.external ? '_blank' : undefined}
-                          className="text-sm text-neutral-400 transition-colors hover:text-neutral-100"
+                          className="inline-flex min-h-9 items-center text-sm text-neutral-400 transition-colors hover:text-neutral-100 sm:min-h-0"
                         >
                           {link.label}
                         </Link>

@@ -4,7 +4,7 @@ import { useEffect, useRef } from 'react';
 import { useQuery } from '@tanstack/react-query';
 
 import { useSession } from '@/core/auth/client';
-import { usePathname, useRouter } from '@/core/i18n/navigation';
+import { Link, usePathname, useRouter } from '@/core/i18n/navigation';
 import { apiGet } from '@/lib/api-client';
 import { m } from '@/paraglide/messages.js';
 import { useAppearance } from '@/hooks/use-appearance';
@@ -14,6 +14,7 @@ import { SidebarBoundaryToggle } from '@/components/sidebar-boundary-toggle';
 import {
   SidebarInset,
   SidebarProvider,
+  SidebarTrigger,
 } from '@/components/ui/sidebar';
 import { UserMenu } from '@/components/user-menu';
 
@@ -162,8 +163,36 @@ export function AppLayout({
           otherwise wide tables stretch the page and force horizontal scroll
           instead of scrolling inside their own overflow-x-auto wrappers */}
       <SidebarInset className="min-w-0">
-        {headerExtra && <div className="app-shell-extras">{headerExtra}</div>}
-        <main id="main-content" className="min-w-0 flex-1 overflow-x-clip">{children}</main>
+        <header className="border-border bg-background/95 sticky top-0 z-30 flex h-12 shrink-0 items-center gap-2 border-b px-3 backdrop-blur-sm md:hidden">
+          <SidebarTrigger
+            className="size-10 shrink-0"
+            aria-label={m['common.sidebar.expand']()}
+          />
+          <Link
+            href={brandHref}
+            className="flex min-w-0 items-center gap-2 text-sm font-medium"
+          >
+            {logo && (
+              <img
+                src={logo}
+                alt=""
+                className="size-6 shrink-0 rounded-md object-contain"
+              />
+            )}
+            <span className="truncate font-serif text-base leading-none italic">
+              {mobileBrand ?? brand}
+            </span>
+          </Link>
+          {headerExtra && (
+            <div className="ml-auto flex shrink-0 items-center gap-1">
+              {headerExtra}
+            </div>
+          )}
+        </header>
+        {headerExtra && (
+          <div className="app-shell-extras hidden md:flex">{headerExtra}</div>
+        )}
+        <main id="main-content" className="min-w-0 flex-1 overflow-x-clip pb-20 md:pb-0">{children}</main>
       </SidebarInset>
     </SidebarProvider>
   );

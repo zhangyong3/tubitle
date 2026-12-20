@@ -18,12 +18,18 @@ function renderHeader(session: { data: unknown; isPending: boolean }, mobileOpen
   const exports: Record<string, any> = {};
   const empty = () => null;
   const mocks: Record<string, unknown> = {
-    react: { useState: () => [mobileOpen, empty] },
+    react: { useState: () => [mobileOpen, empty], useEffect: empty },
     '@/core/auth/client': { useSession: () => session },
     '@/core/i18n/navigation': { Link: ({ children, ...props }: any) => createElement('a', props, children) },
     '@/config': { envConfigs: { app_name: 'Tubitle', app_logo: '/logo.svg' } },
     '@/lib/utils': { cn: (...args: string[]) => args.join(' ') },
-    '@/paraglide/messages.js': { m: { 'common.nav.get_started': () => 'Start learning' } },
+    '@/paraglide/messages.js': {
+      m: {
+        'common.nav.get_started': () => 'Start learning',
+        'common.nav.open_menu': () => 'Open menu',
+        'common.nav.close_menu': () => 'Close menu',
+      },
+    },
     '@/components/locale-selector': { LocaleSelector: empty },
     '@/components/theme-toggle': { ThemeToggle: empty },
     '@/components/site-user-menu': { SiteUserMenu: () => createElement('span', null, 'User menu') },

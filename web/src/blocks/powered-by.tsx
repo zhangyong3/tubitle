@@ -79,14 +79,14 @@ export function PoweredBy() {
         <p className="text-muted-foreground shrink-0 text-xs font-semibold tracking-[0.14em] uppercase md:w-28">
           {m['tubitle.poweredBy.label']()}
         </p>
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="grid grid-cols-2 gap-2.5 sm:flex sm:flex-wrap sm:items-center sm:gap-3">
           {PARTNERS.map((partner) => (
             <a
               key={partner.id}
               href={partner.href}
               target="_blank"
               rel="noopener noreferrer"
-              className="group border-border bg-card/80 hover:border-foreground/25 hover:bg-card inline-flex items-center gap-3 rounded-lg border px-3.5 py-2 transition-colors"
+              className="group border-border bg-card/80 hover:border-foreground/25 hover:bg-card inline-flex min-w-0 items-center gap-2.5 rounded-lg border px-2.5 py-2 transition-colors sm:gap-3 sm:px-3.5"
             >
               <span className="bg-muted/60 border-border/60 flex size-8 shrink-0 items-center justify-center rounded-md border p-1.5">
                 <img
@@ -103,11 +103,11 @@ export function PoweredBy() {
                   }
                 />
               </span>
-              <span className="flex flex-col leading-tight">
-                <span className="text-muted-foreground text-[10px] font-medium tracking-wider uppercase">
+              <span className="flex min-w-0 flex-col leading-tight">
+                <span className="text-muted-foreground truncate text-[10px] font-medium tracking-wider uppercase">
                   {partner.role()}
                 </span>
-                <span className="text-foreground text-sm font-semibold tracking-tight">
+                <span className="text-foreground truncate text-xs font-semibold tracking-tight sm:text-sm">
                   {partner.name}
                 </span>
               </span>

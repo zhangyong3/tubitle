@@ -165,7 +165,7 @@ function MembershipPage() {
   );
   const topupPacks = listCreditTopupPackages();
   return (
-    <div className="w-full max-w-4xl space-y-6 p-6">
+    <div className="w-full max-w-4xl space-y-6 p-4 sm:p-6">
       <h1 className="text-2xl font-semibold">
         {m['tubitle.membership.title']()}
       </h1>
@@ -427,7 +427,7 @@ function MembershipPage() {
                       <button
                         type="button"
                         onClick={() => setBilling('monthly')}
-                        className={`rounded-full px-3 py-1 font-medium transition ${
+                        className={`min-h-9 rounded-full px-3 py-1.5 font-medium transition ${
                           effectiveBilling === 'monthly'
                             ? 'bg-background text-foreground shadow-sm'
                             : 'text-muted-foreground hover:text-foreground'
@@ -439,7 +439,7 @@ function MembershipPage() {
                         type="button"
                         disabled={!member.yearlyCheckoutAvailable}
                         onClick={() => setBilling('yearly')}
-                        className={`inline-flex items-center gap-1 rounded-full px-3 py-1 font-medium transition disabled:opacity-50 ${
+                        className={`inline-flex min-h-9 items-center gap-1 rounded-full px-3 py-1.5 font-medium transition disabled:opacity-50 ${
                           effectiveBilling === 'yearly'
                             ? 'bg-background text-foreground shadow-sm'
                             : 'text-muted-foreground hover:text-foreground'

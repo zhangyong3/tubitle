@@ -139,7 +139,7 @@ export function Pricing({
           <button
             type="button"
             onClick={() => setBilling('monthly')}
-            className={`rounded-full px-4 py-1.5 text-sm font-medium transition ${
+            className={`min-h-10 rounded-full px-4 py-2 text-sm font-medium transition sm:min-h-9 sm:py-1.5 ${
               billing === 'monthly'
                 ? 'bg-background text-foreground shadow-sm'
                 : 'text-muted-foreground hover:text-foreground'
@@ -150,7 +150,7 @@ export function Pricing({
           <button
             type="button"
             onClick={() => setBilling('yearly')}
-            className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-sm font-medium transition ${
+            className={`inline-flex min-h-10 items-center gap-1.5 rounded-full px-4 py-2 text-sm font-medium transition sm:min-h-9 sm:py-1.5 ${
               billing === 'yearly'
                 ? 'bg-background text-foreground shadow-sm'
                 : 'text-muted-foreground hover:text-foreground'
@@ -249,7 +249,7 @@ export function Pricing({
             return (
               <div
                 key={pack.productId}
-                className="flex items-center justify-between gap-4 rounded-xl border border-border bg-background/80 p-5"
+                className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-border bg-background/80 p-4 sm:p-5"
               >
                 <div>
                   <div className="flex items-center gap-2">

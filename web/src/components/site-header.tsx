@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ArrowRight, Menu, X } from 'lucide-react';
 
 import { useSession } from '@/core/auth/client';
@@ -25,6 +25,15 @@ export function SiteHeader({ navLinks }: { navLinks?: NavLink[] }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const { data: session, isPending } = useSession();
   const user = session?.user;
+
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMobileOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [mobileOpen]);
 
   return (
     <header className="bg-background sticky top-0 z-50 w-full border-b border-border">
@@ -84,7 +93,8 @@ export function SiteHeader({ navLinks }: { navLinks?: NavLink[] }) {
 
         {/* Mobile toggle */}
         <button
-          className="p-2 md:hidden"
+          type="button"
+          className="inline-flex size-10 items-center justify-center rounded-md md:hidden"
           onClick={() => setMobileOpen(!mobileOpen)}
           aria-label={
             mobileOpen ? m['common.nav.close_menu']() : m['common.nav.open_menu']()
@@ -98,7 +108,7 @@ export function SiteHeader({ navLinks }: { navLinks?: NavLink[] }) {
       {/* Mobile menu */}
       {mobileOpen && (
         <div className="border-border border-t px-4 pt-2 pb-4 md:hidden">
-          <nav className="flex flex-col gap-2">
+          <nav className="flex flex-col gap-1">
             {navLinks?.map((link) =>
               isExternalHref(link.href) ? (
                 <a
@@ -106,7 +116,7 @@ export function SiteHeader({ navLinks }: { navLinks?: NavLink[] }) {
                   href={link.href}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-muted-foreground hover:bg-accent hover:text-foreground rounded-md px-3 py-2 text-sm transition-colors"
+                  className="text-muted-foreground hover:bg-accent hover:text-foreground flex min-h-11 items-center rounded-md px-3 py-2 text-sm transition-colors"
                   onClick={() => setMobileOpen(false)}
                 >
                   {link.label}
@@ -116,7 +126,7 @@ export function SiteHeader({ navLinks }: { navLinks?: NavLink[] }) {
                   key={link.href}
                   href={link.href}
                   target={link.external ? '_blank' : undefined}
-                  className="text-muted-foreground hover:bg-accent hover:text-foreground rounded-md px-3 py-2 text-sm transition-colors"
+                  className="text-muted-foreground hover:bg-accent hover:text-foreground flex min-h-11 items-center rounded-md px-3 py-2 text-sm transition-colors"
                   onClick={() => setMobileOpen(false)}
                 >
                   {link.label}
@@ -139,7 +149,7 @@ export function SiteHeader({ navLinks }: { navLinks?: NavLink[] }) {
             ) : (
               <Link
                 href="/learning-library"
-                className={cn(buttonVariants(), 'gap-1.5')}
+                className={cn(buttonVariants(), 'min-h-10 gap-1.5')}
                 onClick={() => setMobileOpen(false)}
               >
                 {m['common.nav.get_started']()}
