@@ -991,7 +991,6 @@ export const memberUsageDay = table(
       .notNull()
       .references(() => user.id, { onDelete: 'cascade' }),
     day: text('day').notNull(),
-    translations: integer('translations').notNull().default(0),
     playbackMs: integer('playback_ms').notNull().default(0),
     updatedAt: timestamp('updated_at').notNull(),
   },

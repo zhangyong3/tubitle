@@ -109,11 +109,32 @@ function CreditsPage() {
     },
     {
       header: m['admin.credits.description'](),
-      cell: (c) => (
-        <span className="text-muted-foreground block max-w-[200px] truncate text-sm">
-          {c.description || '—'}
-        </span>
-      ),
+      cell: (c) => {
+        const modeLabel =
+          c.transactionScene === 'voice'
+            ? c.description?.includes('(Standard)')
+              ? m['settings.credits.voice_mode_standard']()
+              : c.description?.includes('(Live)')
+                ? m['settings.credits.voice_mode_live']()
+                : undefined
+            : undefined;
+        const duration =
+          c.transactionScene === 'voice'
+            ? c.description?.match(/ · (\d+:[0-5]\d)$/)?.[1]
+            : undefined;
+        const text =
+          c.transactionScene === 'voice' && modeLabel
+            ? `${m['settings.credits.scene_voice']()} (${modeLabel})${duration ? ` · ${duration}` : ''}`
+            : c.description || '—';
+        return (
+          <span
+            className="text-muted-foreground block max-w-[260px] truncate text-sm"
+            title={text}
+          >
+            {text}
+          </span>
+        );
+      },
     },
     {
       header: m['admin.credits.expires_at'](),

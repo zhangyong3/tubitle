@@ -89,6 +89,14 @@ function CreditsPage() {
     {
       header: m['settings.credits.description_col'](),
       cell: (r) => {
+        const voiceMode =
+          r.transactionScene === 'voice'
+            ? r.description?.includes('(Standard)')
+              ? m['settings.credits.voice_mode_standard']()
+              : r.description?.includes('(Live)')
+                ? m['settings.credits.voice_mode_live']()
+                : undefined
+            : undefined;
         const duration =
           r.transactionScene === 'voice'
             ? r.description?.match(/ · (\d+:[0-5]\d)$/)?.[1]
@@ -98,6 +106,11 @@ function CreditsPage() {
             {r.transactionScene && translatedScenes.has(r.transactionScene)
               ? creditScene(r.transactionScene)
               : r.description || '—'}
+            {voiceMode && (
+              <Badge variant="outline" className="ml-1.5 px-1.5 py-0 text-xs">
+                {voiceMode}
+              </Badge>
+            )}
             {duration && <span className="tabular-nums"> · {duration}</span>}
             <CreditVideoLinks videos={r.videos} />
             {r.status === 'deleted' && r.transactionType === 'consume' && (

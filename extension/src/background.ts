@@ -10,7 +10,7 @@ import { getSettings, updateSettings } from "./shared/settings";
 import type { ExtensionMessage, MessageResponse, TranslationProvider } from "./shared/types";
 import { analysisQueryKey, type AnalysisStreamRequest } from "./shared/analysis-stream";
 import { cacheTranslation, getCachedTranslation } from "./background-cache";
-import { getTubitleModel, MicrosoftRateLimitError, requestAnalysis, translateLocally } from "./local-providers";
+import { getTubitleModel, MicrosoftRateLimitError, translateLocally } from "./local-providers";
 import { SUBTITLE_TRANSLATION_PORT, type SubtitleTranslationRequest } from "./shared/subtitle-translation";
 import { tubitleConnection } from "./shared/tubitle-connection";
 import { MAX_ANALYSIS_TEXT_LENGTH } from "../../web/src/lib/analysis-prompt";
@@ -301,7 +301,7 @@ chrome.runtime.onMessage.addListener((message: ExtensionMessage, _sender, sendRe
         case "CHECK_TRANSCRIPT_PDF_ACCESS": sendResponse({ ok: true, data: await requireTranscriptPdfAccess() }); break;
         case "CHARGE_TRANSCRIPT_PDF": await chargeTranscriptPdf(message.userId, message.requestId, message.videoId ? { videoId: message.videoId, videoTitle: message.videoTitle || "" } : undefined); sendResponse({ ok: true, data: null }); break;
         case "GET_LEARNING_OWNER": sendResponse({ ok: true, data: (await refreshAccount())?.userId ?? null }); break;
-        case "LEARNING_SYNC_STATUS": sendResponse({ ok: true, data: await syncStatus(message.cached) }); break;
+        case "LEARNING_SYNC_STATUS": sendResponse({ ok: true, data: await syncStatus(message.cached, message.fresh) }); break;
         case "LEARNING_SYNC_ENQUEUE": await enqueueLearning(message.record, message.owner); sendResponse({ ok: true, data: null }); break;
         case "OPEN_TRANSLATION_SETTINGS":
           await chrome.tabs.create({ url: chrome.runtime.getURL("options.html#services") });
@@ -312,10 +312,7 @@ chrome.runtime.onMessage.addListener((message: ExtensionMessage, _sender, sendRe
         case "TRANSLATE": sendResponse({ ok: true, data: await enqueueTranslation(message.text, message.provider, message.priority, message.sourceLanguage, undefined, message.purpose, message.targetLanguage) }); break;
         case "TEST_PROVIDER": {
           const settings = await getSettings();
-          if (message.provider === "llm") {
-            const response = await requestAnalysis("This is a connection test.", settings);
-            await response.body?.cancel();
-          } else if (message.provider === "microsoft" || message.provider === "hy-mt-local") {
+          if (message.provider === "microsoft" || message.provider === "hy-mt-local") {
             await scheduleTranslation({ provider: message.provider, text: "This is a connection test.", priority: "current", settings, source: "" });
           } else {
             await translateLocally(message.provider, "This is a connection test.", settings);

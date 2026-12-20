@@ -33,6 +33,7 @@ export function Pricing({
         m['tubitle.pricing.freeSubtitle'](),
         m['tubitle.pricing.free3']({ count: ANALYSIS_DAILY_LIMITS.free }),
         m['tubitle.pricing.free2'](),
+        m['tubitle.pricing.reviewModes'](),
         m['tubitle.pricing.freePodcast'](),
         m['tubitle.pricing.podcastLimit']({
           count: MONTHLY_PODCAST_LIMITS.free,
@@ -58,6 +59,7 @@ export function Pricing({
         }),
         m['tubitle.pricing.pro1'](),
         m['tubitle.pricing.pro2'](),
+        m['tubitle.pricing.reviewModes'](),
         m['tubitle.pricing.proPodcast'](),
         m['tubitle.pricing.podcastLimit']({
           count: MONTHLY_PODCAST_LIMITS.pro,

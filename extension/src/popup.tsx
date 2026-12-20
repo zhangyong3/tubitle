@@ -32,7 +32,9 @@ function AccountCard({ status }: { status?: SyncStatus }) {
   if (status?.connected) {
     const name = status.name?.trim() || "Tubitle";
     const image = avatarUrl(status.image);
-    const count = new Intl.NumberFormat(language).format(status.today?.sentences ?? 0);
+    const credits = status.creditsBalance !== undefined
+      ? new Intl.NumberFormat(language).format(status.creditsBalance)
+      : "—";
     return (
       <section className="account">
         <div className="profile">
@@ -47,12 +49,12 @@ function AccountCard({ status }: { status?: SyncStatus }) {
         </div>
         <dl className="stats">
           <div className="metric">
-            <dt>{t("今日观看句子")}</dt>
-            <dd>{count}{language.startsWith("zh") && <small> 句</small>}</dd>
+            <dt>{t("剩余积分")}</dt>
+            <dd dir="ltr">{credits}</dd>
           </div>
           <div className="metric">
-            <dt>{t("今日观看时长")}</dt>
-            <dd dir="ltr">{formatDuration(status.today?.durationMs ?? 0)}</dd>
+            <dt>{t("今日语聊时长")}</dt>
+            <dd dir="ltr">{formatDuration((status.todayVoiceSeconds ?? 0) * 1000)}</dd>
           </div>
         </dl>
       </section>
@@ -68,7 +70,7 @@ function AccountCard({ status }: { status?: SyncStatus }) {
     <section className="account card-login">
       <div className="account-copy">
         <strong>{t("登录 Tubitle")}</strong>
-        <small>{t("同步学习记录，查看今日观看数据")}</small>
+        <small>{t("同步学习记录，查看积分与语聊时长")}</small>
       </div>
       <SignInButton />
     </section>
@@ -83,7 +85,7 @@ function App() {
   useEffect(() => {
     void getSettings().then(setSettings);
     let active = true;
-    void sendMessage<SyncStatus>({ type: "LEARNING_SYNC_STATUS" }).then(value => {
+    void sendMessage<SyncStatus>({ type: "LEARNING_SYNC_STATUS", fresh: true }).then(value => {
       if (active) setStatus(value);
     }).catch(() => {
       if (active) setStatus({ connected: false, pending: 0, error: "暂时无法连接 Tubitle，请稍后重试" });

@@ -67,8 +67,11 @@ interface User {
   image: string | null;
   createdAt: string;
   credits: number;
+  voiceDuration?: {
+    standardSeconds: number;
+    liveSeconds: number;
+  };
   usage?: {
-    translations: number;
     playbackMs: number;
     podcasts: number;
     listenedMs: number;
@@ -366,9 +369,13 @@ function UsersPage() {
         ),
     },
     {
-      header: m['podcast.translations'](),
+      header: m['admin.users.voice_duration_col'](),
       cell: (u) => (
-        <span className="tabular-nums">{u.usage?.translations ?? '·'}</span>
+        <span className="tabular-nums">
+          {u.voiceDuration
+            ? `${u.voiceDuration.standardSeconds}/${u.voiceDuration.liveSeconds} s`
+            : '·'}
+        </span>
       ),
     },
     {
@@ -380,7 +387,7 @@ function UsersPage() {
       ),
     },
     {
-      header: m['admin.users.credits_col'](),
+      header: m['admin.users.remaining_credits_col'](),
       className: 'w-[120px]',
       cell: (u) => (
         <span className="font-medium tabular-nums">

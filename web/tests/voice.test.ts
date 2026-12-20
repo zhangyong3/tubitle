@@ -45,6 +45,9 @@ const { getMembershipCredits, MembershipCreditsError } =
 const {
   chargeVoiceCredit,
   finalizeVoiceCredit,
+  getTodayVoiceDurationSeconds,
+  getVoiceDurationTotalsForUsers,
+  parseVoiceDurationSeconds,
   revokeVoiceCredit,
   voiceAccess,
 } = await import('../src/server/voice/access');
@@ -54,10 +57,14 @@ const { VoiceSocket } = await import('../src/server/voice/socket');
 const { geminiLiveKey, geminiSetup, voiceOpeningTurn } =
   await import('../src/server/voice/gemini');
 const {
+  azureAsrLocales,
   azureVoiceName,
   buildAzureSsml,
+  deepgramLanguage,
+  encodePcm16kWav,
   sanitizeForSpeech,
   SentenceBuffer,
+  shouldUseAzureFastAsr,
   StandardVoiceSession,
   standardVoiceSystemPrompt,
 } = await import('../src/server/voice/standard');
@@ -674,10 +681,48 @@ test('standard voice helpers split clauses for low-latency TTS, strip markdown, 
   assert.equal(azureVoiceName('Kore'), 'en-US-AvaMultilingualNeural');
   assert.equal(azureVoiceName('Puck'), 'en-US-AndrewMultilingualNeural');
   assert.equal(azureVoiceName(undefined), 'en-US-AvaMultilingualNeural');
+  assert.equal(deepgramLanguage('zh'), 'zh-CN');
+  assert.equal(deepgramLanguage('zh-TW'), 'zh-TW');
+  assert.equal(deepgramLanguage('ko'), 'ko');
+  assert.equal(deepgramLanguage('ja'), 'multi');
+  assert.equal(deepgramLanguage('en'), 'multi');
+  assert.equal(deepgramLanguage('auto'), 'multi');
+  assert.deepEqual(azureAsrLocales('en', 'zh'), ['en-US', 'zh-CN']);
+  assert.deepEqual(azureAsrLocales('en', 'zh-TW'), ['en-US', 'zh-TW']);
+  assert.deepEqual(azureAsrLocales('en', 'ko'), ['en-US', 'ko-KR']);
+  assert.equal(shouldUseAzureFastAsr('dg-key', 'en', 'zh'), true);
+  assert.equal(shouldUseAzureFastAsr('dg-key', 'en', 'ko'), true);
+  assert.equal(shouldUseAzureFastAsr('dg-key', 'en', 'ja'), false);
+  assert.equal(shouldUseAzureFastAsr('', 'en', 'ja'), true);
+  const wav = encodePcm16kWav([new Uint8Array(320)]);
+  assert.equal(wav.byteLength, 44 + 320);
+  assert.equal(new TextDecoder().decode(wav.subarray(0, 4)), 'RIFF');
   assert.equal(sanitizeForSpeech('**Nice** job with `take off`!'), 'Nice job with take off!');
   assert.match(
     buildAzureSsml('A & B <good>', 'en-US-AvaMultilingualNeural'),
     /A &amp; B &lt;good&gt;/
+  );
+  // Explicit <lang> tagging locks Mandarin, Taiwanese, Japanese, and Korean accents cleanly
+  const zhEnSsml = buildAzureSsml(
+    '这个表达 burn through 很常见。',
+    'en-US-AvaMultilingualNeural',
+    'zh',
+    'en'
+  );
+  assert.match(zhEnSsml, /<lang xml:lang="zh-CN">这个表达<\/lang>/);
+  assert.match(zhEnSsml, /<lang xml:lang="en-US">burn through<\/lang>/);
+  assert.match(zhEnSsml, /<lang xml:lang="zh-CN">很常见。<\/lang>/);
+  assert.match(
+    buildAzureSsml('表現 burn through を使う', 'en-US-AvaMultilingualNeural', 'ja', 'en'),
+    /<lang xml:lang="ja-JP">表現<\/lang> <lang xml:lang="en-US">burn through<\/lang>/
+  );
+  assert.match(
+    buildAzureSsml('표현 burn through 연습', 'en-US-AvaMultilingualNeural', 'ko', 'en'),
+    /<lang xml:lang="ko-KR">표현<\/lang> <lang xml:lang="en-US">burn through<\/lang>/
+  );
+  assert.match(
+    buildAzureSsml('這個表達很常見。', 'en-US-AvaMultilingualNeural', 'zh-TW', 'en'),
+    /<lang xml:lang="zh-TW">這個表達很常見。<\/lang>/
   );
 
   const sentences = new SentenceBuffer();
@@ -803,7 +848,7 @@ test('StandardVoiceSession streams ASR -> DeepSeek SSE -> Azure 24kHz PCM and su
       partialTranscript: false,
     },
     voice: 'Kore',
-    replyLanguage: 'zh',
+    replyLanguage: 'ja',
     learningLanguage: 'en',
     onEvent: (event) => events.push(event),
     onClose: (reason) => closedReasons.push(reason),
@@ -872,6 +917,119 @@ test('StandardVoiceSession streams ASR -> DeepSeek SSE -> Azure 24kHz PCM and su
   session.close();
 });
 
+test('StandardVoiceSession uses Azure multi-locale Fast Transcription for zh+en so both languages transcribe accurately', async () => {
+  const events: Array<Record<string, unknown>> = [];
+  let capturedLocales: string[] | undefined;
+  const encoder = new TextEncoder();
+
+  const mockFetch = (async (input: string | URL, init?: RequestInit) => {
+    const url = String(input);
+    if (url.includes('/speechtotext/transcriptions:transcribe')) {
+      const form = init?.body as FormData;
+      const def = JSON.parse(String(form.get('definition'))) as { locales: string[] };
+      capturedLocales = def.locales;
+      return new Response(
+        JSON.stringify({
+          combinedPhrases: [{ text: 'I burned through my budget.' }],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
+    if (url.endsWith('/chat/completions')) {
+      return new Response(
+        new ReadableStream({
+          start(controller) {
+            controller.enqueue(
+              encoder.encode(
+                'data: {"choices":[{"delta":{"content":"说得很地道！"}}]}\n\ndata: [DONE]\n\n'
+              )
+            );
+            controller.close();
+          },
+        }),
+        { status: 200, headers: { 'Content-Type': 'text/event-stream' } }
+      );
+    }
+    if (url.includes('.tts.speech.microsoft.com/')) {
+      return new Response(
+        new ReadableStream({
+          start(controller) {
+            controller.enqueue(new Uint8Array(4800).fill(5));
+            controller.close();
+          },
+        }),
+        { status: 200 }
+      );
+    }
+    throw new Error(`Unexpected URL: ${url}`);
+  }) as unknown as typeof fetch;
+
+  const session = new StandardVoiceSession({
+    config: {
+      asrApiKey: 'dg-test',
+      llmBaseUrl: 'https://api.deepseek.com/v1',
+      llmApiKey: 'ds-test',
+      llmModel: 'deepseek-chat',
+      ttsApiKey: 'az-test',
+      ttsRegion: 'japaneast',
+    },
+    reference: {
+      videoId: 'abcdefghijk',
+      title: 'Test video',
+      subtitles: [],
+      partialTranscript: false,
+    },
+    voice: 'Kore',
+    replyLanguage: 'zh',
+    learningLanguage: 'en',
+    onEvent: (event) => events.push(event),
+    onClose: () => {},
+    openAsrSocket: async () => {
+      throw new Error('Should not open Deepgram socket for zh+en');
+    },
+    fetchImpl: mockFetch,
+  });
+
+  await session.connect(new AbortController().signal);
+  assert.deepEqual(events[0], { setupComplete: {} });
+
+  // Send ~200 ms of 16 kHz Int16 PCM (6400 bytes) then endAudio
+  const pcm = Buffer.alloc(6400, 1).toString('base64');
+  session.sendAudio(pcm);
+  session.endAudio();
+
+  for (let i = 0; i < 40; i++) {
+    if (
+      events.some(
+        (e) =>
+          (e.serverContent as { turnComplete?: boolean } | undefined)
+            ?.turnComplete
+      )
+    )
+      break;
+    await new Promise((r) => setTimeout(r, 10));
+  }
+
+  assert.deepEqual(capturedLocales, ['en-US', 'zh-CN']);
+  assert.ok(
+    events.some(
+      (e) =>
+        (
+          e.serverContent as { inputTranscription?: { text?: string } } | undefined
+        )?.inputTranscription?.text === 'I burned through my budget.'
+    )
+  );
+  assert.ok(
+    events.some(
+      (e) =>
+        (
+          e.serverContent as { outputTranscription?: { text?: string } } | undefined
+        )?.outputTranscription?.text === '说得很地道！'
+    )
+  );
+  session.close();
+});
+
 test('free accounts cannot start Live voice mode and receive PRO_REQUIRED', async (t) => {
   const userId = 'free-live-blocked';
   await db()
@@ -908,4 +1066,51 @@ test('free accounts cannot start Live voice mode and receive PRO_REQUIRED', asyn
   );
   assert.equal(closed, true);
   assert.deepEqual(received, [{ ended: 'PRO_REQUIRED' }]);
+});
+
+test('parseVoiceDurationSeconds and getTodayVoiceDurationSeconds sum active voice durations for today', async () => {
+  assert.equal(parseVoiceDurationSeconds('AI voice chat (Standard) · 2:21'), 141);
+  assert.equal(parseVoiceDurationSeconds('AI voice chat (Live) · 0:39'), 39);
+  assert.equal(parseVoiceDurationSeconds('AI voice chat'), 0);
+
+  const userId = 'voice-today-duration-user';
+  await db()
+    .insert(user)
+    .values({ id: userId, name: 'Duration', email: 'duration@example.test' });
+  const now = new Date();
+  await db().insert(credit).values([
+    {
+      id: 'voice:dur-1',
+      userId,
+      transactionNo: 'dur-1',
+      transactionType: 'consume',
+      transactionScene: 'voice',
+      credits: -10,
+      remainingCredits: 0,
+      description: 'AI voice chat (Standard) · 2:21',
+      status: 'active',
+      createdAt: now,
+    },
+    {
+      id: 'voice:dur-2',
+      userId,
+      transactionNo: 'dur-2',
+      transactionType: 'consume',
+      transactionScene: 'voice',
+      credits: -3,
+      remainingCredits: 0,
+      description: 'AI voice chat (Live) · 0:39',
+      status: 'active',
+      createdAt: now,
+    },
+  ]);
+  assert.equal(
+    await getTodayVoiceDurationSeconds(userId, 'Asia/Shanghai', now),
+    180
+  );
+  const byUser = await getVoiceDurationTotalsForUsers([userId]);
+  assert.deepEqual(byUser.get(userId), {
+    standardSeconds: 141,
+    liveSeconds: 39,
+  });
 });

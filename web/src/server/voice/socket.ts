@@ -232,7 +232,8 @@ export class VoiceSocket {
                   sessionId,
                   slice,
                   video,
-                  membership
+                  membership,
+                  this.mode
                 );
                 if (slice !== 1 || !this.freeHold || this.closed) return;
                 try {
@@ -466,7 +467,12 @@ export class VoiceSocket {
     const billing = this.billing;
     if (elapsed !== undefined && billing) {
       const settlement = runWithDbScope(() =>
-        finalizeVoiceCredit(billing.userId, billing.sessionId, elapsed)
+        finalizeVoiceCredit(
+          billing.userId,
+          billing.sessionId,
+          elapsed,
+          this.mode
+        )
       ).catch(() => console.warn('[voice] could not save call duration'));
       this.track(settlement);
     }

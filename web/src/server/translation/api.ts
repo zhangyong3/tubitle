@@ -8,7 +8,6 @@ import {
   TranslationError,
 } from '@/core/translation';
 import { getAllConfigs } from '@/modules/config/service';
-import { recordTranslation } from '@/modules/member-usage/service';
 import { respData, respJson } from '@/lib/resp';
 
 import {
@@ -93,7 +92,6 @@ export async function handleExtensionTranslation(request: Request) {
       selection,
       upstreamSignal
     );
-    await recordTranslation(access.userId);
     return respData(result, { headers });
   } catch (error) {
     if (error instanceof SubtitleQuotaError)

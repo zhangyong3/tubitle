@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getUiLanguage, t } from "./shared/i18n";
 import { LANGUAGES, languageName } from "./shared/languages";
+import { learningPageUrl } from "./shared/learning-sync";
 import {
   DEFAULT_VOICE_PREFERENCES,
   getVoicePreferences,
@@ -10,8 +11,6 @@ import {
   type VoicePreferences
 } from "./shared/voice-preferences";
 import {
-  STANDARD_VOICE_CREDITS_PER_MINUTE,
-  VOICE_CREDITS_PER_MINUTE,
   VOICE_NAMES,
   type VoiceName
 } from "../../web/src/lib/voice-protocol";
@@ -174,13 +173,15 @@ export function VoiceSettings({ active }: { active: boolean }) {
       <label htmlFor="voice-mode">{t("语聊模式")}</label>
       <select id="voice-mode" value={preferences.mode} disabled={!loaded} onChange={(event) =>
         void save("mode", normalizeVoiceMode(event.target.value))}>
-        <option value="standard">{t("标准模式（{0} 积分/分钟）", STANDARD_VOICE_CREDITS_PER_MINUTE)}</option>
-        <option value="live">{t("实时拟真模式 · Gemini Live（{0} 积分/分钟）", VOICE_CREDITS_PER_MINUTE)}</option>
+        <option value="standard">{t("标准模式")}</option>
+        <option value="live">{t("实时语音模式")}</option>
       </select>
       <p className="hint">
         {preferences.mode === "standard"
-          ? t("标准模式采用流式识别 + DeepSeek + 多语种语音合成，消耗积分更低，适合日常高频造句与表达练习。")
-          : t("实时拟真模式直接理解原声，支持发音与重音纠错及极速打断，消耗积分较高。")}
+          ? t("标准模式消耗积分更低，适合日常高频造句与表达练习。")
+          : t("实时语音模式支持发音与重音纠错及自然打断，仅限 Pro 会员使用，消耗积分较高。")}
+        {" "}
+        <a href={learningPageUrl("pricing", getUiLanguage())} target="_blank" rel="noreferrer">{t("查看费率说明")}</a>
       </p>
     </div>
     <label>
@@ -224,7 +225,7 @@ export function VoiceSettings({ active }: { active: boolean }) {
           {previewing ? t("停止试听") : t("试听")}
         </button>
       </div>
-      <p id="voice-preview-hint" className="hint">{t("选择音色后可免费试听 Google Chirp 3 HD 的同名英文样音。")}</p>
+      <p id="voice-preview-hint" className="hint">{t("音色同时适用于标准模式与实时语音模式，选择后可免费试听参考风格。")}</p>
       {previewFailed && <p className="hint field-error" role="status">{t("无法播放样音，请重试。")}</p>}
     </div>
     <div className="field">

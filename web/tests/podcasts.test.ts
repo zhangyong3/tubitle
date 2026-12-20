@@ -337,12 +337,9 @@ test('usage is daily, monotonic across retries, capped by device count and rejec
     ...data,
     days: [{ day, sentences: 5, durationMs: 30000 }],
   });
-  await usage.recordTranslation('usage');
-  await usage.recordTranslation('usage');
   const result = await usage.usageFor('usage');
   assert.equal(result.days.length, 1);
   assert.equal(result.totals.playbackMs, 60000);
-  assert.equal(result.totals.translations, 2);
   for (let i = 0; i < 9; i++)
     await usage.savePlayback('usage', {
       ...data,

@@ -917,7 +917,7 @@ chrome.storage.onChanged.addListener((changes, area) => {
     publishTranscriptSnapshot();
     const currentSentence = sentences[activeIndex];
     if (currentSentence && captionSession) void translateSentence(currentSentence);
-    comments.sync(watchVideoId(), settings, settings.serviceMode === "tubitle", settings.analysisServiceMode === "tubitle");
+    comments.sync(watchVideoId(), settings, settings.serviceMode === "tubitle", true);
   }
   if (settings?.serviceMode === "tubitle" && accountChange?.oldValue?.account?.userId !== accountChange?.newValue?.account?.userId) {
     const failedIndexes = sentences.flatMap((sentence, index) => translationErrors.has(sentence.id) ? [index] : []);
@@ -967,11 +967,7 @@ chrome.storage.onChanged.addListener((changes, area) => {
       settings.serviceMode !== next.serviceMode ||
       settings.tubitleBaseUrl !== next.tubitleBaseUrl ||
       settings.tubitleApiKey !== next.tubitleApiKey;
-    const commentAnalysisChanged = settings.targetLanguage !== next.targetLanguage ||
-      settings.analysisServiceMode !== next.analysisServiceMode ||
-      settings.llmBaseUrl !== next.llmBaseUrl ||
-      settings.llmApiKey !== next.llmApiKey ||
-      settings.llmModel !== next.llmModel;
+    const commentAnalysisChanged = settings.targetLanguage !== next.targetLanguage;
     settings = next;
     comments.sync(watchVideoId(), next, commentTranslationChanged, commentAnalysisChanged);
     syncCaptionVideo();

@@ -56,6 +56,8 @@ export class PageLearningPanel {
   private frameReady = false;
   private visible = false;
   private playbackActive = false;
+  private voicePttEnabled = false;
+  private voicePttHeld = false;
 
   constructor(private readonly handlers: LearningPanelHandlers) {
     this.host.id = "tubitle-learning-panel-host";
@@ -91,7 +93,46 @@ export class PageLearningPanel {
     content.append(this.frame, this.launcher);
     root.append(content);
     window.addEventListener("message", this.onMessage);
+    window.addEventListener("keydown", this.onKeyDown, true);
+    window.addEventListener("keyup", this.onKeyUp, true);
+    window.addEventListener("blur", this.onWindowBlur);
   }
+
+  private isEditableTarget(target: EventTarget | null): boolean {
+    const el = target as HTMLElement | null;
+    if (!el) return false;
+    return el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName);
+  }
+
+  private readonly onKeyDown = (event: KeyboardEvent): void => {
+    if (!this.voicePttEnabled || event.code !== "Space") return;
+    if (this.isEditableTarget(event.target)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    event.stopImmediatePropagation();
+    if (!event.repeat && !this.voicePttHeld) {
+      this.voicePttHeld = true;
+      this.post({ source: "tubitle-host", type: "VOICE_PTT", active: true });
+    }
+  };
+
+  private readonly onKeyUp = (event: KeyboardEvent): void => {
+    if (!this.voicePttEnabled || event.code !== "Space") return;
+    if (this.isEditableTarget(event.target) && !this.voicePttHeld) return;
+    event.preventDefault();
+    event.stopPropagation();
+    event.stopImmediatePropagation();
+    if (this.voicePttHeld) {
+      this.voicePttHeld = false;
+      this.post({ source: "tubitle-host", type: "VOICE_PTT", active: false });
+    }
+  };
+
+  private readonly onWindowBlur = (): void => {
+    if (!this.voicePttHeld) return;
+    this.voicePttHeld = false;
+    this.post({ source: "tubitle-host", type: "VOICE_PTT", active: false });
+  };
 
   localize(): void {
     this.frame.title = t("Tubitle 学习面板");
@@ -230,8 +271,13 @@ export class PageLearningPanel {
     } else if (message.type === "RESUME_AFTER_VOICE") {
       this.handlers.onVoicePlayback(message.videoId, true);
     } else if (message.type === "VOICE_PLAYER_STATE") {
-      if (!message.visible) this.handlers.onVoiceState(undefined, 0);
-      else if (this.visible && !this.host.hasAttribute("data-collapsed") && Number.isFinite(message.input)) {
+      if (!message.visible) {
+        this.voicePttEnabled = false;
+        this.voicePttHeld = false;
+        this.handlers.onVoiceState(undefined, 0);
+      } else if (this.visible && !this.host.hasAttribute("data-collapsed") && Number.isFinite(message.input)) {
+        this.voicePttEnabled = Boolean(message.pushToTalk);
+        if (!this.voicePttEnabled) this.voicePttHeld = false;
         this.handlers.onVoiceState(message.videoId, Math.max(0, Math.min(1, message.input)));
       }
     } else if (message.type === "STUDY_CAPTION") {

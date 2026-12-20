@@ -28,7 +28,7 @@ import { findShortcutConflict, shortcutFromEvent } from "./content/shortcuts";
 
 const categories = [
   { id: "general", label: "常规", icon: "settings", description: "" },
-  { id: "services", label: "服务与 API", icon: "services", description: "选择字幕翻译和 AI 语句分析的服务方式。" },
+  { id: "services", label: "翻译与语聊", icon: "services", description: "配置字幕翻译引擎与 AI 语聊偏好。" },
   { id: "dictionary", label: "词典", icon: "dictionary", description: "" },
   { id: "about", label: "关于 Tubitle", icon: "info", description: "" }
 ] as const;
@@ -79,7 +79,7 @@ export function App({ initialCategory = "general", languageSetup = false, extens
   const [dictionaryBusy, setDictionaryBusy] = useState(false);
   const [dictionaryMessage, setDictionaryMessage] = useState("");
   const [providerMessage, setProviderMessage] = useState("");
-  const [testedProvider, setTestedProvider] = useState<TranslationProvider | "llm">();
+  const [testedProvider, setTestedProvider] = useState<TranslationProvider>();
   const dictionaryDirectoryInput = useRef<HTMLInputElement>(null);
   const [shortcutConflict, setShortcutConflict] = useState<{ field: keyof ShortcutSettings; key: string; existing: keyof ShortcutSettings }>();
 
@@ -96,10 +96,8 @@ export function App({ initialCategory = "general", languageSetup = false, extens
     });
   }, []);
 
-  async function requestApiPermissions(settings: ExtensionSettings, provider: TranslationProvider | "llm"): Promise<boolean> {
-    const origin = provider === "llm"
-      ? settings.analysisServiceMode === "custom" && settings.llmApiKey.trim() && new URL(settings.llmBaseUrl).origin + "/*"
-      : optionalTranslationOrigin(provider, settings);
+  async function requestApiPermissions(settings: ExtensionSettings, provider: TranslationProvider): Promise<boolean> {
+    const origin = optionalTranslationOrigin(provider, settings);
     return !origin || chrome.permissions.request({ origins: [origin] });
   }
 
@@ -140,13 +138,12 @@ export function App({ initialCategory = "general", languageSetup = false, extens
       setForm((current) => ({ ...current, autoReturnToSubtitlesSeconds: normalizeAutoReturnSeconds(current.autoReturnToSubtitlesSeconds) }));
     } else if (event.target.id === "history-limit") {
       setForm((current) => ({ ...current, historyRetentionDays: normalizeHistoryDays(current.historyRetentionDays) }));
-    } else if (event.target.id === "ms-endpoint" || event.target.id === "llm-base") {
-      const key = event.target.id === "ms-endpoint" ? "microsoftTranslatorEndpoint" : "llmBaseUrl";
-      setForm((current) => ({ ...current, [key]: current[key].trim().replace(/\/+$/, "") }));
+    } else if (event.target.id === "ms-endpoint") {
+      setForm((current) => ({ ...current, microsoftTranslatorEndpoint: current.microsoftTranslatorEndpoint.trim().replace(/\/+$/, "") }));
     }
   }
 
-  async function testProvider(provider: TranslationProvider | "llm") {
+  async function testProvider(provider: TranslationProvider) {
     setTestedProvider(provider);
     setProviderMessage("正在测试连接…");
     try {
@@ -274,7 +271,7 @@ export function App({ initialCategory = "general", languageSetup = false, extens
         <form hidden={activeCategory === "about"} onSubmit={(event) => event.preventDefault()} onBlur={normalizeField}>
         <div hidden={activeCategory !== "services"}>
         <section className="card">
-          <h2>{t("字幕翻译 API")}</h2>
+          <h2>{t("字幕翻译")}</h2>
           <div className="field">
             <label htmlFor="provider">{t("翻译服务商")}</label>
             <select id="provider" value={form.provider} onChange={(event) => { setForm({ ...form, serviceMode: event.target.value === "hy-mt-local" ? "tubitle" : "custom", provider: event.target.value as TranslationProvider }); setProviderMessage(""); }}>
@@ -306,25 +303,6 @@ export function App({ initialCategory = "general", languageSetup = false, extens
           <div className="actions"><button className="secondary" type="button" onClick={() => void testProvider("google")}>{t("测试 Google")}</button></div>
           {testedProvider === "google" && providerMessage && <p className="hint" role="status">{t(providerMessage)}</p>}
           </>}
-        </section>
-        <section className="card">
-          <h2>{t("AI 语句分析 API")}</h2>
-          <div className="field"><label htmlFor="analysis-service-mode">{t("AI 语句分析服务")}</label>
-          <select id="analysis-service-mode" value={form.analysisServiceMode} onChange={event => setForm({ ...form, analysisServiceMode: event.target.value === "custom" ? "custom" : "tubitle" })}>
-            <option value="tubitle">{t("Tubitle 服务（有配额限制）")}</option>
-            <option value="custom">{t("自己的大模型 API（不受 Tubitle 配额限制）")}</option>
-          </select></div>
-          {form.analysisServiceMode === "tubitle" ? <p className="hint">{t("AI 解析每次消耗 1 积分，免费版每天最多 5 次。")}</p> : <>
-          <p className="hint">{t("不消耗 Tubitle 额度，费用与使用限额由你的 API 提供方决定。")}</p>
-          <p className="hint">{t("填写 OpenAI 兼容接口的地址、API Key 和模型名称。无需登录 Tubitle 即可使用自备 API 解析句子。")}</p>
-          <div className="grid">
-            <div className="field full"><label htmlFor="llm-base">API Base URL</label><input id="llm-base" type="url" value={form.llmBaseUrl} onChange={(event) => setForm({ ...form, llmBaseUrl: event.target.value })} /></div>
-            <div className="field"><label htmlFor="llm-key">API Key</label><input id="llm-key" type="password" value={form.llmApiKey} onChange={(event) => setForm({ ...form, llmApiKey: event.target.value })} autoComplete="off" /></div>
-            <div className="field"><label htmlFor="llm-model">Model</label><input id="llm-model" value={form.llmModel} onChange={(event) => setForm({ ...form, llmModel: event.target.value })} /></div>
-          </div>
-          <div className="actions"><button className="secondary" type="button" onClick={() => void testProvider("llm")}>{t("测试大模型")}</button></div>
-          {testedProvider === "llm" && providerMessage && <p className="hint" role="status">{t(providerMessage)}</p>}
-        </>}
         </section>
         <VoiceSettings active={activeCategory === "services"} />
         </div>

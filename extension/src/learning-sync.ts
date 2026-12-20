@@ -1,9 +1,16 @@
 import { knownUiMessage } from './shared/i18n';
 import { ANALYSIS_DAILY_LIMITS } from '../../web/src/config/learning-plans';
-import { addDailyLearning, readDailyLearning, type LearningActivity } from "./shared/learning-activity";
+import type { LearningActivity } from "./shared/learning-activity";
 import { isVoiceLearningRecord } from "../../web/src/lib/voice-learning";
 import { LEARNING_OWNER_KEY, SYNC_STATE_KEY, TRANSCRIPT_PDF_SIGN_IN_REQUIRED, TUBITLE_SITE_URL, syncRecordWithoutOfflineDictionary, type LearningOwner, type SyncRecord, type SyncStatus } from './shared/learning-sync';
-interface Account { userId: string; name: string; image?: string | null; plan?: 'free' | 'pro' }
+interface Account {
+  userId: string;
+  name: string;
+  image?: string | null;
+  plan?: 'free' | 'pro';
+  creditsBalance?: number;
+  todayVoiceSeconds?: number;
+}
 export const ACTIVITY_SYNC_INTERVAL_MS = 10 * 60 * 1000;
 export const ACCOUNT_CACHE_TTL_MS = 5 * 60_000;
 interface ActivityTotals { sentences: number; durationMs: number; syncedSentences?: number; syncedDurationMs?: number }
@@ -177,14 +184,15 @@ export function flushTargetLanguage(): Promise<void> {
   })().finally(() => { targetLanguageUpload = undefined; });
   return targetLanguageUpload;
 }
-export async function syncStatus(cached = false): Promise<SyncStatus> {
+export async function syncStatus(cached = false, fresh = false): Promise<SyncStatus> {
   let verified = false;
   let connectionError: string | undefined;
   try {
     await writes;
     const local = await read();
     const pendingActivity = Object.values(local.activity || {}).some(value => value.sentences !== (value.syncedSentences || 0) || value.durationMs !== (value.syncedDurationMs || 0));
-    if (!cached || local.accountCheckedAt === undefined || (!pendingActivity && Date.now() - local.accountCheckedAt >= ACTIVITY_SYNC_INTERVAL_MS)) await refreshAccount();
+    if (fresh) await refreshAccount(true);
+    else if (!cached || local.accountCheckedAt === undefined || (!pendingActivity && Date.now() - local.accountCheckedAt >= ACTIVITY_SYNC_INTERVAL_MS)) await refreshAccount();
     verified = true;
   } catch {
     connectionError = '暂时无法连接 Tubitle，请稍后重试';
@@ -196,7 +204,8 @@ export async function syncStatus(cached = false): Promise<SyncStatus> {
   const owner = state.account?.userId ?? null;
   return {
     owner,
-    today: owner ? await readDailyLearning(owner) : undefined,
+    creditsBalance: state.account?.creditsBalance,
+    todayVoiceSeconds: state.account?.todayVoiceSeconds,
     connected: !!owner,
     name: state.account?.name,
     image: state.account?.image,
@@ -444,7 +453,6 @@ export async function recordLearningActivity(activity: LearningActivity, userId:
   if (!userId) return;
   await mutate(async state => {
     if (state.account?.userId !== userId) return;
-    await addDailyLearning(userId, activity);
     state.activityClientId ||= crypto.randomUUID();
     state.activity ||= {};
     const previous = state.activity[activity.day] || { sentences: 0, durationMs: 0 };

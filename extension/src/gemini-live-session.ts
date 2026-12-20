@@ -43,6 +43,8 @@ export class GeminiLiveSession {
   private socket?: WebSocket;
   private timer?: ReturnType<typeof setTimeout>;
   private captureTimer?: ReturnType<typeof setTimeout>;
+  private speakingQuietTimer?: ReturnType<typeof setTimeout>;
+  private speakingActive = false;
   private closed = false;
   private finishing = false;
   private mode: VoiceMode = "standard";
@@ -86,7 +88,7 @@ export class GeminiLiveSession {
       let admission = await sendMessage<VoiceTicket & { owner: string }>({ type: "VOICE_TICKET", ...(sessionId ? { sessionId } : {}) });
       const issuedAt = Date.now();
       if (this.closed) return;
-      const [preferences, { learningLanguage }] = await Promise.all([
+      const [preferences, { learningLanguage, targetLanguage }] = await Promise.all([
         getVoicePreferences(),
         getSettings().catch(() => DEFAULT_SETTINGS)
       ]);
@@ -134,12 +136,18 @@ export class GeminiLiveSession {
       const socket = new WebSocket(url);
       this.socket = socket;
       socket.binaryType = "arraybuffer";
+      const resolvedLanguage =
+        preferences.language !== "auto"
+          ? preferences.language
+          : this.mode === "standard"
+            ? targetLanguage
+            : undefined;
       socket.onopen = () => this.send({
         ticket,
         mode: this.mode,
         video,
         learningLanguage,
-        ...(preferences.language !== "auto" ? { language: preferences.language } : {}),
+        ...(resolvedLanguage ? { language: resolvedLanguage } : {}),
         ...(preferences.voice ? { voice: preferences.voice } : {})
       });
       socket.onmessage = ({ data }: MessageEvent<string | ArrayBuffer>) => {
@@ -237,6 +245,7 @@ export class GeminiLiveSession {
     this.closed = true;
     clearTimeout(this.timer);
     clearTimeout(this.captureTimer);
+    clearTimeout(this.speakingQuietTimer);
     this.stopPlayback();
     this.disconnectMicrophone();
     this.capture?.port.close();
@@ -465,24 +474,43 @@ export class GeminiLiveSession {
     source.buffer = buffer;
     source.connect(audio.destination);
     this.recording?.add(source);
-    const start = Math.max(this.nextPlayback, audio.currentTime + 0.035);
+    // Use a 120 ms initial jitter buffer when starting a fresh playback burst so
+    // subsequent streamed PCM chunks schedule seamlessly without gaps/stuttering.
+    const leadSeconds = !this.playback.size && this.nextPlayback <= audio.currentTime ? 0.12 : 0.04;
+    const start = Math.max(this.nextPlayback, audio.currentTime + leadSeconds);
     this.nextPlayback = start + buffer.duration;
-    if (!this.playback.size) this.events.speaking(true);
+    clearTimeout(this.speakingQuietTimer);
+    if (!this.speakingActive) {
+      this.speakingActive = true;
+      this.events.speaking(true);
+    }
     this.playback.add(source);
     source.onended = () => {
       source.disconnect();
       if (this.playback.delete(source) && !this.playback.size && !this.closed) {
         if (this.finishing) this.finishFromModel();
-        else this.events.speaking(false);
+        else {
+          clearTimeout(this.speakingQuietTimer);
+          this.speakingQuietTimer = setTimeout(() => {
+            if (!this.playback.size && this.speakingActive && !this.closed) {
+              this.speakingActive = false;
+              this.events.speaking(false);
+            }
+          }, 350);
+        }
       }
     };
     source.start(start);
   }
 
   private stopPlayback(): void {
+    clearTimeout(this.speakingQuietTimer);
     for (const source of this.playback) source.stop();
     this.playback.clear();
     this.nextPlayback = 0;
-    if (!this.closed) this.events.speaking(false);
+    if (this.speakingActive && !this.closed) {
+      this.speakingActive = false;
+      this.events.speaking(false);
+    }
   }
 }

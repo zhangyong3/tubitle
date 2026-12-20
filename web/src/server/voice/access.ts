@@ -1,4 +1,4 @@
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, gte, inArray, lt, sql } from 'drizzle-orm';
 
 import { db } from '@/core/db';
 import { atomic, AtomicGuardError, guard } from '@/core/db/atomic';
@@ -13,10 +13,16 @@ import {
   MembershipCreditsError,
 } from '@/lib/membership-credits';
 import { quotaDayWindow } from '@/lib/quota-timezone';
-import { FREE_VOICE_LIMIT_MS } from '@/lib/voice-protocol';
+import { FREE_VOICE_LIMIT_MS, type VoiceMode } from '@/lib/voice-protocol';
 
 const unitCost = MEMBERSHIP_CREDIT_COSTS.voice;
 const voiceDescription = 'AI voice chat';
+
+function voiceDescriptionFor(mode?: VoiceMode): string {
+  if (mode === 'standard') return `${voiceDescription} (Standard)`;
+  if (mode === 'live') return `${voiceDescription} (Live)`;
+  return voiceDescription;
+}
 
 function voiceEntry(userId: string, sessionId: string) {
   return and(
@@ -180,7 +186,8 @@ export async function chargeVoiceCredit(
   sessionId: string,
   slice: number,
   video: CreditVideo,
-  admission?: { plan: 'free' | 'pro'; trialEndsAt: Date | null }
+  admission?: { plan: 'free' | 'pro'; trialEndsAt: Date | null },
+  mode?: VoiceMode
 ) {
   const entry = voiceEntry(userId, sessionId);
   const amount = slice * unitCost;
@@ -202,7 +209,7 @@ export async function chargeVoiceCredit(
       userId,
       credits: unitCost,
       scene: 'voice',
-      description: voiceDescription,
+      description: voiceDescriptionFor(mode),
       consumeId: 'voice:' + sessionId,
       metadata: creditVideoMetadata([video]),
       grantId: membership.grantId,
@@ -297,14 +304,81 @@ export async function revokeVoiceCredit(
 export async function finalizeVoiceCredit(
   userId: string,
   sessionId: string,
-  elapsedMs: number
+  elapsedMs: number,
+  mode?: VoiceMode
 ) {
   const seconds = Math.ceil(elapsedMs / 1000);
   const duration = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
   await db()
     .update(credit)
-    .set({ description: `${voiceDescription} · ${duration}` })
+    .set({ description: `${voiceDescriptionFor(mode)} · ${duration}` })
     .where(
       and(voiceEntry(userId, sessionId), eq(credit.status, CreditStatus.ACTIVE))
     );
+}
+
+export function parseVoiceDurationSeconds(
+  description: string | null | undefined
+): number {
+  const match = description?.match(/ · (\d+):([0-5]\d)$/);
+  if (!match) return 0;
+  return Number(match[1]) * 60 + Number(match[2]);
+}
+
+export async function getTodayVoiceDurationSeconds(
+  userId: string,
+  timeZone: string,
+  now = new Date()
+): Promise<number> {
+  const day = quotaDayWindow(now, timeZone);
+  const rows = await db()
+    .select({ description: credit.description })
+    .from(credit)
+    .where(
+      and(
+        eq(credit.userId, userId),
+        eq(credit.transactionScene, 'voice'),
+        eq(credit.status, CreditStatus.ACTIVE),
+        gte(credit.createdAt, day.start),
+        lt(credit.createdAt, day.end)
+      )
+    );
+  let total = 0;
+  for (const row of rows) total += parseVoiceDurationSeconds(row.description);
+  return total;
+}
+
+export async function getVoiceDurationTotalsForUsers(
+  userIds: string[]
+): Promise<Map<string, { standardSeconds: number; liveSeconds: number }>> {
+  const totals = new Map<
+    string,
+    { standardSeconds: number; liveSeconds: number }
+  >();
+  if (!userIds.length) return totals;
+  const rows = await db()
+    .select({ userId: credit.userId, description: credit.description })
+    .from(credit)
+    .where(
+      and(
+        inArray(credit.userId, userIds),
+        eq(credit.transactionScene, 'voice'),
+        eq(credit.status, CreditStatus.ACTIVE)
+      )
+    );
+  for (const row of rows) {
+    const seconds = parseVoiceDurationSeconds(row.description);
+    if (!seconds) continue;
+    const entry = totals.get(row.userId) ?? {
+      standardSeconds: 0,
+      liveSeconds: 0,
+    };
+    if (row.description?.includes('(Standard)')) {
+      entry.standardSeconds += seconds;
+    } else {
+      entry.liveSeconds += seconds;
+    }
+    totals.set(row.userId, entry);
+  }
+  return totals;
 }

@@ -893,7 +893,6 @@ export const memberUsageDay = table(
       .notNull()
       .references(() => user.id, { onDelete: 'cascade' }),
     day: varchar('day', { length: 191 }).notNull(),
-    translations: int('translations').notNull().default(0),
     playbackMs: int('playback_ms').notNull().default(0),
     updatedAt: timestamp('updated_at').notNull(),
   },

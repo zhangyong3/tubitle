@@ -16,11 +16,7 @@ import {
   normalizeVoiceMode,
   VOICE_PREFERENCE_KEYS
 } from "./shared/voice-preferences";
-import {
-  STANDARD_VOICE_CREDITS_PER_MINUTE,
-  VOICE_CREDITS_PER_MINUTE,
-  type VoiceMode
-} from "../../web/src/lib/voice-protocol";
+import type { VoiceMode } from "../../web/src/lib/voice-protocol";
 
 type Phase = "idle" | "connecting" | "live" | "ended" | "error";
 
@@ -47,6 +43,7 @@ export function VoicePanel({ snapshot, sentenceRequest, onSentenceRequestHandled
   const [draft, setDraft] = useState<SavedVoiceTranscript>();
   const recordedDraft = useRef<string | undefined>(undefined);
   const [storageStatus, setStorageStatus] = useState("");
+  const [endedNotice, setEndedNotice] = useState(false);
   const [saving, setSaving] = useState(false);
   const [recording, setRecording] = useState(false);
   const [recordingFile, setRecordingFile] = useState<SavedVoiceTranscript>();
@@ -55,6 +52,8 @@ export function VoicePanel({ snapshot, sentenceRequest, onSentenceRequestHandled
   const [holdingTalk, setHoldingTalk] = useState(false);
   const [pushToTalk, setPushToTalk] = useState(false);
   const [voiceMode, setVoiceMode] = useState<VoiceMode>(DEFAULT_VOICE_PREFERENCES.mode);
+  const [microphone, setMicrophone] = useState(DEFAULT_VOICE_PREFERENCES.microphone);
+  const [microphones, setMicrophones] = useState<MediaDeviceInfo[]>([]);
   const [confirmLiveMode, setConfirmLiveMode] = useState(DEFAULT_VOICE_PREFERENCES.confirmLiveMode);
   const [liveModalOpen, setLiveModalOpen] = useState(false);
   const [dontAskLiveAgain, setDontAskLiveAgain] = useState(false);
@@ -72,26 +71,59 @@ export function VoicePanel({ snapshot, sentenceRequest, onSentenceRequestHandled
 
   useEffect(() => {
     let mounted = true;
+    const refreshMicrophones = async () => {
+      const listed = await navigator.mediaDevices?.enumerateDevices?.().catch(() => []);
+      if (!mounted) return;
+      setMicrophones((listed ?? []).filter(({ kind, deviceId }) =>
+        kind === "audioinput" && Boolean(deviceId) && deviceId !== "default" && deviceId !== "communications"
+      ));
+    };
     void getVoicePreferences().then((saved) => {
       if (!mounted) return;
       setVoiceMode(saved.mode);
+      setMicrophone(saved.microphone);
       setConfirmLiveMode(saved.confirmLiveMode);
     });
+    void refreshMicrophones();
+    const onDeviceChange = () => void refreshMicrophones();
     const onChanged = (changes: Record<string, chrome.storage.StorageChange>, area: string) => {
       if (area !== "local") return;
       if (VOICE_PREFERENCE_KEYS.mode in changes) {
         setVoiceMode(normalizeVoiceMode(changes[VOICE_PREFERENCE_KEYS.mode]?.newValue));
       }
+      if (VOICE_PREFERENCE_KEYS.microphone in changes) {
+        const value = changes[VOICE_PREFERENCE_KEYS.microphone]?.newValue;
+        setMicrophone(typeof value === "string" ? value : "");
+      }
       if (VOICE_PREFERENCE_KEYS.confirmLiveMode in changes) {
         setConfirmLiveMode(changes[VOICE_PREFERENCE_KEYS.confirmLiveMode]?.newValue !== false);
       }
     };
+    navigator.mediaDevices?.addEventListener?.("devicechange", onDeviceChange);
     chrome.storage?.onChanged?.addListener(onChanged);
     return () => {
       mounted = false;
+      navigator.mediaDevices?.removeEventListener?.("devicechange", onDeviceChange);
       chrome.storage?.onChanged?.removeListener(onChanged);
     };
   }, []);
+
+  async function refreshMicrophoneList() {
+    const listed = await navigator.mediaDevices?.enumerateDevices?.().catch(() => []);
+    setMicrophones((listed ?? []).filter(({ kind, deviceId }) =>
+      kind === "audioinput" && Boolean(deviceId) && deviceId !== "default" && deviceId !== "communications"
+    ));
+  }
+
+  async function selectMicrophone(deviceId: string) {
+    if (busy || recording || deviceId === microphone) return;
+    setMicrophone(deviceId);
+    try {
+      await chrome.storage.local.set({ [VOICE_PREFERENCE_KEYS.microphone]: deviceId });
+    } catch {
+      onNotice("storage", "保存失败，请重试");
+    }
+  }
 
   async function applyMode(next: VoiceMode, disableConfirm = false) {
     setVoiceMode(next);
@@ -118,12 +150,28 @@ export function VoicePanel({ snapshot, sentenceRequest, onSentenceRequestHandled
   }
 
   useEffect(() => {
+    if (!storageStatus && !endedNotice) return;
+    const timer = setTimeout(() => {
+      setStorageStatus("");
+      setEndedNotice(false);
+    }, 4000);
+    return () => clearTimeout(timer);
+  }, [storageStatus, endedNotice]);
+
+  useEffect(() => {
     if (!videoId) return;
-    postToHost({ source: "tubitle-panel", type: "VOICE_PLAYER_STATE", videoId, visible: busy, input: busy ? inputLevel : 0 });
-  }, [videoId, busy, inputLevel, postToHost]);
+    postToHost({
+      source: "tubitle-panel",
+      type: "VOICE_PLAYER_STATE",
+      videoId,
+      visible: busy,
+      input: busy ? inputLevel : 0,
+      pushToTalk: busy && pushToTalk
+    });
+  }, [videoId, busy, inputLevel, pushToTalk, postToHost]);
 
   useEffect(() => () => {
-    if (videoId) postToHost({ source: "tubitle-panel", type: "VOICE_PLAYER_STATE", videoId, visible: false, input: 0 });
+    if (videoId) postToHost({ source: "tubitle-panel", type: "VOICE_PLAYER_STATE", videoId, visible: false, input: 0, pushToTalk: false });
   }, [videoId, postToHost]);
 
   useEffect(() => {
@@ -182,6 +230,7 @@ export function VoicePanel({ snapshot, sentenceRequest, onSentenceRequestHandled
     setHoldingTalk(false);
     setPushToTalk(false);
     setDeadline(undefined);
+    setEndedNotice(true);
     setPhase("ended");
   }
 
@@ -235,6 +284,15 @@ export function VoicePanel({ snapshot, sentenceRequest, onSentenceRequestHandled
           onNotice("connection", "无法暂停当前视频");
           setPhase("error");
         }
+      } else if (message.type === "VOICE_PTT") {
+        if (message.active) {
+          session.interrupt();
+          session.setMuted(false);
+          setHoldingTalk(true);
+        } else {
+          session.setMuted(true);
+          setHoldingTalk(false);
+        }
       } else if (message.type === "END_VOICE" || message.type === "PANEL_HIDDEN" || (message.type === "PANEL_PLAYBACK" && message.playing && liveSession.current === session)) {
         stop();
       }
@@ -254,6 +312,7 @@ export function VoicePanel({ snapshot, sentenceRequest, onSentenceRequestHandled
     const videoId = snapshot.videoId;
     setFocusId(sentenceId ?? null);
     setStorageStatus("");
+    setEndedNotice(false);
     const sentence = source.sentences.find(({ id }) => id === sentenceId);
     const chat: SavedVoiceTranscript = phase === "error" && draft && recordedDraft.current !== draft.id
       ? { ...draft, lines }
@@ -393,47 +452,107 @@ export function VoicePanel({ snapshot, sentenceRequest, onSentenceRequestHandled
     <footer className="voice-controls">
       {busy ? <div className="voice-row voice-live-controls">
         <div className="voice-row voice-status">
-          <span className="voice-state" role="status" data-live={phase === "live"} data-speaking={speaking}>{liveStatus}</span>
-          {recording && <span role="status">{t("正在录音")}</span>}
+          {recording && <span className="voice-rec-dot" role="status" title={t("正在录音")} aria-label={t("正在录音")} />}
           {phase === "live" && <time className="voice-clock">{clock}</time>}
+          <span className="voice-state" role="status" data-live={phase === "live"} data-speaking={speaking} title={liveStatus}>{liveStatus}</span>
         </div>
-        <div className="voice-row">
-          <button type="button" disabled={!videoId || phase === "connecting"} onClick={discussVideo}>{t("聊整个视频")}</button>
-          <button type="button" disabled={phase !== "live"} onClick={() => sessionRef.current?.finishSpeech()}>{t("说完了")}</button>
+        <div className="voice-row voice-live-actions">
+          <button className="voice-icon-btn" type="button" disabled={!videoId || phase === "connecting"} title={t("聊整个视频")} aria-label={t("聊整个视频")} onClick={discussVideo}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" /><polygon points="10 9 15 12 10 15 10 9" /></svg>
+          </button>
+          {pushToTalk ? (
+            <button
+              type="button"
+              disabled={phase !== "live"}
+              aria-pressed={holdingTalk}
+              onPointerDown={() => {
+                if (phase !== "live") return;
+                sessionRef.current?.interrupt();
+                sessionRef.current?.setMuted(false);
+                setHoldingTalk(true);
+              }}
+              onPointerUp={() => {
+                sessionRef.current?.setMuted(true);
+                setHoldingTalk(false);
+              }}
+              onPointerLeave={() => {
+                if (!holdingTalk) return;
+                sessionRef.current?.setMuted(true);
+                setHoldingTalk(false);
+              }}
+              onPointerCancel={() => {
+                sessionRef.current?.setMuted(true);
+                setHoldingTalk(false);
+              }}
+            >{t("按住空格说话")}</button>
+          ) : (
+            <button type="button" disabled={phase !== "live"} onClick={() => sessionRef.current?.finishSpeech()}>{t("说完了")}</button>
+          )}
           <button className="voice-end" type="button" onClick={stop}>{t("结束对话")}</button>
         </div>
       </div> : <div className="voice-row voice-idle-controls">
-        <div className="voice-row">
-          {paused && <button type="button" onClick={onResume}>{t("继续播放")}</button>}
+        <div className="voice-row voice-idle-left">
+          {paused && <button className="voice-icon-btn" type="button" title={t("继续播放")} aria-label={t("继续播放")} onClick={onResume}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4" /></svg>
+          </button>}
           <button className="voice-primary" type="button" disabled={!snapshot?.videoId || recording} onClick={() => start(focusId === undefined ? snapshot?.sentences[snapshot.activeIndex]?.id : focusId ?? undefined)}>{actionLabel}</button>
-          <button type="button" disabled={!videoId || recording} onClick={discussVideo}>{t("聊整个视频")}</button>
-          {lines.length > 0 && <button type="button" disabled={!canSave || saving} onClick={() => void save()}>{t("保存对话")}</button>}
-          {recordingFile && <button type="button" onClick={() => downloadVoiceRecording(recordingFile)}>{t("下载录音")}</button>}
+          <button className="voice-icon-btn" type="button" disabled={!videoId || recording} title={t("聊整个视频")} aria-label={t("聊整个视频")} onClick={discussVideo}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" /><polygon points="10 9 15 12 10 15 10 9" /></svg>
+          </button>
+          {lines.length > 0 && <button className="voice-icon-btn" type="button" disabled={!canSave || saving} title={t("保存对话")} aria-label={t("保存对话")} onClick={() => void save()}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" /><polyline points="17 21 17 13 7 13 7 21" /><polyline points="7 3 7 8 15 8" /></svg>
+          </button>}
+          {recordingFile && <button className="voice-icon-btn" type="button" title={t("下载录音")} aria-label={t("下载录音")} onClick={() => downloadVoiceRecording(recordingFile)}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="7 10 12 15 17 10" /><line x1="12" y1="15" x2="12" y2="3" /></svg>
+          </button>}
         </div>
-        <div className="voice-mode-switch" role="group" aria-label={t("语聊模式")}>
-          <button
-            type="button"
-            aria-pressed={voiceMode === "standard"}
+        <div className="voice-row voice-idle-right">
+          <select
+            className="voice-mic-select"
+            aria-label={t("麦克风输入")}
+            title={t("麦克风输入")}
+            value={microphone}
             disabled={recording}
-            title={t("标准模式（{0} 积分/分钟）", STANDARD_VOICE_CREDITS_PER_MINUTE)}
-            onClick={() => requestModeSwitch("standard")}
-          >{t("标准语音")}</button>
-          <button
-            type="button"
-            aria-pressed={voiceMode === "live"}
-            disabled={recording}
-            title={t("实时拟真模式 · Gemini Live（{0} 积分/分钟）", VOICE_CREDITS_PER_MINUTE)}
-            onClick={() => requestModeSwitch("live")}
-          >{t("实时语音")}</button>
+            onPointerDown={() => void refreshMicrophoneList()}
+            onFocus={() => void refreshMicrophoneList()}
+            onChange={(event) => void selectMicrophone(event.target.value)}
+          >
+            <option value="">{t("自动")}</option>
+            {microphone && !microphones.some((device) => device.deviceId === microphone) &&
+              <option value={microphone}>{t("已选麦克风不可用")}</option>}
+            {microphones.map(({ deviceId, label }, index) =>
+              <option key={deviceId} value={deviceId}>{label || t("麦克风 {0}", index + 1)}</option>)}
+          </select>
+          <div className="voice-mode-switch" role="group" aria-label={t("语聊模式")}>
+            <button
+              type="button"
+              aria-pressed={voiceMode === "standard"}
+              disabled={recording}
+              title={t("标准模式")}
+              onClick={() => requestModeSwitch("standard")}
+            >{t("标准语音")}</button>
+            <button
+              type="button"
+              aria-pressed={voiceMode === "live"}
+              disabled={recording}
+              title={t("实时语音模式")}
+              onClick={() => requestModeSwitch("live")}
+            >{t("实时语音")}</button>
+          </div>
         </div>
       </div>}
-      {storageStatus === "对话已保存到本机" && <p role="status">{t(storageStatus)}</p>}
-      {phase === "ended" && <p role="status">{t("对话已结束，麦克风已关闭")}</p>}
+      {(storageStatus === "对话已保存到本机" || endedNotice) && <p className="voice-transient-status" role="status">
+        {[endedNotice ? t("对话已结束，麦克风已关闭") : "", storageStatus === "对话已保存到本机" ? t(storageStatus) : ""].filter(Boolean).join(" · ")}
+      </p>}
     </footer>
     {liveModalOpen && <div className="voice-modal-backdrop" role="presentation" onClick={() => setLiveModalOpen(false)}>
       <div className="voice-modal" role="dialog" aria-modal="true" aria-labelledby="voice-live-modal-title" onClick={(event) => event.stopPropagation()}>
         <h2 id="voice-live-modal-title">{t("启用实时语音模式")}</h2>
-        <p>{t("实时语音模式（Gemini Live）仅限 Pro 会员使用，消耗 {0} 积分/分钟（标准语音模式仅需 {1} 积分/分钟）。", VOICE_CREDITS_PER_MINUTE, STANDARD_VOICE_CREDITS_PER_MINUTE)}</p>
+        <p>
+          {t("实时语音模式仅限 Pro 会员使用，积分消耗高于标准模式，具体费率请以官网说明为准。")}
+          {" "}
+          <a href={learningPageUrl("pricing", getUiLanguage())} target="_blank" rel="noreferrer">{t("查看费率说明")}</a>
+        </p>
         <label className="voice-modal-check">
           <input type="checkbox" checked={dontAskLiveAgain} onChange={(event) => setDontAskLiveAgain(event.target.checked)} />
           <span>{t("下次不再提示（可在设置中重新开启）")}</span>

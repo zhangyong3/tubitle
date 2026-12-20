@@ -84,7 +84,7 @@ it("waits before streaming, handles barge-in, and releases recording on disconne
   expect(getToken).toHaveBeenCalledWith({ type: "VOICE_TICKET" });
   socket.onopen();
   expect(JSON.parse(socket.send.mock.calls[0]![0])).toEqual({
-    ticket: "signed-ticket", mode: "standard", video, learningLanguage: "en"
+    ticket: "signed-ticket", mode: "standard", video, learningLanguage: "en", language: "zh"
   });
   receive({ setupComplete: {} });
   expect(events.ready).toHaveBeenCalledOnce();

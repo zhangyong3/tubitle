@@ -13,7 +13,7 @@ it("discovers the running extension's offline dictionary URL and returns only re
   vi.mocked(getSettings).mockResolvedValue({
     shortcuts: { ...shortcuts, analyze: "Alt+A", toggleTranslation: "Alt+T", togglePlayback: "Space" },
     offlineDictionary: { configured: true, name: "local.mdx" },
-    llmApiKey: "local-only",
+    googleTranslateApiKey: "local-only",
   } as Awaited<ReturnType<typeof getSettings>>);
   const reply = vi.fn();
   handleReviewSettings({ type: REVIEW_SETTINGS_REQUEST, requestId: "request-1" }, reply);

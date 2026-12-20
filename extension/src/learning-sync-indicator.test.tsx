@@ -8,7 +8,7 @@ it('renders no bar during sign-in checks or normal sync, including pending uploa
   expect(renderToStaticMarkup(<LearningSyncStatusView />)).toBe('');
   expect(renderToStaticMarkup(<LearningSyncStatusView status={{ connected: false, pending: 0 }} />)).toBe('');
   expect(renderToStaticMarkup(<LearningSyncStatusView status={{
-    connected: true, name: 'Alice', pending: 2, today: { sentences: 42, durationMs: 3723000 }
+    connected: true, name: 'Alice', pending: 2, creditsBalance: 271, todayVoiceSeconds: 141
   }} />)).toBe('');
   expect(renderToStaticMarkup(<LearningSyncStatusView checkingOwner status={{ connected: false, pending: 0, error: 'Connection failed' }} />)).toBe('');
 });

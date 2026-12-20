@@ -115,7 +115,7 @@ describe('automatic session sync', () => {
 
     account = { userId: 'bob', name: 'Bob' }; offlineUpload = false;
     await sync.refreshAccount(true);
-    expect(await sync.syncStatus()).toMatchObject({ owner: 'bob', pending: 0, today: { sentences: 0, durationMs: 0 } });
+    expect(await sync.syncStatus()).toMatchObject({ owner: 'bob', pending: 0 });
     request.mockClear();
     await sync.enqueueLearning({ ...record, analysis: 'late definition' }, 'alice');
     await sync.flushLearning();
@@ -299,29 +299,18 @@ describe('anonymous subtitle translation', () => {
   });
 });
 
-describe('daily learning totals for the account', () => {
-  it('attributes activity to the verified account and never backfills anonymous playback', async () => {
+describe('server-synced credits and voice time for the account', () => {
+  it('returns remaining credits and today voice duration on-demand when fresh=true', async () => {
     const sync = await import('./learning-sync');
-    const { learningDay } = await import('./shared/learning-activity');
-    const activity = { day: learningDay(), sentences: 3, durationMs: 15000 };
-    await sync.recordLearningActivity(activity, 'alice');
-    account = { userId: 'alice', name: 'Alice', image: 'https://example.test/alice.png' };
-    expect(await sync.syncStatus()).toMatchObject({
-      name: 'Alice', image: account.image, today: { sentences: 0, durationMs: 0 },
+    account = { userId: 'alice', name: 'Alice', image: 'https://example.test/alice.png', creditsBalance: 271, todayVoiceSeconds: 141 } as typeof account;
+    expect(await sync.syncStatus(false, true)).toMatchObject({
+      name: 'Alice', image: 'https://example.test/alice.png', creditsBalance: 271, todayVoiceSeconds: 141,
     });
-    await sync.recordLearningActivity(activity, 'alice');
-    expect((await sync.syncStatus()).today).toEqual({ sentences: 3, durationMs: 15000 });
-    account = { userId: 'bob', name: 'Bob' };
-    await sync.refreshAccount(true);
-    expect(await sync.syncStatus()).toMatchObject({
-      name: 'Bob', image: undefined, today: { sentences: 0, durationMs: 0 },
-    });
-    await sync.recordLearningActivity(activity, 'alice'); // Alice's delayed batch arrives after Bob's login.
-    expect((await sync.syncStatus()).today).toEqual({ sentences: 0, durationMs: 0 });
-    await sync.recordLearningActivity({ ...activity, sentences: 1 }, 'bob');
-    account = { userId: 'alice', name: 'Alice' };
-    await sync.refreshAccount(true);
-    expect((await sync.syncStatus()).today).toEqual({ sentences: 3, durationMs: 15000 });
+    account = { userId: 'alice', name: 'Alice', creditsBalance: 260, todayVoiceSeconds: 300 } as typeof account;
+    // Cached call does not poll the server
+    expect(await sync.syncStatus(true)).toMatchObject({ creditsBalance: 271, todayVoiceSeconds: 141 });
+    // On-demand fresh call fetches latest server values
+    expect(await sync.syncStatus(false, true)).toMatchObject({ creditsBalance: 260, todayVoiceSeconds: 300 });
   });
 });
 
@@ -463,7 +452,6 @@ it('keeps playback updates and repeated account-bar polling local until the ten-
     expect(await sync.syncStatus(true)).toMatchObject({connected:true});
   }
   expect(request).not.toHaveBeenCalled();
-  expect((await sync.syncStatus(true)).today).toEqual({sentences:40,durationMs:600000});
   request.mockImplementation(async (_url, init) => {
     expect(init?.method).toBe('POST');
     const body = JSON.parse(init?.body as string);

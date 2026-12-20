@@ -75,7 +75,7 @@ it("combines subtitle services with Chrome selected and removes redundant contro
   const providers = html.match(/<select id="provider"[\s\S]*?<\/select>/)?.[0];
   expect(providers).toContain('value="edge-free" selected=""');
   expect(providers).not.toContain('value="hy-mt-local"');
-  expect(html).toContain('id="analysis-service-mode"');
+  expect(html).not.toContain('id="analysis-service-mode"');
   expect(html).toContain('<label for="voice-reply-language">Reply language</label>');
   const replyOptions = html.match(/<select id="voice-reply-language"[\s\S]*?<\/select>/)?.[0] ?? "";
   expect(replyOptions).toContain('<option value="auto" selected="">Auto</option>');
