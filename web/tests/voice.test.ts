@@ -1114,3 +1114,102 @@ test('parseVoiceDurationSeconds and getTodayVoiceDurationSeconds sum active voic
     liveSeconds: 39,
   });
 });
+
+test('StandardVoiceSession enforces site-wide budget circuit breaker and settles actual turn cost', async () => {
+  const { AiBudgetError } = await import('../src/lib/ai-budget');
+  const closedReasons: Array<string | undefined> = [];
+  const settledCosts: Array<number | undefined> = [];
+  const encoder = new TextEncoder();
+
+  const mockFetch = (async (input: string | URL) => {
+    const url = String(input);
+    if (url.endsWith('/chat/completions')) {
+      return new Response(
+        new ReadableStream({
+          start(controller) {
+            controller.enqueue(
+              encoder.encode(
+                'data: {"choices":[{"delta":{"content":"Nice expression!"}}]}\n\ndata: [DONE]\n\n'
+              )
+            );
+            controller.close();
+          },
+        }),
+        { status: 200, headers: { 'Content-Type': 'text/event-stream' } }
+      );
+    }
+    if (url.includes('.tts.speech.microsoft.com/')) {
+      return new Response(
+        new ReadableStream({
+          start(controller) {
+            controller.enqueue(new Uint8Array(4800).fill(3));
+            controller.close();
+          },
+        }),
+        { status: 200 }
+      );
+    }
+    throw new Error(`Unexpected URL: ${url}`);
+  }) as unknown as typeof fetch;
+
+  let reserves = 0;
+  const events: Array<Record<string, unknown>> = [];
+  const session = new StandardVoiceSession({
+    config: {
+      asrApiKey: '',
+      llmBaseUrl: 'https://api.deepseek.com/v1',
+      llmApiKey: 'ds-test',
+      llmModel: 'deepseek-chat',
+      ttsApiKey: 'az-test',
+      ttsRegion: 'japaneast',
+    },
+    reference: {
+      videoId: 'abcdefghijk',
+      title: 'Budget test video',
+      subtitles: [],
+      partialTranscript: false,
+    },
+    voice: 'Kore',
+    replyLanguage: 'en',
+    learningLanguage: 'en',
+    budget: {
+      reserveTurn: async () => {
+        reserves++;
+        if (reserves > 1) throw new AiBudgetError();
+        return async (cost?: number) => {
+          settledCosts.push(cost);
+        };
+      },
+    },
+    onEvent: (event) => events.push(event),
+    onClose: (reason) => closedReasons.push(reason),
+    fetchImpl: mockFetch,
+  });
+
+  await session.prepareOpeningBudget();
+  await session.connect(new AbortController().signal);
+  session.startOpening(false);
+
+  for (let i = 0; i < 40; i++) {
+    if (
+      events.some(
+        (e) =>
+          (e.serverContent as { turnComplete?: boolean } | undefined)
+            ?.turnComplete
+      )
+    )
+      break;
+    await new Promise((r) => setTimeout(r, 10));
+  }
+
+  assert.equal(reserves, 1);
+  assert.equal(settledCosts.length, 1);
+  assert.ok((settledCosts[0] ?? 0) >= 1_000 && (settledCosts[0] ?? 0) <= 25_000);
+  assert.deepEqual(closedReasons, []);
+
+  // Second turn hits exhausted budget and closes cleanly with VOICE_BUDGET_EXHAUSTED
+  (session as any).lastTurnAt = 0;
+  await (session as any).runAssistantTurn('Second turn after budget exhausted');
+  assert.deepEqual(closedReasons, ['VOICE_BUDGET_EXHAUSTED']);
+  session.close();
+});

@@ -83,6 +83,9 @@ async function getPaymentManager(): Promise<PaymentManager> {
       'waffo_private_key',
       'waffo_store_id',
       'waffo_pro_product_id',
+      'waffo_pro_yearly_product_id',
+      'waffo_credits_1000_product_id',
+      'waffo_credits_3000_product_id',
       'waffo_webhook_public_key',
     ].map(c),
     c('creem_enabled'),
@@ -990,6 +993,7 @@ export async function refundOrder(params: {
       userId: existingOrder.userId,
       userEmail: existingOrder.userEmail || '',
       orderNo: existingOrder.orderNo,
+      subscriptionNo: existingOrder.subscriptionNo || undefined,
       credits: creditsToDeduct,
       description: `Refund ${existingOrder.orderNo}`,
     });

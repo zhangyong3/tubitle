@@ -6,6 +6,7 @@ import {
   acquireVoiceSlot,
   AiBudgetError,
   consumeOnce,
+  reserveAiBudget,
 } from '@/lib/ai-budget';
 import {
   isAnalysisLanguage,
@@ -39,7 +40,11 @@ import {
   voiceOpeningTurn,
 } from './gemini';
 import { VoiceMeter } from './meter';
-import { standardVoiceConfig, StandardVoiceSession } from './standard';
+import {
+  STANDARD_TURN_RESERVE_MICROS,
+  standardVoiceConfig,
+  StandardVoiceSession,
+} from './standard';
 import { verifyVoiceAdmission, voiceTicketSecret } from './ticket';
 
 const supportedLanguage = z.custom<AnalysisLanguage>(
@@ -196,14 +201,12 @@ export class VoiceSocket {
           this.proSlot = slot;
         }
         const budgetKey =
-          this.mode === 'live'
-            ? membership.plan === 'free'
-              ? 'ai_free_voice_budget'
-              : membership.trialEndsAt
-                ? 'ai_trial_budget'
-                : null
-            : null;
-        if (budgetKey) {
+          membership.plan === 'free'
+            ? 'ai_free_voice_budget'
+            : membership.trialEndsAt
+              ? 'ai_trial_budget'
+              : null;
+        if (this.mode === 'live' && budgetKey) {
           this.voiceBudget = new BudgetedVoice(
             budgetKey,
             (data) => this.forward(data),
@@ -289,6 +292,14 @@ export class VoiceSocket {
             replyLanguage:
               request.language === 'source' ? 'auto' : request.language,
             learningLanguage: request.learningLanguage,
+            budget: budgetKey
+              ? {
+                  reserveTurn: () =>
+                    runWithDbScope(() =>
+                      reserveAiBudget(budgetKey, STANDARD_TURN_RESERVE_MICROS)
+                    ),
+                }
+              : undefined,
             onEvent: (event) => {
               if (this.closed) return;
               if (event.setupComplete && !this.ready) {
@@ -305,6 +316,8 @@ export class VoiceSocket {
             },
           });
           this.standard = standard;
+          await standard.prepareOpeningBudget();
+          if (this.closed) return;
           await standard.connect(this.connecting.signal);
           return;
         }

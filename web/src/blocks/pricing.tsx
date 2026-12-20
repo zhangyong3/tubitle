@@ -1,4 +1,5 @@
-import { ArrowRight, Check } from 'lucide-react';
+import { useState } from 'react';
+import { ArrowRight, Check, Sparkles, Zap } from 'lucide-react';
 
 import { Link } from '@/core/i18n/navigation';
 import {
@@ -6,7 +7,17 @@ import {
   MONTHLY_MEMBERSHIP_CREDITS,
   MONTHLY_PODCAST_LIMITS,
 } from '@/config/learning-plans';
-import { getPricingProduct, PRO_MONTHLY_PRODUCT_ID } from '@/config/pricing';
+import {
+  CREDITS_3000_PRODUCT_ID,
+  getPricingProduct,
+  listCreditTopupPackages,
+  PRO_MONTHLY_PRODUCT_ID,
+  PRO_YEARLY_PRODUCT_ID,
+} from '@/config/pricing';
+import {
+  formatLocalReferencePrice,
+  formatUsd,
+} from '@/lib/currency-reference';
 import { m } from '@/paraglide/messages.js';
 import { getLocale } from '@/paraglide/runtime.js';
 import { ChromeInstallButton } from '@/components/chrome-install-button';
@@ -15,14 +26,48 @@ export function Pricing({
   headingLevel = 'h1',
 }: { headingLevel?: 'h1' | 'h2' } = {}) {
   const Heading = headingLevel;
-  const usd = new Intl.NumberFormat(getLocale(), {
-    style: 'currency',
-    currency: 'USD',
-  });
+  const [billing, setBilling] = useState<'yearly' | 'monthly'>('yearly');
+  const locale = getLocale();
+  const numFmt = new Intl.NumberFormat(locale);
+  const monthlyProduct = getPricingProduct(PRO_MONTHLY_PRODUCT_ID)!;
+  const yearlyProduct = getPricingProduct(PRO_YEARLY_PRODUCT_ID)!;
+  const activeProProduct =
+    billing === 'yearly' ? yearlyProduct : monthlyProduct;
+
+  const monthlyEquivalentCents = Math.round(yearlyProduct.priceInCents / 12);
+  const originalMonthlyEquivalentCents = yearlyProduct.originalPriceInCents
+    ? Math.round(yearlyProduct.originalPriceInCents / 12)
+    : undefined;
+
+  const proPriceDisplay =
+    billing === 'yearly'
+      ? formatUsd(monthlyEquivalentCents, locale) +
+        m['tubitle.membership.perMonth']()
+      : formatUsd(monthlyProduct.priceInCents, locale) +
+        m['tubitle.membership.perMonth']();
+
+  const proOriginalDisplay =
+    billing === 'yearly' && originalMonthlyEquivalentCents
+      ? formatUsd(originalMonthlyEquivalentCents, locale)
+      : monthlyProduct.originalPriceInCents
+        ? formatUsd(monthlyProduct.originalPriceInCents, locale)
+        : null;
+
+  const proLocalRef =
+    billing === 'yearly'
+      ? formatLocalReferencePrice(yearlyProduct.priceInCents, locale)
+      : formatLocalReferencePrice(monthlyProduct.priceInCents, locale);
+
+  const topupPacks = listCreditTopupPackages();
+
   const plans = [
     {
       title: m['tubitle.pricing.free'](),
-      price: usd.format(0),
+      price: formatUsd(0, locale),
+      originalPrice: null as string | null,
+      subline: null as string | null,
+      localRef: null as string | null,
+      badge: null as string | null,
       description: m['tubitle.pricing.freeDescription'](),
       features: [
         m['tubitle.pricing.free1'](),
@@ -46,10 +91,18 @@ export function Pricing({
     },
     {
       title: m['tubitle.pricing.pro'](),
-      price:
-        usd.format(
-          getPricingProduct(PRO_MONTHLY_PRODUCT_ID)!.priceInCents / 100
-        ) + m['tubitle.membership.perMonth'](),
+      price: proPriceDisplay,
+      originalPrice: proOriginalDisplay,
+      subline:
+        billing === 'yearly'
+          ? m['tubitle.pricing.billedYearly']({
+              price: formatUsd(activeProProduct.priceInCents, locale),
+            })
+          : null,
+      localRef: proLocalRef
+        ? `${proLocalRef}${billing === 'yearly' ? m['tubitle.membership.perYear']() : m['tubitle.membership.perMonth']()}`
+        : null,
+      badge: proOriginalDisplay ? m['tubitle.pricing.earlyBirdBadge']() : null,
       description: m['tubitle.pricing.proDescription'](),
       features: [
         m['tubitle.pricing.proIncludesFree'](),
@@ -78,6 +131,37 @@ export function Pricing({
         <p className="tt-eyebrow">{m['tubitle.pricing.eyebrow']()}</p>
         <Heading id="pricing-title">{m['tubitle.pricing.pageTitle']()}</Heading>
         <p>{m['tubitle.pricing.description']()}</p>
+        <div
+          className="mt-6 inline-flex items-center gap-1 rounded-full border border-border bg-muted/50 p-1"
+          role="group"
+          aria-label="Billing interval"
+        >
+          <button
+            type="button"
+            onClick={() => setBilling('monthly')}
+            className={`rounded-full px-4 py-1.5 text-sm font-medium transition ${
+              billing === 'monthly'
+                ? 'bg-background text-foreground shadow-sm'
+                : 'text-muted-foreground hover:text-foreground'
+            }`}
+          >
+            {m['tubitle.pricing.billingMonthly']()}
+          </button>
+          <button
+            type="button"
+            onClick={() => setBilling('yearly')}
+            className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-sm font-medium transition ${
+              billing === 'yearly'
+                ? 'bg-background text-foreground shadow-sm'
+                : 'text-muted-foreground hover:text-foreground'
+            }`}
+          >
+            <span>{m['tubitle.pricing.billingYearly']()}</span>
+            <span className="rounded-full bg-primary/15 px-2 py-0.5 text-xs font-semibold text-primary">
+              {m['tubitle.pricing.saveYearly']()}
+            </span>
+          </button>
+        </div>
       </header>
       <div className="tt-plans">
         {plans.map((plan, i) => (
@@ -85,9 +169,31 @@ export function Pricing({
             key={plan.title}
             className={i === 1 ? 'tt-plan tt-plan-pro' : 'tt-plan'}
           >
-            <h2 className="tt-plan-name">{plan.title}</h2>
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="tt-plan-name">{plan.title}</h2>
+              {plan.badge && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-primary/15 px-2.5 py-1 text-xs font-semibold text-primary">
+                  <Sparkles size={13} />
+                  {plan.badge}
+                </span>
+              )}
+            </div>
             <p className="tt-plan-description">{plan.description}</p>
-            <p className="tt-plan-price">{plan.price}</p>
+            <div className="mb-2">
+              <p className="tt-plan-price !mb-1 flex flex-wrap items-baseline gap-2">
+                <span>{plan.price}</span>
+                {plan.originalPrice && (
+                  <span className="text-muted-foreground text-base font-normal line-through">
+                    {plan.originalPrice}
+                  </span>
+                )}
+              </p>
+              {(plan.subline || plan.localRef) && (
+                <p className="text-muted-foreground text-sm">
+                  {[plan.subline, plan.localRef].filter(Boolean).join(' · ')}
+                </p>
+              )}
+            </div>
             <ul>
               {plan.features.map((feature) => (
                 <li key={feature}>
@@ -109,6 +215,76 @@ export function Pricing({
             )}
           </article>
         ))}
+      </div>
+
+      <div className="mt-12 rounded-2xl border border-border bg-card/60 p-6 sm:p-8">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <p className="text-primary mb-1 inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide">
+              <Zap size={14} />
+              {m['tubitle.pricing.topupProOnly']()}
+            </p>
+            <h3 className="text-xl font-semibold">
+              {m['tubitle.pricing.topupTitle']()}
+            </h3>
+            <p className="text-muted-foreground mt-1 text-sm">
+              {m['tubitle.pricing.topupDescription']()}
+            </p>
+          </div>
+          <Link
+            href="/settings/membership#topups"
+            className="text-primary inline-flex items-center gap-1 text-sm font-medium hover:underline"
+          >
+            {m['tubitle.pricing.topupCta']()}
+            <ArrowRight size={15} />
+          </Link>
+        </div>
+        <div className="mt-6 grid gap-4 sm:grid-cols-2">
+          {topupPacks.map((pack) => {
+            const localRef = formatLocalReferencePrice(
+              pack.priceInCents,
+              locale
+            );
+            const isBestValue = pack.productId === CREDITS_3000_PRODUCT_ID;
+            return (
+              <div
+                key={pack.productId}
+                className="flex items-center justify-between gap-4 rounded-xl border border-border bg-background/80 p-5"
+              >
+                <div>
+                  <div className="flex items-center gap-2">
+                    <p className="text-base font-semibold">
+                      {m['tubitle.pricing.topupCredits']({
+                        count: numFmt.format(pack.credits),
+                      })}
+                    </p>
+                    {isBestValue && (
+                      <span className="rounded-full bg-primary/15 px-2 py-0.5 text-xs font-semibold text-primary">
+                        {m['tubitle.pricing.topupBestValue']()}
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-muted-foreground mt-1 text-xs">
+                    {m['tubitle.pricing.topupValidDays']()}
+                  </p>
+                </div>
+                <div className="text-right">
+                  <p className="text-lg font-bold">
+                    {formatUsd(pack.priceInCents, locale)}
+                  </p>
+                  {localRef && (
+                    <p className="text-muted-foreground text-xs">{localRef}</p>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+        {proLocalRef && (
+          <p className="text-muted-foreground mt-4 text-xs">
+            {m['tubitle.pricing.localPriceNote']()}
+          </p>
+        )}
       </div>
     </section>
   );

@@ -73,15 +73,25 @@ function validCreditConditions(
   userId: string,
   now = new Date(),
   grantId?: string,
-  bonusGrantId?: string
+  bonusGrantId?: string,
+  extraGrantIds?: string[]
 ) {
+  const allowedGrantIds = grantId
+    ? Array.from(
+        new Set([
+          grantId,
+          ...(bonusGrantId ? [bonusGrantId] : []),
+          ...(extraGrantIds ?? []),
+        ])
+      )
+    : undefined;
   return and(
     eq(credit.userId, userId),
     eq(credit.transactionType, CreditTransactionType.GRANT),
     eq(credit.status, CreditStatus.ACTIVE),
     gt(credit.remainingCredits, 0),
-    grantId
-      ? inArray(credit.id, bonusGrantId ? [grantId, bonusGrantId] : [grantId])
+    allowedGrantIds
+      ? inArray(credit.id, allowedGrantIds)
       : or(
           isNull(credit.transactionScene),
           ne(credit.transactionScene, CreditTransactionScene.MEMBERSHIP_MONTH)
@@ -169,6 +179,7 @@ export async function planConsume(params: {
   metadata?: string;
   grantId?: string;
   bonusGrantId?: string;
+  extraGrantIds?: string[];
   consumeId?: string;
   now?: Date;
 }): Promise<{
@@ -196,7 +207,8 @@ export async function planConsume(params: {
         userId,
         params.now,
         params.grantId,
-        params.bonusGrantId
+        params.bonusGrantId,
+        params.extraGrantIds
       )
     )
     .orderBy(asc(credit.expiresAt))
@@ -241,7 +253,13 @@ export async function planConsume(params: {
   };
 
   const debitSteps = (q: any): AtomicStep[] => [
-    ...[params.grantId, params.bonusGrantId]
+    ...Array.from(
+      new Set([
+        params.grantId,
+        params.bonusGrantId,
+        ...(params.extraGrantIds ?? []),
+      ])
+    )
       .filter(
         (id): id is string =>
           !!id && consumedItems.some((item) => item.creditId === id)
@@ -253,7 +271,10 @@ export async function planConsume(params: {
           where: eq(credit.id, id),
           require: and(
             eq(credit.status, CreditStatus.ACTIVE),
-            gt(credit.expiresAt, params.now ?? new Date())
+            or(
+              isNull(credit.expiresAt),
+              gt(credit.expiresAt, params.now ?? new Date())
+            )
           )!,
           message: 'Insufficient credits',
         })
@@ -308,16 +329,40 @@ export async function planDeductForRefund(params: {
   userId: string;
   userEmail?: string;
   orderNo: string;
+  subscriptionNo?: string;
   credits: number;
   description?: string;
 }): Promise<{ deducted: number; steps: (q: any) => AtomicStep[] }> {
-  const { userId, userEmail, orderNo, credits: amount, description } = params;
+  const {
+    userId,
+    userEmail,
+    orderNo,
+    subscriptionNo,
+    credits: amount,
+    description,
+  } = params;
   if (!amount || amount <= 0) return { deducted: 0, steps: () => [] };
+
+  const now = new Date();
+  const refundConditions = subscriptionNo
+    ? and(
+        eq(credit.userId, userId),
+        eq(credit.transactionType, CreditTransactionType.GRANT),
+        eq(credit.status, CreditStatus.ACTIVE),
+        gt(credit.remainingCredits, 0),
+        or(
+          isNull(credit.transactionScene),
+          ne(credit.transactionScene, CreditTransactionScene.MEMBERSHIP_MONTH),
+          eq(credit.subscriptionNo, subscriptionNo)
+        ),
+        or(isNull(credit.expiresAt), gt(credit.expiresAt, now))
+      )
+    : validCreditConditions(userId, now);
 
   const grants: (typeof credit.$inferSelect)[] = await db()
     .select()
     .from(credit)
-    .where(validCreditConditions(userId))
+    .where(refundConditions)
     .orderBy(
       sql`case when ${credit.orderNo} = ${orderNo} then 0 else 1 end`,
       asc(credit.expiresAt)

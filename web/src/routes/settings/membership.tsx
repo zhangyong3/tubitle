@@ -8,8 +8,18 @@ import {
   MONTHLY_MEMBERSHIP_CREDITS,
   MONTHLY_PODCAST_LIMITS,
 } from '@/config/learning-plans';
-import { getPricingProduct, PRO_MONTHLY_PRODUCT_ID } from '@/config/pricing';
+import {
+  CREDITS_3000_PRODUCT_ID,
+  getPricingProduct,
+  listCreditTopupPackages,
+  PRO_MONTHLY_PRODUCT_ID,
+  PRO_YEARLY_PRODUCT_ID,
+} from '@/config/pricing';
 import { apiGet, apiPost } from '@/lib/api-client';
+import {
+  formatLocalReferencePrice,
+  formatUsd,
+} from '@/lib/currency-reference';
 import { m } from '@/paraglide/messages.js';
 import { getLocale } from '@/paraglide/runtime.js';
 import { Button } from '@/components/ui/button';
@@ -30,7 +40,15 @@ type Membership = {
   analysisDaily: number | null;
   libraryDaily: number | null;
   libraryTotal: number | null;
+  credits: {
+    balance: number;
+    allowance: number;
+    resetsAt: string;
+    topupBalance?: number;
+  };
   checkoutAvailable: boolean;
+  yearlyCheckoutAvailable?: boolean;
+  topupCheckoutAvailable?: Record<string, boolean>;
   betaEndsAt: string | null;
   trialEndsAt: string | null;
   trialOffer: { eligible: boolean; available: boolean } | null;
@@ -44,6 +62,8 @@ type Membership = {
 function MembershipPage() {
   const [cancelOpen, setCancelOpen] = useState(false);
   const [betaCode, setBetaCode] = useState('');
+  const [billing, setBilling] = useState<'yearly' | 'monthly'>('yearly');
+  const [pendingProductId, setPendingProductId] = useState<string | null>(null);
   const queryClient = useQueryClient();
   const query = useQuery({
     queryKey: ['membership'],
@@ -51,17 +71,22 @@ function MembershipPage() {
     refetchInterval: 15000,
   });
   const checkout = useMutation({
-    mutationFn: () =>
-      apiPost<{ checkout_url: string }>('/api/payment/checkout', {
-        product_id: PRO_MONTHLY_PRODUCT_ID,
+    mutationFn: (productId: string) => {
+      setPendingProductId(productId);
+      return apiPost<{ checkout_url: string }>('/api/payment/checkout', {
+        product_id: productId,
         payment_provider: 'waffo',
         redirect: '/settings/membership',
         locale: getLocale(),
-      }),
+      });
+    },
     onSuccess: ({ checkout_url }) => {
       window.location.assign(checkout_url);
     },
-    onError: () => toast.error(m['tubitle.membership.checkoutError']()),
+    onError: () => {
+      setPendingProductId(null);
+      toast.error(m['tubitle.membership.checkoutError']());
+    },
   });
   const cancel = useMutation({
     mutationFn: () =>
@@ -113,13 +138,32 @@ function MembershipPage() {
     },
   });
   const member = query.data;
-  const memberDate = new Intl.DateTimeFormat(getLocale(), {
+  const locale = getLocale();
+  const numFmt = new Intl.NumberFormat(locale);
+  const memberDate = new Intl.DateTimeFormat(locale, {
     dateStyle: 'medium',
   });
-  const price = new Intl.NumberFormat(getLocale(), {
-    style: 'currency',
-    currency: 'USD',
-  }).format(getPricingProduct(PRO_MONTHLY_PRODUCT_ID)!.priceInCents / 100);
+  const monthlyProduct = getPricingProduct(PRO_MONTHLY_PRODUCT_ID)!;
+  const yearlyProduct = getPricingProduct(PRO_YEARLY_PRODUCT_ID)!;
+  const effectiveBilling =
+    billing === 'yearly' && member?.yearlyCheckoutAvailable === false
+      ? 'monthly'
+      : billing;
+  const selectedProProduct =
+    effectiveBilling === 'yearly' ? yearlyProduct : monthlyProduct;
+  const selectedProAvailable =
+    effectiveBilling === 'yearly'
+      ? !!member?.yearlyCheckoutAvailable
+      : !!member?.checkoutAvailable;
+  const price = formatUsd(selectedProProduct.priceInCents, locale);
+  const originalPrice = selectedProProduct.originalPriceInCents
+    ? formatUsd(selectedProProduct.originalPriceInCents, locale)
+    : null;
+  const localRef = formatLocalReferencePrice(
+    selectedProProduct.priceInCents,
+    locale
+  );
+  const topupPacks = listCreditTopupPackages();
   return (
     <div className="w-full max-w-4xl space-y-6 p-6">
       <h1 className="text-2xl font-semibold">
@@ -216,6 +260,13 @@ function MembershipPage() {
                     })}
                   </li>
                 </ul>
+                {member.credits?.topupBalance ? (
+                  <p className="text-muted-foreground text-sm">
+                    {m['tubitle.membership.topupBalance']({
+                      count: numFmt.format(member.credits.topupBalance),
+                    })}
+                  </p>
+                ) : null}
                 {member.subscription?.status === 'active' && (
                   <div>
                     <Button
@@ -273,16 +324,150 @@ function MembershipPage() {
                 </CardContent>
               </Card>
             )}
-            {member.plan === 'free' && (
-              <Card>
+            {member.plan === 'pro' && (
+              <Card id="topups">
                 <CardHeader>
-                  <CardTitle>
-                    Pro · {price}
-                    {m['tubitle.membership.perMonth']()}
-                  </CardTitle>
+                  <CardTitle>{m['tubitle.membership.topupTitle']()}</CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-4">
-                  <p>{m['tubitle.membership.recurring']()}</p>
+                  <p className="text-muted-foreground text-sm">
+                    {m['tubitle.membership.topupDescription']()}
+                  </p>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    {topupPacks.map((pack) => {
+                      const available =
+                        !!member.topupCheckoutAvailable?.[pack.productId];
+                      const packLocalRef = formatLocalReferencePrice(
+                        pack.priceInCents,
+                        locale
+                      );
+                      const isBest =
+                        pack.productId === CREDITS_3000_PRODUCT_ID;
+                      const isPendingThis =
+                        checkout.isPending &&
+                        pendingProductId === pack.productId;
+                      return (
+                        <div
+                          key={pack.productId}
+                          className="flex flex-col justify-between gap-4 rounded-xl border border-border p-4"
+                        >
+                          <div>
+                            <div className="flex items-center justify-between gap-2">
+                              <p className="font-semibold">
+                                {m['tubitle.pricing.topupCredits']({
+                                  count: numFmt.format(pack.credits),
+                                })}
+                              </p>
+                              {isBest && (
+                                <span className="rounded-full bg-primary/15 px-2 py-0.5 text-xs font-semibold text-primary">
+                                  {m['tubitle.pricing.topupBestValue']()}
+                                </span>
+                              )}
+                            </div>
+                            <p className="mt-2 text-2xl font-bold">
+                              {formatUsd(pack.priceInCents, locale)}
+                            </p>
+                            {packLocalRef && (
+                              <p className="text-muted-foreground text-xs">
+                                {packLocalRef}
+                              </p>
+                            )}
+                            <p className="text-muted-foreground mt-1 text-xs">
+                              {m['tubitle.pricing.topupValidDays']()}
+                            </p>
+                          </div>
+                          <Button
+                            disabled={!available || checkout.isPending}
+                            onClick={() => checkout.mutate(pack.productId)}
+                          >
+                            {isPendingThis
+                              ? m['tubitle.membership.opening']()
+                              : available
+                                ? m['tubitle.membership.topupBuy']()
+                                : m['tubitle.membership.topupUnavailable']()}
+                          </Button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                  {formatLocalReferencePrice(100, locale) && (
+                    <p className="text-muted-foreground text-xs">
+                      {m['tubitle.pricing.localPriceNote']()}
+                    </p>
+                  )}
+                </CardContent>
+              </Card>
+            )}
+            {member.plan === 'free' && (
+              <Card>
+                <CardHeader className="space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex flex-wrap items-baseline gap-2">
+                      <CardTitle>
+                        Pro · {price}
+                        {effectiveBilling === 'yearly'
+                          ? m['tubitle.membership.perYear']()
+                          : m['tubitle.membership.perMonth']()}
+                      </CardTitle>
+                      {originalPrice && (
+                        <>
+                          <span className="text-muted-foreground text-sm line-through">
+                            {originalPrice}
+                          </span>
+                          <span className="rounded-full bg-primary/15 px-2 py-0.5 text-xs font-semibold text-primary">
+                            {m['tubitle.pricing.earlyBirdBadge']()}
+                          </span>
+                        </>
+                      )}
+                    </div>
+                    <div
+                      className="inline-flex items-center gap-1 rounded-full border border-border bg-muted/50 p-0.5 text-xs"
+                      role="group"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setBilling('monthly')}
+                        className={`rounded-full px-3 py-1 font-medium transition ${
+                          effectiveBilling === 'monthly'
+                            ? 'bg-background text-foreground shadow-sm'
+                            : 'text-muted-foreground hover:text-foreground'
+                        }`}
+                      >
+                        {m['tubitle.pricing.billingMonthly']()}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={!member.yearlyCheckoutAvailable}
+                        onClick={() => setBilling('yearly')}
+                        className={`inline-flex items-center gap-1 rounded-full px-3 py-1 font-medium transition disabled:opacity-50 ${
+                          effectiveBilling === 'yearly'
+                            ? 'bg-background text-foreground shadow-sm'
+                            : 'text-muted-foreground hover:text-foreground'
+                        }`}
+                      >
+                        <span>{m['tubitle.pricing.billingYearly']()}</span>
+                        <span className="text-primary font-semibold">
+                          {m['tubitle.pricing.saveYearly']()}
+                        </span>
+                      </button>
+                    </div>
+                  </div>
+                  {localRef && (
+                    <p className="text-muted-foreground text-xs">
+                      {localRef}
+                      {effectiveBilling === 'yearly'
+                        ? m['tubitle.membership.perYear']()
+                        : m['tubitle.membership.perMonth']()}{' '}
+                      · {m['tubitle.pricing.localPriceNote']()}
+                    </p>
+                  )}
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  <p>
+                    {effectiveBilling === 'yearly'
+                      ? m['tubitle.membership.recurringYearly']()
+                      : m['tubitle.membership.recurring']()}
+                  </p>
                   <ul className="list-disc space-y-2 pl-5">
                     <li>{m['tubitle.pricing.pro1']()}</li>
                     <li>
@@ -303,16 +488,17 @@ function MembershipPage() {
                     </li>
                   </ul>
                   <Button
-                    disabled={!member.checkoutAvailable || checkout.isPending}
-                    onClick={() => checkout.mutate()}
+                    disabled={!selectedProAvailable || checkout.isPending}
+                    onClick={() => checkout.mutate(selectedProProduct.productId)}
                   >
-                    {checkout.isPending
+                    {checkout.isPending &&
+                    pendingProductId === selectedProProduct.productId
                       ? m['tubitle.membership.opening']()
-                      : member.checkoutAvailable
+                      : selectedProAvailable
                         ? m['tubitle.membership.upgrade']()
                         : m['tubitle.membership.unavailable']()}
                   </Button>
-                  {!member.checkoutAvailable && (
+                  {!selectedProAvailable && (
                     <p className="text-muted-foreground text-sm">
                       {m['tubitle.membership.paymentPending']()}
                     </p>

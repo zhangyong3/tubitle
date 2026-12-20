@@ -309,10 +309,17 @@ export function getSettings(): Setting[] {
     ai_trial_budget: 'Pro trial daily budget (USD)',
     ai_trial_daily_claims: 'Pro trial daily claims',
   };
+  const allowanceTips: Partial<Record<keyof typeof AI_ALLOWANCE_DEFAULTS, string>> = {
+    ai_free_voice_budget:
+      'Daily site-wide USD cap for Free users in Standard voice mode (ASR + LLM + TTS). Stops new free turns once reached; paid Pro members are unaffected.',
+    ai_trial_budget:
+      'Daily site-wide USD cap for Pro trial users across both Standard and Live voice modes. Paid Pro members are unaffected.',
+  };
   return [
     ...Object.entries(AI_ALLOWANCE_DEFAULTS).map(([key, defaultValue]) => ({
       name: key,
       title: allowanceTitles[key as keyof typeof allowanceTitles],
+      tip: allowanceTips[key as keyof typeof allowanceTips],
       type: 'number' as const,
       group: 'ai_allowances',
       tab: 'ai',
@@ -872,7 +879,31 @@ export function getSettings(): Setting[] {
       type: 'text',
       group: 'waffo',
       tab: 'payment',
-      tip: 'Create a USD 5.00 monthly subscription product in Waffo. Use the ID for the selected environment.',
+      tip: 'Create a USD 6.90 (Early Bird) monthly subscription product in Waffo. Use the ID for the selected environment.',
+    },
+    {
+      name: 'waffo_pro_yearly_product_id',
+      title: 'Pro yearly product ID',
+      type: 'text',
+      group: 'waffo',
+      tab: 'payment',
+      tip: 'Optional. Create a USD 59.00 (Early Bird) yearly subscription product in Waffo to enable annual checkout.',
+    },
+    {
+      name: 'waffo_credits_1000_product_id',
+      title: '1,000 credits top-up product ID',
+      type: 'text',
+      group: 'waffo',
+      tab: 'payment',
+      tip: 'Optional. Create a USD 6.90 one-time product in Waffo for the Pro-only 1,000 credits top-up pack.',
+    },
+    {
+      name: 'waffo_credits_3000_product_id',
+      title: '3,000 credits top-up product ID',
+      type: 'text',
+      group: 'waffo',
+      tab: 'payment',
+      tip: 'Optional. Create a USD 16.90 one-time product in Waffo for the Pro-only 3,000 credits top-up pack.',
     },
 
     {

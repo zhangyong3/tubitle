@@ -214,6 +214,7 @@ export async function chargeVoiceCredit(
       metadata: creditVideoMetadata([video]),
       grantId: membership.grantId,
       bonusGrantId: membership.bonusGrantId,
+      extraGrantIds: membership.extraGrantIds,
     });
     if (!plan) {
       const [current] = await db()

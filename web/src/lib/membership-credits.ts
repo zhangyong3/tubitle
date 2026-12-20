@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { and, count, eq, gt, gte, like, lt, or, sql } from 'drizzle-orm';
+import { and, count, eq, gt, gte, isNull, like, lt, or, sql } from 'drizzle-orm';
 
 import { db } from '@/core/db';
 import {
@@ -200,6 +200,26 @@ export async function getMembershipCredits(userId: string, now = new Date()) {
           )
         )
     : [];
+  const topupGrants: { id: string; remaining: number }[] = await db()
+    .select({ id: credit.id, remaining: credit.remainingCredits })
+    .from(credit)
+    .where(
+      and(
+        eq(credit.userId, userId),
+        eq(credit.transactionType, CreditTransactionType.GRANT),
+        eq(credit.transactionScene, CreditTransactionScene.PAYMENT),
+        eq(credit.status, CreditStatus.ACTIVE),
+        gt(credit.remainingCredits, 0),
+        or(isNull(credit.expiresAt), gt(credit.expiresAt, now))
+      )
+    );
+  const topupBalance = topupGrants.reduce(
+    (sum: number, g: { id: string; remaining: number }) => sum + g.remaining,
+    0
+  );
+  const extraGrantIds = topupGrants.map(
+    (g: { id: string; remaining: number }) => g.id
+  );
   return {
     plan,
     timeZone: normalizeQuotaTimeZone(account.timeZone),
@@ -210,6 +230,8 @@ export async function getMembershipCredits(userId: string, now = new Date()) {
     subscription,
     betaEndsAt: beta?.proEndsAt ?? null,
     bonusGrantId,
+    extraGrantIds,
+    topupBalance,
     renewalNotice:
       !trial && current?.status === CreditStatus.ACTIVE &&
       +period.start > +anchor &&
@@ -218,7 +240,8 @@ export async function getMembershipCredits(userId: string, now = new Date()) {
         : null,
     balance:
       (current?.status === CreditStatus.ACTIVE ? current.remaining : 0) +
-      (bonus?.remaining ?? 0),
+      (bonus?.remaining ?? 0) +
+      topupBalance,
   };
 }
 
@@ -295,6 +318,7 @@ export async function withMembershipCharge(params: {
           : creditVideoMetadata(params.videos),
       grantId: membership.grantId,
       bonusGrantId: membership.bonusGrantId,
+      extraGrantIds: membership.extraGrantIds,
       consumeId: id,
       now,
     });

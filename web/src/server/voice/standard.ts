@@ -1,3 +1,4 @@
+import { AiBudgetError } from '@/lib/ai-budget';
 import { aiLanguageName, type AnalysisLanguage } from '@/lib/analysis-prompt';
 import type {
   VoiceEnd,
@@ -436,12 +437,20 @@ const END_VOICE_TOOL_DEF = {
   },
 };
 
+export const STANDARD_TURN_RESERVE_MICROS = 25_000;
+const STANDARD_MIN_TURN_INTERVAL_MS = 1_000;
+
+export type StandardVoiceBudget = {
+  reserveTurn: () => Promise<(actualMicros?: number) => Promise<void>>;
+};
+
 export interface StandardVoiceSessionOptions {
   config: StandardVoiceConfig;
   reference: VoiceReference;
   voice?: VoiceName;
   replyLanguage?: VoiceReplyLanguage;
   learningLanguage?: AnalysisLanguage;
+  budget?: StandardVoiceBudget;
   onEvent: (event: Record<string, unknown>) => void;
   onClose: (reason?: VoiceEnd) => void;
   openAsrSocket?: typeof openDeepgramSocket;
@@ -454,6 +463,9 @@ export class StandardVoiceSession {
   private readonly asrLocales: string[];
   private pcmChunks: Uint8Array[] = [];
   private pcmBytes = 0;
+  private turnAudioBytes = 0;
+  private lastTurnAt = 0;
+  private pendingOpeningSettle?: (actualMicros?: number) => Promise<void>;
   private closed = false;
   private farewell = false;
   private turnController?: AbortController;
@@ -491,6 +503,16 @@ export class StandardVoiceSession {
     ];
   }
 
+  async prepareOpeningBudget(): Promise<void> {
+    if (!this.options.budget || this.closed || this.pendingOpeningSettle) return;
+    const settle = await this.options.budget.reserveTurn();
+    if (this.closed) {
+      await settle(0);
+      return;
+    }
+    this.pendingOpeningSettle = settle;
+  }
+
   async connect(signal: AbortSignal): Promise<void> {
     if (this.useAzureAsr) {
       if (!this.closed) this.options.onEvent({ setupComplete: {} });
@@ -525,15 +547,17 @@ export class StandardVoiceSession {
     const prompt = focused
       ? 'Use the selected subtitle to choose one useful expression to explain briefly, give one short example, and ask one practice question in the learning language.'
       : "Use this video's topic and subtitles to choose one useful expression to explain briefly, give one short example, and ask one practice question in the learning language.";
-    void this.runAssistantTurn(prompt);
+    void this.runAssistantTurn(prompt, true, true);
   }
 
   sendAudio(base64Pcm: string): void {
     if (this.closed || this.farewell) return;
+    const bytes = base64ToBytes(base64Pcm);
+    this.turnAudioBytes += bytes.byteLength;
     if (this.useAzureAsr) {
-      const bytes = base64ToBytes(base64Pcm);
-      // Cap utterance buffer at ~60 s (1.92 MB) for worker memory safety.
-      if (this.pcmBytes + bytes.byteLength <= 1_920_000) {
+      // Cap utterance buffer at 30 s (960 KB) for budgeted free/trial users, 60 s (1.92 MB) for Pro.
+      const maxBytes = this.options.budget ? 960_000 : 1_920_000;
+      if (this.pcmBytes + bytes.byteLength <= maxBytes) {
         this.pcmChunks.push(bytes);
         this.pcmBytes += bytes.byteLength;
       }
@@ -544,7 +568,7 @@ export class StandardVoiceSession {
       this.options.onClose('VOICE_FAILED');
       return;
     }
-    this.asr.send(base64ToBytes(base64Pcm));
+    this.asr.send(bytes);
   }
 
   endAudio(): void {
@@ -646,6 +670,11 @@ export class StandardVoiceSession {
     clearTimeout(this.flushTimer);
     clearInterval(this.keepAliveTimer);
     this.turnController?.abort();
+    const openingSettle = this.pendingOpeningSettle;
+    this.pendingOpeningSettle = undefined;
+    if (openingSettle) {
+      void openingSettle(0).catch(() => undefined);
+    }
     this.turnController = undefined;
     try {
       if (this.asr?.readyState === WebSocket.OPEN) {
@@ -737,23 +766,87 @@ export class StandardVoiceSession {
     this.history.push(system, ...recent);
   }
 
+  private estimateTurnMicros(
+    audioBytes: number,
+    promptChars: number,
+    outputChars: number
+  ): number {
+    const audioSeconds = audioBytes / 32_000;
+    const asrMicros = Math.ceil(audioSeconds * 100); // ~$0.006/min
+    const llmMicros = Math.ceil(promptChars * 0.1 + outputChars * 0.4);
+    const ttsMicros = Math.ceil(outputChars * 16); // ~$16 / 1M chars
+    return Math.max(
+      1_000,
+      Math.min(STANDARD_TURN_RESERVE_MICROS, asrMicros + llmMicros + ttsMicros)
+    );
+  }
+
   private async runAssistantTurn(
     userText: string,
-    allowTools = true
+    allowTools = true,
+    isOpening = false
   ): Promise<void> {
     if (this.closed) return;
+    const now = Date.now();
+    if (!isOpening && now - this.lastTurnAt < STANDARD_MIN_TURN_INTERVAL_MS) {
+      return;
+    }
+    this.lastTurnAt = now;
+
     this.turnController?.abort();
     const controller = new AbortController();
     this.turnController = controller;
     const seq = ++this.turnSeq;
 
+    let settle: ((actualMicros?: number) => Promise<void>) | undefined;
+    if (isOpening && this.pendingOpeningSettle) {
+      settle = this.pendingOpeningSettle;
+      this.pendingOpeningSettle = undefined;
+    } else if (this.options.budget) {
+      try {
+        settle = await this.options.budget.reserveTurn();
+      } catch (error) {
+        if (error instanceof AiBudgetError) {
+          this.options.onClose('VOICE_BUDGET_EXHAUSTED');
+        } else {
+          this.options.onClose('VOICE_FAILED');
+        }
+        return;
+      }
+      if (this.closed || controller.signal.aborted || this.turnSeq !== seq) {
+        await settle(0).catch(() => undefined);
+        return;
+      }
+    }
+
+    const audioBytes = this.turnAudioBytes;
+    this.turnAudioBytes = 0;
+
     this.history.push({ role: 'user', content: userText });
     this.trimHistory();
+    const promptChars = this.history.reduce(
+      (sum, msg) => sum + (typeof msg.content === 'string' ? msg.content.length : 0),
+      0
+    );
+    let outputChars = 0;
+    let settled = false;
+    const finishBudget = async (cost: number) => {
+      if (!settle || settled) return;
+      settled = true;
+      await settle(cost).catch(() => undefined);
+    };
 
     try {
       const result = await this.streamLlmAndTts(controller.signal, allowTools);
-      if (this.closed || controller.signal.aborted || this.turnSeq !== seq)
+      outputChars += result.text.length;
+      if (this.closed || controller.signal.aborted || this.turnSeq !== seq) {
+        await finishBudget(
+          outputChars > 0
+            ? this.estimateTurnMicros(audioBytes, promptChars, outputChars)
+            : 0
+        );
         return;
+      }
 
       if (result.endToolCall) {
         this.farewell = true;
@@ -776,7 +869,14 @@ export class StandardVoiceSession {
           tool_call_id: result.endToolCall.id,
           content: JSON.stringify({ accepted: true }),
         });
-        await this.streamLlmAndTts(controller.signal, false);
+        const farewellResult = await this.streamLlmAndTts(
+          controller.signal,
+          false
+        );
+        outputChars += farewellResult.text.length;
+        await finishBudget(
+          this.estimateTurnMicros(audioBytes, promptChars, outputChars)
+        );
         if (!this.closed && !controller.signal.aborted) {
           this.options.onEvent({ serverContent: { turnComplete: true } });
           this.options.onClose('USER_REQUESTED_END');
@@ -788,12 +888,21 @@ export class StandardVoiceSession {
         this.history.push({ role: 'assistant', content: result.text });
         this.trimHistory();
       }
+      await finishBudget(
+        this.estimateTurnMicros(audioBytes, promptChars, outputChars)
+      );
       this.options.onEvent({ serverContent: { turnComplete: true } });
     } catch (error) {
+      await finishBudget(
+        outputChars > 0
+          ? this.estimateTurnMicros(audioBytes, promptChars, outputChars)
+          : 0
+      );
       if (controller.signal.aborted || this.closed) return;
       console.warn('[voice:standard] turn failed:', error);
       this.options.onClose('VOICE_FAILED');
     } finally {
+      await finishBudget(0);
       if (this.turnController === controller) this.turnController = undefined;
     }
   }

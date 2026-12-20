@@ -1,11 +1,19 @@
 import { createFileRoute } from '@tanstack/react-router';
 
 import { getAuth } from '@/core/auth';
-import { waffoConfigured } from '@/core/payment/waffo';
+import {
+  waffoConfigured,
+  waffoProductConfigured,
+} from '@/core/payment/waffo';
 import {
   ANALYSIS_DAILY_LIMITS,
   LEARNING_FREE_LIMITS,
 } from '@/config/learning-plans';
+import {
+  CREDITS_1000_PRODUCT_ID,
+  CREDITS_3000_PRODUCT_ID,
+  PRO_YEARLY_PRODUCT_ID,
+} from '@/config/pricing';
 import { getAllConfigs } from '@/modules/config/service';
 import { aiTrialOffer, claimAiTrial } from '@/lib/ai-trial';
 import { getMembershipCredits } from '@/lib/membership-credits';
@@ -46,12 +54,31 @@ export const Route = createFileRoute('/api/user/membership')({
             libraryDaily: plan === 'pro' ? null : LEARNING_FREE_LIMITS.daily,
             libraryTotal: plan === 'pro' ? null : LEARNING_FREE_LIMITS.total,
             pdfEnabled: true,
-            credits: { balance, allowance, resetsAt },
+            credits: {
+              balance,
+              allowance,
+              resetsAt,
+              topupBalance: membership.topupBalance,
+            },
             betaEndsAt,
             trialEndsAt: membership.trialEndsAt,
             trialOffer:
               plan === 'free' ? await aiTrialOffer(session.user.id) : null,
             checkoutAvailable: waffoConfigured(configs),
+            yearlyCheckoutAvailable: waffoProductConfigured(
+              configs,
+              PRO_YEARLY_PRODUCT_ID
+            ),
+            topupCheckoutAvailable: {
+              [CREDITS_1000_PRODUCT_ID]: waffoProductConfigured(
+                configs,
+                CREDITS_1000_PRODUCT_ID
+              ),
+              [CREDITS_3000_PRODUCT_ID]: waffoProductConfigured(
+                configs,
+                CREDITS_3000_PRODUCT_ID
+              ),
+            },
             subscription: subscription
               ? {
                   status: subscription.status,

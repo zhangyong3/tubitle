@@ -14,51 +14,80 @@ import {
   AccordionTrigger,
 } from '@/components/ui/accordion';
 
-export function FAQ({ billingOnly = false }: { billingOnly?: boolean }) {
-  const format = new Intl.NumberFormat(getLocale());
+export type FaqEntry = {
+  q: string;
+  a: string;
+  terms?: boolean;
+};
+
+export function getBillingFaqItems(locale: string): FaqEntry[] {
+  const opts = { locale: locale as any };
+  const format = new Intl.NumberFormat(locale);
   const sentencesPerCycle = Math.floor(
     MONTHLY_MEMBERSHIP_CREDITS.pro / MEMBERSHIP_CREDIT_COSTS.analysis
   );
-  const creditQuestion = {
-    q: m['tubitle.faq.7.q'](),
-    a: m['tubitle.faq.7.a']({
-      free: MONTHLY_MEMBERSHIP_CREDITS.free,
-      pro: MONTHLY_MEMBERSHIP_CREDITS.pro,
-      analysis: MEMBERSHIP_CREDIT_COSTS.analysis,
-      pdf: MEMBERSHIP_CREDIT_COSTS.pdf,
-      podcast: MEMBERSHIP_CREDIT_COSTS.podcast,
-      dailyLibrary: LEARNING_FREE_LIMITS.daily,
-      dailyAnalysis: ANALYSIS_DAILY_LIMITS.free,
-    }),
-  };
-  const voiceQuestion = {
-    q: m['tubitle.faq.voice.q'](),
-    a: m['tubitle.faq.voice.a'](),
-  };
+  return [
+    {
+      q: m['tubitle.faq.7.q']({}, opts),
+      a: m['tubitle.faq.7.a'](
+        {
+          free: MONTHLY_MEMBERSHIP_CREDITS.free,
+          pro: MONTHLY_MEMBERSHIP_CREDITS.pro,
+          analysis: MEMBERSHIP_CREDIT_COSTS.analysis,
+          pdf: MEMBERSHIP_CREDIT_COSTS.pdf,
+          podcast: MEMBERSHIP_CREDIT_COSTS.podcast,
+          dailyLibrary: LEARNING_FREE_LIMITS.daily,
+          dailyAnalysis: ANALYSIS_DAILY_LIMITS.free,
+        },
+        opts
+      ),
+    },
+    {
+      q: m['tubitle.faq.voice.q']({}, opts),
+      a: m['tubitle.faq.voice.a']({}, opts),
+    },
+    {
+      q: m['tubitle.faq.analysisBudget.q'](
+        { credits: format.format(MONTHLY_MEMBERSHIP_CREDITS.pro) },
+        opts
+      ),
+      a: m['tubitle.faq.analysisBudget.a'](
+        {
+          credits: format.format(MONTHLY_MEMBERSHIP_CREDITS.pro),
+          sentences: format.format(sentencesPerCycle),
+          atTen: format.format(Math.floor(sentencesPerCycle / 10)),
+          atThirty: format.format(Math.floor(sentencesPerCycle / 30)),
+        },
+        opts
+      ),
+    },
+    {
+      q: m['tubitle.faq.subtitle.q']({}, opts),
+      a: m['tubitle.faq.subtitle.a']({}, opts),
+    },
+    {
+      q: m['tubitle.faq.payment.q']({}, opts),
+      a: m['tubitle.faq.payment.a']({}, opts),
+    },
+    {
+      q: m['tubitle.faq.cancel.q']({}, opts),
+      a: m['tubitle.faq.cancel.a']({}, opts),
+    },
+    {
+      q: m['tubitle.faq.refund.q']({}, opts),
+      a: m['tubitle.faq.refund.a']({}, opts),
+      terms: true,
+    },
+  ];
+}
+
+export function FAQ({ billingOnly = false }: { billingOnly?: boolean }) {
+  const locale = getLocale();
+  const billingItems = getBillingFaqItems(locale);
+  const creditQuestion = billingItems[0];
+  const voiceQuestion = billingItems[1];
   const items = billingOnly
-    ? [
-        creditQuestion,
-        voiceQuestion,
-        {
-          q: m['tubitle.faq.analysisBudget.q']({
-            credits: format.format(MONTHLY_MEMBERSHIP_CREDITS.pro),
-          }),
-          a: m['tubitle.faq.analysisBudget.a']({
-            credits: format.format(MONTHLY_MEMBERSHIP_CREDITS.pro),
-            sentences: format.format(sentencesPerCycle),
-            atTen: format.format(Math.floor(sentencesPerCycle / 10)),
-            atThirty: format.format(Math.floor(sentencesPerCycle / 30)),
-          }),
-        },
-        { q: m['tubitle.faq.subtitle.q'](), a: m['tubitle.faq.subtitle.a']() },
-        { q: m['tubitle.faq.payment.q'](), a: m['tubitle.faq.payment.a']() },
-        { q: m['tubitle.faq.cancel.q'](), a: m['tubitle.faq.cancel.a']() },
-        {
-          q: m['tubitle.faq.refund.q'](),
-          a: m['tubitle.faq.refund.a'](),
-          terms: true,
-        },
-      ]
+    ? billingItems
     : [
         { q: m['tubitle.faq.4.q'](), a: m['tubitle.faq.4.a']() },
         voiceQuestion,
