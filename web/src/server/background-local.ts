@@ -1,5 +1,7 @@
 import { sql } from 'drizzle-orm';
 
+import { recordSystemError } from './monitoring/system-health';
+
 // Independent loops: a slow model/TTS call cannot block the other task type.
 export type BackgroundLoop = {
   name: string;
@@ -54,6 +56,14 @@ export async function runBackgroundLoop(
       console.error(`[background] ${loop.name} failed`, {
         type: error instanceof Error ? error.name : 'unknown',
         ...(code ? { code } : {}),
+      });
+      void recordSystemError({
+        source: code ? 'database' : 'background',
+        severity: code ? 'critical' : 'error',
+        code: code || 'BACKGROUND_LOOP_FAILED',
+        title: `后台任务失败: ${loop.name}`,
+        error,
+        context: { loop: loop.name },
       });
       if (once) throw error;
     }

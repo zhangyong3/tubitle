@@ -24,6 +24,7 @@ import {
   type SubtitleUsage,
   type SubtitleWorkInput,
 } from '@/lib/subtitle-context';
+import { recordSystemError } from '../monitoring/system-health';
 
 export async function runChunk(id: string): Promise<boolean> {
   const job = await claim(id);
@@ -126,6 +127,21 @@ export async function runChunk(id: string): Promise<boolean> {
       terminal,
       code,
     });
+    if (code !== 'AI_TRIAL_EXPIRED') {
+      void recordSystemError({
+        source: 'subtitle',
+        severity: terminal ? 'error' : 'warning',
+        code,
+        title: `AI 字幕翻译分片失败 (${code})`,
+        error,
+        context: {
+          jobId: id,
+          progress: job.progress,
+          attempts: job.attempts,
+          terminal,
+        },
+      });
+    }
     await db()
       .update(jobs)
       .set({

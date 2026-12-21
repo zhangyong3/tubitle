@@ -8,6 +8,7 @@ import * as config_custom from './handlers/config-custom';
 import * as credits from './handlers/credits';
 import * as guest_posts from './handlers/guest-posts';
 import * as guest_posts_id from './handlers/guest-posts-id';
+import * as health from './handlers/health';
 import * as invite_codes from './handlers/invite-codes';
 import * as orders from './handlers/orders';
 import * as orders_refund from './handlers/orders-refund';
@@ -46,6 +47,11 @@ export const handlers: Record<
   orders_refund: orders_refund.POST,
   subscriptions_list: subscriptions.GET,
   analytics_finance: analytics_finance.GET,
+  health_report: health.GET,
+  health_group_get: health.getGroup,
+  health_group_update: health.patchGroup,
+  health_webhook_save: health.saveWebhook,
+  health_webhook_test: health.testWebhook,
   analytics_funnel: analytics_funnel.GET,
   analytics_overview: analytics_overview.GET,
   analytics_report: analytics_report.GET,

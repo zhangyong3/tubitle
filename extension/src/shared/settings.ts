@@ -6,6 +6,7 @@ declare const __TUBITLE_TRANSLATION_URL__: string | undefined;
 import { DEFAULT_TRANSLATION_PROVIDER, serviceMode, translationProvider, TUBITLE_SUBTITLE_SERVICE_ENABLED } from "./service-mode";
 import { DEFAULT_HISTORY_RETENTION_DAYS, normalizeHistoryDays } from "./history-retention";
 import type { ExtensionSettings, ShortcutSettings } from "./types";
+import { findShortcutConflict } from "../content/shortcuts";
 import { DEFAULT_REVIEW_SHORTCUTS } from "./review-shortcuts";
 
 export const MAX_AUTO_RETURN_SECONDS = 3600;
@@ -51,7 +52,8 @@ export const DEFAULT_SETTINGS: ExtensionSettings = {
     ...DEFAULT_REVIEW_SHORTCUTS,
     togglePlayback: "Space",
     toggleTranslation: "Alt+T",
-    analyze: "Alt+A"
+    analyze: "Alt+A",
+    askVoice: "Alt+V"
   }
 };
 
@@ -78,7 +80,11 @@ function restoreShortcuts(saved?: Partial<ExtensionSettings>): ShortcutSettings 
       if (reserved.has(normalize(shortcuts[name]))) shortcuts[name] = "";
     }
   }
-  return { ...shortcuts, ...overrides };
+  const restored = { ...shortcuts, ...overrides };
+  if (overrides.askVoice === undefined && findShortcutConflict(restored, "askVoice", restored.askVoice)) {
+    restored.askVoice = "";
+  }
+  return restored;
 }
 
 export function normalizeAutoReturnSeconds(value: unknown): number {

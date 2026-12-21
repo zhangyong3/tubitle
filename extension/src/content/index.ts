@@ -214,11 +214,7 @@ const overlay = new SubtitleOverlay({
     savePageSettings({ subtitlePosition: position });
   },
   onAnalyze: () => void analyzeCurrentSentence(),
-  onAskVoice: () => {
-    if (stopIfExtensionDisconnected() || !captionVideoId || captionVideoId !== watchVideoId()) return;
-    const sentence = sentences[activeIndex];
-    if (sentence) learningPanel.openTab("voice", { videoId: captionVideoId, id: sentence.id });
-  },
+  onAskVoice: askVoiceForCurrentSentence,
   onSwitchTranslation: () => {
     void sendMessage({ type: "OPEN_TRANSLATION_SETTINGS" }).catch(stopIfExtensionDisconnected);
   }
@@ -658,6 +654,14 @@ function handleShortcutRelease(event: KeyboardEvent): void {
   consumeShortcut(event);
 }
 
+function askVoiceForCurrentSentence(): boolean {
+  if (stopIfExtensionDisconnected() || !captionVideoId || captionVideoId !== watchVideoId()) return false;
+  const sentence = sentences[activeIndex];
+  if (!sentence) return false;
+  learningPanel.openTab("voice", { videoId: captionVideoId, id: sentence.id });
+  return true;
+}
+
 function runPlaybackShortcut(shortcut: string): boolean {
   if (stopIfExtensionDisconnected() || !settings || !captionSession) return false;
   const video = videoElement();
@@ -675,6 +679,7 @@ function runPlaybackShortcut(shortcut: string): boolean {
   else if (shortcutsMatch(shortcut, settings.shortcuts.toggleTranslation)) {
     savePageSettings({ showChinese: !settings.showChinese, hideSubtitles: false });
   } else if (shortcutsMatch(shortcut, settings.shortcuts.analyze)) void analyzeCurrentSentence();
+  else if (shortcutsMatch(shortcut, settings.shortcuts.askVoice)) return askVoiceForCurrentSentence();
   else return false;
   return true;
 }

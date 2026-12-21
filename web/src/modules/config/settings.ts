@@ -324,7 +324,6 @@ export function getSettings(): Setting[] {
       group: 'ai_allowances',
       tab: 'ai',
       defaultValue,
-      tip: 'Resets at midnight in Asia/Shanghai. Set to 0 to pause.',
     })),
     {
       name: 'voice_asr_api_key',

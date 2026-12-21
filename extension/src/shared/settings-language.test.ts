@@ -32,7 +32,7 @@ it("migrates stock navigation keys and preserves edited bindings", async () => {
   const settings = await getSettings();
   expect(settings.shortcuts).toEqual({
     previous: "A", next: "J", repeat: "S", slower: "", normalSpeed: "W", faster: "E",
-    togglePlayback: "Space", toggleTranslation: "Q", analyze: ""
+    togglePlayback: "Space", toggleTranslation: "Q", analyze: "", askVoice: "Alt+V"
   });
   expect(set).toHaveBeenCalledWith({ settings });
 });

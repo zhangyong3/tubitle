@@ -3,6 +3,7 @@ import { z } from 'zod';
 
 import { runWithDbScope } from '@/core/db/request-scope';
 import { sqliteErrorCode } from '@/core/db/sqlite-retry';
+import { recordSystemError } from '@/server/monitoring/system-health';
 import {
   acquireVoiceSlot,
   AiBudgetError,
@@ -457,6 +458,14 @@ export class VoiceSocket {
         console.error('[voice] session error', {
           type: error instanceof Error ? error.name : 'unknown',
           ...(code ? { code } : {}),
+        });
+        void recordSystemError({
+          source: code ? 'database' : 'voice',
+          severity: code ? 'critical' : 'error',
+          code: code || 'VOICE_SESSION_FAILED',
+          title: `语音会话异常 (${this.mode})`,
+          error,
+          context: { mode: this.mode },
         });
       }
       this.close(reason);

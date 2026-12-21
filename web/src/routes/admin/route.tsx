@@ -3,6 +3,7 @@ import {
   Bot,
   CreditCard,
   FolderOpen,
+  HeartPulse,
   Home,
   LayoutDashboard,
   Settings,
@@ -31,6 +32,12 @@ function AdminLayout() {
       href: '/admin/finance',
       label: m['admin.nav.finance'](),
       icon: TrendingUp,
+      group,
+    },
+    {
+      href: '/admin/health',
+      label: m['admin.nav.health'](),
+      icon: HeartPulse,
       group,
     },
     {

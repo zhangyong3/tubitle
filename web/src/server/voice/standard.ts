@@ -165,7 +165,11 @@ export function shouldUseAzureFastAsr(
   // Azure Fast Transcription supports true multi-locale LID (e.g. ["en-US", "zh-CN"]).
   const langs = [learningLanguage, replyLanguage];
   return langs.some(
-    (lang) => lang === 'zh' || lang === 'zh-CN' || lang === 'zh-TW' || lang === 'ko'
+    (lang) =>
+      lang === 'zh' ||
+      (lang as string | undefined) === 'zh-CN' ||
+      lang === 'zh-TW' ||
+      lang === 'ko'
   );
 }
 
@@ -204,7 +208,8 @@ export function deepgramLanguage(
   // Deepgram Nova-2 `language=multi` supports 10 languages (including en, ja, es, fr, de, etc.)
   // but does NOT support Chinese (zh) or Korean (ko). Select monolingual Nova-2 models
   // (which handle embedded English words well) for zh / zh-TW / ko.
-  if (replyLanguage === 'zh' || replyLanguage === 'zh-CN') return 'zh-CN';
+  if (replyLanguage === 'zh' || (replyLanguage as string | undefined) === 'zh-CN')
+    return 'zh-CN';
   if (replyLanguage === 'zh-TW') return 'zh-TW';
   if (replyLanguage === 'ko') return 'ko';
   return 'multi';

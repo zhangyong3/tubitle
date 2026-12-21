@@ -358,6 +358,7 @@
   "admin.back_to_dashboard": "Dashboard",
   "admin.nav.overview": "Overview",
   "admin.nav.finance": "Finance & AI Ops",
+  "admin.nav.health": "System Health",
   "admin.nav.settings": "Settings",
   "admin.nav.rbac": "RBAC",
   "admin.nav.users": "Users",

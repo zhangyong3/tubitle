@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -101,22 +101,80 @@ test('concurrent multi-connection batch writes succeed without SQLITE_BUSY', asy
   assert.equal(row.used, workers);
 });
 
-test('batch write waits cleanly while another connection holds BEGIN IMMEDIATE lock', async () => {
+test('batch write waits cleanly across processes and recovers from libsql SQLITE_BUSY statement leak', async () => {
   const conn = makeDb();
   const key = 'lock-contention-key';
   await conn.insert(aiAllowance).values({ id: key, used: 0, reserved: 0 });
 
-  // Raw second connection holds an exclusive write lock for 150ms.
+  // 1) Cross-process contention: a separate OS process holds BEGIN IMMEDIATE for
+  //    200ms while our wrapped client waits cleanly via busy_timeout=5000.
+  const childCode = `
+    import { createClient } from '@libsql/client';
+    const c = createClient({ url: process.env.TEST_DB_URL });
+    const tx = await c.transaction('write');
+    await tx.execute({ sql: 'UPDATE ai_allowance SET reserved = 1 WHERE id = ?', args: ['${key}'] });
+    console.log('LOCKED');
+    await new Promise((r) => setTimeout(r, 200));
+    await tx.commit();
+    c.close();
+  `;
+  const child = spawn(process.execPath, ['--input-type=module', '-e', childCode], {
+    env: { ...process.env, TEST_DB_URL: dbUrl },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+
+  await new Promise<void>((resolve, reject) => {
+    let out = '';
+    child.stdout.on('data', (chunk) => {
+      out += chunk.toString();
+      if (out.includes('LOCKED')) resolve();
+    });
+    child.on('error', reject);
+    child.on('exit', (code) => {
+      if (!out.includes('LOCKED')) {
+        reject(new Error(`Blocker child exited early with code ${code}`));
+      }
+    });
+  });
+
+  await conn.batch([
+    conn
+      .select({ used: aiAllowance.used })
+      .from(aiAllowance)
+      .where(eq(aiAllowance.id, key)),
+    conn
+      .update(aiAllowance)
+      .set({ used: sql`${aiAllowance.used} + 1` })
+      .where(eq(aiAllowance.id, key)),
+  ]);
+
+  await new Promise<void>((resolve, reject) => {
+    child.on('exit', (code) =>
+      code === 0 ? resolve() : reject(new Error(`Blocker exited ${code}`))
+    );
+  });
+
+  const [afterCrossProc] = await conn
+    .select()
+    .from(aiAllowance)
+    .where(eq(aiAllowance.id, key));
+  assert.equal(afterCrossProc.used, 1);
+  assert.equal(afterCrossProc.reserved, 1);
+
+  // 2) Same-event-loop SQLITE_BUSY recovery: force a real SQLITE_BUSY on `conn`
+  //    (via a short busy_timeout), release the lock during retry backoff, and
+  //    verify recycling the handle avoids libsql's "cannot commit transaction -
+  //    SQL statements in progress" leak.
+  await conn.run(sql`PRAGMA busy_timeout = 20`);
   const rawBlocker = createClient({ url: dbUrl });
   const tx = await rawBlocker.transaction('write');
   await tx.execute({
-    sql: 'UPDATE ai_allowance SET reserved = 1 WHERE id = ?',
+    sql: 'UPDATE ai_allowance SET reserved = 2 WHERE id = ?',
     args: [key],
   });
-
   const releaseTimer = setTimeout(() => {
     void tx.commit().finally(() => rawBlocker.close());
-  }, 150);
+  }, 10);
 
   try {
     await conn.batch([
@@ -133,12 +191,12 @@ test('batch write waits cleanly while another connection holds BEGIN IMMEDIATE l
     clearTimeout(releaseTimer);
   }
 
-  const [row] = await conn
+  const [afterRecovery] = await conn
     .select()
     .from(aiAllowance)
     .where(eq(aiAllowance.id, key));
-  assert.equal(row.used, 1);
-  assert.equal(row.reserved, 1);
+  assert.equal(afterRecovery.used, 2);
+  assert.equal(afterRecovery.reserved, 2);
 });
 
 test('withSqliteBusyRetry retries wrapped SQLITE_BUSY errors, skips non-busy errors, and avoids nested multiplication', async () => {

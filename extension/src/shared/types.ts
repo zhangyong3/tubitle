@@ -10,6 +10,7 @@ export interface ShortcutSettings {
   togglePlayback: string;
   toggleTranslation: string;
   analyze: string;
+  askVoice: string;
 }
 
 export interface SubtitlePosition {

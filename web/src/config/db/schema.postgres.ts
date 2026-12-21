@@ -1067,3 +1067,57 @@ export const aiProTrial = table('ai_pro_trial', {
   grantId: text('grant_id').notNull(),
   endsAt: timestamp('ends_at').notNull(),
 });
+
+// ─── System Health & Error Tracking ──────────────────────────────────────────
+
+export const systemErrorGroup = table(
+  'system_error_group',
+  {
+    id: text('id').primaryKey(),
+    fingerprint: text('fingerprint').notNull().unique(),
+    source: text('source').notNull(),
+    severity: text('severity').notNull().default('error'),
+    code: text('code').notNull(),
+    title: text('title').notNull(),
+    sampleMessage: text('sample_message').notNull().default(''),
+    sampleStack: text('sample_stack'),
+    sampleContext: text('sample_context'),
+    status: text('status').notNull().default('open'),
+    occurrences: integer('occurrences').notNull().default(1),
+    firstSeenAt: timestamp('first_seen_at').notNull(),
+    lastSeenAt: timestamp('last_seen_at').notNull(),
+    lastAlertedAt: timestamp('last_alerted_at'),
+    resolvedAt: timestamp('resolved_at'),
+  },
+  (t) => [
+    index('idx_sys_err_group_status_last_seen').on(t.status, t.lastSeenAt),
+    index('idx_sys_err_group_source_last_seen').on(t.source, t.lastSeenAt),
+    index('idx_sys_err_group_last_seen').on(t.lastSeenAt),
+  ]
+);
+
+export const systemErrorEvent = table(
+  'system_error_event',
+  {
+    id: text('id').primaryKey(),
+    groupId: text('group_id')
+      .notNull()
+      .references(() => systemErrorGroup.id, { onDelete: 'cascade' }),
+    source: text('source').notNull(),
+    severity: text('severity').notNull().default('error'),
+    code: text('code').notNull(),
+    message: text('message').notNull().default(''),
+    context: text('context'),
+    occurredAt: timestamp('occurred_at').notNull(),
+  },
+  (t) => [
+    index('idx_sys_err_event_occurred_at').on(t.occurredAt),
+    index('idx_sys_err_event_group_occurred').on(t.groupId, t.occurredAt),
+    index('idx_sys_err_event_source_occurred').on(t.source, t.occurredAt),
+  ]
+);
+
+export type SystemErrorGroup = typeof systemErrorGroup.$inferSelect;
+export type NewSystemErrorGroup = typeof systemErrorGroup.$inferInsert;
+export type SystemErrorEvent = typeof systemErrorEvent.$inferSelect;
+export type NewSystemErrorEvent = typeof systemErrorEvent.$inferInsert;

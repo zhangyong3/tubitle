@@ -1136,3 +1136,57 @@ export const aiProTrial = table('ai_pro_trial', {
   grantId: text('grant_id').notNull(),
   endsAt: integer('ends_at', { mode: 'timestamp_ms' }).notNull(),
 });
+
+// ─── System Health & Error Tracking ──────────────────────────────────────────
+
+export const systemErrorGroup = table(
+  'system_error_group',
+  {
+    id: text('id').primaryKey(),
+    fingerprint: text('fingerprint').notNull().unique(),
+    source: text('source').notNull(), // voice | podcast | subtitle | payment | database | background | api | auth | other
+    severity: text('severity').notNull().default('error'), // critical | error | warning
+    code: text('code').notNull(),
+    title: text('title').notNull(),
+    sampleMessage: text('sample_message').notNull().default(''),
+    sampleStack: text('sample_stack'),
+    sampleContext: text('sample_context'),
+    status: text('status').notNull().default('open'), // open | acknowledged | resolved | muted
+    occurrences: integer('occurrences').notNull().default(1),
+    firstSeenAt: integer('first_seen_at', { mode: 'timestamp_ms' }).notNull(),
+    lastSeenAt: integer('last_seen_at', { mode: 'timestamp_ms' }).notNull(),
+    lastAlertedAt: integer('last_alerted_at', { mode: 'timestamp_ms' }),
+    resolvedAt: integer('resolved_at', { mode: 'timestamp_ms' }),
+  },
+  (t) => [
+    index('idx_sys_err_group_status_last_seen').on(t.status, t.lastSeenAt),
+    index('idx_sys_err_group_source_last_seen').on(t.source, t.lastSeenAt),
+    index('idx_sys_err_group_last_seen').on(t.lastSeenAt),
+  ]
+);
+
+export const systemErrorEvent = table(
+  'system_error_event',
+  {
+    id: text('id').primaryKey(),
+    groupId: text('group_id')
+      .notNull()
+      .references(() => systemErrorGroup.id, { onDelete: 'cascade' }),
+    source: text('source').notNull(),
+    severity: text('severity').notNull().default('error'),
+    code: text('code').notNull(),
+    message: text('message').notNull().default(''),
+    context: text('context'),
+    occurredAt: integer('occurred_at', { mode: 'timestamp_ms' }).notNull(),
+  },
+  (t) => [
+    index('idx_sys_err_event_occurred_at').on(t.occurredAt),
+    index('idx_sys_err_event_group_occurred').on(t.groupId, t.occurredAt),
+    index('idx_sys_err_event_source_occurred').on(t.source, t.occurredAt),
+  ]
+);
+
+export type SystemErrorGroup = typeof systemErrorGroup.$inferSelect;
+export type NewSystemErrorGroup = typeof systemErrorGroup.$inferInsert;
+export type SystemErrorEvent = typeof systemErrorEvent.$inferSelect;
+export type NewSystemErrorEvent = typeof systemErrorEvent.$inferInsert;

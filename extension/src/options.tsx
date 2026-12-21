@@ -53,7 +53,8 @@ const shortcutLabels: Record<keyof ShortcutSettings, string> = {
   faster: "调快播放速度",
   togglePlayback: "播放／暂停",
   toggleTranslation: "显示/隐藏翻译",
-  analyze: "解析当前句"
+  analyze: "解析当前句",
+  askVoice: "唤起 AI 语音"
 };
 const shortcutNames = Object.keys(shortcutLabels) as Array<keyof ShortcutSettings>;
 const dictionaryLanguages = {
@@ -502,6 +503,12 @@ export function App({ initialCategory = "general", languageSetup = false, extens
               <div className="actions">
                 <button type="button" onClick={() => void chrome.tabs.create({ url: "chrome://extensions/shortcuts" })}>
                   {t("查看 Chrome 扩展快捷键")}
+                </button>
+                <button type="button" onClick={() => {
+                  setShortcutConflict(undefined);
+                  setForm((current) => ({ ...current, shortcuts: { ...DEFAULT_SETTINGS.shortcuts } }));
+                }}>
+                  {t("恢复默认快捷键")}
                 </button>
               </div>
             </section>

@@ -1,7 +1,7 @@
 import { createClient, type Client, type TransactionMode } from '@libsql/client';
 import { drizzle } from 'drizzle-orm/libsql';
 
-import { withSqliteBusyRetry } from './sqlite-retry';
+import { isSqliteBusyError, withSqliteBusyRetry } from './sqlite-retry';
 import type { DbConfig } from './types';
 
 const isCloudflareWorker =
@@ -34,103 +34,136 @@ function isInMemorySqlite(databaseUrl: string): boolean {
  *    Drizzle's libsql driver omits `mode`, defaulting to `BEGIN DEFERRED`, where
  *    SQLite ignores `busy_timeout` and aborts immediately with SQLITE_BUSY on
  *    read->write lock upgrades.
- * 4. Retries transient SQLITE_BUSY / SQLITE_LOCKED errors with jittered backoff.
+ * 4. Retries transient SQLITE_BUSY / SQLITE_LOCKED errors with jittered backoff
+ *    and recycles the underlying @libsql/client handle on SQLITE_BUSY to avoid
+ *    libsql's leaked-statement bug ("cannot commit transaction - SQL statements
+ *    in progress") on subsequent batches.
  */
-function wrapLocalSqliteClient(client: Client, databaseUrl: string): Client {
-  if (!isLocalFileSqlite(databaseUrl)) return client;
+function wrapLocalSqliteClient(
+  createRawClient: () => Client,
+  databaseUrl: string
+): Client {
+  if (!isLocalFileSqlite(databaseUrl)) return createRawClient();
 
-  const rawExecute = client.execute.bind(client);
-  const rawBatch = client.batch.bind(client);
-  const rawMigrate = client.migrate.bind(client);
-  const rawTransaction = client.transaction.bind(client);
-  const rawExecuteMultiple = client.executeMultiple.bind(client);
-  const rawClose = client.close.bind(client);
-
+  const canRecycle = !isInMemorySqlite(databaseUrl);
+  let currentClient = createRawClient();
+  let pragmasClient: Client | null = null;
   let pragmasReady: Promise<void> | null = null;
+  let closed = false;
 
-  const ensurePragmas = (): Promise<void> => {
-    if (!pragmasReady) {
-      pragmasReady = (async () => {
-        await rawExecute(`PRAGMA busy_timeout = ${LOCAL_SQLITE_BUSY_TIMEOUT_MS}`);
-        if (
-          !isInMemorySqlite(databaseUrl) &&
-          !walConfiguredUrls.has(databaseUrl)
-        ) {
+  const recycleClient = (failedClient: Client) => {
+    if (!canRecycle || closed || currentClient !== failedClient) return;
+    currentClient = createRawClient();
+    pragmasReady = null;
+    pragmasClient = null;
+    try {
+      failedClient.close();
+    } catch {
+      /* ignore close errors on a poisoned handle */
+    }
+  };
+
+  const ensurePragmas = (client: Client): Promise<void> => {
+    if (!pragmasReady || pragmasClient !== client) {
+      pragmasClient = client;
+      const setup = (async () => {
+        await client.execute(
+          `PRAGMA busy_timeout = ${LOCAL_SQLITE_BUSY_TIMEOUT_MS}`
+        );
+        if (canRecycle && !walConfiguredUrls.has(databaseUrl)) {
           walConfiguredUrls.add(databaseUrl);
           try {
-            await withSqliteBusyRetry(() =>
-              rawExecute('PRAGMA journal_mode = WAL')
-            );
-            await withSqliteBusyRetry(() =>
-              rawExecute('PRAGMA synchronous = NORMAL')
-            );
+            await client.execute('PRAGMA journal_mode = WAL');
+            await client.execute('PRAGMA synchronous = NORMAL');
           } catch {
             // Allow retry on a future connection if WAL setup couldn't run yet.
             walConfiguredUrls.delete(databaseUrl);
           }
         }
       })().catch((error) => {
-        pragmasReady = null;
+        if (pragmasReady === setup) {
+          pragmasReady = null;
+          pragmasClient = null;
+        }
         throw error;
       });
+      pragmasReady = setup;
     }
     return pragmasReady;
   };
 
-  return new Proxy(client, {
-    get(target, prop) {
+  const runWithRecovery = <T>(
+    op: (client: Client) => Promise<T>,
+    options?: { resetPragmasAfter?: boolean }
+  ): Promise<T> =>
+    withSqliteBusyRetry(async () => {
+      if (closed) {
+        return op(currentClient);
+      }
+      const activeClient = currentClient;
+      await ensurePragmas(activeClient);
+      try {
+        return await op(activeClient);
+      } catch (error) {
+        if (isSqliteBusyError(error)) {
+          recycleClient(activeClient);
+        }
+        throw error;
+      } finally {
+        if (options?.resetPragmasAfter && currentClient === activeClient) {
+          pragmasReady = null;
+          pragmasClient = null;
+        }
+      }
+    });
+
+  return new Proxy({} as Client, {
+    get(_target, prop) {
       if (prop === 'execute') {
-        return async (...args: Parameters<Client['execute']>) => {
-          await ensurePragmas();
-          return withSqliteBusyRetry(() => rawExecute(...args));
-        };
+        return (...args: Parameters<Client['execute']>) =>
+          runWithRecovery((client) => client.execute(...args));
       }
       if (prop === 'batch') {
-        return async (
+        return (
           stmts: Parameters<Client['batch']>[0],
           mode?: TransactionMode
         ) => {
-          await ensurePragmas();
           const effectiveMode: TransactionMode =
             !mode || mode === 'deferred' ? 'write' : mode;
-          return withSqliteBusyRetry(() => rawBatch(stmts, effectiveMode));
+          return runWithRecovery((client) =>
+            client.batch(stmts, effectiveMode)
+          );
         };
       }
       if (prop === 'migrate') {
-        return async (...args: Parameters<Client['migrate']>) => {
-          await ensurePragmas();
-          return withSqliteBusyRetry(() => rawMigrate(...args));
-        };
+        return (...args: Parameters<Client['migrate']>) =>
+          runWithRecovery((client) => client.migrate(...args));
       }
       if (prop === 'executeMultiple') {
-        return async (...args: Parameters<Client['executeMultiple']>) => {
-          await ensurePragmas();
-          return withSqliteBusyRetry(() => rawExecuteMultiple(...args));
-        };
+        return (...args: Parameters<Client['executeMultiple']>) =>
+          runWithRecovery((client) => client.executeMultiple(...args));
       }
       if (prop === 'transaction') {
-        return async (mode?: TransactionMode) => {
-          await ensurePragmas();
-          try {
-            return await withSqliteBusyRetry(() =>
-              rawTransaction(mode ?? 'write')
-            );
-          } finally {
-            // @libsql/client resets its internal DB handle on transaction(),
-            // so the next statement opens a new connection needing busy_timeout.
-            pragmasReady = null;
-          }
-        };
+        return (mode?: TransactionMode) =>
+          runWithRecovery(
+            (client) => client.transaction(mode ?? 'write'),
+            { resetPragmasAfter: true }
+          );
       }
       if (prop === 'close') {
         return () => {
+          closed = true;
           pragmasReady = null;
-          return rawClose();
+          pragmasClient = null;
+          return currentClient.close();
         };
       }
+      if (prop === 'closed') {
+        return closed || currentClient.closed;
+      }
 
-      const value = Reflect.get(target, prop, target);
-      return typeof value === 'function' ? value.bind(target) : value;
+      const value = Reflect.get(currentClient, prop, currentClient);
+      return typeof value === 'function' ? value.bind(currentClient) : value;
     },
   });
 }
@@ -146,12 +179,15 @@ export function createSqliteDb(config: DbConfig) {
     options.authToken = config.database_auth_token;
   }
 
-  // In Cloudflare Workers, create new connection each time
-  if (isCloudflareWorker) {
-    const client = createClient({
+  const createRawClient = () =>
+    createClient({
       url: databaseUrl,
       ...options,
     });
+
+  // In Cloudflare Workers, create new connection each time
+  if (isCloudflareWorker) {
+    const client = createRawClient();
     return drizzle({ client });
   }
 
@@ -159,24 +195,12 @@ export function createSqliteDb(config: DbConfig) {
   if (config.db_singleton_enabled === 'true') {
     if (sqliteDbInstance) return sqliteDbInstance;
 
-    const client = wrapLocalSqliteClient(
-      createClient({
-        url: databaseUrl,
-        ...options,
-      }),
-      databaseUrl
-    );
+    const client = wrapLocalSqliteClient(createRawClient, databaseUrl);
     sqliteDbInstance = drizzle({ client });
     return sqliteDbInstance;
   }
 
   // Non-singleton mode: create new connection each time
-  const client = wrapLocalSqliteClient(
-    createClient({
-      url: databaseUrl,
-      ...options,
-    }),
-    databaseUrl
-  );
+  const client = wrapLocalSqliteClient(createRawClient, databaseUrl);
   return drizzle({ client });
 }

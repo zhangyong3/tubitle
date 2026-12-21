@@ -358,6 +358,7 @@
   "admin.back_to_dashboard": "控制台",
   "admin.nav.overview": "概览",
   "admin.nav.finance": "财务与运营监控",
+  "admin.nav.health": "系统健康与告警",
   "admin.nav.settings": "设置",
   "admin.nav.rbac": "权限管理",
   "admin.nav.users": "用户",

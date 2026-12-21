@@ -3,6 +3,7 @@ import { createFileRoute } from '@tanstack/react-router';
 import { isWebhookIgnored } from '@/core/payment/types';
 import { handleWebhook } from '@/modules/payment/service';
 import { respErr, respOk } from '@/lib/resp';
+import { recordSystemError } from '@/server/monitoring/system-health';
 
 // Ack a webhook the provider should consider delivered.
 function ackSuccess(provider: string) {
@@ -45,6 +46,14 @@ export const Route = createFileRoute('/api/payment/notify/$provider')({
           }
 
           console.error('webhook error:', error);
+          void recordSystemError({
+            source: 'payment',
+            severity: 'critical',
+            code: `PAYMENT_WEBHOOK_${String(provider || 'UNKNOWN').toUpperCase()}`,
+            title: `支付回调处理失败 (${provider})`,
+            error,
+            context: { provider },
+          });
 
           // Real failure: answer non-2xx so the provider retries. Returning
           // 200 here makes Stripe/Creem/PayPal mark the delivery as succeeded,

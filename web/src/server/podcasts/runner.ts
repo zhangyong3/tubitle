@@ -27,6 +27,7 @@ import { sqlTime } from '@/lib/podcast-db';
 
 import { sendPodcastReadyEmail } from './notification';
 import { generateScript, synthesize, ttsLanguage } from './provider';
+import { recordSystemError } from '../monitoring/system-health';
 import {
   deleteEpisodeAudio,
   localAudio,
@@ -147,6 +148,20 @@ export async function runEpisode(
       : terminal || row.attempts >= service.MAX_PODCAST_ATTEMPTS
         ? 'failed'
         : 'retry';
+    if (!['PRO_EXPIRED', 'INSUFFICIENT_CREDITS', 'PODCAST_MONTHLY_LIMIT'].includes(safe)) {
+      void recordSystemError({
+        source: 'podcast',
+        severity: nextStatus === 'failed' ? 'error' : 'warning',
+        code: safe,
+        title: `播客生成异常 (${safe})`,
+        error,
+        context: {
+          episodeId: id,
+          attempts: row.attempts,
+          nextStatus,
+        },
+      });
+    }
     await service
       .checkpoint(id, row.leaseToken, {
         status: nextStatus,
