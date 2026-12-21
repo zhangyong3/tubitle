@@ -628,6 +628,14 @@ export class VoiceSocket {
             if (this.meter.paid) this.close('USER_REQUESTED_END');
           }
         } else if (content.turnComplete || content.interrupted) {
+          console.info('[voice:live] serverTurnEnd', {
+            turnComplete: Boolean(content.turnComplete),
+            generationComplete: Boolean(content.generationComplete),
+            interrupted: Boolean(content.interrupted),
+            userTextLen: this.lastUserTurnText.length,
+            hadOutput: this.turnHadAssistantOutput,
+            totalTokens: message.usageMetadata?.totalTokenCount,
+          });
           const shouldEnd =
             Boolean(content.turnComplete) &&
             this.turnHadAssistantOutput &&
@@ -638,6 +646,11 @@ export class VoiceSocket {
             this.farewellComplete = true;
             if (this.meter.paid) this.close('USER_REQUESTED_END');
           }
+        } else if (content.generationComplete) {
+          console.info('[voice:live] generationComplete', {
+            userTextLen: this.lastUserTurnText.length,
+            hadOutput: this.turnHadAssistantOutput,
+          });
         }
       }
     } catch {

@@ -714,15 +714,15 @@ test('standard voice helpers split clauses for low-latency TTS, strip markdown, 
   assert.match(zhEnSsml, /<lang xml:lang="zh-CN">很常见。<\/lang>/);
   assert.match(
     buildAzureSsml('表現 burn through を使う', 'en-US-AvaMultilingualNeural', 'ja', 'en'),
-    /<lang xml:lang="ja-JP">表現<\/lang> <lang xml:lang="en-US">burn through<\/lang>/
+    /<voice name="ja-JP-NanamiNeural">表現<\/voice> <voice name="en-US-AvaMultilingualNeural"><lang xml:lang="en-US">burn through<\/lang><\/voice>/
   );
   assert.match(
     buildAzureSsml('표현 burn through 연습', 'en-US-AvaMultilingualNeural', 'ko', 'en'),
-    /<lang xml:lang="ko-KR">표현<\/lang> <lang xml:lang="en-US">burn through<\/lang>/
+    /<voice name="ko-KR-SunHiNeural">표현<\/voice> <voice name="en-US-AvaMultilingualNeural"><lang xml:lang="en-US">burn through<\/lang><\/voice>/
   );
   assert.match(
     buildAzureSsml('這個表達很常見。', 'en-US-AvaMultilingualNeural', 'zh-TW', 'en'),
-    /<voice name="zh-TW-HsiaoChenNeural">這個表達很常見。<\/voice>/
+    /<voice name="zh-TW-HsiaoChenNeural"><lang xml:lang="zh-TW">這個表達很常見。<\/lang><\/voice>/
   );
 
   const sentences = new SentenceBuffer();
@@ -1240,6 +1240,40 @@ test('buildAzureSsml uses native zh-CN voices for Simplified Chinese and native 
   assert.match(
     zhTwSsml,
     /<voice name="en-US-AvaMultilingualNeural"><lang xml:lang="en-US">take it for granted<\/lang><\/voice>/
+  );
+
+  // Pure English sentence when replyLanguage is Korean / Japanese / Chinese MUST still use native en-US (never ko-KR / ja-JP / zh-CN)
+  for (const replyLang of ['ko', 'ja', 'zh', 'zh-TW'] as const) {
+    const pureEn = buildAzureSsml('See you next time!', enVoice, replyLang, 'en');
+    assert.match(pureEn, /voice name="en-US-AvaMultilingualNeural"/);
+    assert.match(pureEn, /<lang xml:lang="en-US">See you next time!<\/lang>/);
+    assert.doesNotMatch(pureEn, /ko-KR|ja-JP|zh-CN|zh-TW/);
+  }
+
+  // Mixed Korean explanation + English phrase switches cleanly between native ko-KR and native en-US voices
+  const koMixed = buildAzureSsml(
+    '좋아요! See you next time!',
+    enVoice,
+    'ko',
+    'en'
+  );
+  assert.match(koMixed, /<voice name="ko-KR-SunHiNeural">좋아요!<\/voice>/);
+  assert.match(
+    koMixed,
+    /<voice name="en-US-AvaMultilingualNeural"><lang xml:lang="en-US">See you next time!<\/lang><\/voice>/
+  );
+
+  // Learning Japanese with English explanation uses native ja-JP voice for Japanese and en-US for English
+  const jaLearn = buildAzureSsml(
+    'Try saying ありがとうございます to be polite.',
+    enVoice,
+    'en',
+    'ja'
+  );
+  assert.match(jaLearn, /<voice name="ja-JP-NanamiNeural">ありがとうございます<\/voice>/);
+  assert.match(
+    jaLearn,
+    /<voice name="en-US-AvaMultilingualNeural"><lang xml:lang="en-US">Try saying<\/lang><\/voice>/
   );
 });
 

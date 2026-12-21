@@ -48,6 +48,16 @@ npm run package:chrome  # Chrome 应用商店 ZIP
 
 自定义 Microsoft Endpoint 与大模型 Base URL 会在保存时由浏览器请求对应的可选主机权限。
 
+### 启动和重启本地共享后台
+
+AI 字幕翻译和播客生成共用一个后台进程。以下命令在 `web/` 目录执行。
+
+- **同时启动网页和后台**：运行 `npm run dev`。网页默认监听 `http://127.0.0.1:3100`。重启时在原终端按 `Ctrl+C`，等两者退出后重新执行命令。
+- **单独启动和重启后台**：在一个终端运行 `npm run dev:web`，在另一个终端运行 `npm run background:worker`。只需重启后台时，在后台终端按 `Ctrl+C`，等进程退出后重新运行 `npm run background:worker`。
+- **停止脱离终端运行的实例**：先用 `ps -ax -o pid,ppid,command` 确认属于本项目的进程。若由 `npm run dev` 启动，对 `scripts/dev-with-background.mjs` 的 PID 执行 `kill -TERM <PID>`，它会停止网页和后台。若是独立 worker，则对 `scripts/background-worker.ts` 的 PID 发送该信号。退出后按原启动方式重新执行。
+
+后台启动后会输出 `Tubitle background worker started (subtitles + podcasts)`。联合启动时已经包含后台，无需再运行独立 worker。更多配置见[共享后台 Worker 说明](docs/background-worker.md)。
+
 ## 部署网站和后台到 Cloudflare
 
 生产网站 `https://tubitle.com` 运行在 Cloudflare Worker `tubitle` 上。以下命令在项目根目录执行。

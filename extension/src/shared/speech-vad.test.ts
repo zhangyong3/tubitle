@@ -66,4 +66,19 @@ describe("SpeechGate", () => {
     }
     expect(gate.active).toBe(false);
   });
+
+  it("does not let AI speaker echo inflate noiseFloor and deafen user speech right after AI finishes", () => {
+    const gate = new SpeechGate();
+    // Simulate 8 seconds (200 frames) of AI speaker echo (rms ~ 0.028) while AI is speaking
+    for (let i = 0; i < 200; i++) {
+      const res = gate.process(toneFrame(1300, 300), true);
+      expect(res.framesToSend).toHaveLength(0);
+    }
+    // AI stops speaking; user speaks normally ("Go on", rms ~ 0.025)
+    gate.process(toneFrame(1150, 250), false);
+    gate.process(toneFrame(1150, 250), false);
+    const onset = gate.process(toneFrame(1150, 250), false);
+    expect(onset.speechStarted).toBe(true);
+    expect(onset.framesToSend.length).toBeGreaterThanOrEqual(3);
+  });
 });

@@ -8,6 +8,7 @@ import { VoiceRecording } from "./voice-recording";
 import type { VoiceEnd, VoiceMode, VoiceReference, VoiceTicket } from "../../web/src/lib/voice-protocol";
 
 const BUILT_IN_MICROPHONE = /built[ -]?in|integrated|internal|macbook|内[置建]|內[置建]|内蔵|내장|intégré|integrad[oa]|integriert|встроен/i;
+const DEFAULT_USER_IDLE_TIMEOUT_MS = 10_000;
 
 type Speaker = "user" | "assistant";
 type LiveMessage = {
@@ -17,6 +18,7 @@ type LiveMessage = {
   serverContent?: {
     interrupted?: boolean;
     turnComplete?: boolean;
+    generationComplete?: boolean;
     inputTranscription?: { text?: string; finished?: boolean };
     outputTranscription?: { text?: string; finished?: boolean };
     modelTurn?: { parts?: Array<{ inlineData?: { data?: string; mimeType?: string } }> };
@@ -44,6 +46,7 @@ export class GeminiLiveSession {
   private timer?: ReturnType<typeof setTimeout>;
   private captureTimer?: ReturnType<typeof setTimeout>;
   private speakingQuietTimer?: ReturnType<typeof setTimeout>;
+  private idleTimer?: ReturnType<typeof setTimeout>;
   private speakingActive = false;
   private turnAudioStarted = false;
   private closed = false;
@@ -68,7 +71,45 @@ export class GeminiLiveSession {
   private playback = new Set<AudioBufferSourceNode>();
   private transcriptOpen = { user: false, assistant: false };
 
-  constructor(private readonly events: SessionEvents) {}
+  constructor(
+    private readonly events: SessionEvents,
+    private readonly idleTimeoutMs = DEFAULT_USER_IDLE_TIMEOUT_MS
+  ) {}
+
+  private clearIdleTimer(): void {
+    clearTimeout(this.idleTimer);
+    this.idleTimer = undefined;
+  }
+
+  private scheduleIdleTimerIfWaiting(): void {
+    if (
+      this.closed ||
+      this.finishing ||
+      !this.capturing ||
+      this.responseActive ||
+      this.speakingActive ||
+      this.playback.size > 0 ||
+      this.speechGate.active ||
+      this.idleTimeoutMs <= 0
+    ) {
+      return;
+    }
+    this.clearIdleTimer();
+    this.idleTimer = setTimeout(() => {
+      if (
+        this.closed ||
+        this.finishing ||
+        !this.capturing ||
+        this.responseActive ||
+        this.speakingActive ||
+        this.playback.size > 0 ||
+        this.speechGate.active
+      ) {
+        return;
+      }
+      this.fail("超过 10 秒未检测到回应，已自动结束语聊以节省积分");
+    }, this.idleTimeoutMs);
+  }
 
   get voiceMode(): VoiceMode {
     return this.mode;
@@ -213,9 +254,11 @@ export class GeminiLiveSession {
     this.speechFrames = 0;
     this.quietFrames = 0;
     this.send({ audioStreamEnd: true });
+    this.scheduleIdleTimerIfWaiting();
   }
 
   focusOn(sentence?: string): void {
+    this.clearIdleTimer();
     this.interrupt();
     this.send({ focus: sentence?.slice(0, 1600) ?? null });
   }
@@ -248,6 +291,7 @@ export class GeminiLiveSession {
     clearTimeout(this.timer);
     clearTimeout(this.captureTimer);
     clearTimeout(this.speakingQuietTimer);
+    this.clearIdleTimer();
     this.stopPlayback();
     this.disconnectMicrophone();
     this.capture?.port.close();
@@ -357,6 +401,9 @@ export class GeminiLiveSession {
       const assistantSpeaking = this.playback.size > 0 || this.responseActive;
       const result = this.speechGate.process(data, assistantSpeaking);
       this.setInputLevel(result.level);
+      if (result.speechStarted || result.speaking) {
+        this.clearIdleTimer();
+      }
       if (result.speechStarted && assistantSpeaking && this.mode === "standard") {
         this.interrupt();
       }
@@ -373,6 +420,7 @@ export class GeminiLiveSession {
     }
 
     // Push-to-talk mode: stream directly while the learner holds Space / mic button.
+    this.clearIdleTimer();
     const samples = new Int16Array(data);
     let energy = 0;
     for (const sample of samples) energy += sample * sample;
@@ -434,11 +482,15 @@ export class GeminiLiveSession {
       this.stopPlayback();
       this.transcriptOpen.assistant = false;
     }
-    if (content.modelTurn) this.responseActive = true;
+    if (content.modelTurn) {
+      this.responseActive = true;
+      this.clearIdleTimer();
+    }
     for (const [speaker, update] of [
       ["user", content.inputTranscription], ["assistant", content.outputTranscription]
     ] as const) {
       if (update?.text) {
+        this.clearIdleTimer();
         const other = speaker === "user" ? "assistant" : "user";
         this.transcriptOpen[other] = false;
         this.events.transcript(speaker, update.text, !this.transcriptOpen[speaker]);
@@ -450,11 +502,12 @@ export class GeminiLiveSession {
         if (part.inlineData?.data && part.inlineData.mimeType?.startsWith("audio/pcm")) this.play(part.inlineData.data);
       }
     }
-    if (content.turnComplete || content.interrupted) {
+    if (content.turnComplete || content.generationComplete || content.interrupted) {
       this.discardAudio = false;
       this.responseActive = false;
       this.turnAudioStarted = false;
       if (content.turnComplete) this.transcriptOpen = { user: false, assistant: false };
+      this.scheduleIdleTimerIfWaiting();
     }
   }
 
@@ -482,6 +535,7 @@ export class GeminiLiveSession {
     const start = Math.max(this.nextPlayback, audio.currentTime + leadSeconds);
     this.nextPlayback = start + buffer.duration;
     clearTimeout(this.speakingQuietTimer);
+    this.clearIdleTimer();
     if (!this.speakingActive) {
       this.speakingActive = true;
       this.events.speaking(true);
@@ -496,7 +550,11 @@ export class GeminiLiveSession {
           this.speakingQuietTimer = setTimeout(() => {
             if (!this.playback.size && this.speakingActive && !this.closed) {
               this.speakingActive = false;
+              // If audio playback fully drained with no new model chunks arriving,
+              // ensure responseActive cannot stay stuck true and block user speech or idle timeout.
+              this.responseActive = false;
               this.events.speaking(false);
+              this.scheduleIdleTimerIfWaiting();
             }
           }, 350);
         }

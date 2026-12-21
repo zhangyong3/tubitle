@@ -65,8 +65,8 @@ export class SpeechGate {
   private preRoll: ArrayBuffer[] = [];
 
   constructor(options: SpeechGateOptions = {}) {
-    this.minRms = options.minRms ?? 0.012;
-    this.noiseMultiplier = options.noiseMultiplier ?? 2.6;
+    this.minRms = options.minRms ?? 0.011;
+    this.noiseMultiplier = options.noiseMultiplier ?? 2.4;
     this.onsetFrames = options.onsetFrames ?? 3;
     this.hangoverFrames = options.hangoverFrames ?? 35;
     this.preRollFrames = options.preRollFrames ?? 6;
@@ -105,10 +105,14 @@ export class SpeechGate {
       : rms >= onsetThreshold && speechLikeSpectrum;
 
     if (!this.speaking) {
-      // Update noise floor adaptively during non-speech frames.
+      // Update noise floor adaptively during non-speech frames ONLY when the AI is
+      // not speaking; otherwise desktop speaker echo inflates noiseFloor while the
+      // AI talks and deafens the mic to normal user speech right afterward.
       if (!isSpeechFrame) {
-        const alpha = rms < this.noiseFloor ? 0.15 : 0.03;
-        this.noiseFloor = Math.min(0.04, this.noiseFloor * (1 - alpha) + rms * alpha);
+        if (!assistantSpeaking) {
+          const alpha = rms < this.noiseFloor ? 0.15 : 0.03;
+          this.noiseFloor = Math.min(0.015, this.noiseFloor * (1 - alpha) + rms * alpha);
+        }
         this.onsetCount = 0;
         this.pushPreRoll(data);
         return { framesToSend: [], speechEnded: false, speechStarted: false, level, speaking: false };

@@ -23,9 +23,9 @@
 ## P1：上线首周核心转化与 SEO 落地
 
 ### 产品转化优化
-- [ ] **首页视觉对齐「AI 语音陪聊 + 实时发音纠错」第一卖点**
+- [x] **首页视觉对齐「AI 语音陪聊 + 实时发音纠错」第一卖点**
   - 更新 `web/src/blocks/product-tour.tsx`：将第 1 个 Tab 换成「AI 语音陪聊」，配上 YouTube 视频 + 侧边栏语音对话同框的高清真实截图。
-  - 录制一段 15 秒真实演示视频/动图（展示标准模式对话 + Live 发音纠错）嵌入首屏或产品导览。
+  - 录制一段真实演示视频（展示 Live 实时发音纠错 + AI 难句分析）嵌入产品导览。
 - [ ] **开放年付套餐（Annual Plan）**
   - 在 `web/src/blocks/pricing.tsx` 与 `web/src/routes/settings/membership.tsx` 中接入 `tubitle-pro-yearly` 月付/年付切换（主打年付立省 30%~40%），提升日/韩/台市场 LTV。
 - [ ] **新用户“前 60 秒”冷启动引导页**

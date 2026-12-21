@@ -50,6 +50,24 @@ const AZURE_ZH_TW_VOICE_MAP: Record<VoiceName, string> = {
   Zephyr: 'zh-TW-HsiaoChenNeural',
 };
 
+// Native Tokyo Japanese voices — authentic ja-JP accent.
+const AZURE_JA_JP_VOICE_MAP: Record<VoiceName, string> = {
+  Kore: 'ja-JP-NanamiNeural',
+  Aoede: 'ja-JP-MayuNeural',
+  Puck: 'ja-JP-KeitaNeural',
+  Charon: 'ja-JP-DaichiNeural',
+  Zephyr: 'ja-JP-AoiNeural',
+};
+
+// Native Seoul Korean voices — authentic ko-KR accent.
+const AZURE_KO_KR_VOICE_MAP: Record<VoiceName, string> = {
+  Kore: 'ko-KR-SunHiNeural',
+  Aoede: 'ko-KR-JiMinNeural',
+  Puck: 'ko-KR-InJoonNeural',
+  Charon: 'ko-KR-BongJinNeural',
+  Zephyr: 'ko-KR-SeoHyeonNeural',
+};
+
 const DEFAULT_AZURE_VOICE = AZURE_VOICE_MAP.Kore;
 const PCM_CHUNK_BYTES = 9600; // 200 ms of 24 kHz 16-bit mono PCM
 const MAX_HISTORY_MESSAGES = 24;
@@ -61,18 +79,23 @@ export function azureVoiceName(
   const slot: VoiceName = voice && AZURE_VOICE_MAP[voice] ? voice : 'Kore';
   if (locale === 'zh-CN') return AZURE_ZH_CN_VOICE_MAP[slot];
   if (locale === 'zh-TW') return AZURE_ZH_TW_VOICE_MAP[slot];
+  if (locale === 'ja-JP') return AZURE_JA_JP_VOICE_MAP[slot];
+  if (locale === 'ko-KR') return AZURE_KO_KR_VOICE_MAP[slot];
   return AZURE_VOICE_MAP[slot] || DEFAULT_AZURE_VOICE;
 }
 
 function voiceSlotFromAzureName(voiceName: string): VoiceName {
-  for (const [slot, name] of Object.entries(AZURE_VOICE_MAP) as Array<[VoiceName, string]>) {
-    if (name === voiceName) return slot;
-  }
-  for (const [slot, name] of Object.entries(AZURE_ZH_CN_VOICE_MAP) as Array<[VoiceName, string]>) {
-    if (name === voiceName) return slot;
-  }
-  for (const [slot, name] of Object.entries(AZURE_ZH_TW_VOICE_MAP) as Array<[VoiceName, string]>) {
-    if (name === voiceName) return slot;
+  const maps = [
+    AZURE_VOICE_MAP,
+    AZURE_ZH_CN_VOICE_MAP,
+    AZURE_ZH_TW_VOICE_MAP,
+    AZURE_JA_JP_VOICE_MAP,
+    AZURE_KO_KR_VOICE_MAP,
+  ];
+  for (const map of maps) {
+    for (const [slot, name] of Object.entries(map) as Array<[VoiceName, string]>) {
+      if (name === voiceName) return slot;
+    }
   }
   return 'Kore';
 }
@@ -270,15 +293,45 @@ function resolveLocale(lang?: string): string | undefined {
 
 const LATIN_RUN = /[A-Za-z][A-Za-z0-9'’\-.,!?;: ]*[A-Za-z0-9.!?]|[A-Za-z]+/g;
 const NON_LATIN_SCRIPT = /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af\u0400-\u04ff\u0600-\u06ff\u0e00-\u0e7f]/;
+const LATIN_CHAR = /[A-Za-z]/;
+
+function isLatinLocale(locale: string): boolean {
+  return /^(?:en|es|fr|de|it|pt|vi)-/i.test(locale);
+}
+
+function detectNonLatinLocale(
+  text: string,
+  replyLocale?: string,
+  learnLocale?: string
+): string {
+  if (/[\uac00-\ud7af]/.test(text)) return 'ko-KR';
+  if (/[\u3040-\u30ff]/.test(text)) return 'ja-JP';
+  if (/[\u0400-\u04ff]/.test(text)) return 'ru-RU';
+  if (/[\u0600-\u06ff]/.test(text)) return 'ar-SA';
+  if (/[\u0e00-\u0e7f]/.test(text)) return 'th-TH';
+  if (replyLocale && !isLatinLocale(replyLocale)) return replyLocale;
+  if (learnLocale && !isLatinLocale(learnLocale)) return learnLocale;
+  return 'zh-CN';
+}
+
+function nativeVoiceForLocale(slot: VoiceName, locale: string): string | null {
+  if (locale === 'zh-CN') return AZURE_ZH_CN_VOICE_MAP[slot];
+  if (locale === 'zh-TW') return AZURE_ZH_TW_VOICE_MAP[slot];
+  if (locale === 'ja-JP') return AZURE_JA_JP_VOICE_MAP[slot];
+  if (locale === 'ko-KR') return AZURE_KO_KR_VOICE_MAP[slot];
+  return null;
+}
 
 /**
- * Builds Azure SSML with native voice selection and explicit <lang xml:lang="...">
- * tags per language run:
- * - Simplified Chinese (zh-CN) uses native zh-CN-*MultilingualNeural voices so
- *   Mandarin is always pure standard Putonghua with zero foreign accent.
- * - Traditional Chinese (zh-TW) uses native zh-TW-*Neural voices for Chinese runs
- *   (authentic Taiwan accent) and native en-US voices for English runs.
- * - Other languages use en-US-*MultilingualNeural with explicit <lang> tags.
+ * Builds Azure SSML ensuring 100% native accent purity for the learning language
+ * AND natural native voices for non-Latin explanation languages:
+ * - Pure Latin-script text (e.g. "See you next time!" even when replyLanguage is ko/ja/zh)
+ *   ALWAYS uses the Latin learning locale (e.g. en-US) and native en-US multilingual voice —
+ *   never inheriting a non-Latin replyLocale accent.
+ * - Native zh-TW, ja-JP, and ko-KR runs use dedicated native voices, switching <voice> to
+ *   en-US-*MultilingualNeural for embedded Latin runs so English pronunciation stays pure.
+ * - Simplified Chinese (zh-CN) uses native zh-CN-*MultilingualNeural with explicit <lang>
+ *   tags per run for pure Putonghua + natural embedded English.
  */
 export function buildAzureSsml(
   text: string,
@@ -289,84 +342,91 @@ export function buildAzureSsml(
   const learnLocale = resolveLocale(learningLanguage) ?? 'en-US';
   const replyLocale = resolveLocale(replyLanguage);
   const hasNonLatin = NON_LATIN_SCRIPT.test(text);
+  const hasLatin = LATIN_CHAR.test(text);
   const slot = voiceSlotFromAzureName(voiceName);
+  const enVoice = AZURE_VOICE_MAP[slot];
 
-  // Determine the base locale for non-Latin text (default to zh-CN if Hanzi without explicit locale).
-  const nonLatinLocale =
-    replyLocale && !replyLocale.startsWith('en-')
+  // Latin-script runs must ALWAYS use the learning language when the learning
+  // language is Latin-script (e.g. English), never a non-Latin replyLanguage.
+  const latinLocale = isLatinLocale(learnLocale)
+    ? learnLocale
+    : replyLocale && isLatinLocale(replyLocale)
       ? replyLocale
-      : /[\u3040-\u30ff]/.test(text)
-        ? 'ja-JP'
-        : /[\uac00-\ud7af]/.test(text)
-          ? 'ko-KR'
-          : 'zh-CN';
+      : 'en-US';
 
-  // For zh-TW mixed with English, switch <voice> between native zh-TW and native en-US
-  // because zh-TW-HsiaoChenNeural/YunJheNeural are not multilingual.
-  if (hasNonLatin && nonLatinLocale === 'zh-TW') {
-    const twVoice = AZURE_ZH_TW_VOICE_MAP[slot];
-    const enVoice = AZURE_VOICE_MAP[slot];
+  // Case 1: Pure Latin-script text (e.g. "See you next time!", English examples, etc.)
+  if (!hasNonLatin) {
+    return `<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="${latinLocale}"><voice name="${escapeXml(enVoice)}"><lang xml:lang="${latinLocale}">${escapeXml(text)}</lang></voice></speak>`;
+  }
+
+  const nonLatinLocale = detectNonLatinLocale(text, replyLocale, learnLocale);
+  const nativeNonLatinVoice = nativeVoiceForLocale(slot, nonLatinLocale);
+
+  // Case 2: Pure non-Latin text (no embedded Latin words)
+  if (!hasLatin) {
+    const voice = nativeNonLatinVoice ?? enVoice;
+    return `<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="${nonLatinLocale}"><voice name="${escapeXml(voice)}"><lang xml:lang="${nonLatinLocale}">${escapeXml(text)}</lang></voice></speak>`;
+  }
+
+  // Case 3: Mixed non-Latin + Latin text.
+  // For monolingual native voices (zh-TW, ja-JP, ko-KR), switch <voice> per run
+  // so both the non-Latin language and the Latin learning language have 100% pure accents.
+  if (
+    nativeNonLatinVoice &&
+    (nonLatinLocale === 'zh-TW' ||
+      nonLatinLocale === 'ja-JP' ||
+      nonLatinLocale === 'ko-KR')
+  ) {
     const segments: string[] = [];
     let cursor = 0;
     for (const match of text.matchAll(LATIN_RUN)) {
       const start = match.index ?? 0;
       const before = text.slice(cursor, start).trim();
       if (before) {
-        segments.push(`<voice name="${escapeXml(twVoice)}">${escapeXml(before)}</voice>`);
+        segments.push(
+          `<voice name="${escapeXml(nativeNonLatinVoice)}">${escapeXml(before)}</voice>`
+        );
       }
       const latin = match[0].trim();
       if (latin) {
         segments.push(
-          `<voice name="${escapeXml(enVoice)}"><lang xml:lang="${learnLocale}">${escapeXml(latin)}</lang></voice>`
+          `<voice name="${escapeXml(enVoice)}"><lang xml:lang="${latinLocale}">${escapeXml(latin)}</lang></voice>`
         );
       }
       cursor = start + match[0].length;
     }
     const tail = text.slice(cursor).trim();
     if (tail) {
-      segments.push(`<voice name="${escapeXml(twVoice)}">${escapeXml(tail)}</voice>`);
+      segments.push(
+        `<voice name="${escapeXml(nativeNonLatinVoice)}">${escapeXml(tail)}</voice>`
+      );
     }
-    return `<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="zh-TW">${segments.join(' ')}</speak>`;
+    return `<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="${nonLatinLocale}">${segments.join(' ')}</speak>`;
   }
 
-  // For Simplified Chinese (zh-CN), ALWAYS use a native zh-CN multilingual voice
-  // so Putonghua never has an American/foreign accent.
+  // Simplified Chinese (zh-CN multilingual voice) or other non-Latin scripts:
+  // tag each run explicitly with <lang xml:lang="..."> inside one multilingual voice.
   const effectiveVoice =
-    hasNonLatin && nonLatinLocale === 'zh-CN'
-      ? AZURE_ZH_CN_VOICE_MAP[slot]
-      : voiceName;
-
-  let inner: string;
-  if (hasNonLatin && learnLocale.startsWith('en-')) {
-    // Mixed non-Latin (zh-CN/ja/ko) + English: tag each run explicitly.
-    const parts: string[] = [];
-    let cursor = 0;
-    for (const match of text.matchAll(LATIN_RUN)) {
-      const start = match.index ?? 0;
-      const before = text.slice(cursor, start).trim();
-      if (before) {
-        parts.push(`<lang xml:lang="${nonLatinLocale}">${escapeXml(before)}</lang>`);
-      }
-      const latin = match[0].trim();
-      if (latin) {
-        parts.push(`<lang xml:lang="${learnLocale}">${escapeXml(latin)}</lang>`);
-      }
-      cursor = start + match[0].length;
+    nonLatinLocale === 'zh-CN' ? AZURE_ZH_CN_VOICE_MAP[slot] : enVoice;
+  const parts: string[] = [];
+  let cursor = 0;
+  for (const match of text.matchAll(LATIN_RUN)) {
+    const start = match.index ?? 0;
+    const before = text.slice(cursor, start).trim();
+    if (before) {
+      parts.push(`<lang xml:lang="${nonLatinLocale}">${escapeXml(before)}</lang>`);
     }
-    const tail = text.slice(cursor).trim();
-    if (tail) {
-      parts.push(`<lang xml:lang="${nonLatinLocale}">${escapeXml(tail)}</lang>`);
+    const latin = match[0].trim();
+    if (latin) {
+      parts.push(`<lang xml:lang="${latinLocale}">${escapeXml(latin)}</lang>`);
     }
-    inner = parts.join(' ');
-  } else {
-    const singleLocale = hasNonLatin
-      ? nonLatinLocale
-      : replyLocale ?? learnLocale;
-    inner = `<lang xml:lang="${singleLocale}">${escapeXml(text)}</lang>`;
+    cursor = start + match[0].length;
   }
-
-  const rootLocale = hasNonLatin ? nonLatinLocale : learnLocale;
-  return `<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="${rootLocale}"><voice name="${escapeXml(effectiveVoice)}">${inner}</voice></speak>`;
+  const tail = text.slice(cursor).trim();
+  if (tail) {
+    parts.push(`<lang xml:lang="${nonLatinLocale}">${escapeXml(tail)}</lang>`);
+  }
+  return `<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="${nonLatinLocale}"><voice name="${escapeXml(effectiveVoice)}">${parts.join(' ')}</voice></speak>`;
 }
 
 const CJK_CHAR = /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/;

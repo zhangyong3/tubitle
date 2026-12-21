@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ArrowUpRight,
   Captions,
@@ -10,6 +10,7 @@ import {
   Play,
   ScanText,
   Search,
+  Volume2,
 } from 'lucide-react';
 
 import { Link } from '@/core/i18n/navigation';
@@ -19,9 +20,23 @@ const libraryReviewImage = '/images/product/library-review-dark.webp';
 
 export function ProductTour() {
   const [active, setActive] = useState(0);
+  const [playingVideoId, setPlayingVideoId] = useState<string | null>(null);
+  const videoRefs = useRef<Record<string, HTMLVideoElement | null>>({});
   const [libMode, setLibMode] = useState<'workspace' | 'practice'>('workspace');
   const [podPlaying, setPodPlaying] = useState(false);
   const [podStep, setPodStep] = useState(0);
+
+  useEffect(() => {
+    // Pause any active demo video when switching away from its tab.
+    for (const [id, el] of Object.entries(videoRefs.current)) {
+      if (el && !el.paused) {
+        el.pause();
+      }
+      if (playingVideoId === id) {
+        setPlayingVideoId(null);
+      }
+    }
+  }, [active]);
 
   useEffect(() => {
     if (!podPlaying) return;
@@ -44,8 +59,15 @@ export function ProductTour() {
       ],
       detail: m['tubitle.showcase.voiceDetail'](),
       image: null as string | null,
-      width: 460,
-      height: 668,
+      video: {
+        src: '/images/product/voice-pronunciation-demo.mp4',
+        poster: '/images/product/voice-pronunciation-demo.jpg',
+        hasAudio: true,
+        loop: false,
+        badge: 'Live',
+      },
+      width: 1280,
+      height: 720,
     },
     {
       id: 'subtitles',
@@ -56,6 +78,7 @@ export function ProductTour() {
       points: null as string[] | null,
       detail: m['tubitle.showcase.subDetail'](),
       image: 'subtitles.webp',
+      video: null,
       width: 460,
       height: 668,
     },
@@ -68,6 +91,7 @@ export function ProductTour() {
       points: null as string[] | null,
       detail: m['tubitle.showcase.wordDetail'](),
       image: 'dictionary.webp',
+      video: null,
       width: 460,
       height: 668,
     },
@@ -79,9 +103,16 @@ export function ProductTour() {
       text: m['tubitle.showcase.sentenceText'](),
       points: null as string[] | null,
       detail: m['tubitle.showcase.sentenceDetail'](),
-      image: 'sentence-analysis-panel-v2.webp',
-      width: 460,
-      height: 668,
+      image: null as string | null,
+      video: {
+        src: '/images/product/sentence-analysis-demo.mp4',
+        poster: '/images/product/sentence-analysis-demo.jpg',
+        hasAudio: false,
+        loop: true,
+        badge: 'AI',
+      },
+      width: 1280,
+      height: 704,
     },
     {
       id: 'history',
@@ -92,6 +123,7 @@ export function ProductTour() {
       points: null as string[] | null,
       detail: m['tubitle.showcase.historyDetail'](),
       image: 'history-panel.webp',
+      video: null,
       width: 460,
       height: 668,
     },
@@ -200,7 +232,11 @@ export function ProductTour() {
               id={`tour-panel-${i}`}
               role="tabpanel"
               aria-labelledby={`tour-tab-${i}`}
-              className="tt-tour-panel"
+              className={
+                selected.video
+                  ? 'tt-tour-panel is-wide-media'
+                  : 'tt-tour-panel'
+              }
               aria-hidden={active !== i}
               inert={active !== i}
             >
@@ -233,7 +269,75 @@ export function ProductTour() {
                 )}
               </div>
 
-              {selected.image ? (
+              {selected.video ? (
+                <figure className="tt-tour-figure tt-tour-media-wide">
+                  <div className="tt-demo-video-frame">
+                    <video
+                      ref={(el) => {
+                        videoRefs.current[selected.id] = el;
+                      }}
+                      src={selected.video.src}
+                      poster={selected.video.poster}
+                      width={selected.width}
+                      height={selected.height}
+                      playsInline
+                      preload="metadata"
+                      loop={selected.video.loop}
+                      muted={!selected.video.hasAudio}
+                      controls={playingVideoId === selected.id}
+                      onPlay={() => setPlayingVideoId(selected.id)}
+                      onPause={() =>
+                        setPlayingVideoId((cur) =>
+                          cur === selected.id ? null : cur
+                        )
+                      }
+                      onEnded={() =>
+                        setPlayingVideoId((cur) =>
+                          cur === selected.id ? null : cur
+                        )
+                      }
+                    />
+                    {playingVideoId !== selected.id && (
+                      <button
+                        type="button"
+                        className="tt-demo-video-overlay"
+                        aria-label={`${m['tubitle.library.play']()} · ${selected.title}`}
+                        onClick={() => {
+                          const el = videoRefs.current[selected.id];
+                          if (!el) return;
+                          el.muted = !selected.video!.hasAudio;
+                          setPlayingVideoId(selected.id);
+                          void el.play().catch(() => undefined);
+                        }}
+                      >
+                        <span className="tt-demo-video-badge">
+                          {selected.video.hasAudio ? (
+                            <Volume2 size={13} aria-hidden="true" />
+                          ) : (
+                            <ScanText size={13} aria-hidden="true" />
+                          )}
+                          <span>{selected.video.badge}</span>
+                        </span>
+                        <span className="tt-demo-video-play" aria-hidden="true">
+                          <Play size={26} fill="currentColor" />
+                        </span>
+                      </button>
+                    )}
+                  </div>
+                  <figcaption>
+                    {m['tubitle.showcase.real']()}
+                    {' · '}
+                    <a
+                      href={selected.video.poster}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="tt-demo-hd-link"
+                    >
+                      HD
+                    </a>
+                  </figcaption>
+                </figure>
+              ) : (
                 <figure className="tt-tour-figure">
                   <a
                     href={`/images/product/${selected.image}`}
@@ -249,46 +353,6 @@ export function ProductTour() {
                     />
                   </a>
                   <figcaption>{m['tubitle.showcase.real']()}</figcaption>
-                </figure>
-              ) : (
-                <figure className="tt-tour-figure tt-tour-voice-preview">
-                  <div className="tt-voice-mock">
-                    <div className="tt-voice-mock-head">
-                      <span>
-                        <Mic size={14} aria-hidden="true" />
-                        Tubitle · {m['tubitle.showcase.voiceLabel']()}
-                      </span>
-                      <span className="tt-voice-mock-pill">Live</span>
-                    </div>
-                    <div className="tt-voice-mock-body">
-                      <div className="tt-voice-bubble">
-                        <small>{m['tubitle.showcase.voiceMockTutor']()}</small>
-                        <p lang="en">
-                          In the video, the host said “squander the first-mover
-                          advantage”. How would you use “squander” in daily
-                          life?
-                        </p>
-                      </div>
-                      <div className="tt-voice-bubble tt-voice-bubble-user">
-                        <small>{m['tubitle.showcase.voiceMockYou']()}</small>
-                        <p lang="en">
-                          “I don’t want to squander my weekend scrolling on my
-                          phone.”
-                        </p>
-                      </div>
-                      <div className="tt-voice-feedback">
-                        <Check size={14} aria-hidden="true" />
-                        <span>{m['tubitle.showcase.voiceMockFeedback']()}</span>
-                      </div>
-                    </div>
-                    <div className="tt-voice-mock-foot">
-                      <span>{m['tubitle.showcase.voiceMockStatus']()}</span>
-                      <span className="tt-voice-mock-cta">
-                        {m['tubitle.showcase.voiceMockCta']()}
-                      </span>
-                    </div>
-                  </div>
-                  <figcaption>{m['tubitle.showcase.voiceMockStatus']()}</figcaption>
                 </figure>
               )}
             </div>

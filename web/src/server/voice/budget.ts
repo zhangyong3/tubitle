@@ -3,20 +3,24 @@ import { AiBudgetError, reserveAiBudget } from '@/lib/ai-budget';
 
 const audioTurnMs = 20_000;
 const maxOutputTokens = 2048;
-// Realistic per-turn ceiling with contextWindowCompression (6k -> 3k) + 2048 output tokens:
-// 6,000 * 3 + 2,048 * 12 = ~42,576 microdollars ($0.043). Reserve $0.05/turn.
-const LIVE_TURN_RESERVE_MICROS = 50_000;
+// Realistic per-turn ceiling with contextWindowCompression (24k -> 12k) + 2048 output tokens.
+// Keep triggerTokens well above system prompt + 3 turns (~6k) so Gemini Live does not
+// trigger aggressive mid-conversation sliding-window stalls on Turn 3.
+const LIVE_TURN_RESERVE_MICROS = 75_000;
 const LIVE_TURN_FALLBACK_MICROS = 15_000;
 export const budgetVoiceSetup = {
   realtimeInputConfig: { automaticActivityDetection: { disabled: true } },
   contextWindowCompression: {
-    triggerTokens: 6_000,
-    slidingWindow: { targetTokens: 3_000 },
+    triggerTokens: '24000',
+    slidingWindow: { targetTokens: '12000' },
   },
 };
 
 type Turn = {
   settle: (cost?: number) => Promise<void>;
+  hasOutput: boolean;
+  endAudioAt?: number;
+  generationDoneAt?: number;
   usage?: {
     promptTokenCount?: number;
     responseTokenCount?: number;
@@ -59,7 +63,7 @@ export class BudgetedVoice {
         await this.run(() => settle(0));
         return false;
       }
-      this.turn = { settle };
+      this.turn = { settle, hasOutput: false };
       this.timer = setTimeout(
         () => this.stop(new AiBudgetError()),
         audioTurnMs + 20_000
@@ -94,9 +98,11 @@ export class BudgetedVoice {
     }
     const pcm = Buffer.from(encoded, 'base64');
     if (!pcm.length || pcm.length % 2) return;
+    // Lower server-side gate (260 ~ 0.008) because client SpeechGate already
+    // filters silence/noise, while AirPods HFP mics produce quieter peaks.
     let audible = false;
     for (let i = 0; i < pcm.length; i += 8) {
-      if (Math.abs(pcm.readInt16LE(i)) >= 420) {
+      if (Math.abs(pcm.readInt16LE(i)) >= 260) {
         audible = true;
         break;
       }
@@ -104,15 +110,34 @@ export class BudgetedVoice {
     const now = Date.now();
     if (!this.recording) {
       if (!audible) return;
+      // Recover automatically if:
+      // 1) Gemini sent generationComplete >= 500ms ago without turnComplete, OR
+      // 2) A previous user turn sent activityEnd >= 2.5s ago with no model output.
+      if (
+        this.turn &&
+        ((this.turn.generationDoneAt && now - this.turn.generationDoneAt >= 500) ||
+          (!this.turn.hasOutput &&
+            this.turn.endAudioAt &&
+            now - this.turn.endAudioAt >= 2500))
+      ) {
+        this.finish(Boolean(!this.turn.generationDoneAt));
+      }
       this.pendingAudio = [encoded];
       this.pendingEndAudio = false;
       if (!(await this.start())) {
+        console.info('[voice:live] budget.start skipped', {
+          closed: this.closed,
+          hasTurn: Boolean(this.turn),
+          reserving: this.reserving,
+          hasOutput: this.turn?.hasOutput,
+        });
         this.pendingAudio = [];
         this.pendingEndAudio = false;
         return;
       }
       this.recording = true;
       this.started = this.lastSpeech = Date.now();
+      console.info('[voice:live] activityStart');
       this.send({ realtimeInput: { activityStart: {} } });
       const buffered = this.pendingAudio;
       this.pendingAudio = [];
@@ -148,16 +173,38 @@ export class BudgetedVoice {
     }
     if (!this.recording) return;
     this.recording = false;
+    if (this.turn) this.turn.endAudioAt = Date.now();
+    console.info('[voice:live] activityEnd');
     this.send({ realtimeInput: { activityEnd: {} } });
   }
 
   observe(message: {
     usageMetadata?: Turn['usage'];
-    serverContent?: { turnComplete?: boolean };
+    serverContent?: {
+      turnComplete?: boolean;
+      generationComplete?: boolean;
+      interrupted?: boolean;
+      modelTurn?: unknown;
+      outputTranscription?: unknown;
+    };
   }) {
     if (!this.turn) return;
     if (message.usageMetadata) this.turn.usage = message.usageMetadata;
-    if (message.serverContent?.turnComplete) this.finish(false);
+    if (
+      message.serverContent?.modelTurn ||
+      message.serverContent?.outputTranscription
+    ) {
+      this.turn.hasOutput = true;
+    }
+    if (message.serverContent?.generationComplete) {
+      this.turn.generationDoneAt = Date.now();
+    }
+    if (
+      message.serverContent?.turnComplete ||
+      message.serverContent?.interrupted
+    ) {
+      this.finish(Boolean(message.serverContent?.interrupted));
+    }
   }
 
   private finish(interrupted: boolean) {
