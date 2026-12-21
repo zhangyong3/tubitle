@@ -79,8 +79,8 @@ export function ProductTour() {
       detail: m['tubitle.showcase.subDetail'](),
       image: 'subtitles.webp',
       video: null,
-      width: 460,
-      height: 668,
+      width: 494,
+      height: 713,
     },
     {
       id: 'dictionary',
@@ -90,10 +90,10 @@ export function ProductTour() {
       text: m['tubitle.showcase.wordText'](),
       points: null as string[] | null,
       detail: m['tubitle.showcase.wordDetail'](),
-      image: 'dictionary.webp',
+      image: 'dictionary-panel.webp',
       video: null,
-      width: 460,
-      height: 668,
+      width: 479,
+      height: 713,
     },
     {
       id: 'sentence',
@@ -124,8 +124,8 @@ export function ProductTour() {
       detail: m['tubitle.showcase.historyDetail'](),
       image: 'history-panel.webp',
       video: null,
-      width: 460,
-      height: 668,
+      width: 479,
+      height: 713,
     },
   ];
 
