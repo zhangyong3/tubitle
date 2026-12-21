@@ -158,11 +158,11 @@ describe("subtitle translation from the extension background", () => {
     expect(platform.activity).toHaveBeenCalledExactlyOnceWith(activity, "bob");
   });
 
-  it("opens language settings on first install only", () => {
+  it("opens the welcome guide on first install only", () => {
     onInstalled({ reason: "update" });
     expect(createTab).not.toHaveBeenCalled();
     onInstalled({ reason: "install" });
-    expect(createTab).toHaveBeenCalledExactlyOnceWith({ url: "chrome-extension://qa-extension/options.html#language" });
+    expect(createTab).toHaveBeenCalledExactlyOnceWith({ url: "chrome-extension://qa-extension/welcome.html" });
   });
 
   it("translates dictionary definitions even when their language does not match the learning language", async () => {

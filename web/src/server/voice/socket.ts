@@ -2,6 +2,7 @@ import { defineWebSocketHandler } from 'nitro';
 import { z } from 'zod';
 
 import { runWithDbScope } from '@/core/db/request-scope';
+import { sqliteErrorCode } from '@/core/db/sqlite-retry';
 import {
   acquireVoiceSlot,
   AiBudgetError,
@@ -10,6 +11,7 @@ import {
 } from '@/lib/ai-budget';
 import {
   isAnalysisLanguage,
+  PROFICIENCY_LEVELS,
   type AnalysisLanguage,
 } from '@/lib/analysis-prompt';
 import { MembershipCreditsError } from '@/lib/membership-credits';
@@ -57,6 +59,7 @@ const setup = z
     mode: z.enum(VOICE_MODES).optional(),
     language: z.union([z.enum(VOICE_LANGUAGES), supportedLanguage]).optional(),
     learningLanguage: supportedLanguage.optional(),
+    proficiencyLevel: z.enum(PROFICIENCY_LEVELS).optional(),
     voice: z.enum(VOICE_NAMES).optional(),
     video: z.object({
       videoId: z.string().regex(/^[\w-]{11}$/),
@@ -105,14 +108,25 @@ interface VoicePeer {
   close: (code?: number, reason?: string) => unknown;
 }
 
-const PRO_MAX_OUTPUT_TOKENS = 1024;
+const PRO_MAX_OUTPUT_TOKENS = 4096;
 const MAX_FOCUS_PER_SECOND = 3;
 const PRO_MAX_CONCURRENT_SESSIONS = 2;
+
+const EXPLICIT_FAREWELL_RE =
+  /^(?:(?:ok(?:ay)?|alright|great|thanks|thank you|好的|好吧|行|嗯|谢谢)[,，。.!\s]*)?(?:bye(?:\s*-?\s*bye)?|good\s*bye|see\s+you(?:\s+(?:later|next\s+time|soon))?|good\s*night|end\s+(?:the\s+)?(?:chat|call|session)|stop\s+(?:the\s+)?(?:chat|call)|再见|再見|拜拜|掰掰|先这样|先這樣|今天就到这(?:儿|里)?(?:吧)?|今天就到這(?:裡)?(?:吧)?|就到这(?:儿|里)?(?:吧)?|结束对话|結束對話|挂了|掛了|バイバイ|さようなら|またね|안녕히\s*계세요|다음에\s*봐요?)(?:[,，。.!\s]*(?:bye(?:\s*-?\s*bye)?|good\s*bye|see\s+you(?:\s+(?:later|next\s+time|soon))?|再见|再見|拜拜|谢谢|謝謝|thanks|thank you))*[.。!！~～\s]*$/i;
+
+export function isExplicitFarewell(text: string): boolean {
+  const trimmed = text.trim();
+  if (!trimmed || trimmed.length > 48) return false;
+  return EXPLICIT_FAREWELL_RE.test(trimmed);
+}
 
 export class VoiceSocket {
   private mode: VoiceMode = 'live';
   private upstream?: WebSocket;
   private standard?: StandardVoiceSession;
+  private lastUserTurnText = '';
+  private turnHadAssistantOutput = false;
   private readonly connecting = new AbortController();
   private readonly timeout = setTimeout(
     () => this.close('VOICE_FAILED'),
@@ -292,6 +306,7 @@ export class VoiceSocket {
             replyLanguage:
               request.language === 'source' ? 'auto' : request.language,
             learningLanguage: request.learningLanguage,
+            proficiencyLevel: request.proficiencyLevel,
             budget: budgetKey
               ? {
                   reserveTurn: () =>
@@ -340,6 +355,7 @@ export class VoiceSocket {
           replyLanguage:
             request.language === 'source' ? 'auto' : request.language,
           learningLanguage: request.learningLanguage,
+          proficiencyLevel: request.proficiencyLevel,
         });
         this.forward({
           setup: this.voiceBudget
@@ -435,7 +451,15 @@ export class VoiceSocket {
         } else this.forwardVoice(focus);
       }
     } catch (error) {
-      this.close(resultFor(error));
+      const reason = resultFor(error);
+      if (reason === 'VOICE_FAILED') {
+        const code = sqliteErrorCode(error);
+        console.error('[voice] session error', {
+          type: error instanceof Error ? error.name : 'unknown',
+          ...(code ? { code } : {}),
+        });
+      }
+      this.close(reason);
     }
   }
 
@@ -577,6 +601,12 @@ export class VoiceSocket {
         const data = { serverContent: content };
         if (this.meter.paid) this.send(data);
         else if (this.pendingOutput.length < 15) this.pendingOutput.push(data);
+        if (typeof content.inputTranscription?.text === 'string') {
+          this.lastUserTurnText += content.inputTranscription.text;
+        }
+        if (content.modelTurn || content.outputTranscription) {
+          this.turnHadAssistantOutput = true;
+        }
         if (this.farewellTimer) {
           this.farewellOutput ||= Boolean(
             content.modelTurn || content.outputTranscription
@@ -585,6 +615,17 @@ export class VoiceSocket {
             this.farewellOutput &&
             (content.generationComplete || content.turnComplete)
           ) {
+            this.farewellComplete = true;
+            if (this.meter.paid) this.close('USER_REQUESTED_END');
+          }
+        } else if (content.turnComplete || content.interrupted) {
+          const shouldEnd =
+            Boolean(content.turnComplete) &&
+            this.turnHadAssistantOutput &&
+            isExplicitFarewell(this.lastUserTurnText);
+          this.lastUserTurnText = '';
+          this.turnHadAssistantOutput = false;
+          if (shouldEnd) {
             this.farewellComplete = true;
             if (this.meter.paid) this.close('USER_REQUESTED_END');
           }

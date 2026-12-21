@@ -24,6 +24,7 @@ export const DEFAULT_SETTINGS: ExtensionSettings = {
   hideSubtitles: false,
   learningLanguage: "en",
   targetLanguage: "zh",
+  proficiencyLevel: "B",
   hoverPause: true,
   resumeAfterHover: true,
   autoReturnToSubtitlesSeconds: 10,
@@ -58,6 +59,10 @@ const STORAGE_KEY = "settings";
 
 function normalizeLearningLanguage(value: unknown): string {
   return LANGUAGES.find(([code]) => code === value)?.[0] ?? DEFAULT_SETTINGS.learningLanguage;
+}
+
+export function normalizeProficiencyLevel(value: unknown): ExtensionSettings["proficiencyLevel"] {
+  return value === "A" || value === "B" || value === "C" ? value : DEFAULT_SETTINGS.proficiencyLevel;
 }
 
 function restoreShortcuts(saved?: Partial<ExtensionSettings>): ShortcutSettings {
@@ -128,6 +133,7 @@ export async function getSettings(): Promise<ExtensionSettings> {
     provider: translationProvider(subtitleMode, !TUBITLE_SUBTITLE_SERVICE_ENABLED && requestedMode === "tubitle" ? DEFAULT_TRANSLATION_PROVIDER : saved?.provider || DEFAULT_SETTINGS.provider),
     historyRetentionDays: normalizeHistoryDays(saved?.historyRetentionDays),
     learningLanguage: normalizeLearningLanguage(saved?.learningLanguage),
+    proficiencyLevel: normalizeProficiencyLevel(saved?.proficiencyLevel),
     autoReturnToSubtitlesSeconds: normalizeAutoReturnSeconds(saved?.autoReturnToSubtitlesSeconds),
     offlineDictionary: { ...DEFAULT_SETTINGS.offlineDictionary, ...saved?.offlineDictionary },
     offlineDictionaryCss: { ...DEFAULT_SETTINGS.offlineDictionaryCss, ...saved?.offlineDictionaryCss },
@@ -162,6 +168,7 @@ export async function updateSettings(
     provider: translationProvider(subtitleMode, !TUBITLE_SUBTITLE_SERVICE_ENABLED && requestedMode === "tubitle" ? DEFAULT_TRANSLATION_PROVIDER : patch.provider ?? current.provider),
     historyRetentionDays: normalizeHistoryDays(patch.historyRetentionDays ?? current.historyRetentionDays),
     learningLanguage: normalizeLearningLanguage(patch.learningLanguage ?? current.learningLanguage),
+    proficiencyLevel: normalizeProficiencyLevel(patch.proficiencyLevel ?? current.proficiencyLevel),
     autoReturnToSubtitlesSeconds: normalizeAutoReturnSeconds(patch.autoReturnToSubtitlesSeconds ?? current.autoReturnToSubtitlesSeconds),
     offlineDictionary: { ...current.offlineDictionary, ...patch.offlineDictionary },
     offlineDictionaryCss: { ...current.offlineDictionaryCss, ...patch.offlineDictionaryCss },

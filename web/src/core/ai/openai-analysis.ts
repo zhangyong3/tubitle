@@ -1,5 +1,5 @@
 import { reserveTextBudget } from '@/lib/ai-budget';
-import { analysisPrompt } from '@/lib/analysis-prompt';
+import { analysisPrompt, type ProficiencyLevel } from '@/lib/analysis-prompt';
 
 export class AnalysisProviderError extends Error {
   constructor(
@@ -16,7 +16,8 @@ export async function generateAnalysis(
   targetLanguage: string,
   config: Record<string, string>,
   signal?: AbortSignal,
-  onDelta?: (text: string) => void
+  onDelta?: (text: string) => void,
+  proficiencyLevel?: ProficiencyLevel
 ): Promise<{ text: string; streamFailure?: string }> {
   const base = new URL(config.openai_base_url || 'https://api.openai.com/v1');
   if (
@@ -54,7 +55,7 @@ export async function generateAnalysis(
           }[phase]
         );
   const messages = [
-    { role: 'system', content: analysisPrompt(targetLanguage) },
+    { role: 'system', content: analysisPrompt(targetLanguage, proficiencyLevel) },
     { role: 'user', content: sentence },
   ];
   const maxTokens = 4096;

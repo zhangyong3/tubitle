@@ -913,6 +913,7 @@ export const podcastPreference = table(
       .primaryKey()
       .references(() => user.id, { onDelete: 'cascade' }),
     language: text('language').notNull(),
+    proficiencyLevel: text('proficiency_level'),
     enabled: integer('enabled').notNull().default(0),
     trialConsumedAt: timestamp('trial_consumed_at'),
     nextDueAt: timestamp('next_due_at'),

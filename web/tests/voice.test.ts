@@ -722,7 +722,7 @@ test('standard voice helpers split clauses for low-latency TTS, strip markdown, 
   );
   assert.match(
     buildAzureSsml('這個表達很常見。', 'en-US-AvaMultilingualNeural', 'zh-TW', 'en'),
-    /<lang xml:lang="zh-TW">這個表達很常見。<\/lang>/
+    /<voice name="zh-TW-HsiaoChenNeural">這個表達很常見。<\/voice>/
   );
 
   const sentences = new SentenceBuffer();
@@ -1212,4 +1212,48 @@ test('StandardVoiceSession enforces site-wide budget circuit breaker and settles
   await (session as any).runAssistantTurn('Second turn after budget exhausted');
   assert.deepEqual(closedReasons, ['VOICE_BUDGET_EXHAUSTED']);
   session.close();
+});
+
+test('buildAzureSsml uses native zh-CN voices for Simplified Chinese and native zh-TW voices for Traditional Chinese', async () => {
+  const { buildAzureSsml, azureVoiceName } = await import(
+    '../src/server/voice/standard'
+  );
+  const enVoice = azureVoiceName('Kore');
+  const zhCnSsml = buildAzureSsml(
+    '这个短语 take it for granted 意思是习以为常。',
+    enVoice,
+    'zh',
+    'en'
+  );
+  assert.match(zhCnSsml, /voice name="zh-CN-XiaoxiaoMultilingualNeural"/);
+  assert.doesNotMatch(zhCnSsml, /en-US-AvaMultilingualNeural/);
+  assert.match(zhCnSsml, /<lang xml:lang="zh-CN">这个短语<\/lang>/);
+  assert.match(zhCnSsml, /<lang xml:lang="en-US">take it for granted<\/lang>/);
+
+  const zhTwSsml = buildAzureSsml(
+    '這個片語 take it for granted 的意思是習以為常。',
+    enVoice,
+    'zh-TW',
+    'en'
+  );
+  assert.match(zhTwSsml, /<voice name="zh-TW-HsiaoChenNeural">這個片語<\/voice>/);
+  assert.match(
+    zhTwSsml,
+    /<voice name="en-US-AvaMultilingualNeural"><lang xml:lang="en-US">take it for granted<\/lang><\/voice>/
+  );
+});
+
+test('isExplicitFarewell detects standalone goodbyes as Live hangup fallback without false positives', async () => {
+  const { isExplicitFarewell } = await import('../src/server/voice/socket');
+  assert.equal(isExplicitFarewell('拜拜'), true);
+  assert.equal(isExplicitFarewell('再见。'), true);
+  assert.equal(isExplicitFarewell('好的，就到这儿吧，再见。'), true);
+  assert.equal(isExplicitFarewell('Bye bye!'), true);
+  assert.equal(isExplicitFarewell('Okay, see you next time.'), true);
+  assert.equal(isExplicitFarewell('バイバイ'), true);
+  assert.equal(
+    isExplicitFarewell('He said goodbye to his old plan and made a revised plan.'),
+    false
+  );
+  assert.equal(isExplicitFarewell('I made a revised plan for our picnic.'), false);
 });

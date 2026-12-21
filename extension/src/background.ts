@@ -1,4 +1,4 @@
-import { refreshAccount, flushTargetLanguage, queueTargetLanguage, requestAccountAiSubtitles, requestVoiceTicket } from "./learning-sync";
+import { refreshAccount, flushTargetLanguage, queueTargetLanguage, syncProficiencyLevel, requestAccountAiSubtitles, requestVoiceTicket } from "./learning-sync";
 import { readAnalysisResponse } from "./shared/read-analysis";
 import { handleInstallStatus } from "./shared/install-status";
 import { requestSentenceAnalysis } from "./analysis-provider";
@@ -411,7 +411,7 @@ chrome.runtime.onInstalled.addListener(({ reason }) => {
   void getSettings().catch(() => undefined);
   void scheduleLearningSync(true).catch(() => undefined);
   if (reason === "install") {
-    void chrome.tabs.create({ url: chrome.runtime.getURL("options.html#language") }).catch(() => undefined);
+    void chrome.tabs.create({ url: chrome.runtime.getURL("welcome.html") }).catch(() => undefined);
   }
 });
 void scheduleLearningSync().catch(() => undefined);
@@ -423,6 +423,10 @@ chrome.storage.onChanged.addListener((changes, area) => {
   const current = changes.settings?.newValue?.targetLanguage;
   if (area === "local" && previous && current && current !== previous)
     void queueTargetLanguage(current).catch(() => undefined);
+  const prevLevel = changes.settings?.oldValue?.proficiencyLevel;
+  const nextLevel = changes.settings?.newValue?.proficiencyLevel;
+  if (area === "local" && nextLevel && nextLevel !== prevLevel)
+    void syncProficiencyLevel(nextLevel).catch(() => undefined);
 });
 
 chrome.alarms.onAlarm.addListener(alarm => {

@@ -24,6 +24,8 @@ export interface SubtitleAppearance {
   chineseColor: string;
 }
 
+export type ProficiencyLevel = "A" | "B" | "C";
+
 export interface ExtensionSettings {
   settingsVersion: number;
   uiLanguage: import("./ui-language").UiLanguage;
@@ -35,6 +37,7 @@ export interface ExtensionSettings {
   hideSubtitles: boolean;
   learningLanguage: string;
   targetLanguage: string;
+  proficiencyLevel: ProficiencyLevel;
   hoverPause: boolean;
   resumeAfterHover: boolean;
   autoReturnToSubtitlesSeconds: number;

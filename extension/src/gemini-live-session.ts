@@ -45,6 +45,7 @@ export class GeminiLiveSession {
   private captureTimer?: ReturnType<typeof setTimeout>;
   private speakingQuietTimer?: ReturnType<typeof setTimeout>;
   private speakingActive = false;
+  private turnAudioStarted = false;
   private closed = false;
   private finishing = false;
   private mode: VoiceMode = "standard";
@@ -88,7 +89,7 @@ export class GeminiLiveSession {
       let admission = await sendMessage<VoiceTicket & { owner: string }>({ type: "VOICE_TICKET", ...(sessionId ? { sessionId } : {}) });
       const issuedAt = Date.now();
       if (this.closed) return;
-      const [preferences, { learningLanguage, targetLanguage }] = await Promise.all([
+      const [preferences, { learningLanguage, targetLanguage, proficiencyLevel }] = await Promise.all([
         getVoicePreferences(),
         getSettings().catch(() => DEFAULT_SETTINGS)
       ]);
@@ -147,6 +148,7 @@ export class GeminiLiveSession {
         mode: this.mode,
         video,
         learningLanguage,
+        ...(proficiencyLevel ? { proficiencyLevel } : {}),
         ...(resolvedLanguage ? { language: resolvedLanguage } : {}),
         ...(preferences.voice ? { voice: preferences.voice } : {})
       });
@@ -348,13 +350,14 @@ export class GeminiLiveSession {
     if (!this.capturing || this.muted || !data.byteLength) return;
     clearTimeout(this.captureTimer);
 
-    // Standard mode (hands-free): use adaptive speech-gated VAD so silence and
-    // ambient noise are not streamed to ASR, and learners get a 1.4 s thinking pause.
-    if (this.mode === "standard" && !this.pushToTalkMode) {
+    // Hands-free mode (both Standard & Live): gate all audio through SpeechGate
+    // so ambient room noise and speaker echo are never streamed to ASR / Gemini Live,
+    // while 240 ms pre-roll preserves the first syllable when the learner speaks.
+    if (!this.pushToTalkMode) {
       const assistantSpeaking = this.playback.size > 0 || this.responseActive;
       const result = this.speechGate.process(data, assistantSpeaking);
       this.setInputLevel(result.level);
-      if (result.speechStarted && assistantSpeaking) {
+      if (result.speechStarted && assistantSpeaking && this.mode === "standard") {
         this.interrupt();
       }
       if (this.socket?.readyState !== WebSocket.OPEN) return;
@@ -369,28 +372,15 @@ export class GeminiLiveSession {
       return;
     }
 
+    // Push-to-talk mode: stream directly while the learner holds Space / mic button.
     const samples = new Int16Array(data);
     let energy = 0;
     for (const sample of samples) energy += sample * sample;
     const rms = Math.sqrt(energy / samples.length) / 32768;
-    const audible = rms >= 0.006;
     this.setInputLevel(rms >= 0.001 ? Math.min(1, Math.ceil(rms * 60) / 10) : 0);
     if (this.socket?.readyState !== WebSocket.OPEN || this.socket.bufferedAmount > 128_000) return;
     this.send({ audio: btoa(String.fromCharCode(...new Uint8Array(data))) });
     this.sentAudio = true;
-    if (this.pushToTalkMode) return;
-    if (audible) {
-      this.speechFrames = Math.min(3, this.speechFrames + 1);
-      this.quietFrames = 0;
-    } else if (this.speechFrames && ++this.quietFrames >= 23) {
-      // The worklet emits 40 ms frames. Give Gemini's own VAD about 920 ms
-      // of silence first, then flush speech it may still be holding.
-      if (this.speechFrames === 3) this.finishSpeech();
-      else {
-        this.speechFrames = 0;
-        this.quietFrames = 0;
-      }
-    }
   }
 
   private receive(message: LiveMessage): void {
@@ -402,6 +392,9 @@ export class GeminiLiveSession {
     if (message.active && !this.capturing) {
       clearTimeout(this.timer);
       this.capturing = true;
+      // In Live mode, Gemini immediately starts the opening assistant turn on active;
+      // keep barge-in gating active right away so room noise never aborts the opening.
+      if (this.mode === "live") this.responseActive = true;
       this.setMuted(this.pushToTalkMode);
       if (this.recordOnConnect) this.startRecording();
       this.events.active(message.active.remainingMs, this.owner);
@@ -445,7 +438,11 @@ export class GeminiLiveSession {
     for (const [speaker, update] of [
       ["user", content.inputTranscription], ["assistant", content.outputTranscription]
     ] as const) {
-      if (update?.text) this.events.transcript(speaker, update.text, !this.transcriptOpen[speaker]);
+      if (update?.text) {
+        const other = speaker === "user" ? "assistant" : "user";
+        this.transcriptOpen[other] = false;
+        this.events.transcript(speaker, update.text, !this.transcriptOpen[speaker]);
+      }
       if (update) this.transcriptOpen[speaker] = !update.finished;
     }
     if (!this.discardAudio && !content.interrupted) {
@@ -456,6 +453,7 @@ export class GeminiLiveSession {
     if (content.turnComplete || content.interrupted) {
       this.discardAudio = false;
       this.responseActive = false;
+      this.turnAudioStarted = false;
       if (content.turnComplete) this.transcriptOpen = { user: false, assistant: false };
     }
   }
@@ -474,9 +472,13 @@ export class GeminiLiveSession {
     source.buffer = buffer;
     source.connect(audio.destination);
     this.recording?.add(source);
-    // Use a 120 ms initial jitter buffer when starting a fresh playback burst so
-    // subsequent streamed PCM chunks schedule seamlessly without gaps/stuttering.
-    const leadSeconds = !this.playback.size && this.nextPlayback <= audio.currentTime ? 0.12 : 0.04;
+    // Build a 200 ms jitter cushion on the first chunk of a fresh assistant turn
+    // so minor network jitter mid-sentence does not drain the buffer. If an
+    // underrun still happens mid-turn, recover with a tiny 20 ms lead instead of
+    // inserting a jarring 120 ms silence gap between syllables.
+    const isFreshTurn = !this.turnAudioStarted && !this.playback.size;
+    this.turnAudioStarted = true;
+    const leadSeconds = isFreshTurn ? 0.2 : 0.02;
     const start = Math.max(this.nextPlayback, audio.currentTime + leadSeconds);
     this.nextPlayback = start + buffer.duration;
     clearTimeout(this.speakingQuietTimer);
@@ -508,6 +510,7 @@ export class GeminiLiveSession {
     for (const source of this.playback) source.stop();
     this.playback.clear();
     this.nextPlayback = 0;
+    this.turnAudioStarted = false;
     if (this.speakingActive && !this.closed) {
       this.speakingActive = false;
       this.events.speaking(false);

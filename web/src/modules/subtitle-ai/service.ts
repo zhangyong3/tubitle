@@ -484,20 +484,27 @@ export async function pendingIds(
 }
 export async function settlePending() {
   await pruneSubtitleApiRates();
-  await db()
-    .update(jobs)
-    .set({
-      status: 'failed',
-      leaseToken: null,
-      leaseUntil: null,
-      updatedAt: new Date(),
-    })
-    .where(
-      and(
-        inArray(jobs.status, ['queued', 'running']),
-        lte(jobs.createdAt, new Date(Date.now() - 2 * 3600_000))
-      )
-    );
+  const staleWhere = and(
+    inArray(jobs.status, ['queued', 'running']),
+    lte(jobs.createdAt, new Date(Date.now() - 2 * 3600_000))
+  );
+  // Avoid acquiring a SQLite write lock when there are no timed-out jobs.
+  const [stale] = await db()
+    .select({ id: jobs.id })
+    .from(jobs)
+    .where(staleWhere)
+    .limit(1);
+  if (stale) {
+    await db()
+      .update(jobs)
+      .set({
+        status: 'failed',
+        leaseToken: null,
+        leaseUntil: null,
+        updatedAt: new Date(),
+      })
+      .where(staleWhere);
+  }
   const rows = await db()
     .select({ id: jobs.id })
     .from(access)

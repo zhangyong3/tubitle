@@ -1,8 +1,12 @@
 import type { AiBudgetKey } from '@/config/ai-allowances';
 import { AiBudgetError, reserveAiBudget } from '@/lib/ai-budget';
 
-const audioTurnMs = 12_000;
-const maxOutputTokens = 512;
+const audioTurnMs = 20_000;
+const maxOutputTokens = 2048;
+// Realistic per-turn ceiling with contextWindowCompression (6k -> 3k) + 2048 output tokens:
+// 6,000 * 3 + 2,048 * 12 = ~42,576 microdollars ($0.043). Reserve $0.05/turn.
+const LIVE_TURN_RESERVE_MICROS = 50_000;
+const LIVE_TURN_FALLBACK_MICROS = 15_000;
 export const budgetVoiceSetup = {
   realtimeInputConfig: { automaticActivityDetection: { disabled: true } },
   contextWindowCompression: {
@@ -16,6 +20,7 @@ type Turn = {
   usage?: {
     promptTokenCount?: number;
     responseTokenCount?: number;
+    candidatesTokenCount?: number;
     totalTokenCount?: number;
   };
 };
@@ -29,6 +34,8 @@ export class BudgetedVoice {
   private lastSpeech = 0;
   private closed = false;
   private timer?: ReturnType<typeof setTimeout>;
+  private pendingAudio: string[] = [];
+  private pendingEndAudio = false;
 
   constructor(
     private readonly key: AiBudgetKey,
@@ -45,9 +52,9 @@ export class BudgetedVoice {
     if (this.closed || this.turn || this.reserving) return false;
     this.reserving = true;
     try {
-      // Use the model's full context ceiling, including new input and history,
-      // plus the capped output and a transcription allowance.
-      const settle = await this.run(() => reserveAiBudget(this.key, 400_000));
+      const settle = await this.run(() =>
+        reserveAiBudget(this.key, LIVE_TURN_RESERVE_MICROS)
+      );
       if (this.closed) {
         await this.run(() => settle(0));
         return false;
@@ -80,6 +87,11 @@ export class BudgetedVoice {
   }
 
   async audio(encoded: string) {
+    if (this.closed) return;
+    if (this.reserving) {
+      if (this.pendingAudio.length < 50) this.pendingAudio.push(encoded);
+      return;
+    }
     const pcm = Buffer.from(encoded, 'base64');
     if (!pcm.length || pcm.length % 2) return;
     let audible = false;
@@ -91,13 +103,34 @@ export class BudgetedVoice {
     }
     const now = Date.now();
     if (!this.recording) {
-      if (!audible || !(await this.start())) return;
+      if (!audible) return;
+      this.pendingAudio = [encoded];
+      this.pendingEndAudio = false;
+      if (!(await this.start())) {
+        this.pendingAudio = [];
+        this.pendingEndAudio = false;
+        return;
+      }
       this.recording = true;
-      this.started = this.lastSpeech = now;
+      this.started = this.lastSpeech = Date.now();
       this.send({ realtimeInput: { activityStart: {} } });
+      const buffered = this.pendingAudio;
+      this.pendingAudio = [];
+      for (const frame of buffered) {
+        this.send({
+          realtimeInput: {
+            audio: { data: frame, mimeType: 'audio/pcm;rate=16000' },
+          },
+        });
+      }
+      if (this.pendingEndAudio) {
+        this.pendingEndAudio = false;
+        this.endAudio();
+      }
+      return;
     }
     if (audible) this.lastSpeech = now;
-    if (now - this.started >= audioTurnMs || now - this.lastSpeech >= 650) {
+    if (now - this.started >= audioTurnMs || now - this.lastSpeech >= 1200) {
       this.endAudio();
       return;
     }
@@ -109,6 +142,10 @@ export class BudgetedVoice {
   }
 
   endAudio() {
+    if (this.reserving) {
+      this.pendingEndAudio = true;
+      return;
+    }
     if (!this.recording) return;
     this.recording = false;
     this.send({ realtimeInput: { activityEnd: {} } });
@@ -130,20 +167,27 @@ export class BudgetedVoice {
     this.recording = false;
     if (!turn) return;
     const usage = turn.usage;
-    // Use the higher rate for all tokens in each direction. Retain the estimate
-    // when the provider omits usage or when a response is interrupted.
-    const actual =
-      !interrupted &&
-      Number.isSafeInteger(usage?.promptTokenCount) &&
-      Number.isSafeInteger(usage?.responseTokenCount) &&
-      Number.isSafeInteger(usage?.totalTokenCount)
-        ? usage!.promptTokenCount! * 3 +
-          Math.max(
-            usage!.responseTokenCount!,
-            usage!.totalTokenCount! - usage!.promptTokenCount!
-          ) *
-            12
+    const promptTokens = Number.isSafeInteger(usage?.promptTokenCount)
+      ? usage!.promptTokenCount!
+      : undefined;
+    const rawResponse =
+      usage?.responseTokenCount ?? usage?.candidatesTokenCount;
+    const responseTokens = Number.isSafeInteger(rawResponse)
+      ? rawResponse!
+      : promptTokens !== undefined && Number.isSafeInteger(usage?.totalTokenCount)
+        ? Math.max(0, usage!.totalTokenCount! - promptTokens)
         : undefined;
+    // Settle actual reported token cost when available; otherwise use a realistic
+    // per-turn fallback instead of penalizing the entire reservation ceiling.
+    const actual =
+      promptTokens !== undefined && responseTokens !== undefined
+        ? Math.min(
+            LIVE_TURN_RESERVE_MICROS,
+            promptTokens * 3 + responseTokens * 12
+          )
+        : interrupted
+          ? LIVE_TURN_FALLBACK_MICROS
+          : LIVE_TURN_FALLBACK_MICROS;
     void this.run(() => turn.settle(actual)).catch(this.stop);
   }
 

@@ -28,10 +28,10 @@ export function initializeI18n(updateDocument = false) {
   }
   if (initialized) return;
   initialized = true;
-  void chrome.storage.local.get("settings").then((result) => {
+  void chrome.storage?.local?.get("settings").then((result) => {
     setUiLanguage(result.settings?.uiLanguage || navigator.language);
   }).catch(() => undefined);
-  chrome.storage.onChanged.addListener((changes, area) => {
+  chrome.storage?.onChanged?.addListener((changes, area) => {
     if (area === "local" && changes.settings) setUiLanguage(changes.settings.newValue?.uiLanguage || navigator.language);
   });
 }

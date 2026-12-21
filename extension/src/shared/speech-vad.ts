@@ -87,9 +87,15 @@ export class SpeechGate {
     const { rms, zcr } = analyzePcmFrame(data);
     const level = rms >= 0.001 ? Math.min(1, Math.ceil(rms * 60) / 10) : 0;
 
-    // Raise threshold slightly while AI audio plays to reduce desktop speaker echo false-triggers.
+    // Raise threshold significantly while AI audio plays so desktop speaker echo
+    // and ambient room noise never trigger false barge-in interruptions.
     const baseThreshold = Math.max(this.minRms, this.noiseFloor * this.noiseMultiplier);
-    const onsetThreshold = assistantSpeaking ? baseThreshold * 1.5 : baseThreshold;
+    const onsetThreshold = assistantSpeaking
+      ? Math.max(0.032, baseThreshold * 2.4)
+      : baseThreshold;
+    const requiredOnsetFrames = assistantSpeaking
+      ? this.onsetFrames + 2
+      : this.onsetFrames;
     const sustainThreshold = Math.max(this.minRms * 0.75, this.noiseFloor * 1.8);
 
     // Human speech at 16 kHz has ZCR typically below 0.45; broadband mechanical clicks spike higher.
@@ -110,7 +116,7 @@ export class SpeechGate {
 
       this.onsetCount++;
       this.pushPreRoll(data);
-      if (this.onsetCount < this.onsetFrames) {
+      if (this.onsetCount < requiredOnsetFrames) {
         return { framesToSend: [], speechEnded: false, speechStarted: false, level, speaking: false };
       }
 

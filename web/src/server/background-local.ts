@@ -16,9 +16,9 @@ export async function backgroundLoops(): Promise<BackgroundLoop[]> {
     (!envConfigs.database_url || envConfigs.database_url.startsWith('file:'))
   ) {
     const { db } = await import('../core/db');
-    // The local web server can hold a write lock on the same file. Let short
-    // writes finish before failing, without replaying a whole worker operation.
-    await db().run(sql`PRAGMA busy_timeout = 1000`);
+    // Match sqlite.ts's 5s busy_timeout so the background worker never lowers
+    // the connection wait budget while the web server is writing concurrently.
+    await db().run(sql`PRAGMA busy_timeout = 5000`);
   }
   return [
     {

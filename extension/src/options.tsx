@@ -404,14 +404,41 @@ export function App({ initialCategory = "general", languageSetup = false, extens
               <div className="field">
                 <label htmlFor="learning-language">{t("学习的语言")}</label>
                 <select id="learning-language" autoFocus={languageSetup} aria-describedby={languageSetup ? "language-setup-hint" : undefined}
-                  value={form.learningLanguage} onChange={(event) => setForm({ ...form, learningLanguage: event.target.value })}>
+                  value={form.learningLanguage} onChange={(event) => {
+                    const next = event.target.value;
+                    setForm({
+                      ...form,
+                      learningLanguage: next,
+                      ...(next === form.targetLanguage ? { targetLanguage: form.learningLanguage } : {}),
+                    });
+                  }}>
                   {LANGUAGES.map(([code]) => <option key={code} value={code}>{languageName(code, uiLanguage)}</option>)}
                 </select>
               </div>
               <div className="field"><label htmlFor="target-language">{t("目标语言（母语）")}</label>
-                <select id="target-language" value={form.targetLanguage} onChange={(event) => setForm({ ...form, targetLanguage: event.target.value })}>
+                <select id="target-language" value={form.targetLanguage} onChange={(event) => {
+                  const next = event.target.value;
+                  setForm({
+                    ...form,
+                    targetLanguage: next,
+                    ...(next === form.learningLanguage ? { learningLanguage: form.targetLanguage } : {}),
+                  });
+                }}>
                   {LANGUAGES.map(([code]) => <option key={code} value={code}>{languageName(code, uiLanguage)}</option>)}
                 </select>
+              </div>
+              <div className="field">
+                <label htmlFor="proficiency-level">{t("学习语言当前水平")}</label>
+                <select
+                  id="proficiency-level"
+                  value={form.proficiencyLevel}
+                  onChange={(event) => setForm({ ...form, proficiencyLevel: event.target.value as ExtensionSettings["proficiencyLevel"] })}
+                >
+                  <option value="A">{t("初级（A 档 · A1–A2）")}</option>
+                  <option value="B">{t("中级（B 档 · B1–B2）")}</option>
+                  <option value="C">{t("高级（C 档 · C1–C2）")}</option>
+                </select>
+                <p className="hint">{t("AI 语句分析与语音陪聊将根据你的水平调整词汇难度、讲解深度与提问方式。")}</p>
               </div>
             </section>
             <section className="card">

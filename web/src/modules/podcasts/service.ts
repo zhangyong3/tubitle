@@ -524,6 +524,19 @@ export async function updateProgress(
 export const MAX_PODCAST_ATTEMPTS = 3;
 
 export async function failExhausted(now = new Date()) {
+  const where = and(
+    inArray(episode.status, ['queued', 'working', 'retry']),
+    gte(episode.attempts, MAX_PODCAST_ATTEMPTS),
+    gt(episode.expiresAt, now),
+    sql`(${episode.leaseUntil} is null or ${episode.leaseUntil} < ${sqlTime(now)})`
+  );
+  // Skip acquiring a SQLite write lock every 1s when there are no exhausted rows.
+  const [candidate] = await db()
+    .select({ id: episode.id })
+    .from(episode)
+    .where(where)
+    .limit(1);
+  if (!candidate) return;
   await db()
     .update(episode)
     .set({
@@ -533,14 +546,7 @@ export async function failExhausted(now = new Date()) {
       leaseUntil: null,
       retryAt: null,
     })
-    .where(
-      and(
-        inArray(episode.status, ['queued', 'working', 'retry']),
-        gte(episode.attempts, MAX_PODCAST_ATTEMPTS),
-        gt(episode.expiresAt, now),
-        sql`(${episode.leaseUntil} is null or ${episode.leaseUntil} < ${sqlTime(now)})`
-      )
-    );
+    .where(where);
 }
 
 export async function claim(id: string, now = new Date()) {

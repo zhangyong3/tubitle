@@ -14,7 +14,7 @@ if (parentOrigin && window.parent === window.top && isReviewOrigin(parentOrigin)
     if (event.source !== window.parent || event.origin !== parentOrigin || event.data?.type !== REVIEW_PLAYER_ENABLE) return;
     window.removeEventListener("message", enable);
     refresh();
-    chrome.storage.onChanged.addListener((changes, area) => {
+    chrome.storage?.onChanged?.addListener((changes, area) => {
       if (area === "local" && changes.settings) refresh();
     });
     window.addEventListener("keydown", event => {

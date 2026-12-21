@@ -148,15 +148,15 @@ function App() {
       changed = true;
       setLookupSyncDismissedDay(typeof change.newValue === "string" ? change.newValue : null);
     }
-    chrome.storage.onChanged.addListener(onDismissalChange);
-    void chrome.storage.local.get(LOOKUP_SYNC_DISMISSED_DAY_KEY).then(stored => {
+    chrome.storage?.onChanged?.addListener(onDismissalChange);
+    void chrome.storage?.local?.get(LOOKUP_SYNC_DISMISSED_DAY_KEY).then(stored => {
       if (!active || changed) return;
       const day = stored[LOOKUP_SYNC_DISMISSED_DAY_KEY];
       setLookupSyncDismissedDay(typeof day === "string" ? day : null);
     }).catch(() => undefined);
     return () => {
       active = false;
-      chrome.storage.onChanged.removeListener(onDismissalChange);
+      chrome.storage?.onChanged?.removeListener(onDismissalChange);
     };
   }, []);
 
@@ -188,7 +188,7 @@ function App() {
       setCheckingOwner(true);
       refresh();
     }
-    chrome.storage.onChanged.addListener(onOwnerChange);
+    chrome.storage?.onChanged?.addListener(onOwnerChange);
     refresh();
     const timer = window.setInterval(() => {
       if (document.visibilityState !== "visible") return;
@@ -198,7 +198,7 @@ function App() {
     document.addEventListener("visibilitychange", recheckVisibleOwner);
     return () => {
       active = false;
-      chrome.storage.onChanged.removeListener(onOwnerChange);
+      chrome.storage?.onChanged?.removeListener(onOwnerChange);
       window.clearInterval(timer);
       window.removeEventListener("focus", recheckVisibleOwner);
       document.removeEventListener("visibilitychange", recheckVisibleOwner);
@@ -255,16 +255,16 @@ function App() {
     };
     const openVoice = (message: import("./shared/types").ExtensionMessage, sender: chrome.runtime.MessageSender) => {
       if (LOOKUP_POPUP || message?.type !== "START_VOICE_FROM_CAPTION" ||
-          message.panelId !== ANALYSIS_PANEL_ID || sender.id !== chrome.runtime.id ||
+          message.panelId !== ANALYSIS_PANEL_ID || sender.id !== chrome.runtime?.id ||
           !sender.url?.startsWith(YOUTUBE_ORIGIN + "/")) return;
       setVoiceSentence(message.sentence);
       setActiveTab("voice");
     };
-    chrome.runtime.onMessage.addListener(openVoice);
+    chrome.runtime?.onMessage?.addListener(openVoice);
     window.addEventListener("message", listener);
     postToHost({ source: "tubitle-panel", type: "PANEL_READY" });
     return () => {
-      chrome.runtime.onMessage.removeListener(openVoice);
+      chrome.runtime?.onMessage?.removeListener(openVoice);
       window.removeEventListener("message", listener);
     };
   }, [hostReady]);
@@ -420,8 +420,8 @@ function App() {
       }
       if (changes[queryKey]) receiveAnalysis(changes[queryKey].newValue, []);
     };
-    chrome.storage.onChanged.addListener(listener);
-    void chrome.storage.local.get([historyKey, queryKey]).then(stored => {
+    chrome.storage?.onChanged?.addListener(listener);
+    void chrome.storage?.local?.get([historyKey, queryKey]).then(stored => {
       if (!active || ownerRef.current !== owner) return;
       const saved = parseSidebarHistory(stored[historyKey]);
       if (!historyChanged) setHistory(saved);
@@ -429,7 +429,7 @@ function App() {
     }).catch(() => undefined);
     return () => {
       active = false;
-      chrome.storage.onChanged.removeListener(listener);
+      chrome.storage?.onChanged?.removeListener(listener);
     };
   }, [owner]);
 
@@ -479,8 +479,8 @@ function App() {
         if (mdxChanged || cssChanged || resourcesChanged) setOfflineRevision((revision) => revision + 1);
       }
     };
-    chrome.storage.onChanged.addListener(listener);
-    return () => chrome.storage.onChanged.removeListener(listener);
+    chrome.storage?.onChanged?.addListener(listener);
+    return () => { chrome.storage?.onChanged?.removeListener(listener); };
   }, []);
 
   async function copyAnalysis() {

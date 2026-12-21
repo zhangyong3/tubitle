@@ -13,6 +13,7 @@ import {
 import { getAllConfigs } from '@/modules/config/service';
 import * as service from '@/modules/podcasts/service';
 import { budgetScope } from '@/lib/ai-budget';
+import { isProficiencyLevel } from '@/lib/analysis-prompt';
 import { getUuid } from '@/lib/hash';
 import { planFor } from '@/lib/learning-plan';
 import { getMembershipCredits } from '@/lib/membership-credits';
@@ -70,12 +71,17 @@ export async function runEpisode(
     )
       throw new Error('SOURCE_DELETED');
     if (!row.script) {
+      const pref = await service.preference(row.userId);
+      const level = isProficiencyLevel(pref.proficiencyLevel)
+        ? pref.proficiencyLevel
+        : undefined;
       const script = await call(() =>
         providers.script(
           records.map((s: any) => s.record),
           row.sourceLanguage,
           row.translationLanguage,
-          config
+          config,
+          level
         )
       );
       await service.checkpoint(id, row.leaseToken, {

@@ -903,7 +903,7 @@ window.addEventListener("popstate", syncCaptionVideo, pageEvents);
 window.addEventListener("keydown", handleShortcut, mediaEvents);
 window.addEventListener("keyup", handleShortcutRelease, mediaEvents);
 window.addEventListener("blur", () => { ownsSpacePress = false; }, pageEvents);
-chrome.storage.onChanged.addListener((changes, area) => {
+chrome.storage?.onChanged?.addListener((changes, area) => {
   const ownerChange = changes[LEARNING_OWNER_KEY];
   if (area === "local" && ownerChange && ownerChange.oldValue !== ownerChange.newValue) {
     ownerCheck++;

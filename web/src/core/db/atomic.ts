@@ -3,6 +3,7 @@ import { sql, type SQL } from 'drizzle-orm';
 import { envConfigs } from '@/config';
 
 import { db } from './index';
+import { withSqliteBusyRetry } from './sqlite-retry';
 
 /**
  * Atomic multi-statement writes that work on every backend, D1 included.
@@ -135,7 +136,7 @@ export async function atomic(build: (q: any) => AtomicStep[]): Promise<void> {
   });
   if (!statements.length) return;
   try {
-    await q.batch(statements);
+    await withSqliteBusyRetry(() => q.batch(statements));
   } catch (error) {
     const text = errorText(error);
     const failed =

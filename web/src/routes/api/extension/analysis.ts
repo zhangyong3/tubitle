@@ -23,6 +23,7 @@ import { aiTrialOffer } from '@/lib/ai-trial';
 import {
   isAnalysisLanguage,
   MAX_ANALYSIS_TEXT_LENGTH,
+  PROFICIENCY_LEVELS,
 } from '@/lib/analysis-prompt';
 import { getMembershipCredits } from '@/lib/membership-credits';
 import { enforceMinIntervalRateLimit } from '@/lib/rate-limit';
@@ -38,6 +39,7 @@ const input = z
       .optional(),
     videoTitle: z.string().trim().max(500).optional(),
     targetLanguage: z.string().refine(isAnalysisLanguage).default('zh'),
+    proficiencyLevel: z.enum(PROFICIENCY_LEVELS).optional(),
   })
   .strict();
 // Non-literal import also permits the Node deployment and isolated API tests.
@@ -161,7 +163,8 @@ export async function handleExtensionAnalysis(request: Request) {
                 parsed.data.targetLanguage,
                 config,
                 signal,
-                delta
+                delta,
+                parsed.data.proficiencyLevel
               );
             const generated = await (budget
               ? budgetScope.run(budget, generate)

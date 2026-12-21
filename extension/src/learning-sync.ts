@@ -137,6 +137,17 @@ export function refreshAccount(force = false): Promise<Account | undefined> {
   return refreshing;
 }
 
+export async function syncProficiencyLevel(proficiencyLevel: import("./shared/types").ProficiencyLevel): Promise<void> {
+  const cachedOwner = (await read()).account;
+  const owner = await refreshAccount().catch(() => cachedOwner);
+  if (!owner) return;
+  try {
+    await request('preferences', { proficiencyLevel }, owner.userId);
+  } catch {
+    // Non-fatal: will retry on next preference update.
+  }
+}
+
 export async function queueTargetLanguage(targetLanguage: string): Promise<void> {
   const pending = targetLanguageWrite.then(async () => {
     await writes;
@@ -374,7 +385,7 @@ async function analysisGuestToken(): Promise<string> {
   })().finally(() => { pendingGuestToken = undefined; });
   return pendingGuestToken;
 }
-export async function requestAccountAnalysis(sentence: string, requestId: string, signal: AbortSignal, targetLanguage?: string, video?: import("../../web/src/lib/credit-video").CreditVideo, owner?: LearningOwner): Promise<Response> {
+export async function requestAccountAnalysis(sentence: string, requestId: string, signal: AbortSignal, targetLanguage?: string, video?: import("../../web/src/lib/credit-video").CreditVideo, owner?: LearningOwner, proficiencyLevel?: import("./shared/types").ProficiencyLevel): Promise<Response> {
   signal.throwIfAborted();
   // The analysis endpoint checks the current cookie against this owner before
   // invoking the provider. A known owner doesn't need a separate network lookup.
@@ -385,12 +396,13 @@ export async function requestAccountAnalysis(sentence: string, requestId: string
   const token = accountId
     ? (await chrome.storage.local.get(analysisGuestKey))[analysisGuestKey] as string | undefined
     : await analysisGuestToken();
-  let response = await request('analysis', { sentence, requestId, targetLanguage, ...(video || {}) }, accountId, signal, token);
+  const analysisBody = { sentence, requestId, targetLanguage, ...(proficiencyLevel ? { proficiencyLevel } : {}), ...(video || {}) };
+  let response = await request('analysis', analysisBody, accountId, signal, token);
   if (!accountId && response.status === 401) {
     const failure = await response.clone().json().catch(() => undefined);
     if (failure?.data?.reason === 'GUEST_TOKEN_REQUIRED') {
       await chrome.storage.local.remove(analysisGuestKey);
-      response = await request('analysis', { sentence, requestId, targetLanguage, ...(video || {}) }, undefined, signal, await analysisGuestToken());
+      response = await request('analysis', analysisBody, undefined, signal, await analysisGuestToken());
     }
   }
   if (response.ok && response.headers.get('content-type')?.includes('text/event-stream') && response.body) {
