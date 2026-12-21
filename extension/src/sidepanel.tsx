@@ -1,24 +1,25 @@
+import { SignInButton } from "./sign-in-button";
+import { PanelError, PanelErrorOutlet, PanelErrors } from "./panel-errors";
+import { HistoryPanel } from "./history-panel";
+import { VoiceErrorNotice, VoicePanel, type VoiceNoticeKind } from "./voice-panel";
 import { startPanelAutoReturn } from "./shared/panel-auto-return";
 import { SubtitleToolbar } from "./subtitle-toolbar";
 import { AI_TRANSLATION_ICON_PATH } from "./shared/ai-translation-icon";
-import { OnlineDictionaries } from "./online-dictionaries";
+import { DictionaryLookupResults, type DictionaryLookupConfig } from "./dictionary-lookup-results";
 import { DictionaryHeadword } from "./dictionary-pronunciation";
 import { AnalysisText } from "./analysis-text";
 import { copyAnalysisToClipboard } from "./shared/analysis-copy";
 import { dictionaryLanguage, normalizeOnlineDictionaries, type OnlineDictionary } from "./shared/online-dictionaries";
-import { HistoryDeleteButton } from "./history-delete-button";
-import { t, initializeI18n, getUiLanguage } from "./shared/i18n";
+import { t, getUiLanguage, initializeI18n, knownUiMessage } from "./shared/i18n";
 import { useI18n } from "./shared/use-i18n";
 import { playbackShortcutFromEvent, shortcutsMatch } from "./content/shortcuts";
-import { WAND_PATHS } from "./content/wand-icon";
-import { historyVideoTarget } from "./shared/history-navigation";
 import { historyDateKey } from "./shared/history-retention";
-import { DismissibleNotice, LearningLibraryLink, LearningSyncStatusView } from "./learning-sync-indicator";
-import { LEARNING_OWNER_KEY, TRANSCRIPT_PDF_SIGN_IN_REQUIRED, learningPlaybackPosition, type LearningOwner, type SyncStatus } from "./shared/learning-sync";
+import { LearningLibraryLink, LearningSyncStatusView } from "./learning-sync-indicator";
+import { LEARNING_OWNER_KEY, TRANSCRIPT_PDF_SIGN_IN_REQUIRED, learningPageUrl, learningPlaybackPosition, type LearningOwner, type SyncStatus } from "./shared/learning-sync";
 import { sendMessage } from "./shared/messaging";
 import { memo, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { DictionaryDefinition, invalidateOfflineDictionary, lookupOfflineWord, type LookupResult } from "./offline-dictionary-definition";
+import { invalidateOfflineDictionary } from "./offline-dictionary-definition";
 import type {
   ExtensionSettings,
   SubtitleLookupSource,
@@ -36,8 +37,7 @@ import {
 } from "./shared/analysis-stream";
 import { DEFAULT_SETTINGS, getSettings, normalizeAutoReturnSeconds } from "./shared/settings";
 import {
-  clearSidebarHistory,
-  deleteSidebarHistory,
+  deleteSidebarHistoryEntries,
   DEFAULT_HISTORY_RETENTION_DAYS,
   parseSidebarHistory,
   getSidebarHistory,
@@ -46,7 +46,6 @@ import {
   recordTranslationHistory,
   sidebarHistoryKey,
   filterRecentHistory,
-  groupHistoryByDate,
   type AnalysisHistoryEntry,
   type SidebarHistoryEntry
 } from "./shared/sidebar-history";
@@ -74,16 +73,19 @@ function postToHost(message: TranscriptPanelFrameMessage): void {
 function App() {
   useI18n();
   const [activeTab, setActiveTab] = useState<SidebarTab>(EMBEDDED && !LOOKUP_POPUP ? "subtitles" : "dictionary");
+  const lookupMode = useRef<"dictionary" | "analysis">("dictionary");
   const [hostReady, setHostReady] = useState(!LOOKUP_POPUP);
   const [autoReturnSeconds, setAutoReturnSeconds] = useState(0);
   const [playing, setPlaying] = useState(false);
+  const [historyAudioPlaying, setHistoryAudioPlaying] = useState(false);
+  const [voiceNotices, setVoiceNotices] = useState<Partial<Record<VoiceNoticeKind, string>>>({});
+  const [voiceSentence, setVoiceSentence] = useState<{ videoId: string; id: string }>();
   const shortcutsRef = useRef(DEFAULT_SETTINGS.shortcuts);
   const [transcript, setTranscript] = useState<TranscriptPanelSnapshot>();
   const [pdfExportError, setPdfExportError] = useState("");
   const transcriptRef = useRef<TranscriptPanelSnapshot | undefined>(undefined);
   transcriptRef.current = transcript;
   const [transcriptAutoFollow, setTranscriptAutoFollow] = useState(true);
-  const [result, setResult] = useState<LookupResult>();
   const [lookup, setLookup] = useState<{ word: string; recordId?: string; owner?: LearningOwner; sourceLanguage?: string; guestLookupDay?: string }>();
   const [lookupSyncDismissedDay, setLookupSyncDismissedDay] = useState<string | null>();
   const [onlineProviders, setOnlineProviders] = useState<OnlineDictionary[]>(DEFAULT_SETTINGS.onlineDictionaries);
@@ -93,16 +95,16 @@ function App() {
   lookupLanguageRef.current = lookupLanguage;
   const [offlineConfigured, setOfflineConfigured] = useState(false);
   const [offlineRevision, setOfflineRevision] = useState(0);
-  const wordNetController = useRef<AbortController | undefined>(undefined);
-  const [playbackError, setPlaybackError] = useState("");
+  const lookupController = useRef<AbortController | undefined>(undefined);
   const [savedTranslation, setSavedTranslation] = useState(false);
   const [analysisSentence, setAnalysisSentence] = useState("");
   const [analysisText, setAnalysisText] = useState("");
   const [analysisLanguage, setAnalysisLanguage] = useState<string>();
   const [analysisStatus, setAnalysisStatus] = useState<"streaming" | "done" | "error">("streaming");
   const [analysisError, setAnalysisError] = useState("");
-  const [analysisAction, setAnalysisAction] = useState<{reason?: string; actionUrl?: string}>({});
+  const [analysisAction, setAnalysisAction] = useState<string>();
   const [copyStatus, setCopyStatus] = useState("复制到笔记");
+  const [copyFailed, setCopyFailed] = useState(false);
   const [studyFeedback, setStudyFeedback] = useState<{ videoId: string; text: string; error?: boolean }>();
   const ownerRef = useRef<LearningOwner | undefined>(undefined);
   const [owner, setOwner] = useState<LearningOwner>();
@@ -125,15 +127,14 @@ function App() {
     setLookup(current => current?.owner === next ? current : undefined);
     setSyncStatus(current => current?.owner === next ? current : undefined);
     if (previous === undefined) return;
-    wordNetController.current?.abort();
+    lookupController.current?.abort();
     stopAnalysisStream();
     upstreamText.current = "";
-    setResult(undefined);
-    setPlaybackError("");
     setAnalysisSentence("");
     setAnalysisText("");
     setAnalysisError("");
-    setAnalysisAction({});
+    setCopyFailed(false);
+    setAnalysisAction(undefined);
     setSavedTranslation(false);
     setStudyFeedback(undefined);
   }
@@ -147,24 +148,24 @@ function App() {
       changed = true;
       setLookupSyncDismissedDay(typeof change.newValue === "string" ? change.newValue : null);
     }
-    chrome.storage.onChanged.addListener(onDismissalChange);
-    void chrome.storage.local.get(LOOKUP_SYNC_DISMISSED_DAY_KEY).then(stored => {
+    chrome.storage?.onChanged?.addListener(onDismissalChange);
+    void chrome.storage?.local?.get(LOOKUP_SYNC_DISMISSED_DAY_KEY).then(stored => {
       if (!active || changed) return;
       const day = stored[LOOKUP_SYNC_DISMISSED_DAY_KEY];
       setLookupSyncDismissedDay(typeof day === "string" ? day : null);
     }).catch(() => undefined);
     return () => {
       active = false;
-      chrome.storage.onChanged.removeListener(onDismissalChange);
+      chrome.storage?.onChanged?.removeListener(onDismissalChange);
     };
   }, []);
 
   useEffect(() => {
     let active = true;
     let version = 0;
-    const refresh = () => {
+    const refresh = (cached = false) => {
       const request = ++version;
-      void sendMessage<SyncStatus>({ type: "LEARNING_SYNC_STATUS" }).then(status => {
+      void sendMessage<SyncStatus>({ type: "LEARNING_SYNC_STATUS", ...(cached ? { cached: true } : {}) }).then(status => {
         if (!active || request !== version) return;
         applyOwner(status.owner);
         setSyncStatus(status);
@@ -180,21 +181,24 @@ function App() {
       const change = changes[LEARNING_OWNER_KEY];
       if (area !== "local" || !change || change.oldValue === change.newValue) return;
       applyOwner(change.newValue as LearningOwner | undefined);
-      refresh();
+      refresh(true);
     };
     function recheckVisibleOwner() {
       if (document.visibilityState !== "visible") return;
       setCheckingOwner(true);
       refresh();
     }
-    chrome.storage.onChanged.addListener(onOwnerChange);
+    chrome.storage?.onChanged?.addListener(onOwnerChange);
     refresh();
-    const timer = window.setInterval(refresh, 15000);
+    const timer = window.setInterval(() => {
+      if (document.visibilityState !== "visible") return;
+      refresh(true);
+    }, 60000);
     window.addEventListener("focus", recheckVisibleOwner);
     document.addEventListener("visibilitychange", recheckVisibleOwner);
     return () => {
       active = false;
-      chrome.storage.onChanged.removeListener(onOwnerChange);
+      chrome.storage?.onChanged?.removeListener(onOwnerChange);
       window.clearInterval(timer);
       window.removeEventListener("focus", recheckVisibleOwner);
       document.removeEventListener("visibilitychange", recheckVisibleOwner);
@@ -243,14 +247,26 @@ function App() {
           if (ownerRef.current === owner) setStudyFeedback({ videoId, text: "无法保存句子译文", error: true });
         });
       } else if (message.type === "LOOKUP_WORD") {
-        void search(message.word, true, message.subtitle);
+        void search(message.word, message.subtitle);
       } else if (message.type === "OPEN_PANEL_TAB") {
-        setActiveTab(message.tab);
+        if (message.tab === "voice") return;
+        openTab(message.tab);
       }
     };
+    const openVoice = (message: import("./shared/types").ExtensionMessage, sender: chrome.runtime.MessageSender) => {
+      if (LOOKUP_POPUP || message?.type !== "START_VOICE_FROM_CAPTION" ||
+          message.panelId !== ANALYSIS_PANEL_ID || sender.id !== chrome.runtime?.id ||
+          !sender.url?.startsWith(YOUTUBE_ORIGIN + "/")) return;
+      setVoiceSentence(message.sentence);
+      setActiveTab("voice");
+    };
+    chrome.runtime?.onMessage?.addListener(openVoice);
     window.addEventListener("message", listener);
     postToHost({ source: "tubitle-panel", type: "PANEL_READY" });
-    return () => window.removeEventListener("message", listener);
+    return () => {
+      chrome.runtime?.onMessage?.removeListener(openVoice);
+      window.removeEventListener("message", listener);
+    };
   }, [hostReady]);
 
   useEffect(() => {
@@ -268,11 +284,16 @@ function App() {
 
   useEffect(() => {
     return startPanelAutoReturn({
-      embedded: EMBEDDED, playing, tab: activeTab, seconds: autoReturnSeconds, analysisStatus
+      embedded: EMBEDDED, playing: playing && !historyAudioPlaying, tab: activeTab, seconds: autoReturnSeconds, analysisStatus
     }, () => {
       setActiveTab((current) => current === activeTab ? "subtitles" : current);
     });
-  }, [activeTab, autoReturnSeconds, playing, transcript?.videoId, activeTab === "analysis" ? analysisStatus : undefined, activeTab === "analysis" ? analysisSentence : undefined]);
+  }, [activeTab, autoReturnSeconds, playing, historyAudioPlaying, transcript?.videoId, activeTab === "analysis" ? analysisStatus : undefined, activeTab === "analysis" ? analysisSentence : undefined]);
+
+  function openTab(tab: SidebarTab) {
+    if (tab === "dictionary" || tab === "analysis") lookupMode.current = tab;
+    setActiveTab(tab);
+  }
 
   function stopAnalysisStream() {
     analysisController.current?.abort();
@@ -281,12 +302,13 @@ function App() {
 
   function analyze(query: AnalysisQuery, owner: LearningOwner) {
     stopAnalysisStream();
-    setActiveTab("analysis");
+    openTab("analysis");
     setSavedTranslation(false);
     setAnalysisSentence(query.sentence);
     setAnalysisText("");
     setAnalysisError("");
-    setAnalysisAction({});
+    setCopyFailed(false);
+    setAnalysisAction(undefined);
     setAnalysisStatus("streaming");
     setCopyStatus("复制到笔记");
     upstreamText.current = "";
@@ -315,22 +337,20 @@ function App() {
       void recordAnalysisHistory({ ...query, targetLanguage: analysisTargetLanguage }, upstreamText.current, historyRetentionDaysRef.current, owner).catch(() => undefined);
     }).catch((error: unknown) => {
       if (controller.signal.aborted || analysisController.current !== controller) return;
-      setAnalysisAction(error instanceof Error ? error as Error & {reason?: string; actionUrl?: string} : {});
-      setAnalysisError(error instanceof Error ? error.message : String(error));
+      setAnalysisAction(error instanceof Error ? (error as Error & { reason?: string }).reason : undefined);
+      setAnalysisError(knownUiMessage(error instanceof Error ? error.message : error, "AI 解析暂不可用，本次未扣除积分"));
       setAnalysisStatus("error");
     });
   }
 
-  async function search(input: string, saveToHistory = true, subtitle?: SubtitleLookupSource) {
+  async function search(input: string, subtitle?: SubtitleLookupSource) {
     const word = normalizeDictionaryText(input);
     if (!word) return;
-    wordNetController.current?.abort();
+    lookupController.current?.abort();
     const controller = new AbortController();
-    wordNetController.current = controller;
-    setActiveTab("dictionary");
+    lookupController.current = controller;
+    openTab("dictionary");
     setLookup(undefined);
-    setPlaybackError("");
-    setResult(undefined);
 
     const lookupSnapshot = transcriptRef.current;
     const lookupTargetLanguage = lookupLanguageRef.current;
@@ -344,22 +364,21 @@ function App() {
       context: lookupSentence?.text,
       translation: lookupSentence?.translation
     };
-    const owner = saveToHistory
-      ? await sendMessage<LearningOwner>({ type: "GET_LEARNING_OWNER" }).catch(() => undefined)
-      : ownerRef.current;
-    if (controller.signal.aborted || (!saveToHistory && owner === undefined)) return;
-    const entries = saveToHistory && owner !== undefined
+    const owner = await sendMessage<LearningOwner>({ type: "GET_LEARNING_OWNER" }).catch(() => undefined);
+    if (controller.signal.aborted) return;
+    const entries = owner !== undefined
       ? await recordDictionaryHistory(word, historyRetentionDaysRef.current, {
           videoId: source.videoId, videoTitle: source.videoTitle, startMs: source.startMs, endMs: source.endMs, context: source.context,
+          sourceLanguage: source.sourceLanguage,
         }, owner).catch(() => [])
       : [];
     if (controller.signal.aborted) return;
     const entry = entries.find(item => item.type === "dictionary" && normalizeDictionaryWord(item.word) === normalizeDictionaryWord(word));
     setLookup({
       word, recordId: entry?.id, owner, sourceLanguage: source.sourceLanguage,
-      guestLookupDay: saveToHistory && owner === null ? historyDateKey(Date.now()) : undefined,
+      guestLookupDay: owner === null ? historyDateKey(Date.now()) : undefined,
     });
-    if (saveToHistory && owner) {
+    if (owner) {
       void sendMessage({ type: "LEARNING_SYNC_ENQUEUE", owner, record: {
         clientRecordId: entry?.id || crypto.randomUUID(), kind: "word", text: word,
         sourceLanguage: ((language) => language === "auto" ? undefined : language)(dictionaryLanguage(word, source.sourceLanguage)), targetLanguage: lookupTargetLanguage,
@@ -370,26 +389,7 @@ function App() {
     }
   }
 
-  useEffect(() => {
-    setResult(undefined);
-    setPlaybackError("");
-    if (!lookup || !offlineConfigured) return;
-    let cancelled = false;
-    void lookupOfflineWord(lookup.word).then((next) => {
-      if (!cancelled) {
-        setResult(next);
-
-      }
-      else for (const url of next.audioUrls ?? []) URL.revokeObjectURL(url);
-    });
-    return () => { cancelled = true; };
-  }, [lookup, offlineConfigured, offlineRevision]);
-
-  useEffect(() => () => wordNetController.current?.abort(), []);
-
-  useEffect(() => () => {
-    for (const url of result?.audioUrls ?? []) URL.revokeObjectURL(url);
-  }, [result]);
+  useEffect(() => () => lookupController.current?.abort(), []);
 
   useEffect(() => () => stopAnalysisStream(), []);
 
@@ -420,8 +420,8 @@ function App() {
       }
       if (changes[queryKey]) receiveAnalysis(changes[queryKey].newValue, []);
     };
-    chrome.storage.onChanged.addListener(listener);
-    void chrome.storage.local.get([historyKey, queryKey]).then(stored => {
+    chrome.storage?.onChanged?.addListener(listener);
+    void chrome.storage?.local?.get([historyKey, queryKey]).then(stored => {
       if (!active || ownerRef.current !== owner) return;
       const saved = parseSidebarHistory(stored[historyKey]);
       if (!historyChanged) setHistory(saved);
@@ -429,7 +429,7 @@ function App() {
     }).catch(() => undefined);
     return () => {
       active = false;
-      chrome.storage.onChanged.removeListener(listener);
+      chrome.storage?.onChanged?.removeListener(listener);
     };
   }, [owner]);
 
@@ -479,17 +479,18 @@ function App() {
         if (mdxChanged || cssChanged || resourcesChanged) setOfflineRevision((revision) => revision + 1);
       }
     };
-    chrome.storage.onChanged.addListener(listener);
-    return () => chrome.storage.onChanged.removeListener(listener);
+    chrome.storage?.onChanged?.addListener(listener);
+    return () => { chrome.storage?.onChanged?.removeListener(listener); };
   }, []);
 
   async function copyAnalysis() {
     if (!analysisSentence.trim()) return;
+    setCopyFailed(false);
     try {
       await copyAnalysisToClipboard(analysisSentence, analysisText, { language: analysisLanguage, plain: savedTranslation });
       setCopyStatus("已复制 ✓");
     } catch {
-      setCopyStatus("复制失败");
+      setCopyFailed(true);
     }
     window.setTimeout(() => setCopyStatus("复制到笔记"), 1200);
   }
@@ -497,25 +498,23 @@ function App() {
   function openSavedAnalysis(entry: Exclude<SidebarHistoryEntry, { type: "dictionary" }>) {
     stopAnalysisStream();
     upstreamText.current = entry.result;
-    setActiveTab("analysis");
+    openTab("analysis");
     setSavedTranslation(entry.type === "translation");
     setAnalysisSentence(entry.sentence);
     setAnalysisText(entry.result);
     setAnalysisLanguage(entry.type === "analysis" ? entry.targetLanguage : undefined);
     setAnalysisError("");
-    setAnalysisAction({});
+    setCopyFailed(false);
+    setAnalysisAction(undefined);
     setAnalysisStatus("done");
     setCopyStatus("复制到笔记");
   }
 
-  async function clearHistory() {
-    if (owner === undefined) return;
-    if (await sendMessage<LearningOwner>({ type: "GET_LEARNING_OWNER" }) === owner) await clearSidebarHistory(owner);
-  }
-
-  async function deleteHistory(id: string) {
-    if (owner === undefined) return;
-    if (await sendMessage<LearningOwner>({ type: "GET_LEARNING_OWNER" }) === owner) await deleteSidebarHistory(id, owner);
+  async function deleteHistory(ids: string[]) {
+    if (owner === undefined || await sendMessage<LearningOwner>({ type: "GET_LEARNING_OWNER" }) !== owner) {
+      throw new Error("History owner changed");
+    }
+    await deleteSidebarHistoryEntries(ids, owner);
   }
 
   const today = historyDateKey(Date.now());
@@ -528,10 +527,13 @@ function App() {
   }
 
   const pdfExportNeedsSignIn = pdfExportError === TRANSCRIPT_PDF_SIGN_IN_REQUIRED;
-  const tabs = <>
+  const tabs = <div className="panel-top">
     <header className="panel-header">
       {LOOKUP_POPUP ? <strong className="side-tabs popup-dictionary-title">{t("查词")}</strong>
-        : <SidebarTabs activeTab={activeTab} onSelect={setActiveTab} />}
+        : <SidebarTabs activeTab={activeTab} onSelect={(tab) => {
+          if (tab === "voice" && activeTab !== "voice") setVoiceSentence(undefined);
+          openTab(tab === "dictionary" ? lookupMode.current : tab);
+        }} />}
       {EMBEDDED && <div className="panel-actions">
         {!LOOKUP_POPUP && <LearningLibraryLink />}
         <button type="button" className="subtitle-icon" aria-label={t("完整设置")} title={t("完整设置")} onClick={() => void chrome.runtime.openOptionsPage()}>
@@ -547,18 +549,38 @@ function App() {
         </button>
       </div>}
     </header>
+    <PanelErrorOutlet />
+    {activeTab === "voice" && Object.entries(voiceNotices).map(([kind, message]) => message && (
+      <VoiceErrorNotice key={kind} error={message}
+        onDismiss={() => setVoiceNotices(current => ({ ...current, [kind]: undefined }))} />
+    ))}
+    {activeTab === "analysis" && analysisError && (
+      <PanelError message={t(analysisError)}>
+        {(analysisAction === "LOGIN_REQUIRED" || analysisAction === "GUEST_QUOTA_EXHAUSTED") && <SignInButton />}
+        {analysisAction === "ANALYSIS_TRIAL_OFFER" &&
+          <a className="learning-login-link" href={learningPageUrl("settings/membership", getUiLanguage())}
+            target="_blank" rel="noreferrer">{t("领取 7 天 Pro")}</a>}
+        {analysisAction === "ANALYSIS_TRIAL_UNAVAILABLE" && <span>{t("今日 AI 试用服务已达上限，请稍后再试。")}</span>}
+        {(analysisAction === "INSUFFICIENT_CREDITS" || analysisAction === "QUOTA_EXHAUSTED") &&
+          <a className="learning-login-link"
+            href={learningPageUrl(analysisAction === "INSUFFICIENT_CREDITS" ? "settings/membership" : "pricing", getUiLanguage())}
+            target="_blank" rel="noreferrer">
+            {analysisAction === "INSUFFICIENT_CREDITS" ? t("查看积分") : t("查看 / 升级套餐")}
+          </a>}
+      </PanelError>
+    )}
+    {activeTab === "analysis" && copyFailed && <PanelError message={t("复制失败")} />}
     {activeTab === "subtitles" && pdfExportError && (
-      <DismissibleNotice error={!pdfExportNeedsSignIn} onDismiss={() => setPdfExportError("")}>
-        <span dir="auto">{pdfExportNeedsSignIn ? t(pdfExportError) : t("无法下载字幕 PDF：{0}", t(pdfExportError))}</span>
-      </DismissibleNotice>
+      <PanelError message={pdfExportNeedsSignIn ? t(pdfExportError) : t("无法下载字幕 PDF：{0}", t(pdfExportError))}>
+        {pdfExportNeedsSignIn && <SignInButton />}
+      </PanelError>
     )}
     <LearningSyncStatusView
       status={syncStatus}
       checkingOwner={checkingOwner}
-      loginNotice={analysisAction.reason === "LOGIN_REQUIRED" ? analysisError : undefined}
       dismissLookupReminder={showLookupSyncReminder ? dismissLookupSyncReminder : undefined}
     />
-  </>;
+  </div>;
 
   if (activeTab === "subtitles") {
     return (
@@ -576,8 +598,20 @@ function App() {
     );
   }
 
+  if (activeTab === "voice") {
+    return <div className="sidepanel-shell embedded-shell">
+      {tabs}
+      <VoicePanel key={transcript?.videoId} snapshot={transcript} sentenceRequest={voiceSentence}
+        onSentenceRequestHandled={() => setVoiceSentence(undefined)}
+        onNotice={(kind, message) => setVoiceNotices(current => ({ ...current, [kind]: message }))}
+        postToHost={postToHost} onResume={() => {
+          if (transcript?.videoId) postToHost({ source: "tubitle-panel", type: "RESUME_AFTER_VOICE", videoId: transcript.videoId });
+          setActiveTab("subtitles");
+        }} />
+    </div>;
+  }
+
   if (activeTab === "analysis") {
-    const [beforeWand, afterWand] = t("在 YouTube 字幕中点击{0}，即可在这里查看解析。", "{0}").split("{0}");
     return (
       <div className="sidepanel-shell">
         {tabs}
@@ -588,7 +622,7 @@ function App() {
           onPdfExportError={setPdfExportError}
           visible={false}
         />
-        <main className="analysis-page" id="analysis-panel" role="tabpanel" aria-labelledby="analysis-tab">
+        <main className="analysis-page" id="lookup-panel" role="tabpanel" aria-labelledby="lookup-tab">
         {checkingOwner ? null : analysisSentence.trim() ? <>
         {savedTranslation && <header className="analysis-header"><h1>{t("句子译文")}</h1></header>}
         <section className="analysis-original">
@@ -602,22 +636,23 @@ function App() {
           {analysisText ? <AnalysisText value={analysisText} language={analysisLanguage} plain={savedTranslation} /> : <div className="analysis-waiting">{analysisStatus === "streaming" ? t("正在获取解析…") : t("未生成解析")}</div>}
           {analysisStatus === "streaming" && <span className="typewriter-cursor" aria-hidden="true" />}
         </section>
-        {analysisError && analysisAction.reason !== "LOGIN_REQUIRED" && <div className="analysis-stream-error">{t(analysisError)}
-          {analysisAction.reason === "INSUFFICIENT_CREDITS" && analysisAction.actionUrl && <button type="button" onClick={() => void chrome.tabs.create({ url: analysisAction.actionUrl })}>{t("查看积分")}</button>}
-          {analysisAction.reason === "QUOTA_EXHAUSTED" && analysisAction.actionUrl && <button type="button" onClick={() => void chrome.tabs.create({ url: analysisAction.actionUrl })}>{t("查看 / 升级套餐")}</button>}
+        {analysisStatus !== "error" && <div className={`analysis-progress ${analysisStatus}`}>
+          {analysisStatus === "streaming" ? (analysisText ? t("大模型正在生成，内容会实时显示…") : t("正在获取解析…")) : t("解析完成")}
         </div>}
-        <div className={`analysis-progress ${analysisStatus}`} hidden={analysisAction.reason === "LOGIN_REQUIRED"}>
-          {analysisStatus === "streaming" ? (analysisText ? t("大模型正在生成，内容会实时显示…") : t("正在获取解析…")) : analysisStatus === "done" ? t("解析完成") : t("解析未完整完成")}
-        </div>
-        </> : <div className="status">
-          {beforeWand}<span className="analysis-wand" role="img" aria-label={t("AI 解析本句")}>
-            <svg viewBox="0 0 24 24" aria-hidden="true">{WAND_PATHS.map(path => <path key={path} d={path} />)}</svg>
-          </span>{afterWand}
-        </div>}
+        </> : <LookupEmptyState />}
         </main>
       </div>
     );
   }
+
+  const dictionaryConfig: DictionaryLookupConfig = {
+    providers: onlineProviders,
+    customDictionaries,
+    targetLanguage: lookupLanguage,
+    offlineConfigured,
+    offlineRevision,
+    historyDays: historyRetentionDays
+  };
 
   if (activeTab === "history") {
     const visibleHistory = checkingOwner ? [] : filterRecentHistory(history, historyRetentionDays, historyClock);
@@ -631,48 +666,9 @@ function App() {
           onPdfExportError={setPdfExportError}
           visible={false}
         />
-        <main className="history-page" id="history-panel" role="tabpanel" aria-labelledby="history-tab">
-          <header className="history-header">
-            <div><h1>{t("历史记录")}</h1></div>
-            {visibleHistory.length > 0 && <HistoryDeleteButton clearAll label={t("清空")} onDelete={() => clearHistory().catch(() => setPlaybackError("删除失败，请重试"))} />}
-          </header>
-          {playbackError && <p className="error" role="alert">{t(playbackError)}</p>}
-          {checkingOwner ? null : visibleHistory.length > 0 ? (
-            <div className="history-tree">
-              {groupHistoryByDate(visibleHistory).map((group, dateIndex) => (
-                <details className="history-date" key={group.date} open={dateIndex === 0}>
-                  <summary><span>{group.date}</span><small>{t("记录数：{0}", group.entries.length)}</small></summary>
-                  <div className="history-date-branches">
-                    {(["dictionary", "analysis", "translation"] as const).map((kind) => {
-                      const entries = group.entries.filter((entry) => entry.type === kind);
-                      const label = kind === "dictionary" ? "查词" : kind === "analysis" ? "句子分析" : "句子翻译";
-                      return entries.length ? <details className="history-category" key={kind} open>
-                        <summary>{t(label)}<small>{entries.length}</small></summary>
-                        <div className="history-list">
-                          {entries.map((entry) => {
-                            const target = historyVideoTarget(entry);
-                            return <article className="history-item history-tree-item" key={entry.id}>
-                              <button type="button" className="history-jump" onClick={() => entry.type === "dictionary" ? void search(entry.word, false) : openSavedAnalysis(entry)} title={entry.type === "dictionary" ? t("查看查词记录") : t("查看句子记录")}>
-                                <span className="history-content"><strong>{entry.type === "dictionary" ? entry.word : entry.sentence}</strong>
-                                  {entry.type !== "dictionary" && <small>{analysisPreview(entry.result)}</small>}
-                                  <small>{target ? `${entry.videoTitle || t("原视频")} · ${formatCaptionTime(target.startMs)}` : t("无视频位置")}</small>
-                                </span>
-                              </button>
-                              <div className="history-record-actions">
-                                <time dateTime={new Date(entry.createdAt).toISOString()}>{formatHistoryTime(entry.createdAt)}</time>
-                                <HistoryDeleteButton label={t("删除记录：{0}", entry.type === "dictionary" ? entry.word : entry.sentence)} onDelete={() => deleteHistory(entry.id).catch(() => setPlaybackError("删除失败，请重试"))} />
-                              </div>
-                            </article>;
-                          })}
-                        </div>
-                      </details> : null;
-                    })}
-                  </div>
-                </details>
-              ))}
-            </div>
-          ) : <div className="status empty">{t("暂无历史记录。查词、保存译文或完成语句分析后会显示在这里。")}</div>}
-        </main>
+        <HistoryPanel key={sidebarHistoryKey(owner ?? null)} entries={visibleHistory} checkingOwner={checkingOwner}
+          dictionaryConfig={dictionaryConfig}
+          onDelete={deleteHistory} onPlayingChange={setHistoryAudioPlaying} />
       </div>
     );
   }
@@ -689,9 +685,9 @@ function App() {
       />
       <main
         className="page dictionary-page"
-        id="dictionary-panel"
+        id={LOOKUP_POPUP ? "dictionary-panel" : "lookup-panel"}
         role={LOOKUP_POPUP ? undefined : "tabpanel"}
-        aria-labelledby={LOOKUP_POPUP ? undefined : "dictionary-tab"}
+        aria-labelledby={LOOKUP_POPUP ? undefined : "lookup-tab"}
       >
         {checkingOwner ? null : lookup ? (
           <>
@@ -700,41 +696,34 @@ function App() {
               {lookupLanguage === "en" && <a className="dictionary-link" href={`https://www.ldoceonline.com/search/?${new URLSearchParams({ q: lookup.word })}`}
                 target="_blank" rel="noopener noreferrer">{t("在朗文查看")}<span aria-hidden="true">↗</span></a>}
             </div>
-            {offlineConfigured && (
-              <section className="dictionary-source" aria-labelledby="offline-heading">
-                <h2 id="offline-heading">{t("离线词典")}</h2>
-                {playbackError && <div className="audio-error">{t(playbackError)}</div>}
-                {!result ? <div className="status">{t("正在查询离线词典…")}</div>
-                  : result.error ? <div className="status error">{t(result.error)}</div>
-                  : result.definition ? (
-                    <DictionaryDefinition
-                      html={result.definition}
-                      css={result.css}
-                      onSearch={(entry) => void search(entry)}
-                      onPlaybackError={setPlaybackError}
-                    />
-                  ) : <div className="status empty">{t("离线词典中没有找到完全匹配的词条。")}</div>}
-              </section>
-            )}
-            <OnlineDictionaries word={lookup.word} language={dictionaryLanguage(lookup.word, transcript?.sourceLanguage)} targetLanguage={lookupLanguage} providers={onlineProviders} customDictionaries={customDictionaries} offlineConfigured={offlineConfigured} historyDays={historyRetentionDays} recordId={lookup.recordId} owner={lookup.owner} />
-            {offlineConfigured && !!result?.suggestions.length && (
-              <div className="suggestions"><div className="brand">{t("相关词条")}</div>{result.suggestions.map((word) => (
-                <button type="button" key={word} onClick={() => void search(word)}>{word}</button>
-              ))}</div>
-            )}
+            <DictionaryLookupResults word={lookup.word} sourceLanguage={lookup.sourceLanguage ?? transcript?.sourceLanguage}
+              config={dictionaryConfig} recordId={lookup.recordId} owner={lookup.owner} onSearch={(word) => void search(word)} />
           </>
-        ) : <div className="status">{t("在 YouTube 字幕中双击词语，即可在这里查询。")}</div>}
+        ) : <LookupEmptyState />}
       </main>
     </div>
   );
+}
+
+function LookupEmptyState() {
+  const [beforeIcon, afterIcon] = t("在 YouTube 字幕中点击{0}，即可在这里查看解析。", "{0}").split("{0}");
+  return <div className="status lookup-empty">
+    <p>{t("在 YouTube 字幕中双击词语，即可在这里查询。")}</p>
+    {!LOOKUP_POPUP && <p>
+      {beforeIcon}<span className="analysis-wand" role="img" aria-label={t("AI 解析本句")}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d={AI_TRANSLATION_ICON_PATH} /></svg>
+      </span>{afterIcon}
+    </p>}
+  </div>;
 }
 
 function SidebarTabs({ activeTab, onSelect }: {
   activeTab: SidebarTab;
   onSelect: (tab: SidebarTab) => void;
 }) {
+  const lookupActive = activeTab === "dictionary" || activeTab === "analysis";
   return (
-    <nav className="side-tabs" role="tablist" aria-label={t("学习工具")}>
+    <nav className={EMBEDDED ? "side-tabs with-voice" : "side-tabs"} role="tablist" aria-label={t("学习工具")}>
       <button
         type="button"
         className={`side-tab${activeTab === "subtitles" ? " active" : ""}`}
@@ -746,22 +735,22 @@ function SidebarTabs({ activeTab, onSelect }: {
       >{t("字幕")}</button>
       <button
         type="button"
-        className={`side-tab${activeTab === "dictionary" ? " active" : ""}`}
-        id="dictionary-tab"
+        className={`side-tab${lookupActive ? " active" : ""}`}
+        id="lookup-tab"
         role="tab"
-        aria-selected={activeTab === "dictionary"}
-        aria-controls="dictionary-panel"
+        aria-selected={lookupActive}
+        aria-controls="lookup-panel"
         onClick={() => onSelect("dictionary")}
-      >{t("查词")}</button>
-      <button
+      >{t("查词与分析")}</button>
+      {EMBEDDED && <button
         type="button"
-        className={`side-tab${activeTab === "analysis" ? " active" : ""}`}
-        id="analysis-tab"
+        className={`side-tab${activeTab === "voice" ? " active" : ""}`}
+        id="voice-tab"
         role="tab"
-        aria-selected={activeTab === "analysis"}
-        aria-controls="analysis-panel"
-        onClick={() => onSelect("analysis")}
-      >{t("语句分析")}</button>
+        aria-selected={activeTab === "voice"}
+        aria-controls="voice-panel"
+        onClick={() => onSelect("voice")}
+      >{t("语聊")}</button>}
       <button
         type="button"
         className={`side-tab${activeTab === "history" ? " active" : ""}`}
@@ -885,23 +874,18 @@ function TranscriptPage({ snapshot, autoFollow, onAutoFollowChange, onPdfExportE
         <div><span style={{ width: `${progress}%` }} /></div>
         <time>{formatCaptionTime(snapshot?.durationMs ?? 0)}</time>
       </div>
-      {studyFeedback && (
-        <div className={`transcript-feedback${studyFeedback.error ? " error" : ""}`} role="status">
-          {t(studyFeedback.text)}
-        </div>
-      )}
-      {snapshot?.displayMode === "bilingual" && snapshot.sentences.some(sentence => sentence.translationError && !sentence.translation) && (
-        <div className="transcript-feedback error" role="status">
-          {t("翻译暂时不可用")}{" "}
-          <button type="button" className="translation-settings-action" onClick={() => {
+      {visible && studyFeedback && (studyFeedback.error ? <PanelError message={t(studyFeedback.text)} /> :
+        <div className="transcript-feedback" role="status">{t(studyFeedback.text)}</div>)}
+      {visible && snapshot?.error && <PanelError key={`transcript:${snapshot.videoId}`} message={t(snapshot.error)} />}
+      {visible && snapshot?.displayMode === "bilingual" && snapshot.sentences.some(sentence => sentence.translationError && !sentence.translation) && (
+        <PanelError key={`translation:${snapshot.videoId}`} message={t("翻译暂时不可用")}>
+          <button type="button" className="learning-login-link" onClick={() => {
             void sendMessage({ type: "OPEN_TRANSLATION_SETTINGS" }).catch(() => undefined);
           }}>{t("切换翻译引擎")}</button>
-        </div>
+        </PanelError>
       )}
-      {snapshot?.displayMode === "hidden" ? null : snapshot?.loading ? (
+      {snapshot?.displayMode === "hidden" || snapshot?.error ? null : snapshot?.loading ? (
         <div className="transcript-state">{t("正在读取当前视频字幕…")}</div>
-      ) : snapshot?.error ? (
-        <div className="transcript-state error">{t(snapshot.error)}</div>
       ) : snapshot?.sentences.length ? (
         <ol
           className="transcript-list"
@@ -940,12 +924,12 @@ const TranscriptCueRow = memo(function TranscriptCueRow({ sentence, index, activ
         <span className="timeline-node" aria-hidden="true">{active ? "▶" : ""}</span>
         <span className="transcript-copy">
           <strong>{sentence.text}</strong>
-          {!sentence.translationSkipped && <small className={sentence.translationError ? "translation-error" : ""} title={sentence.translationError ? t(sentence.translationError) : undefined}>
+          {!sentence.translationSkipped && (!sentence.translationError || sentence.translation) && <small>
             {active && sentence.translation && sentence.aiTranslation &&
               <svg className="transcript-ai-mark" viewBox="0 0 24 24" role="img" aria-label={t("已应用 AI 智能翻译")}>
                 <path d={AI_TRANSLATION_ICON_PATH} />
               </svg>}
-            {sentence.translation || t(sentence.translationError ? "翻译暂时不可用" : "正在翻译…")}
+            {sentence.translation || t("正在翻译…")}
           </small>}
         </span>
       </button>
@@ -954,14 +938,5 @@ const TranscriptCueRow = memo(function TranscriptCueRow({ sentence, index, activ
   );
 });
 
-function analysisPreview(value: string): string {
-  return value.replace(/\s+/g, " ").trim().slice(0, 100);
-}
-
-function formatHistoryTime(createdAt: number): string {
-  const date = new Date(createdAt);
-  return date.toLocaleTimeString(getUiLanguage(), { hour: "2-digit", minute: "2-digit" });
-}
-
 initializeI18n(true);
-createRoot(document.getElementById("root")!).render(<App />);
+createRoot(document.getElementById("root")!).render(<PanelErrors><App /></PanelErrors>);

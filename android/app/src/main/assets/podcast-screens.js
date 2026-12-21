@@ -26,9 +26,58 @@ function podcastPath(id) {
   return podcastsPath + "/" + encodeURIComponent(id);
 }
 
+const podcastPollIntervalMs = 10000;
+const podcastPollMaxDurationMs = 30 * 60 * 1000;
+let podcastPollState = null;
+
 function podcastPoll(refresh) {
-  const timer = setTimeout(refresh, 10000);
-  studyCleanup = () => clearTimeout(timer);
+  const key = screen + ":" + (studyRouteData?.id || studyRouteData?.page || "");
+  const current = now();
+  if (!podcastPollState || podcastPollState.key !== key) {
+    podcastPollState = { key, startedAt: current };
+  }
+  if (current - podcastPollState.startedAt >= podcastPollMaxDurationMs) {
+    podcastPollState = null;
+    return;
+  }
+  let timer = null;
+  let active = true;
+  function cleanup(continuing = false) {
+    active = false;
+    clearTimeout(timer);
+    timer = null;
+    document.removeEventListener("visibilitychange", onVisibilityChange);
+    if (continuing) {
+      if (studyCleanup === cancel) studyCleanup = null;
+    } else {
+      podcastPollState = null;
+    }
+  }
+  const cancel = () => cleanup(false);
+  function schedule() {
+    if (!active || document.hidden) return;
+    if (!podcastPollState || now() - podcastPollState.startedAt >= podcastPollMaxDurationMs) {
+      cleanup(false);
+      return;
+    }
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      if (!active || document.hidden) return;
+      cleanup(true);
+      refresh();
+    }, podcastPollIntervalMs);
+  }
+  function onVisibilityChange() {
+    if (document.hidden) {
+      clearTimeout(timer);
+      timer = null;
+    } else {
+      schedule();
+    }
+  }
+  document.addEventListener("visibilitychange", onVisibilityChange);
+  studyCleanup = cancel;
+  schedule();
 }
 
 function loadPodcast(path, display) {
@@ -321,7 +370,6 @@ function attachPodcastPlayer(episode, sources, body) {
   }
   function seek(time, autoplay) {
     if (disposed) return;
-    flush();
     desired = podcastPositionAt(parts, time);
     engaged = true;
     last = 0;

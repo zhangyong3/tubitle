@@ -1,5 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router';
 
+import { enforceMinIntervalRateLimit } from '@/lib/rate-limit';
 import { getAllConfigs } from '@/modules/config/service';
 import { handlePaymentCallback } from '@/modules/payment/service';
 
@@ -31,6 +32,22 @@ async function GET({ request }: { request: Request }) {
   const url = new URL(request.url);
   const orderNo = url.searchParams.get('order_no');
   const redirect = url.searchParams.get('redirect');
+
+  const ipLimited = enforceMinIntervalRateLimit(request, {
+    intervalMs: 2000,
+    burst: 5,
+    keyPrefix: 'payment-callback',
+  });
+  if (ipLimited) return ipLimited;
+  if (orderNo) {
+    const orderLimited = enforceMinIntervalRateLimit(request, {
+      intervalMs: 2000,
+      burst: 5,
+      keyPrefix: `payment-callback:${orderNo}`,
+    });
+    if (orderLimited) return orderLimited;
+  }
+
   const configs = await getAllConfigs();
   const appUrl = configs.app_url || 'http://localhost:3000';
   const fallback = `${appUrl}/settings/payments`;

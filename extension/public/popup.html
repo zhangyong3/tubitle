@@ -4,6 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>Tubitle</title>
+    <link rel="stylesheet" href="sign-in-button.css">
     <style>
       :root {
         font-family: Inter, system-ui, -apple-system, "PingFang SC", sans-serif;
@@ -21,6 +22,9 @@
       .account { margin-top: 16px; padding: 12px; border: 1px solid #302d45; background: #1c1a29; border-radius: 9px; }
       .account-notice { color: var(--muted); font-size: 12px; }
       .card-login, .profile { display: flex; align-items: center; gap: 10px; }
+      .profile-name { min-width: 0; overflow-wrap: anywhere; color: inherit; font-weight: 700; text-decoration: none; }
+      .profile-name:hover { text-decoration: underline; }
+      .profile-name:focus-visible { outline: 2px solid #a999ff; outline-offset: 3px; border-radius: 2px; }
       .account-copy { flex: 1; min-width: 0; }
       .account-copy strong { display: block; }
       .account-copy small { display: block; color: var(--muted); font-size: 11px; margin-top: 3px; line-height: 1.45; }
@@ -30,11 +34,6 @@
         border: 1px solid #967cef80; font-size: 15px; font-weight: 700; color: #f4efff;
       }
       .avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-      .login {
-        flex: none; padding: 5px 11px; border: 1px solid #524377; border-radius: 6px;
-        color: #c8baff; background: #302543; font-weight: 650; font-size: 12px; line-height: 1.5; text-decoration: none;
-      }
-      .login:hover { background: #40315e; }
       .stats { display: grid; grid-template-columns: 1fr 1fr; margin: 10px 0 0; padding-top: 9px; border-top: 1px solid #363147; }
       .metric { display: grid; align-content: start; gap: 4px; min-width: 0; }
       .metric + .metric { border-inline-start: 1px solid #363147; padding-inline-start: 13px; }

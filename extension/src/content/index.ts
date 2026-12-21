@@ -1,4 +1,5 @@
 import { PlayerNotice } from "./player-notice";
+import { PlayerVoiceControl } from "./player-voice-control";
 import { AiSubtitleSession, subtitleCredits, subtitleCharacters, MAX_SUBTITLE_CHARACTERS } from "../shared/ai-subtitles";
 import { subtitleDisplayMode, subtitleDisplayPatch, subtitleTranslationEnabled } from "../shared/subtitle-display";
 import { requestChromeTranslation } from "../shared/chrome-translator";
@@ -64,6 +65,7 @@ let positionPending = false;
 const translations = new Map<string, string>();
 const officialTranslations = new Map<string, string>();
 const playerNotice = new PlayerNotice();
+let playerVoice: PlayerVoiceControl | undefined;
 const aiCueIndexes = new Map<string, number>();
 let aiCredits = 0;
 let aiAvailable = false;
@@ -212,6 +214,7 @@ const overlay = new SubtitleOverlay({
     savePageSettings({ subtitlePosition: position });
   },
   onAnalyze: () => void analyzeCurrentSentence(),
+  onAskVoice: askVoiceForCurrentSentence,
   onSwitchTranslation: () => {
     void sendMessage({ type: "OPEN_TRANSLATION_SETTINGS" }).catch(stopIfExtensionDisconnected);
   }
@@ -230,6 +233,24 @@ const learningPanel = new PageLearningPanel({
   },
   onSeek: (index) => seekTo(index),
   onShortcut: runPlaybackShortcut,
+  onVoiceState: (videoId, input) => {
+    const player = videoId && videoId === watchVideoId() && document.querySelector("#movie_player");
+    if (!player) {
+      playerVoice?.hide();
+      return;
+    }
+    playerVoice ??= new PlayerVoiceControl(() => learningPanel.endVoice());
+    playerVoice.show(player, input);
+  },
+  onVoicePlayback: (videoId, play) => {
+    const video = videoElement();
+    if (!videoId || videoId !== watchVideoId() || !video ||
+        document.querySelector("#movie_player.ad-showing, #movie_player.ad-interrupting")) return false;
+    pausedByHover = false;
+    if (play) void video.play().catch(() => undefined);
+    else video.pause();
+    return true;
+  },
   onStudy: (videoId, id) => void studySentenceTranslation(videoId, id),
   onAiSubtitles: () => { if (sentences.length && captionVideoId) void aiSubtitles.toggle(aiSubtitleInput()); },
   onSubtitleMode: (mode) => savePageSettings(subtitleDisplayPatch(mode)),
@@ -633,6 +654,14 @@ function handleShortcutRelease(event: KeyboardEvent): void {
   consumeShortcut(event);
 }
 
+function askVoiceForCurrentSentence(): boolean {
+  if (stopIfExtensionDisconnected() || !captionVideoId || captionVideoId !== watchVideoId()) return false;
+  const sentence = sentences[activeIndex];
+  if (!sentence) return false;
+  learningPanel.openTab("voice", { videoId: captionVideoId, id: sentence.id });
+  return true;
+}
+
 function runPlaybackShortcut(shortcut: string): boolean {
   if (stopIfExtensionDisconnected() || !settings || !captionSession) return false;
   const video = videoElement();
@@ -650,6 +679,7 @@ function runPlaybackShortcut(shortcut: string): boolean {
   else if (shortcutsMatch(shortcut, settings.shortcuts.toggleTranslation)) {
     savePageSettings({ showChinese: !settings.showChinese, hideSubtitles: false });
   } else if (shortcutsMatch(shortcut, settings.shortcuts.analyze)) void analyzeCurrentSentence();
+  else if (shortcutsMatch(shortcut, settings.shortcuts.askVoice)) return askVoiceForCurrentSentence();
   else return false;
   return true;
 }
@@ -687,6 +717,7 @@ function stopIfExtensionDisconnected(error?: unknown): boolean {
   nativeCaptionStyle.remove();
   overlay.destroy();
   playerNotice.destroy();
+  playerVoice?.hide();
   learningPanel.destroy();
   unsubscribeUiLanguage?.();
   return true;
@@ -793,7 +824,10 @@ function tick(timestamp: number): void {
   const video = videoElement();
   const reviewing = isReviewingFinishedVideo(video);
   if (!video?.ended || video !== finishedVideo) finishedVideo = undefined;
-  const panelVisible = Boolean((captionSession || reviewing) && !document.fullscreenElement);
+  const captionUnavailable = observedCaptionButton?.disabled || observedCaptionButton?.getAttribute("aria-disabled") === "true" ||
+    (!transcriptLoading && sentences.length === 0);
+  const topicOnly = Boolean(settings?.enabled && captionVideoId && video && !transcriptLoading && captionUnavailable);
+  const panelVisible = Boolean((captionSession || reviewing || topicOnly) && !document.fullscreenElement);
   learningPanel.setVisible(panelVisible);
   if (captionSession || reviewing) {
     if (video) {
@@ -819,14 +853,16 @@ function tick(timestamp: number): void {
           });
           autoPauseControl.attachTo(player);
         }
-        if (panelVisible) {
-          const playerHeight = player?.getBoundingClientRect?.().height || bounds.height;
-          learningPanel.updateLayout(playerHeight);
-          if (!positionPending) learningPanel.setActive(activeIndex, video.currentTime * 1000, Number.isFinite(video.duration) ? video.duration * 1000 : 0);
-        }
-        lastLayoutUpdate = timestamp;
       }
     }
+  }
+  if (video && timestamp - lastLayoutUpdate >= 200) {
+    if (panelVisible) {
+      const playerHeight = document.querySelector("#movie_player")?.getBoundingClientRect?.().height || video.getBoundingClientRect().height;
+      learningPanel.updateLayout(playerHeight);
+      if (!positionPending) learningPanel.setActive(activeIndex, video.currentTime * 1000, Number.isFinite(video.duration) ? video.duration * 1000 : 0);
+    }
+    lastLayoutUpdate = timestamp;
   }
   learningPanel.setPlaybackActive(Boolean(panelVisible && video && !video.paused && !video.seeking && !video.ended &&
     video.playbackRate > 0 && video.readyState >= video.HAVE_FUTURE_DATA &&
@@ -872,7 +908,7 @@ window.addEventListener("popstate", syncCaptionVideo, pageEvents);
 window.addEventListener("keydown", handleShortcut, mediaEvents);
 window.addEventListener("keyup", handleShortcutRelease, mediaEvents);
 window.addEventListener("blur", () => { ownsSpacePress = false; }, pageEvents);
-chrome.storage.onChanged.addListener((changes, area) => {
+chrome.storage?.onChanged?.addListener((changes, area) => {
   const ownerChange = changes[LEARNING_OWNER_KEY];
   if (area === "local" && ownerChange && ownerChange.oldValue !== ownerChange.newValue) {
     ownerCheck++;
@@ -886,7 +922,7 @@ chrome.storage.onChanged.addListener((changes, area) => {
     publishTranscriptSnapshot();
     const currentSentence = sentences[activeIndex];
     if (currentSentence && captionSession) void translateSentence(currentSentence);
-    comments.sync(watchVideoId(), settings, settings.serviceMode === "tubitle", settings.analysisServiceMode === "tubitle");
+    comments.sync(watchVideoId(), settings, settings.serviceMode === "tubitle", true);
   }
   if (settings?.serviceMode === "tubitle" && accountChange?.oldValue?.account?.userId !== accountChange?.newValue?.account?.userId) {
     const failedIndexes = sentences.flatMap((sentence, index) => translationErrors.has(sentence.id) ? [index] : []);
@@ -936,11 +972,7 @@ chrome.storage.onChanged.addListener((changes, area) => {
       settings.serviceMode !== next.serviceMode ||
       settings.tubitleBaseUrl !== next.tubitleBaseUrl ||
       settings.tubitleApiKey !== next.tubitleApiKey;
-    const commentAnalysisChanged = settings.targetLanguage !== next.targetLanguage ||
-      settings.analysisServiceMode !== next.analysisServiceMode ||
-      settings.llmBaseUrl !== next.llmBaseUrl ||
-      settings.llmApiKey !== next.llmApiKey ||
-      settings.llmModel !== next.llmModel;
+    const commentAnalysisChanged = settings.targetLanguage !== next.targetLanguage;
     settings = next;
     comments.sync(watchVideoId(), next, commentTranslationChanged, commentAnalysisChanged);
     syncCaptionVideo();
@@ -958,6 +990,7 @@ globalThis.speechSynthesis?.getVoices();
 unsubscribeUiLanguage = subscribeUiLanguage(() => {
   overlay.localize();
   playerNotice.localize();
+  playerVoice?.localize();
   autoPauseControl?.localize();
   learningPanel.localize();
   comments.localize();

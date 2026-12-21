@@ -1,3 +1,4 @@
+import { AI_ALLOWANCE_DEFAULTS } from '@/config/ai-allowances';
 /**
  * Settings definitions — tabs, groups, and fields.
  *
@@ -63,6 +64,9 @@ export function getSettingTabs(): SettingTab[] {
 
 export function getSettingGroups(): SettingGroup[] {
   return [
+    { name: 'ai_allowances', title: 'AI Membership & Trial', tab: 'ai' },
+    { name: 'standard_voice', title: 'Standard voice chat (ASR + DeepSeek + TTS)', tab: 'ai' },
+    { name: 'gemini_live', title: 'Gemini Live voice chat', tab: 'ai' },
     { name: 'podcast', title: 'Learning podcasts', tab: 'ai' },
     { name: 'translation', title: 'Subtitle Translation', tab: 'translation' },
     // General
@@ -299,7 +303,85 @@ export function getSettingGroups(): SettingGroup[] {
 }
 
 export function getSettings(): Setting[] {
+  const allowanceTitles: Record<keyof typeof AI_ALLOWANCE_DEFAULTS, string> = {
+    ai_guest_analysis_budget: 'Anonymous analysis daily budget (USD)',
+    ai_free_voice_budget: 'Free voice daily budget (USD)',
+    ai_trial_budget: 'Pro trial daily budget (USD)',
+    ai_trial_daily_claims: 'Pro trial daily claims',
+  };
+  const allowanceTips: Partial<Record<keyof typeof AI_ALLOWANCE_DEFAULTS, string>> = {
+    ai_free_voice_budget:
+      'Daily site-wide USD cap for Free users in Standard voice mode (ASR + LLM + TTS). Stops new free turns once reached; paid Pro members are unaffected.',
+    ai_trial_budget:
+      'Daily site-wide USD cap for Pro trial users across both Standard and Live voice modes. Paid Pro members are unaffected.',
+  };
   return [
+    ...Object.entries(AI_ALLOWANCE_DEFAULTS).map(([key, defaultValue]) => ({
+      name: key,
+      title: allowanceTitles[key as keyof typeof allowanceTitles],
+      tip: allowanceTips[key as keyof typeof allowanceTips],
+      type: 'number' as const,
+      group: 'ai_allowances',
+      tab: 'ai',
+      defaultValue,
+    })),
+    {
+      name: 'voice_asr_api_key',
+      title: 'Deepgram ASR API Key',
+      type: 'password',
+      group: 'standard_voice',
+      tab: 'ai',
+      tip: 'Used for multilingual streaming ASR (Deepgram Nova-2 multi) in Standard voice mode.',
+    },
+    {
+      name: 'voice_llm_base_url',
+      title: 'Standard voice LLM Base URL',
+      type: 'text',
+      group: 'standard_voice',
+      tab: 'ai',
+      tip: 'Defaults to https://api.deepseek.com/v1 or the OpenAI-compatible base URL below.',
+    },
+    {
+      name: 'voice_llm_api_key',
+      title: 'Standard voice LLM API Key',
+      type: 'password',
+      group: 'standard_voice',
+      tab: 'ai',
+      tip: 'Optional. Falls back to DEEPSEEK_API_KEY or the OpenAI-compatible API key below.',
+    },
+    {
+      name: 'voice_llm_model',
+      title: 'Standard voice LLM Model',
+      type: 'text',
+      group: 'standard_voice',
+      tab: 'ai',
+      defaultValue: 'deepseek-chat',
+      tip: 'Recommended: deepseek-chat (non-thinking model for low latency).',
+    },
+    {
+      name: 'voice_tts_api_key',
+      title: 'Azure Speech TTS Key',
+      type: 'password',
+      group: 'standard_voice',
+      tab: 'ai',
+      tip: 'Azure AI Speech key for Neural Multilingual voices (24 kHz PCM streaming).',
+    },
+    {
+      name: 'voice_tts_region',
+      title: 'Azure Speech Region',
+      type: 'text',
+      group: 'standard_voice',
+      tab: 'ai',
+      defaultValue: 'japaneast',
+      tip: 'e.g. japaneast (recommended for JP/KR/TW) or eastus.',
+    },
+    {
+      name: 'gemini_live_api_key',
+      title: 'Gemini Live API Key',
+      type: 'password',
+      group: 'gemini_live',
+      tab: 'ai',
+    },
     {
       name: 'r2_account_id',
       title: 'R2 account ID',
@@ -796,7 +878,31 @@ export function getSettings(): Setting[] {
       type: 'text',
       group: 'waffo',
       tab: 'payment',
-      tip: 'Create a USD 5.00 monthly subscription product in Waffo. Use the ID for the selected environment.',
+      tip: 'Create a USD 6.90 (Early Bird) monthly subscription product in Waffo. Use the ID for the selected environment.',
+    },
+    {
+      name: 'waffo_pro_yearly_product_id',
+      title: 'Pro yearly product ID',
+      type: 'text',
+      group: 'waffo',
+      tab: 'payment',
+      tip: 'Optional. Create a USD 59.00 (Early Bird) yearly subscription product in Waffo to enable annual checkout.',
+    },
+    {
+      name: 'waffo_credits_1000_product_id',
+      title: '1,000 credits top-up product ID',
+      type: 'text',
+      group: 'waffo',
+      tab: 'payment',
+      tip: 'Optional. Create a USD 6.90 one-time product in Waffo for the Pro-only 1,000 credits top-up pack.',
+    },
+    {
+      name: 'waffo_credits_3000_product_id',
+      title: '3,000 credits top-up product ID',
+      type: 'text',
+      group: 'waffo',
+      tab: 'payment',
+      tip: 'Optional. Create a USD 16.90 one-time product in Waffo for the Pro-only 3,000 credits top-up pack.',
     },
 
     {

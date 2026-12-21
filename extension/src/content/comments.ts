@@ -1,3 +1,4 @@
+import { knownUiMessage } from "../shared/i18n";
 import { dictionaryWordAtOffset } from "../shared/dictionary-lookup";
 import { speakDictionaryWord } from "../shared/dictionary-speech";
 import { CommentDictionary } from "./comment-dictionary";
@@ -9,7 +10,7 @@ import { sourceLanguage } from "../shared/languages";
 import { requestSubtitleTranslation } from "../shared/subtitle-translation";
 import { decodeTextEntities } from "../shared/text-entities";
 import type { ExtensionSettings } from "../shared/types";
-import { WAND_ICON } from "./wand-icon";
+import { AI_TRANSLATION_ICON } from "../shared/ai-translation-icon";
 
 const COMMENTS = "ytd-watch-flexy:not([hidden]) ytd-comments";
 const COMMENT = "ytd-comment-view-model, ytd-comment-renderer";
@@ -331,7 +332,7 @@ export class YouTubeComments {
     const output = surface(RESULT_STYLE);
     const button = document.createElement("button");
     button.type = "button";
-    button.innerHTML = WAND_ICON;
+    button.innerHTML = AI_TRANSLATION_ICON;
     const translation = document.createElement("div");
     translation.className = "result";
     const analysis = document.createElement("div");
@@ -362,7 +363,7 @@ export class YouTubeComments {
     translation.lang = row.translated ? this.settings!.targetLanguage : "";
     translation.dir = "auto";
     translation.classList.toggle("error", !!row.translationError);
-    translation.textContent = row.translated ?? (row.translationError ? t(row.translationError) : row.translationRequest ? t("正在翻译…") : "");
+    translation.textContent = row.translated ?? (row.translationError ? t(knownUiMessage(row.translationError, "翻译暂时不可用")) : row.translationRequest ? t("正在翻译…") : "");
     translation.hidden = !this.translating || !translation.textContent;
   }
 
@@ -430,7 +431,7 @@ export class YouTubeComments {
     analysis.hidden = !(value || row.analysisError || row.analysisRequest);
     if (!value) {
       analysis.lang = "";
-      analysis.textContent = row.analysisError ? t(row.analysisError) : row.analysisRequest ? t("正在获取解析…") : "";
+      analysis.textContent = row.analysisError ? t(knownUiMessage(row.analysisError, "AI 解析暂不可用，本次未扣除积分")) : row.analysisRequest ? t("正在获取解析…") : "";
       return;
     }
     analysis.lang = this.settings!.targetLanguage;
@@ -465,7 +466,7 @@ export class YouTubeComments {
       const failure = document.createElement("p");
       failure.className = "analysis-error error";
       failure.setAttribute("role", "status");
-      failure.textContent = t(row.analysisError);
+      failure.textContent = t(knownUiMessage(row.analysisError, "AI 解析暂不可用，本次未扣除积分"));
       sections.append(failure);
     }
     analysis.replaceChildren(sections);

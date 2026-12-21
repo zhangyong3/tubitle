@@ -13,6 +13,7 @@ export interface SubtitleUsage {
 // Internal metadata lives in the existing task input JSON, never in the public
 // request schema or cache identity. Old jobs/results remain readable.
 export type SubtitleWorkInput = AiSubtitleInput & {
+  trialUserId?: string | null;
   translationContext?: string;
   batchTuning?: SubtitleBatchTuning;
   tokenUsage?: {

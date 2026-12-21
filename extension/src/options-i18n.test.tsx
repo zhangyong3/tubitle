@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { DEFAULT_SETTINGS } from "./shared/settings";
 import { catalogs } from "./shared/locales/catalogs";
 import { UI_LANGUAGES, setUiLanguage } from "./shared/i18n";
+import { LANGUAGES } from "./shared/languages";
 
 const preview = vi.hoisted(() => ({ stateIndex: 0 }));
 vi.mock("react", async (importOriginal) => {
@@ -74,7 +75,12 @@ it("combines subtitle services with Chrome selected and removes redundant contro
   const providers = html.match(/<select id="provider"[\s\S]*?<\/select>/)?.[0];
   expect(providers).toContain('value="edge-free" selected=""');
   expect(providers).not.toContain('value="hy-mt-local"');
-  expect(html).toContain('id="analysis-service-mode"');
+  expect(html).not.toContain('id="analysis-service-mode"');
+  expect(html).toContain('<label for="voice-reply-language">Reply language</label>');
+  const replyOptions = html.match(/<select id="voice-reply-language"[\s\S]*?<\/select>/)?.[0] ?? "";
+  expect(replyOptions).toContain('<option value="auto" selected="">Auto</option>');
+  expect([...replyOptions.matchAll(/<option value="([^"]+)"/g)].map(([, code]) => code))
+    .toEqual(["auto", ...LANGUAGES.map(([code]) => code)]);
 });
 
 it("shows online, offline, and custom dictionaries on the same settings page", () => {
@@ -91,11 +97,12 @@ it("shows online, offline, and custom dictionaries on the same settings page", (
   expect(html).toContain('id="dictionary-languages-bing">Mainly supports English and Chinese');
 });
 
-it("groups the three language fields and shows onboarding only from the first-install entry", () => {
+it("groups the language and proficiency fields and shows onboarding only from the first-install entry", () => {
   const html = render("zh-CN", "general", true);
   const fields = html.match(/<section[^>]+aria-labelledby="language"[\s\S]+?<\/section>/)?.[0];
-  expect(fields?.match(/<select /g)).toHaveLength(3);
+  expect(fields?.match(/<select /g)).toHaveLength(4);
   expect(fields).toContain('id="learning-language"');
+  expect(fields).toContain('id="proficiency-level"');
   expect(fields).toContain('id="language-setup-hint"');
   expect(fields).not.toContain('id="history-limit"');
   expect(html).not.toContain("不需要翻译的语言");

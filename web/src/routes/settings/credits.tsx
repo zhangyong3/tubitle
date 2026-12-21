@@ -34,7 +34,7 @@ const TABS = ['all', 'grant', 'consume'] as const;
 type Tab = (typeof TABS)[number];
 
 const PAGE_SIZE = 20;
-const translatedScenes = new Set(['membership_month', 'analysis', 'pdf', 'podcast', 'subtitle']);
+const translatedScenes = new Set(['membership_month', 'analysis', 'pdf', 'podcast', 'subtitle', 'voice']);
 
 function creditScene(scene: string | null | undefined) {
   return scene && translatedScenes.has(scene) ? tDynamic(`settings.credits.scene_${scene}`) : scene || '—';
@@ -88,18 +88,39 @@ function CreditsPage() {
     },
     {
       header: m['settings.credits.description_col'](),
-      cell: (r) => (
-        <div className="max-w-sm min-w-48 whitespace-normal">
-          {r.transactionScene && translatedScenes.has(r.transactionScene)
-            ? creditScene(r.transactionScene) : r.description || '—'}
-          <CreditVideoLinks videos={r.videos} />
-          {r.status === 'deleted' && r.transactionType === 'consume' && (
-            <Badge variant="outline" className="ml-2">
-              {m['settings.credits.revoked']()}
-            </Badge>
-          )}
-        </div>
-      ),
+      cell: (r) => {
+        const voiceMode =
+          r.transactionScene === 'voice'
+            ? r.description?.includes('(Standard)')
+              ? m['settings.credits.voice_mode_standard']()
+              : r.description?.includes('(Live)')
+                ? m['settings.credits.voice_mode_live']()
+                : undefined
+            : undefined;
+        const duration =
+          r.transactionScene === 'voice'
+            ? r.description?.match(/ · (\d+:[0-5]\d)$/)?.[1]
+            : undefined;
+        return (
+          <div className="max-w-sm min-w-48 whitespace-normal">
+            {r.transactionScene && translatedScenes.has(r.transactionScene)
+              ? creditScene(r.transactionScene)
+              : r.description || '—'}
+            {voiceMode && (
+              <Badge variant="outline" className="ml-1.5 px-1.5 py-0 text-xs">
+                {voiceMode}
+              </Badge>
+            )}
+            {duration && <span className="tabular-nums"> · {duration}</span>}
+            <CreditVideoLinks videos={r.videos} />
+            {r.status === 'deleted' && r.transactionType === 'consume' && (
+              <Badge variant="outline" className="ml-2">
+                {m['settings.credits.revoked']()}
+              </Badge>
+            )}
+          </div>
+        );
+      },
     },
     {
       header: m['settings.credits.type'](),
@@ -153,14 +174,21 @@ function CreditsPage() {
       header: m['settings.credits.date'](),
       cell: (r) => (
         <span className="text-muted-foreground text-sm">
-          {new Date(r.createdAt).toLocaleDateString(getLocale())}
+          {new Date(r.createdAt).toLocaleString(getLocale(), {
+            year: 'numeric',
+            month: 'numeric',
+            day: 'numeric',
+            hour: '2-digit',
+            minute: '2-digit',
+            second: '2-digit',
+          })}
         </span>
       ),
     },
   ];
 
   return (
-    <div className="space-y-6 p-6">
+    <div className="space-y-6 p-4 sm:p-6">
       <div>
         <h1 className="text-2xl font-bold">{m['settings.credits.title']()}</h1>
         <p className="text-muted-foreground">

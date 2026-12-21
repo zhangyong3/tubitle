@@ -1,3 +1,4 @@
+import { PanelError } from "./panel-errors";
 import { presentDictionaryResult } from "./shared/dictionary-translation";
 import { persistDictionarySnapshot, type DictionarySnapshot } from "./shared/dictionary-snapshots";
 import { useEffect, useState } from 'react';
@@ -111,18 +112,17 @@ export function OnlineDictionaries({word,language,targetLanguage,providers,custo
     return <section key={provider} className="dictionary-source" aria-label={t(name)}>
       <div className="dictionary-source-heading"><h2>{t(name)}</h2>{queryLanguage && <a className="dictionary-external" href={result?.sourceUrl || dictionaryUrl(provider,word,state?.language || queryLanguage)} target="_blank" rel="noopener noreferrer" title={t('在词典网站查看')} aria-label={t('在词典网站查看')}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3h7v7m0-7L10 14M10 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-5"/></svg></a>}</div>
       {!queryLanguage ? <p className="status empty">{t('此词典不支持所选词条语言。')}</p>
-      : state?.needsPermission ? <div className="status">
-        {t('未获得词典域名访问权限')}{' '}
-        <button type="button" onClick={() => void chrome.permissions.request({ origins: dictionaryPermissionOrigins(provider) })
+      : state?.needsPermission ? <PanelError message={t('未获得词典域名访问权限')}>
+        <button type="button" className="learning-login-link" onClick={() => void chrome.permissions.request({ origins: dictionaryPermissionOrigins(provider) })
           .then(granted => { if (granted) setRetry(value => value + 1); })
           .catch(() => undefined)}>{t('允许访问 API 域名')}</button>{' '}
-        <a className="dictionary-link" href="options.html#dictionary" target="_blank" rel="noopener noreferrer">{t('设置')}</a>
-      </div>
-      : state?.error ? <div className="status error" role="alert">{t(state.error)} <button type="button" onClick={()=>setRetry(value=>value+1)}>{t('重试')}</button></div>
+        <a className="learning-login-link" href="options.html#dictionary" target="_blank" rel="noopener noreferrer">{t('设置')}</a>
+      </PanelError>
+      : state?.error ? <PanelError message={t(state.error)}><button type="button" className="learning-login-link" onClick={() => setRetry(value => value + 1)}>{t('重试')}</button></PanelError>
       : !result ? <p className="status" role="status">{t('正在查询词典…')}</p>
       : !result.senses.length ? <p className="status empty">{t('此词典中没有找到词条，可尝试原形或切换语言。')}</p>
       : <>
-        {state?.translationError && <div className="status" role="status">{t('释义翻译失败，显示原文。')} {t(state.translationError)} <button type="button" onClick={() => setRetry(value => value + 1)}>{t('重试')}</button></div>}
+        {state?.translationError && <PanelError message={`${t('释义翻译失败，显示原文。')} ${t(state.translationError)}`}><button type="button" className="learning-login-link" onClick={() => setRetry(value => value + 1)}>{t('重试')}</button></PanelError>}
         {result.lemma!==word && <p className="brand">{t('按原形查到：')}<strong>{result.lemma}</strong></p>}
         {provider === 'free-dictionary' && result.sourceUrl && result.sourceLanguageName && queryLanguage
           ? <DictionaryPronunciation
@@ -182,7 +182,7 @@ export function OnlineDictionaries({word,language,targetLanguage,providers,custo
         ))}
       </div>
       {customLinks.some(({ href }) => href === failedPopupHref) &&
-        <p className="status error" role="alert">{t("词典暂不可用，请稍后重试")}</p>}
+        <PanelError message={t("词典暂不可用，请稍后重试")} />}
     </section>}
   </>;
 }

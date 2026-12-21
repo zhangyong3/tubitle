@@ -141,3 +141,124 @@ it('never applies a result bound to a different target language', async () => {
   expect(session.state.enabled).toBe(false);
   expect(session.translations).toEqual([]);
 });
+
+it('applies exponential backoff with jitter and stops after max consecutive failures', async () => {
+  vi.useFakeTimers();
+  vi.spyOn(Math, 'random').mockReturnValue(1);
+  const notice = vi.fn();
+  const request = vi.fn<(r: unknown) => Promise<AiSubtitleReply>>()
+    .mockRejectedValue(new Error('503 Service Unavailable'));
+  const session = new AiSubtitleSession(vi.fn(), notice, request);
+
+  // Non-recovering restore/lookup stops silently to idle after 6 consecutive failures.
+  await session.restore(input);
+  expect(request).toHaveBeenCalledTimes(1);
+  for (const delay of [5000, 10000, 20000, 40000, 80000]) {
+    await vi.advanceTimersByTimeAsync(delay - 1);
+    const before = request.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(1);
+    expect(request.mock.calls.length).toBe(before + 1);
+  }
+  expect(request).toHaveBeenCalledTimes(6);
+  expect(session.state.status).toBe('idle');
+  expect(notice).not.toHaveBeenCalled();
+  // No further retries after hitting max failures.
+  await vi.advanceTimersByTimeAsync(600_000);
+  expect(request).toHaveBeenCalledTimes(6);
+
+  // Recovering toggle/submit rejects with the error message after 6 consecutive failures.
+  request.mockClear();
+  await session.toggle(input);
+  expect(session.state.status).toBe('recovering');
+  for (const delay of [5000, 10000, 20000, 40000, 80000]) {
+    await vi.advanceTimersByTimeAsync(delay);
+  }
+  expect(request).toHaveBeenCalledTimes(6);
+  expect(session.state.status).toBe('failed');
+  expect(notice).toHaveBeenLastCalledWith('503 Service Unavailable', true);
+  await vi.advanceTimersByTimeAsync(600_000);
+  expect(request).toHaveBeenCalledTimes(6);
+  vi.restoreAllMocks();
+});
+
+it('grows status polling intervals gently, resets failures on success, and enforces the 2h 15m deadline', async () => {
+  vi.useFakeTimers();
+  vi.spyOn(Math, 'random').mockReturnValue(1);
+  const notice = vi.fn();
+  const request = vi.fn<(r: unknown) => Promise<AiSubtitleReply>>()
+    .mockResolvedValue({ ...done, status: 'running', progress: 0, translations: undefined });
+  const session = new AiSubtitleSession(vi.fn(), notice, request);
+
+  await session.toggle(input);
+  expect(request).toHaveBeenCalledTimes(1);
+
+  // Gentle growth: 5s -> 10s -> 15s -> 30s -> 30s
+  for (const interval of [5000, 10000, 15000, 30000, 30000]) {
+    const before = request.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(interval - 1);
+    expect(request.mock.calls.length).toBe(before);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(request.mock.calls.length).toBe(before + 1);
+  }
+
+  // Transient poll errors reset on a subsequent successful poll.
+  request.mockRejectedValueOnce(new Error('Network blip'))
+    .mockRejectedValueOnce(new Error('Network blip'))
+    .mockResolvedValue({ ...done, status: 'running', progress: 0, translations: undefined });
+  await vi.advanceTimersByTimeAsync(30000); // triggers 1st error
+  await vi.advanceTimersByTimeAsync(5000);  // triggers 2nd error
+  await vi.advanceTimersByTimeAsync(10000); // succeeds and resets failure count
+  expect(session.state.status).toBe('running');
+
+  // Advancing past the 2h 15m poll deadline stops polling cleanly.
+  await vi.advanceTimersByTimeAsync(2 * 60 * 60_000 + 20 * 60_000);
+  expect(session.state.status).toBe('failed');
+  expect(notice).toHaveBeenLastCalledWith('AI 字幕翻译超时，请稍后重试', true);
+  const callsAtDeadline = request.mock.calls.length;
+  await vi.advanceTimersByTimeAsync(120_000);
+  expect(request.mock.calls.length).toBe(callsAtDeadline);
+  vi.restoreAllMocks();
+});
+
+it('pauses timers while document is hidden and resumes on visibilitychange without leaking listeners', async () => {
+  vi.useFakeTimers();
+  let hidden = true;
+  const listeners = new Set<() => void>();
+  vi.stubGlobal('document', {
+    get hidden() { return hidden; },
+    addEventListener: vi.fn((type: string, fn: () => void) => { if (type === 'visibilitychange') listeners.add(fn); }),
+    removeEventListener: vi.fn((type: string, fn: () => void) => { if (type === 'visibilitychange') listeners.delete(fn); }),
+  });
+  try {
+    const request = vi.fn<(r: unknown) => Promise<AiSubtitleReply>>()
+      .mockResolvedValueOnce({ ...done, status: 'queued', progress: 0, translations: undefined })
+      .mockResolvedValueOnce({ ...done, translations: ['你好'] });
+    const session = new AiSubtitleSession(vi.fn(), vi.fn(), request);
+
+    await session.toggle(input);
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(listeners.size).toBe(1);
+
+    // No polling while hidden, even after 60s.
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(request).toHaveBeenCalledTimes(1);
+
+    // Becoming visible resumes immediately because dueAt has passed.
+    hidden = false;
+    for (const fn of [...listeners]) fn();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(session.state.status).toBe('completed');
+    expect(listeners.size).toBe(0);
+
+    // reset()/destroy() also cleans up any registered visibility listener.
+    hidden = true;
+    const session2 = new AiSubtitleSession(vi.fn(), vi.fn(), vi.fn(async (): Promise<AiSubtitleReply> => ({ ...done, status: 'queued', progress: 0, translations: undefined })));
+    await session2.toggle(input);
+    expect(listeners.size).toBe(1);
+    session2.destroy();
+    expect(listeners.size).toBe(0);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

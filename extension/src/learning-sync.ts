@@ -1,7 +1,18 @@
-import { addDailyLearning, readDailyLearning, type LearningActivity } from "./shared/learning-activity";
+import { knownUiMessage } from './shared/i18n';
+import { ANALYSIS_DAILY_LIMITS } from '../../web/src/config/learning-plans';
+import type { LearningActivity } from "./shared/learning-activity";
+import { isVoiceLearningRecord } from "../../web/src/lib/voice-learning";
 import { LEARNING_OWNER_KEY, SYNC_STATE_KEY, TRANSCRIPT_PDF_SIGN_IN_REQUIRED, TUBITLE_SITE_URL, syncRecordWithoutOfflineDictionary, type LearningOwner, type SyncRecord, type SyncStatus } from './shared/learning-sync';
-interface Account { userId: string; name: string; image?: string | null; plan?: 'free' | 'pro' }
+interface Account {
+  userId: string;
+  name: string;
+  image?: string | null;
+  plan?: 'free' | 'pro';
+  creditsBalance?: number;
+  todayVoiceSeconds?: number;
+}
 export const ACTIVITY_SYNC_INTERVAL_MS = 10 * 60 * 1000;
+export const ACCOUNT_CACHE_TTL_MS = 5 * 60_000;
 interface ActivityTotals { sentences: number; durationMs: number; syncedSentences?: number; syncedDurationMs?: number }
 interface AccountData {
   activityClientId?: string;
@@ -21,6 +32,7 @@ let flushing: Promise<void> | undefined;
 let activityFlushing: Promise<void> | undefined;
 let finalActivityFlush = false;
 let refreshing: Promise<Account | undefined> | undefined;
+let accountCache: { account: Account; checkedAt: number } | undefined;
 let targetLanguageWrite = Promise.resolve();
 let targetLanguageUpload: Promise<void> | undefined;
 async function read(): Promise<State> {
@@ -40,12 +52,22 @@ function mutate(fn: (state: State) => void | Promise<void>, verified = false): P
   writes = next.catch(() => undefined);
   return next;
 }
-async function request(path: string, data?: unknown, userId?: string, signal?: AbortSignal) {
+function isPermanentClientError(status: number): boolean {
+  return status >= 400 && status < 500 && status !== 401 && status !== 408 && status !== 429;
+}
+function parseRetryAfterMs(response: Response): number {
+  const header = response.headers.get('retry-after')?.trim();
+  if (!header) return 0;
+  const delay = /^\d+(?:\.\d+)?$/.test(header) ? Number(header) * 1000 : Date.parse(header) - Date.now();
+  return Number.isFinite(delay) ? Math.max(0, delay) : 0;
+}
+async function request(path: string, data?: unknown, userId?: string, signal?: AbortSignal, guestToken?: string) {
   const init: RequestInit = {
     method: data ? 'POST' : 'GET', credentials: 'include', redirect: 'error', cache: 'no-store',
     signal: AbortSignal.any([AbortSignal.timeout(path === 'analysis' ? 65000 : 15000), ...(signal ? [signal] : [])]),
     headers: {
       'X-Tubitle-Extension': '1',
+      ...(guestToken ? { 'X-Tubitle-Analysis-Guest': guestToken } : {}),
       ...(userId ? { 'X-Tubitle-Account': userId } : {}),
       ...(data ? { 'Content-Type': 'application/json' } : {}),
       ...(path === 'analysis' && data ? { Accept: 'text/event-stream, application/json' } : {}),
@@ -53,15 +75,11 @@ async function request(path: string, data?: unknown, userId?: string, signal?: A
     ...(data ? { body: JSON.stringify(data) } : {}),
   };
   const url = `${TUBITLE_SITE_URL}/api/${path === "credits" ? path : `extension/${path}`}`;
-  let response = await fetch(url, init);
-  if (!data && response.status === 429) {
-    await new Promise(resolve => setTimeout(resolve, 250));
-    response = await fetch(url, init);
-  }
-  return response;
+  return fetch(url, init);
 }
 function switchAccount(state: State, account?: Account) {
   if (state.account?.userId !== account?.userId) {
+    accountCache = undefined;
     const { queue, activity, activityClientId, pendingTargetLanguage, lastSyncedAt, error } = state;
     const inactive = state.inactive ??= {};
     if (state.account) inactive[`account:${state.account.userId}`] = { queue, activity, activityClientId, pendingTargetLanguage, lastSyncedAt, error };
@@ -80,24 +98,54 @@ function switchAccount(state: State, account?: Account) {
   state.account = account;
   state.accountCheckedAt = Date.now();
 }
-export function refreshAccount(): Promise<Account | undefined> {
+export function refreshAccount(force = false): Promise<Account | undefined> {
+  if (force) accountCache = undefined;
+  else if (accountCache && Date.now() - accountCache.checkedAt < ACCOUNT_CACHE_TTL_MS) {
+    return Promise.resolve(accountCache.account);
+  }
   if (refreshing) return refreshing;
   refreshing = (async () => {
+    if (!force) {
+      await writes;
+      const local = await read();
+      if (local.account && typeof local.accountCheckedAt === 'number' && Date.now() - local.accountCheckedAt < ACCOUNT_CACHE_TTL_MS) {
+        accountCache = { account: local.account, checkedAt: local.accountCheckedAt };
+        return local.account;
+      }
+    }
     const response = await request('learning');
     if (response.status === 401) {
+      accountCache = undefined;
       await mutate(state => switchAccount(state), true);
       return undefined;
     }
-    const payload = await response.json() as { code: number; data?: Account };
-    if (!response.ok || payload.code !== 0 || !payload.data?.userId) throw new Error('暂时无法确认登录状态');
+    const payload = await response.json().catch(() => ({})) as { code?: number; data?: Account };
+    if (!response.ok || payload.code !== 0 || !payload.data?.userId) {
+      throw Object.assign(new Error('暂时无法确认登录状态'), {
+        status: response.status,
+        retryAfterMs: parseRetryAfterMs(response),
+      });
+    }
     const account = payload.data;
     await mutate(state => {
       switchAccount(state, account);
       if (!state.queue.length) state.error = undefined;
     }, true);
+    accountCache = { account, checkedAt: Date.now() };
     return account;
   })().finally(() => { refreshing = undefined; });
   return refreshing;
+}
+
+export async function syncProficiencyLevel(proficiencyLevel: import("./shared/types").ProficiencyLevel): Promise<void> {
+  const cachedOwner = (await read()).account;
+  const owner = await refreshAccount().catch(() => cachedOwner);
+  if (!owner) return;
+  try {
+    await request('preferences', { proficiencyLevel }, owner.userId);
+  } catch {
+    // Non-fatal: will retry on next preference update.
+  }
 }
 
 export async function queueTargetLanguage(targetLanguage: string): Promise<void> {
@@ -125,7 +173,14 @@ export function flushTargetLanguage(): Promise<void> {
       try {
         const response = await request('preferences', { targetLanguage: pendingTargetLanguage }, account.userId);
         if (response.status === 401) {
-          await refreshAccount();
+          await refreshAccount(true);
+          return;
+        }
+        if (isPermanentClientError(response.status)) {
+          await mutate(state => {
+            if (state.account?.userId === account.userId && state.pendingTargetLanguage === pendingTargetLanguage)
+              state.pendingTargetLanguage = undefined;
+          });
           return;
         }
         if (!response.ok || (await response.json()).code !== 0) return;
@@ -140,14 +195,15 @@ export function flushTargetLanguage(): Promise<void> {
   })().finally(() => { targetLanguageUpload = undefined; });
   return targetLanguageUpload;
 }
-export async function syncStatus(cached = false): Promise<SyncStatus> {
+export async function syncStatus(cached = false, fresh = false): Promise<SyncStatus> {
   let verified = false;
   let connectionError: string | undefined;
   try {
     await writes;
     const local = await read();
     const pendingActivity = Object.values(local.activity || {}).some(value => value.sentences !== (value.syncedSentences || 0) || value.durationMs !== (value.syncedDurationMs || 0));
-    if (!cached || local.accountCheckedAt === undefined || (!pendingActivity && Date.now() - local.accountCheckedAt >= ACTIVITY_SYNC_INTERVAL_MS)) await refreshAccount();
+    if (fresh) await refreshAccount(true);
+    else if (!cached || local.accountCheckedAt === undefined || (!pendingActivity && Date.now() - local.accountCheckedAt >= ACTIVITY_SYNC_INTERVAL_MS)) await refreshAccount();
     verified = true;
   } catch {
     connectionError = '暂时无法连接 Tubitle，请稍后重试';
@@ -159,7 +215,8 @@ export async function syncStatus(cached = false): Promise<SyncStatus> {
   const owner = state.account?.userId ?? null;
   return {
     owner,
-    today: owner ? await readDailyLearning(owner) : undefined,
+    creditsBalance: state.account?.creditsBalance,
+    todayVoiceSeconds: state.account?.todayVoiceSeconds,
     connected: !!owner,
     name: state.account?.name,
     image: state.account?.image,
@@ -171,6 +228,20 @@ export async function syncStatus(cached = false): Promise<SyncStatus> {
 export async function enqueueLearning(record: SyncRecord, owner: string) {
   if (!owner) return;
   record = syncRecordWithoutOfflineDictionary(record);
+  if (isVoiceLearningRecord(record.clientRecordId)) {
+    // The owner comes from the authenticated voice ticket. Retain the entry if
+    // the browser goes offline or signs into another account before hangup.
+    await mutate(state => {
+      const key = `account:${owner}`;
+      const account = state.account?.userId === owner ? state : (state.inactive ??= {})[key] ??= { queue: [] };
+      const index = account.queue.findIndex(item => item.clientRecordId === record.clientRecordId);
+      if (index >= 0) account.queue[index] = record;
+      else if (account.queue.length < 1000) account.queue.push(record);
+      else throw new Error('待上传记录已达上限');
+    });
+    void flushLearning().catch(() => undefined);
+    return;
+  }
   let account: Account | undefined;
   try { account = await refreshAccount(); } catch { return; }
   if (!account || account.userId !== owner) return;
@@ -201,9 +272,17 @@ async function drain() {
       // Server compares this queue owner against the live cookie session atomically
       // with authentication. A newly signed-in account cannot receive old records.
       const response = await request('learning', syncRecordWithoutOfflineDictionary(record), account.userId);
-      if (response.status === 401) { await refreshAccount(); return; }
-      const payload = await response.json() as { code?: number; message?: string };
-      if (!response.ok || payload.code !== 0) throw new Error(payload.message || '上传暂未成功，稍后自动重试');
+      if (response.status === 401) { await refreshAccount(true); return; }
+      const payload = await response.json().catch(() => ({})) as { code?: number; message?: string };
+      if (isPermanentClientError(response.status)) {
+        await mutate(current => {
+          if (current.account?.userId !== account.userId) return;
+          current.queue = current.queue.filter(item => item.clientRecordId !== record.clientRecordId || JSON.stringify(item) !== JSON.stringify(record));
+          current.error = knownUiMessage(payload.message, '部分记录无法同步，已跳过');
+        });
+        continue;
+      }
+      if (!response.ok || payload.code !== 0) throw new Error(knownUiMessage(payload.message, '上传暂未成功，稍后自动重试'));
       await mutate(current => {
         if (current.account?.userId !== account.userId) return;
         current.queue = current.queue.filter(item => item.clientRecordId !== record.clientRecordId || JSON.stringify(item) !== JSON.stringify(record));
@@ -216,6 +295,25 @@ async function drain() {
     await new Promise(resolve => setTimeout(resolve, 250));
   }
 }
+export async function requestVoiceTicket(sessionId?: string): Promise<import("../../web/src/lib/voice-protocol").VoiceTicket & { owner: string }> {
+  const account = await refreshAccount();
+  if (!account) throw new Error("请先登录 Tubitle 后使用语聊");
+  const response = await request("voice", { sessionId }, account.userId);
+  const payload = await response.json().catch(() => undefined) as
+    | { code: number; data?: import("../../web/src/lib/voice-protocol").VoiceTicket & { reason?: string } }
+    | undefined;
+  if (response.status === 401) {
+    accountCache = undefined;
+    throw new Error("请先登录 Tubitle 后使用语聊");
+  }
+  if (payload?.data?.reason === "VOICE_TRIAL_OFFER") throw new Error("今天的免费语聊已用完，可以领取 7 天 Pro 和 300 积分");
+  if (payload?.data?.reason === "VOICE_DAILY_LIMIT") throw new Error("今天的免费语聊已用完，请明天再试");
+  if (payload?.data?.reason === "PRO_REQUIRED") throw new Error("AI 语聊仅限 Pro 会员");
+  if (payload?.data?.reason === "INSUFFICIENT_CREDITS") throw new Error("积分不足，语聊已停止");
+  if (!response.ok || payload?.code !== 0 || !payload.data?.ticket) throw new Error("语聊暂不可用，请稍后重试");
+  return { ticket: payload.data.ticket, owner: account.userId };
+}
+
 export async function requireTranscriptPdfAccess(): Promise<string> {
   const account = await refreshAccount();
   if (!account) throw new Error(TRANSCRIPT_PDF_SIGN_IN_REQUIRED);
@@ -224,19 +322,20 @@ export async function requireTranscriptPdfAccess(): Promise<string> {
 export async function chargeTranscriptPdf(userId: string, requestId: string, video?: import("../../web/src/lib/credit-video").CreditVideo): Promise<void> {
   const data = { requestId, ...(video ? { videos: [video] } : {}) };
   const response = await request('credits', data, userId).catch(() => request('credits', data, userId));
-  if (response.status === 401) throw new Error(TRANSCRIPT_PDF_SIGN_IN_REQUIRED);
+  if (response.status === 401) {
+    accountCache = undefined;
+    throw new Error(TRANSCRIPT_PDF_SIGN_IN_REQUIRED);
+  }
   const payload = await response.json() as { code?: number; data?: { reason?: string } };
   if (payload.data?.reason === 'INSUFFICIENT_CREDITS') throw new Error('积分不足，无法下载 PDF');
   if (!response.ok || payload.code !== 0) throw new Error('暂时无法确认 PDF 下载扣分，请重试');
 }
 export class AnalysisAccessError extends Error {
-  constructor(message: string, public reason?: string, public actionUrl?: string) { super(message); }
+  constructor(message: string, public reason?: string) { super(message); }
 }
 export interface AccountTranslationSelection { userId: string; provider: string; model: string; revision: string }
 function translationFailure(response: Response, message: string): Error {
-  const header = response.headers.get('retry-after')?.trim();
-  const delay = header ? (/^\d+(?:\.\d+)?$/.test(header) ? Number(header) * 1000 : Date.parse(header) - Date.now()) : 0;
-  return Object.assign(new Error(message), { status: response.status, retryAfterMs: Number.isFinite(delay) ? Math.max(0, delay) : 0 });
+  return Object.assign(new Error(message), { status: response.status, retryAfterMs: parseRetryAfterMs(response) });
 }
 let translationDiscovery: Promise<AccountTranslationSelection> | undefined;
 let translationDiscoveryOwner = '';
@@ -248,10 +347,10 @@ export async function getAccountTranslationSelection(): Promise<AccountTranslati
   translationDiscoveryOwner = owner;
   const discovery = (async () => {
     const response = await request('translation');
-    const payload = await response.json() as { code?: number; message?: string; data?: AccountTranslationSelection };
-    if (response.status === 401) await refreshAccount().catch(() => undefined);
+    const payload = await response.json().catch(() => ({})) as { code?: number; message?: string; data?: AccountTranslationSelection };
+    if (response.status === 401) await refreshAccount(true).catch(() => undefined);
     if (!response.ok || payload.code !== 0 || typeof payload.data?.userId !== 'string' || !/^[a-f0-9]{64}$/.test(payload.data.revision)) {
-      throw translationFailure(response, payload.message || '字幕翻译暂不可用，请先登录 Tubitle 并确认服务已启用');
+      throw translationFailure(response, knownUiMessage(payload.message, '翻译暂时不可用'));
     }
     return payload.data;
   })();
@@ -261,29 +360,55 @@ export async function getAccountTranslationSelection(): Promise<AccountTranslati
 }
 export async function requestAccountTranslation(text: string, source: string, target: string, selection: AccountTranslationSelection, signal?: AbortSignal): Promise<string> {
   const response = await request('translation', { text, ...(source ? { source } : {}), target, expectedRevision: selection.revision }, selection.userId, signal);
-  const payload = await response.json() as { code?: number; message?: string; data?: { translation?: string; revision?: string } };
+  const payload = await response.json().catch(() => ({})) as { code?: number; message?: string; data?: { translation?: string; revision?: string } };
   // Anonymous quota exhaustion is not evidence that a cookie session ended.
   // It may arrive after the user has already signed in in another tab.
-  if (response.status === 401 && selection.userId) await refreshAccount().catch(() => undefined);
+  if (response.status === 401 && selection.userId) await refreshAccount(true).catch(() => undefined);
   if (!response.ok || payload.code !== 0) throw translationFailure(response, payload.message || '字幕翻译暂不可用，请稍后重试');
   if (payload.data?.revision !== selection.revision || typeof payload.data.translation !== 'string' || !payload.data.translation.trim()) throw new Error('翻译配置已切换或译文无效，请重新请求');
   if (selection.userId && (await refreshAccount())?.userId !== selection.userId) throw new Error('账户已切换，请重新请求翻译');
   signal?.throwIfAborted();
   return payload.data.translation;
 }
-export async function requestAccountAnalysis(sentence: string, requestId: string, signal: AbortSignal, targetLanguage?: string, video?: import("../../web/src/lib/credit-video").CreditVideo, owner?: LearningOwner): Promise<Response> {
+const analysisGuestKey = 'tubitleAnalysisGuest';
+let pendingGuestToken: Promise<string> | undefined;
+async function analysisGuestToken(): Promise<string> {
+  const saved = (await chrome.storage.local.get(analysisGuestKey))[analysisGuestKey];
+  if (typeof saved === 'string') return saved;
+  pendingGuestToken ??= (async () => {
+    const response = await request('analysis');
+    const payload = await response.json() as { data?: { guestToken?: string } };
+    if (!response.ok || !payload.data?.guestToken)
+      throw new AnalysisAccessError('匿名分析暂不可用，请稍后重试', 'GUEST_UNAVAILABLE');
+    await chrome.storage.local.set({ [analysisGuestKey]: payload.data.guestToken });
+    return payload.data.guestToken;
+  })().finally(() => { pendingGuestToken = undefined; });
+  return pendingGuestToken;
+}
+export async function requestAccountAnalysis(sentence: string, requestId: string, signal: AbortSignal, targetLanguage?: string, video?: import("../../web/src/lib/credit-video").CreditVideo, owner?: LearningOwner, proficiencyLevel?: import("./shared/types").ProficiencyLevel): Promise<Response> {
   signal.throwIfAborted();
   // The analysis endpoint checks the current cookie against this owner before
   // invoking the provider. A known owner doesn't need a separate network lookup.
   const account = (await read()).account ?? await refreshAccount();
   if (owner !== undefined && owner !== (account?.userId ?? null)) throw new Error('账户已切换，请重新发起解析');
   signal.throwIfAborted();
-  if (!account) throw new AnalysisAccessError('请先登录 Tubitle 后使用 AI 解析', 'LOGIN_REQUIRED', `${TUBITLE_SITE_URL}/zh/sign-in`);
-  const response = await request('analysis', { sentence, requestId, targetLanguage, ...(video || {}) }, account.userId, signal);
+  const accountId = account?.userId;
+  const token = accountId
+    ? (await chrome.storage.local.get(analysisGuestKey))[analysisGuestKey] as string | undefined
+    : await analysisGuestToken();
+  const analysisBody = { sentence, requestId, targetLanguage, ...(proficiencyLevel ? { proficiencyLevel } : {}), ...(video || {}) };
+  let response = await request('analysis', analysisBody, accountId, signal, token);
+  if (!accountId && response.status === 401) {
+    const failure = await response.clone().json().catch(() => undefined);
+    if (failure?.data?.reason === 'GUEST_TOKEN_REQUIRED') {
+      await chrome.storage.local.remove(analysisGuestKey);
+      response = await request('analysis', analysisBody, undefined, signal, await analysisGuestToken());
+    }
+  }
   if (response.ok && response.headers.get('content-type')?.includes('text/event-stream') && response.body) {
     try {
       signal.throwIfAborted();
-      if ((await read()).account?.userId !== account.userId) throw new Error('账户已切换，请重新发起解析');
+      if ((await read()).account?.userId !== accountId) throw new Error('账户已切换，请重新发起解析');
       signal.throwIfAborted();
     } catch (error) { await response.body.cancel(); throw error; }
     const reader = response.body.getReader();
@@ -292,22 +417,38 @@ export async function requestAccountAnalysis(sentence: string, requestId: string
         const chunk = await reader.read();
         if (chunk.done) {
           // Gate completion/history on the account still owning this request.
-          if ((await refreshAccount())?.userId !== account.userId) throw new Error('账户已切换，请重新发起解析');
+          if ((await refreshAccount(true))?.userId !== accountId) throw new Error('账户已切换，请重新发起解析');
           controller.close();
         } else controller.enqueue(chunk.value);
       },
       cancel(reason) { return reader.cancel(reason); },
     }), { headers: response.headers });
   }
-  const payload = await response.json() as { code?: number; message?: string; data?: { reason?: string; choices?: unknown } };
-  if (!response.ok || payload.code !== 0) {
-    if (response.status === 401) await refreshAccount().catch(() => undefined);
-    const reason = payload.data?.reason;
-    throw new AnalysisAccessError(payload.message || 'AI 解析暂不可用，本次未扣除积分', reason,
-      reason === 'INSUFFICIENT_CREDITS' ? `${TUBITLE_SITE_URL}/settings/membership` : reason === 'QUOTA_EXHAUSTED' ? `${TUBITLE_SITE_URL}/zh/pricing` : reason === 'LOGIN_REQUIRED' ? `${TUBITLE_SITE_URL}/zh/sign-in` : undefined);
+  const payload = await response.json().catch(() => null) as {
+    code?: number; message?: string; data?: { reason?: string; quota?: { limit?: unknown }; choices?: unknown }
+  } | null;
+  if (!response.ok || payload?.code !== 0) {
+    if (response.status === 401) await refreshAccount(true).catch(() => undefined);
+    const reason = payload?.data?.reason;
+    const limit = payload?.data?.quota?.limit;
+    const dailyLimit = typeof limit === 'number' && Number.isSafeInteger(limit) && limit > 0 ? limit : ANALYSIS_DAILY_LIMITS.free;
+    const messages: Record<string, string> = {
+      LOGIN_REQUIRED: '请先登录 Tubitle 后使用 AI 解析',
+      GUEST_QUOTA_EXHAUSTED: '今日匿名分析已用完，登录后可继续使用',
+      INSUFFICIENT_CREDITS: '积分不足，无法进行 AI 语句分析',
+      ANALYSIS_IN_PROGRESS: '解析正在进行，请稍候',
+      QUOTA_EXHAUSTED: `今日免费解析已达 ${dailyLimit} 次，请明日再试或升级 Pro`,
+      ANALYSIS_TRIAL_OFFER: `今日免费解析已达 ${dailyLimit} 次。`,
+      ANALYSIS_TRIAL_UNAVAILABLE: `今日免费解析已达 ${dailyLimit} 次。`,
+    };
+    const message = reason && Object.hasOwn(messages, reason) ? messages[reason] : undefined;
+    throw new AnalysisAccessError(
+      message ?? knownUiMessage(payload?.message, 'AI 解析暂不可用，本次未扣除积分'),
+      reason
+    );
   }
   // Do not display/upload an old account's result after a login switch.
-  if ((await refreshAccount())?.userId !== account.userId) throw new Error('账户已切换，请重新发起解析');
+  if ((await refreshAccount(true))?.userId !== accountId) throw new Error('账户已切换，请重新发起解析');
   return Response.json(payload.data);
 }
 
@@ -324,7 +465,6 @@ export async function recordLearningActivity(activity: LearningActivity, userId:
   if (!userId) return;
   await mutate(async state => {
     if (state.account?.userId !== userId) return;
-    await addDailyLearning(userId, activity);
     state.activityClientId ||= crypto.randomUUID();
     state.activity ||= {};
     const previous = state.activity[activity.day] || { sentences: 0, durationMs: 0 };
@@ -355,13 +495,14 @@ async function uploadLearningActivity(): Promise<void> {
   if (!days.length) return;
   try {
     const response = await request('learning', { type: 'activity', clientId: state.activityClientId, days }, owner.userId);
-    if (response.status === 401) { await refreshAccount(); return; }
+    if (response.status === 401) { await refreshAccount(true); return; }
     const payload = await response.json() as { code?: number; data?: Account };
     if (!response.ok || payload.code !== 0 || payload.data?.userId !== owner.userId) return;
     await mutate(current => {
       if (current.account?.userId !== owner.userId || current.activityClientId !== state.activityClientId) return;
       current.account = payload.data;
       current.accountCheckedAt = Date.now();
+      accountCache = { account: payload.data!, checkedAt: current.accountCheckedAt };
       for (const sent of days) {
         const value = current.activity?.[sent.day];
         if (value) { value.syncedSentences = sent.sentences; value.syncedDurationMs = sent.durationMs; }
@@ -376,8 +517,21 @@ export async function requestAccountAiSubtitles(data: import('./shared/ai-subtit
   const response = data.action === 'status'
     ? await request(`subtitle-ai?id=${encodeURIComponent(data.id)}`, undefined, account.userId)
     : await request('subtitle-ai', data, account.userId);
-  const payload = await response.json();
+  const payload = await response.json().catch(() => ({})) as { code?: number; message?: string; data?: ({ reason?: string } & import('./shared/ai-subtitles').AiSubtitleReply) };
   if ((await read()).account?.userId !== account.userId) throw Object.assign(new Error('账户已切换，请重新发起翻译'), { status: 401, definitive: true });
-  if (!response.ok || payload.code !== 0) throw Object.assign(new Error(payload.message || 'AI 字幕翻译暂不可用，请稍后重试'), { status: response.status, definitive: (response.status >= 400 && response.status < 500) || payload.data?.reason === 'NOT_CONFIGURED', retryAfterMs: Number(response.headers.get('retry-after') || 0) * 1000 });
-  return payload.data;
+  if (!response.ok || payload.code !== 0) {
+    if (response.status === 401) await refreshAccount(true).catch(() => undefined);
+    const reason = payload.data?.reason;
+    const message = reason === 'SUBTITLE_DAILY_LIMIT' ? '免费用户每天仅可使用一次 AI 智能翻译，请明天再试或升级 Pro。'
+      : reason === 'INSUFFICIENT_CREDITS' ? '积分不足，无法进行 AI 字幕翻译'
+        : response.status === 401 ? '请先登录 Tubitle 后使用 AI 字幕翻译'
+          : response.status === 429 ? 'AI 字幕翻译请求过于频繁，请稍后重试'
+            : knownUiMessage(payload.message, 'AI 字幕翻译暂不可用，请稍后重试');
+    throw Object.assign(new Error(message), {
+      status: response.status,
+      definitive: (response.status >= 400 && response.status < 500) || reason === 'NOT_CONFIGURED',
+      retryAfterMs: parseRetryAfterMs(response),
+    });
+  }
+  return payload.data!;
 }

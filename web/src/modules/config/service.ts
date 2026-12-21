@@ -1,6 +1,8 @@
-import { eq } from 'drizzle-orm';
+import { AI_ALLOWANCE_DEFAULTS, allowanceValue, type AiAllowanceKey } from '@/config/ai-allowances';
+import { eq, inArray } from 'drizzle-orm';
 
 import { db, hasDatabaseConfigured, isCloudflareWorker } from '@/core/db';
+import { atomic, type AtomicStep } from '@/core/db/atomic';
 import { validateTranslationConfig } from '@/core/translation/config';
 import { envConfigs } from '@/config';
 import { config } from '@/config/db/schema';
@@ -28,13 +30,35 @@ export function getDbConfigs(
   fresh = false,
   maxAge = CACHE_TTL
 ): Promise<ConfigMap> {
-  if (fresh) return loadDbConfigs(true, maxAge);
+  // Never share an in-flight DB promise across Cloudflare Workers requests
+  // (workerd forbids resolving I/O started by another request).
+  if (fresh || (globalThis as any).__CF_ENV__) {
+    return loadDbConfigs(fresh, maxAge);
+  }
   if (!loadingConfigs) {
     loadingConfigs = loadDbConfigs(false, maxAge).finally(() => {
       loadingConfigs = null;
     });
   }
   return loadingConfigs;
+}
+
+function isMissingConfigTableError(error: unknown): boolean {
+  let e: any = error;
+  for (let i = 0; e && i < 5; i++, e = e.cause) {
+    const msg = String(e?.message ?? e).toLowerCase();
+    const code = String(e?.code ?? '');
+    if (
+      code === '42P01' ||
+      code === 'ER_NO_SUCH_TABLE' ||
+      msg.includes('no such table') ||
+      msg.includes("doesn't exist") ||
+      msg.includes('does not exist')
+    ) {
+      return true;
+    }
+  }
+  return false;
 }
 
 async function loadDbConfigs(
@@ -84,8 +108,12 @@ async function loadDbConfigs(
     cacheTime = now;
     return result;
   } catch (error) {
+    if (isMissingConfigTableError(error)) {
+      console.warn('[config] config table not found yet, falling back to env');
+      return {};
+    }
     console.error('[config] failed to load db configs', error);
-    return {};
+    throw error;
   }
 }
 
@@ -160,8 +188,9 @@ export function isMaskedConfigValue(value: string): boolean {
 const ENDPOINT_SECRETS: Record<string, string[]> = {
   openai_base_url: ['openai_api_key'],
   anthropic_base_url: ['anthropic_api_key'],
-  r2_endpoint: ['r2_secret_key'],
-  r2_account_id: ['r2_secret_key'],
+  voice_llm_base_url: ['voice_llm_api_key'],
+  r2_endpoint: ['r2_access_key', 'r2_secret_key'],
+  r2_account_id: ['r2_access_key', 'r2_secret_key'],
   telegram_api_base: ['telegram_bot_token'],
   notify_webhook_url: ['notify_webhook_token'],
   translation_selfhosted_endpoint: ['translation_selfhosted_api_key'],
@@ -210,6 +239,9 @@ export function assertEndpointSecretsResupplied(
  * encrypted at rest — see SECRET_SETTING_NAMES / SECRET_KEY_PATTERN.
  */
 export async function saveConfigs(configs: ConfigMap) {
+  for (const key of Object.keys(AI_ALLOWANCE_DEFAULTS) as AiAllowanceKey[]) {
+    if (configs[key] !== undefined) allowanceValue(key, configs[key]);
+  }
   const saved = await getAllConfigs(true);
   assertEndpointSecretsResupplied(configs, saved);
   if (Object.keys(configs).some((key) => key.startsWith('translation_'))) {
@@ -228,31 +260,34 @@ export async function saveConfigs(configs: ConfigMap) {
         ([name, value]) =>
           !PROTECTED_CONFIG_KEYS.has(name) && !isMaskedConfigValue(value)
       )
-      .map(async ([name, value]): Promise<[string, string]> =>
-        isSecretConfigKey(name)
-          ? [name, await encryptSecret(value)]
-          : [name, value]
-      )
+      .map(async ([name, value]): Promise<[string, string]> => {
+        const stored = isSecretConfigKey(name)
+          ? await encryptSecret(value)
+          : value;
+        if (
+          name === 'gemini_live_api_key' &&
+          value &&
+          !isEncryptedSecret(stored)
+        ) {
+          throw new Error(
+            'Set CONFIG_ENCRYPTION_KEY on the server before saving the Gemini Live API Key.'
+          );
+        }
+        return [name, stored];
+      })
   );
   if (entries.length === 0) {
     return;
   }
 
-  await db().transaction(async (tx: any) => {
-    for (const [name, value] of entries) {
-      const [existing] = await tx
-        .select()
-        .from(config)
-        .where(eq(config.name, name))
-        .limit(1);
-
-      if (existing) {
-        await tx.update(config).set({ value }).where(eq(config.name, name));
-      } else {
-        await tx.insert(config).values({ name, value });
-      }
-    }
-  });
+  await atomic((q) =>
+    entries.map(([name, value]) => {
+      const query = q.insert(config).values({ name, value });
+      return typeof query.onConflictDoUpdate === 'function'
+        ? query.onConflictDoUpdate({ target: config.name, set: { value } })
+        : query.onDuplicateKeyUpdate({ set: { value } });
+    })
+  );
 
   // Invalidate cache
   cachedConfigs = null;
@@ -344,7 +379,7 @@ export async function replaceCustomConfigs(
     clean.push([key, pair.value ?? '']);
   }
 
-  const dbConfigs = await getDbConfigs();
+  const dbConfigs = await getDbConfigs(true);
   const existingCustom = Object.keys(dbConfigs).filter((n) => !reserved.has(n));
   const keep = new Set(clean.map(([k]) => k));
   const toDelete = existingCustom.filter((k) => !keep.has(k));
@@ -359,22 +394,22 @@ export async function replaceCustomConfigs(
       )
   );
 
-  await db().transaction(async (tx: any) => {
-    for (const name of toDelete) {
-      await tx.delete(config).where(eq(config.name, name));
+  await atomic((q) => {
+    const steps: AtomicStep[] = [];
+    for (let i = 0; i < toDelete.length; i += 50) {
+      steps.push(
+        q.delete(config).where(inArray(config.name, toDelete.slice(i, i + 50)))
+      );
     }
     for (const [name, value] of entries) {
-      const [existing] = await tx
-        .select()
-        .from(config)
-        .where(eq(config.name, name))
-        .limit(1);
-      if (existing) {
-        await tx.update(config).set({ value }).where(eq(config.name, name));
-      } else {
-        await tx.insert(config).values({ name, value });
-      }
+      const query = q.insert(config).values({ name, value });
+      steps.push(
+        typeof query.onConflictDoUpdate === 'function'
+          ? query.onConflictDoUpdate({ target: config.name, set: { value } })
+          : query.onDuplicateKeyUpdate({ set: { value } })
+      );
     }
+    return steps;
   });
 
   // Invalidate cache

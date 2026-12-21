@@ -224,6 +224,116 @@ export const adminOperations: AdminOperation[] = [
     empty
   ),
   op(
+    'analytics_finance',
+    'Real-time financial & AI operations monitor: today AI budget gauges, period revenue vs AI cost, gross margin, SKU/scene breakdown, trial conversion, heavy Pro watchlist, and dynamic operations recommendations.',
+    'payments.read',
+    'GET',
+    'analytics/finance',
+    z
+      .object({
+        days: z.enum(['7', '14', '30']).optional(),
+      })
+      .strict()
+  ),
+  op(
+    'health_report',
+    'System runtime health probes (DB latency, voice engines, background queues, payment & webhook channels), grouped error statistics, timeline trend, and webhook alert configuration.',
+    'settings.read',
+    'GET',
+    'health',
+    z
+      .object({
+        hours: z.enum(['24', '168', '720']).optional(),
+        status: z
+          .enum(['all', 'open', 'acknowledged', 'resolved', 'muted'])
+          .optional(),
+        source: z.string().max(40).optional(),
+        severity: z.enum(['all', 'critical', 'error', 'warning']).optional(),
+        search: z.string().max(120).optional(),
+        sort: z.enum(['last_seen', 'occurrences']).optional(),
+        limit: z.coerce.number().int().min(10).max(100).optional(),
+      })
+      .strict()
+  ),
+  op(
+    'health_group_get',
+    'Read one grouped system error with its latest sample stack/context and recent occurrence timeline.',
+    'settings.read',
+    'GET',
+    'health/group',
+    z.object({ id }).strict()
+  ),
+  op(
+    'health_group_update',
+    'Update error group triage status (acknowledge, resolve, reopen, mute, delete, or resolve_all_open).',
+    'settings.write',
+    'PATCH',
+    'health/group',
+    z
+      .object({
+        id: id.optional(),
+        action: z.enum([
+          'acknowledge',
+          'resolve',
+          'reopen',
+          'mute',
+          'delete',
+          'resolve_all_open',
+        ]),
+      })
+      .strict()
+  ),
+  op(
+    'health_webhook_save',
+    'Configure system error Webhook alerting (URL, format, optional HMAC signing secret, minimum severity, and per-group cooldown minutes).',
+    'settings.write',
+    'POST',
+    'health/webhook',
+    z
+      .object({
+        enabled: z.boolean(),
+        url: z.string().max(1000),
+        format: z.enum([
+          'auto',
+          'generic',
+          'feishu',
+          'dingtalk',
+          'wecom',
+          'slack',
+          'discord',
+        ]),
+        secret: z.string().max(500).optional(),
+        clearSecret: z.boolean().optional(),
+        minSeverity: z.enum(['critical', 'error', 'warning']),
+        cooldownMinutes: z.number().int().min(0).max(1440),
+      })
+      .strict()
+  ),
+  op(
+    'health_webhook_test',
+    'Send a test system health alert to the configured or provided Webhook URL and return delivery status and latency.',
+    'settings.write',
+    'POST',
+    'health/webhook-test',
+    z
+      .object({
+        url: z.string().max(1000).optional(),
+        format: z
+          .enum([
+            'auto',
+            'generic',
+            'feishu',
+            'dingtalk',
+            'wecom',
+            'slack',
+            'discord',
+          ])
+          .optional(),
+        secret: z.string().max(500).optional(),
+      })
+      .strict()
+  ),
+  op(
     'analytics_funnel',
     'Signup → checkout → paid conversion (distinct users, renewals excluded) for users who signed up in the window. Filter by first-touch utm_*/referrer/country (empty string = untagged); groupBy picks the breakdown dimension.',
     'payments.read',

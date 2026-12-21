@@ -1,0 +1,23 @@
+.panel-sign-in {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 3px;
+  background: #666;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 1.45;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.panel-sign-in:hover {
+  background: #575757;
+}
+
+.panel-sign-in:focus-visible {
+  outline: 2px solid var(--panel-focus, #a999ff);
+  outline-offset: 2px;
+}

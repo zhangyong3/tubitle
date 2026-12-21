@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { readDictionarySnapshots, type DictionarySnapshot } from './dictionary-snapshots';
 import type { ChoiceQuestion, ClozeQuestion } from './practice-exercises';
+import { isVoiceLearningRecord } from './voice-learning';
 
 export const practiceRatings = ['again', 'hard', 'remembered'] as const;
 const analysisTranslationLine =
@@ -71,6 +72,7 @@ type SavedPracticeRecord = Pick<
   | 'sourceLanguage'
 > & {
   kind: string;
+  clientRecordId?: string;
   targetLanguage: string | null;
   translation: string;
   note: string;
@@ -122,7 +124,7 @@ export function toPracticeCard(
     contextTranslation,
   };
   if (kind === 'sentence') {
-    const analysis = record.analysis?.trim();
+    const analysis = isVoiceLearningRecord(record.clientRecordId) ? undefined : record.analysis?.trim();
     // Older records may only have a translation embedded in the analysis.
     const embeddedTranslation = analysis?.match(analysisTranslationLine)?.[1].trim();
     const meaning = translation || embeddedTranslation;

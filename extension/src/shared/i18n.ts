@@ -28,10 +28,10 @@ export function initializeI18n(updateDocument = false) {
   }
   if (initialized) return;
   initialized = true;
-  void chrome.storage.local.get("settings").then((result) => {
+  void chrome.storage?.local?.get("settings").then((result) => {
     setUiLanguage(result.settings?.uiLanguage || navigator.language);
   }).catch(() => undefined);
-  chrome.storage.onChanged.addListener((changes, area) => {
+  chrome.storage?.onChanged?.addListener((changes, area) => {
     if (area === "local" && changes.settings) setUiLanguage(changes.settings.newValue?.uiLanguage || navigator.language);
   });
 }
@@ -42,6 +42,12 @@ const templateMatchers = templateSources.map((source) => ({
   pattern: new RegExp("^" + source.split(/(\{\d+\})/).map((part) => /^\{\d+\}$/.test(part) ? "([\\s\\S]*?)" : part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("") + "$"),
   indexes: [...source.matchAll(/\{(\d+)\}/g)].map((match) => Number(match[1]))
 }));
+
+export function knownUiMessage(source: unknown, fallback: string): string {
+  return typeof source === "string" &&
+    (Object.hasOwn(catalogs.en!, source) || templateMatchers.some(({ pattern }) => pattern.test(source)))
+    ? source : fallback;
+}
 
 /** Chinese source keys remain stable; only known product messages are translated. */
 export function translateForLanguage(locale: UiLanguage, source: string, ...values: Array<string | number>): string {

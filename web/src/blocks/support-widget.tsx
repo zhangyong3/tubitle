@@ -70,7 +70,7 @@ export function SupportWidget() {
         aria-label={m['common.support.open_label']()}
         onClick={() => setOpen(true)}
         className={cn(
-          'fixed right-6 bottom-6 z-50 size-12 rounded-full',
+          'fixed right-4 bottom-4 z-40 size-11 rounded-full sm:right-6 sm:bottom-6 sm:size-12',
           'bg-primary text-primary-foreground shadow-lg',
           'flex items-center justify-center',
           'transition-all hover:scale-105 hover:shadow-xl'

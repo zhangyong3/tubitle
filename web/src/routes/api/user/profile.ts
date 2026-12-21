@@ -3,18 +3,37 @@ import { eq } from 'drizzle-orm';
 
 import { getAuth } from '@/core/auth';
 import { db } from '@/core/db';
-import { envConfigs } from '@/config';
 import { user } from '@/config/db/schema';
+import { enforceMinIntervalRateLimit } from '@/lib/rate-limit';
 import { respData, respErr } from '@/lib/resp';
 
+const ALLOWED_AVATAR_DATA_URL_RE =
+  /^data:image\/(png|jpeg|jpg|webp|gif);base64,/i;
+const MAX_AVATAR_DATA_URL_LENGTH = 256 * 1024;
+
 async function PATCH({ request }: { request: Request }) {
+  const limited = enforceMinIntervalRateLimit(request, {
+    intervalMs: 1000,
+    burst: 3,
+    keyPrefix: 'user-profile',
+  });
+  if (limited) return limited;
+
   try {
     const auth = getAuth();
     const session = await auth.api.getSession({ headers: request.headers });
 
     if (!session?.user) {
-      return respErr('Unauthorized');
+      return respErr('Unauthorized', { status: 401 });
     }
+
+    const userLimited = enforceMinIntervalRateLimit(request, {
+      intervalMs: 1000,
+      burst: 3,
+      keyPrefix: 'user-profile',
+      extraKey: session.user.id,
+    });
+    if (userLimited) return userLimited;
 
     const body = await request.json().catch(() => ({}));
     const name = typeof body.name === 'string' ? body.name.trim() : undefined;
@@ -28,16 +47,11 @@ async function PATCH({ request }: { request: Request }) {
       return respErr('Name too long');
     }
     if (image !== undefined && image.length > 0) {
-      const isDataUrl = /^data:image\/[a-zA-Z0-9.+-]+;base64,/.test(image);
-      if (isDataUrl) {
-        // Cap inline base64 to avoid bloating the user row (matches upload route default).
-        const maxBytes =
-          (Number(envConfigs.inline_image_max_kb) || 2048) * 1024;
-        // base64 length ≈ ceil(bytes / 3) * 4; reverse with a small slack.
-        const approxBytes = Math.floor(
-          (image.length - image.indexOf(',') - 1) * 0.75
-        );
-        if (approxBytes > maxBytes) {
+      if (image.toLowerCase().startsWith('data:')) {
+        if (!ALLOWED_AVATAR_DATA_URL_RE.test(image)) {
+          return respErr('Unsupported image format');
+        }
+        if (image.length > MAX_AVATAR_DATA_URL_LENGTH) {
           return respErr('Image too large');
         }
       } else {

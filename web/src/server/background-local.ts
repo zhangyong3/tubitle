@@ -1,5 +1,7 @@
 import { sql } from 'drizzle-orm';
 
+import { recordSystemError } from './monitoring/system-health';
+
 // Independent loops: a slow model/TTS call cannot block the other task type.
 export type BackgroundLoop = {
   name: string;
@@ -16,9 +18,9 @@ export async function backgroundLoops(): Promise<BackgroundLoop[]> {
     (!envConfigs.database_url || envConfigs.database_url.startsWith('file:'))
   ) {
     const { db } = await import('../core/db');
-    // The local web server can hold a write lock on the same file. Let short
-    // writes finish before failing, without replaying a whole worker operation.
-    await db().run(sql`PRAGMA busy_timeout = 1000`);
+    // Match sqlite.ts's 5s busy_timeout so the background worker never lowers
+    // the connection wait budget while the web server is writing concurrently.
+    await db().run(sql`PRAGMA busy_timeout = 5000`);
   }
   return [
     {
@@ -54,6 +56,14 @@ export async function runBackgroundLoop(
       console.error(`[background] ${loop.name} failed`, {
         type: error instanceof Error ? error.name : 'unknown',
         ...(code ? { code } : {}),
+      });
+      void recordSystemError({
+        source: code ? 'database' : 'background',
+        severity: code ? 'critical' : 'error',
+        code: code || 'BACKGROUND_LOOP_FAILED',
+        title: `后台任务失败: ${loop.name}`,
+        error,
+        context: { loop: loop.name },
       });
       if (once) throw error;
     }

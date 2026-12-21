@@ -13,10 +13,11 @@ import {
 import { matchPermission } from '@/core/auth/rbac';
 import { db } from '@/core/db';
 import { role, user, userRole } from '@/config/db/schema';
-import { getBalance } from '@/modules/credits/service';
 import { usageTotalsFor } from '@/modules/member-usage/service';
+import { getMembershipCredits } from '@/lib/membership-credits';
 import { respErr, respPage } from '@/lib/resp';
 import { keywordMatch } from '@/lib/sql-search';
+import { getVoiceDurationTotalsForUsers } from '@/server/voice/access';
 
 import type { AdminHandlerContext } from '../types';
 
@@ -98,13 +99,16 @@ export async function GET({ request, actor }: AdminHandlerContext) {
     const usage = matchPermission('admin.usage.read', actor.permissions)
       ? await usageTotalsFor(ids)
       : null;
+    const voiceDurations = await getVoiceDurationTotalsForUsers(ids);
     const items = await Promise.all(
       users.map(async (u: (typeof users)[number]) => ({
         ...u,
-        credits: await getBalance(u.id),
-        usage: usage
-          ? usage.get(u.id) || { translations: 0, playbackMs: 0 }
-          : undefined,
+        credits: (await getMembershipCredits(u.id)).balance,
+        voiceDuration: voiceDurations.get(u.id) ?? {
+          standardSeconds: 0,
+          liveSeconds: 0,
+        },
+        usage: usage ? usage.get(u.id) || { playbackMs: 0 } : undefined,
         roles: rolesByUser.get(u.id) ?? [],
       }))
     );

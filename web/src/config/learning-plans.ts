@@ -1,4 +1,4 @@
-export const ANALYSIS_DAILY_LIMITS = { free: 3, pro: null } as const;
+export const ANALYSIS_DAILY_LIMITS = { free: 5, pro: null } as const;
 export const MONTHLY_MEMBERSHIP_CREDITS = { free: 100, pro: 1500 } as const;
 export const MONTHLY_PODCAST_LIMITS = { free: 1, pro: 15 } as const;
 export const MEMBERSHIP_CREDIT_COSTS = {
@@ -6,6 +6,7 @@ export const MEMBERSHIP_CREDIT_COSTS = {
   pdf: 1,
   podcast: 15,
   subtitle: 2,
+  voice: 1,
 } as const;
 export const PRO_PRODUCT_IDS = ['tubitle-pro-monthly', 'tubitle-pro-yearly'];
 export function analysisDay(now = new Date()) {

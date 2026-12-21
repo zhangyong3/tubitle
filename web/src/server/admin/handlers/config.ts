@@ -1,3 +1,6 @@
+import { AI_ALLOWANCE_DEFAULTS, allowanceValue, type AiAllowanceKey } from '@/config/ai-allowances';
+import { analysisDay, analysisResetAt } from '@/config/learning-plans';
+import { allowanceState } from '@/lib/ai-budget';
 import {
   getAdminConfigs,
   getAllConfigs,
@@ -19,6 +22,19 @@ export async function GET({ request, actor }: AdminHandlerContext) {
   try {
     // Masked + protected-keys-stripped view — never send raw configs to a client.
     const configs = await getAdminConfigs();
+    if (new URL(request.url).searchParams.get('view') === 'ai-allowances') {
+      const now = new Date();
+      const day = analysisDay(now);
+      const limits = await Promise.all(
+        (Object.keys(AI_ALLOWANCE_DEFAULTS) as AiAllowanceKey[]).map(async (key) => {
+          const { used, reserved } = await allowanceState(key + ':' + day);
+          const scale = key === 'ai_trial_daily_claims' ? 1 : 1_000_000;
+          const limit = allowanceValue(key, configs[key] || undefined);
+          return { key, used: used / scale, reserved: reserved / scale, remaining: Math.max(0, limit - used - reserved) / scale };
+        })
+      );
+      return respData({ limits, resetsAt: analysisResetAt(now) }, noStore);
+    }
     return respData(configs, noStore);
   } catch (error: any) {
     return respErr(error.message || 'Internal error');

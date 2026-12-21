@@ -25,6 +25,27 @@ beforeEach(() => {
 });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 describe('automatic session sync', () => {
+  it('holds a completed voice transcript for the ticket owner after an account switch', async () => {
+    account = { userId: 'bob', name: 'Bob' };
+    const sync = await import('./learning-sync');
+    await sync.syncStatus();
+    const voiceRecord = {
+      ...record, clientRecordId: 'voice-chat-session', kind: 'sentence' as const,
+      text: 'I see.', analysis: 'You: What does that mean?\n\nAI: It means I understand.'
+    };
+    await sync.enqueueLearning(voiceRecord, 'alice');
+    await sync.flushLearning();
+    expect(request.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false);
+    expect(stored[SYNC_STATE_KEY]).toMatchObject({ inactive: { 'account:alice': { queue: [voiceRecord] } } });
+
+    account = { userId: 'alice', name: 'Alice' };
+    await sync.refreshAccount(true);
+    await sync.syncStatus();
+    await sync.flushLearning();
+    const [, upload] = request.mock.calls.find(([, init]) => init?.method === 'POST')!;
+    expect(upload?.headers).toMatchObject({ 'X-Tubitle-Account': 'alice' });
+    expect(JSON.parse(String(upload?.body))).toEqual(voiceRecord);
+  });
   it('retries the latest target language for its original account after an offline change', async () => {
     account = { userId: 'alice', name: 'Alice' };
     offlineUpload = true;
@@ -93,13 +114,15 @@ describe('automatic session sync', () => {
     expect((await sync.syncStatus()).pending).toBe(1);
 
     account = { userId: 'bob', name: 'Bob' }; offlineUpload = false;
-    expect(await sync.syncStatus()).toMatchObject({ owner: 'bob', pending: 0, today: { sentences: 0, durationMs: 0 } });
+    await sync.refreshAccount(true);
+    expect(await sync.syncStatus()).toMatchObject({ owner: 'bob', pending: 0 });
     request.mockClear();
     await sync.enqueueLearning({ ...record, analysis: 'late definition' }, 'alice');
     await sync.flushLearning();
     expect(request.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false);
 
     account = undefined;
+    await sync.refreshAccount(true);
     expect(await sync.syncStatus()).toMatchObject({ owner: null, connected: false, pending: 0 });
     account = { userId: 'alice', name: 'Alice' };
     expect(await sync.syncStatus()).toMatchObject({ owner: 'alice', pending: 1 });
@@ -138,12 +161,18 @@ describe('automatic session sync', () => {
       .rejects.toThrow('账户已切换');
     expect(request.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false);
   });
-  it('provides login and upgrade actions using the configured website', async () => {
+  it('returns localized-message sources for guest and free account limits', async () => {
     const sync = await import('./learning-sync');
-    await expect(sync.requestAccountAnalysis('Hello.', crypto.randomUUID(), new AbortController().signal)).rejects.toMatchObject({ reason: 'LOGIN_REQUIRED', actionUrl: `${TUBITLE_SITE_URL}/zh/sign-in` });
+    request.mockImplementation(async (url, init) => {
+      if (!String(url).endsWith('/analysis')) return new Response('{}', { status: 401 });
+      if (init?.method === 'GET') return ok({ guestToken: 'test-visitor' });
+      expect(init?.headers).toMatchObject({ 'X-Tubitle-Analysis-Guest': 'test-visitor' });
+      return Response.json({ code: -1, data: { reason: 'GUEST_QUOTA_EXHAUSTED' } }, { status: 429 });
+    });
+    await expect(sync.requestAccountAnalysis('Hello.', crypto.randomUUID(), new AbortController().signal)).rejects.toMatchObject({ reason: 'GUEST_QUOTA_EXHAUSTED', message: '今日匿名分析已用完，登录后可继续使用' });
     account = { userId: 'alice', name: 'Alice' };
-    request.mockImplementation(async (_url, init) => init?.method === 'GET' ? ok(account) : Response.json({ code: -1, message: '额度已用完', data: { reason: 'QUOTA_EXHAUSTED' } }, { status: 403 }));
-    await expect(sync.requestAccountAnalysis('Hello.', crypto.randomUUID(), new AbortController().signal)).rejects.toMatchObject({ reason: 'QUOTA_EXHAUSTED', actionUrl: `${TUBITLE_SITE_URL}/zh/pricing` });
+    request.mockImplementation(async (_url, init) => init?.method === 'GET' ? ok(account) : Response.json({ code: -1, message: '额度已用完', data: { reason: 'QUOTA_EXHAUSTED', quota: { limit: 7 } } }, { status: 403 }));
+    await expect(sync.requestAccountAnalysis('Hello.', crypto.randomUUID(), new AbortController().signal)).rejects.toMatchObject({ reason: 'QUOTA_EXHAUSTED', message: '今日免费解析已达 7 次，请明日再试或升级 Pro' });
   });
 });
 
@@ -270,27 +299,18 @@ describe('anonymous subtitle translation', () => {
   });
 });
 
-describe('daily learning totals for the account', () => {
-  it('attributes activity to the verified account and never backfills anonymous playback', async () => {
+describe('server-synced credits and voice time for the account', () => {
+  it('returns remaining credits and today voice duration on-demand when fresh=true', async () => {
     const sync = await import('./learning-sync');
-    const { learningDay } = await import('./shared/learning-activity');
-    const activity = { day: learningDay(), sentences: 3, durationMs: 15000 };
-    await sync.recordLearningActivity(activity, 'alice');
-    account = { userId: 'alice', name: 'Alice', image: 'https://example.test/alice.png' };
-    expect(await sync.syncStatus()).toMatchObject({
-      name: 'Alice', image: account.image, today: { sentences: 0, durationMs: 0 },
+    account = { userId: 'alice', name: 'Alice', image: 'https://example.test/alice.png', creditsBalance: 271, todayVoiceSeconds: 141 } as typeof account;
+    expect(await sync.syncStatus(false, true)).toMatchObject({
+      name: 'Alice', image: 'https://example.test/alice.png', creditsBalance: 271, todayVoiceSeconds: 141,
     });
-    await sync.recordLearningActivity(activity, 'alice');
-    expect((await sync.syncStatus()).today).toEqual({ sentences: 3, durationMs: 15000 });
-    account = { userId: 'bob', name: 'Bob' };
-    expect(await sync.syncStatus()).toMatchObject({
-      name: 'Bob', image: undefined, today: { sentences: 0, durationMs: 0 },
-    });
-    await sync.recordLearningActivity(activity, 'alice'); // Alice's delayed batch arrives after Bob's login.
-    expect((await sync.syncStatus()).today).toEqual({ sentences: 0, durationMs: 0 });
-    await sync.recordLearningActivity({ ...activity, sentences: 1 }, 'bob');
-    account = { userId: 'alice', name: 'Alice' };
-    expect((await sync.syncStatus()).today).toEqual({ sentences: 3, durationMs: 15000 });
+    account = { userId: 'alice', name: 'Alice', creditsBalance: 260, todayVoiceSeconds: 300 } as typeof account;
+    // Cached call does not poll the server
+    expect(await sync.syncStatus(true)).toMatchObject({ creditsBalance: 271, todayVoiceSeconds: 141 });
+    // On-demand fresh call fetches latest server values
+    expect(await sync.syncStatus(false, true)).toMatchObject({ creditsBalance: 260, todayVoiceSeconds: 300 });
   });
 });
 
@@ -410,13 +430,13 @@ it('lets Free and Pro accounts spend one credit for a transcript PDF', async () 
   await expect(sync.chargeTranscriptPdf('alice', requestId)).rejects.toThrow('积分不足');
 });
 
-it('shows library quota messages and retains the unsynced record for a later retry', async () => {
+it('shows library quota messages and drops the rejected 403 record instead of retrying forever', async () => {
   account = { userId: 'alice', name: 'Alice' };
   request.mockImplementation(async (_url, init) => init?.method === 'GET' ? ok(account) : Response.json({code: -1, message: '免费版每天可新增 5 条学习库记录，请明日再试或升级 Pro'}, {status: 403}));
   const sync = await import('./learning-sync');
   await sync.enqueueLearning(record, 'alice');
   await sync.flushLearning();
-  expect(await sync.syncStatus()).toMatchObject({pending: 1, error: '免费版每天可新增 5 条学习库记录，请明日再试或升级 Pro'});
+  expect(await sync.syncStatus()).toMatchObject({pending: 0, error: '免费版每天可新增 5 条学习库记录，请明日再试或升级 Pro'});
 });
 
 it('keeps playback updates and repeated account-bar polling local until the ten-minute sync', async () => {
@@ -432,7 +452,6 @@ it('keeps playback updates and repeated account-bar polling local until the ten-
     expect(await sync.syncStatus(true)).toMatchObject({connected:true});
   }
   expect(request).not.toHaveBeenCalled();
-  expect((await sync.syncStatus(true)).today).toEqual({sentences:40,durationMs:600000});
   request.mockImplementation(async (_url, init) => {
     expect(init?.method).toBe('POST');
     const body = JSON.parse(init?.body as string);
@@ -506,4 +525,117 @@ it('bounds unsynced offline playback statistics to seven UTC days', async () => 
   expect(Object.keys(state.activity).sort()[0]).toBe('2026-11-03');
   await sync.syncLearningActivity();
   expect(Object.keys((stored[SYNC_STATE_KEY] as typeof state).activity)).toHaveLength(7);
+});
+
+describe('refreshAccount TTL caching and 429 handling', () => {
+  it('caches the verified account for 5 minutes, coalesces concurrent calls, and honors force refresh', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-19T12:00:00Z'));
+    account = { userId: 'alice', name: 'Alice' };
+    const sync = await import('./learning-sync');
+
+    const [a, b] = await Promise.all([sync.refreshAccount(), sync.refreshAccount()]);
+    expect(a).toEqual(account);
+    expect(b).toEqual(account);
+    expect(request).toHaveBeenCalledTimes(1);
+
+    // Subsequent calls within the 5-minute TTL stay local.
+    vi.advanceTimersByTime(sync.ACCOUNT_CACHE_TTL_MS - 1000);
+    expect(await sync.refreshAccount()).toEqual(account);
+    expect(await sync.syncStatus()).toMatchObject({ connected: true, owner: 'alice' });
+    expect(request).toHaveBeenCalledTimes(1);
+
+    // Explicit force=true bypasses the TTL cache.
+    expect(await sync.refreshAccount(true)).toEqual(account);
+    expect(request).toHaveBeenCalledTimes(2);
+
+    // After TTL expiration, a normal call fetches again.
+    vi.advanceTimersByTime(sync.ACCOUNT_CACHE_TTL_MS);
+    expect(await sync.refreshAccount()).toEqual(account);
+    expect(request).toHaveBeenCalledTimes(3);
+  });
+
+  it('invalidates the account cache on 401 and does not retry GET 429 after 250ms', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-19T12:00:00Z'));
+    account = { userId: 'alice', name: 'Alice' };
+    const sync = await import('./learning-sync');
+
+    expect(await sync.refreshAccount()).toEqual(account);
+    expect(request).toHaveBeenCalledTimes(1);
+
+    // AI subtitle status polls reuse the cached account without extra /learning calls.
+    request.mockImplementation(async (url) => {
+      if (String(url).includes('/subtitle-ai')) {
+        return ok({ id: 'job-1', status: 'running', progress: 1, total: 10, credits: 2 });
+      }
+      return ok(account);
+    });
+    await sync.requestAccountAiSubtitles({ action: 'status', id: 'job-1' });
+    await sync.requestAccountAiSubtitles({ action: 'status', id: 'job-1' });
+    expect(request.mock.calls.filter(([url]) => String(url).endsWith('/learning'))).toHaveLength(1);
+
+    // A 429 on GET /subtitle-ai is NOT retried after 250ms and preserves Retry-After.
+    request.mockClear();
+    request.mockResolvedValueOnce(Response.json(
+      { code: -1, message: 'Too many requests' },
+      { status: 429, headers: { 'retry-after': '17' } },
+    ));
+    await expect(sync.requestAccountAiSubtitles({ action: 'status', id: 'job-1' }))
+      .rejects.toMatchObject({ status: 429, retryAfterMs: 17000 });
+    expect(request).toHaveBeenCalledTimes(1);
+
+    // A 401 on /subtitle-ai invalidates the cache and forces an account refresh.
+    request.mockClear();
+    account = undefined;
+    request.mockImplementation(async (url) => {
+      if (String(url).includes('/subtitle-ai')) {
+        return Response.json({ code: -1, message: 'Unauthorized' }, { status: 401 });
+      }
+      return Response.json({ code: -1, data: { reason: 'LOGIN_REQUIRED' } }, { status: 401 });
+    });
+    await expect(sync.requestAccountAiSubtitles({ action: 'status', id: 'job-1' }))
+      .rejects.toMatchObject({ status: 401, definitive: true });
+    expect(request.mock.calls.filter(([url]) => String(url).endsWith('/learning'))).toHaveLength(1);
+  });
+
+  it('drops permanently rejected 4xx items in drain and flushTargetLanguage instead of retrying forever', async () => {
+    account = { userId: 'alice', name: 'Alice' };
+    const sync = await import('./learning-sync');
+    await sync.refreshAccount();
+
+    const rejected403 = { ...record, clientRecordId: 'bad-403' };
+    const rejected400 = { ...record, clientRecordId: 'bad-400' };
+    const valid = { ...record, clientRecordId: 'good-1' };
+    stored[SYNC_STATE_KEY] = { account, accountCheckedAt: Date.now(), queue: [rejected403, rejected400, valid] };
+
+    request.mockClear();
+    request.mockImplementation(async (_url, init) => {
+      if (init?.method === 'GET') return ok(account);
+      const body = JSON.parse(String(init?.body)) as { clientRecordId?: string; targetLanguage?: string };
+      if (body.clientRecordId === 'bad-403') return Response.json({ code: -1, message: 'Forbidden' }, { status: 403 });
+      if (body.clientRecordId === 'bad-400') return new Response('Bad Request', { status: 400 });
+      if (body.targetLanguage === 'invalid-lang') return Response.json({ code: -1, message: 'Invalid' }, { status: 400 });
+      return ok();
+    });
+
+    await sync.flushLearning();
+    expect((stored[SYNC_STATE_KEY] as { queue: unknown[] }).queue).toEqual([]);
+    const uploadedIds = request.mock.calls
+      .filter(([, init]) => init?.method === 'POST')
+      .map(([, init]) => (JSON.parse(String(init?.body)) as { clientRecordId?: string }).clientRecordId);
+    expect(uploadedIds).toEqual(['bad-403', 'bad-400', 'good-1']);
+
+    // A second flush sends nothing because the permanently rejected items were dropped.
+    request.mockClear();
+    await sync.flushLearning();
+    expect(request).not.toHaveBeenCalled();
+
+    // A permanent 4xx on target language clears pendingTargetLanguage.
+    await sync.queueTargetLanguage('invalid-lang');
+    expect((stored[SYNC_STATE_KEY] as { pendingTargetLanguage?: string }).pendingTargetLanguage).toBeUndefined();
+    request.mockClear();
+    await sync.flushTargetLanguage();
+    expect(request).not.toHaveBeenCalled();
+  });
 });

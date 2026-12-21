@@ -40,3 +40,15 @@ it('cancels the underlying stream promptly on abort', async () => {
   await expect(pending).rejects.toMatchObject({ name:'AbortError' });
   expect(cancelled).toBe(true);
 });
+
+it('does not expose uncatalogued server text and preserves localized trial budget errors', async () => {
+  const signal = new AbortController().signal;
+  const errorResponse = (message: string) => new Response(
+    'data: ' + JSON.stringify({ error: { message } }) + '\n\n',
+    { headers: { 'content-type': 'text/event-stream' } }
+  );
+  await expect(readAnalysisResponse(errorResponse('供应商的任意提示'), () => {}, signal))
+    .rejects.toThrow('AI 解析暂不可用，本次未扣除积分');
+  await expect(readAnalysisResponse(errorResponse('今日 AI 试用服务已达上限，请稍后再试。'), () => {}, signal))
+    .rejects.toThrow('今日 AI 试用服务已达上限，请稍后再试。');
+});

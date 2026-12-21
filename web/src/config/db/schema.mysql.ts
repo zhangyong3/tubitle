@@ -74,6 +74,7 @@ export const session = table(
   },
   (table) => [
     index('idx_session_user_expires').on(table.userId, table.expiresAt),
+    index('idx_session_expires_at').on(table.expiresAt),
   ]
 );
 
@@ -249,6 +250,10 @@ export const order = table(
       table.paymentProvider
     ),
     index('idx_order_created_at').on(table.createdAt),
+    index('idx_order_payment_session').on(table.paymentSessionId),
+    index('idx_order_subscription_no').on(table.subscriptionNo),
+    index('idx_order_paid_at').on(table.paidAt),
+    index('idx_order_refunded_at').on(table.refundedAt),
   ]
 );
 
@@ -337,6 +342,13 @@ export const credit = table(
     ),
     index('idx_credit_order_no').on(table.orderNo),
     index('idx_credit_subscription_no').on(table.subscriptionNo),
+    index('idx_credit_created_at').on(table.createdAt),
+    index('idx_credit_user_scene_created').on(
+      table.userId,
+      table.transactionType,
+      table.transactionScene,
+      table.createdAt
+    ),
   ]
 );
 
@@ -624,6 +636,7 @@ export const guestPost = table(
   (t) => [
     index('idx_guest_post_user').on(t.userId),
     index('idx_guest_post_status').on(t.status),
+    index('idx_guest_post_order_no').on(t.orderNo),
   ]
 );
 
@@ -786,21 +799,36 @@ export const learningActivity = table(
     durationMs: int('duration_ms').notNull(),
     updatedAt: timestamp('updated_at').notNull(),
   },
-  (t) => [index('idx_learning_activity_user_day').on(t.userId, t.day)]
+  (t) => [
+    index('idx_learning_activity_user_day').on(t.userId, t.day),
+    index('idx_learning_activity_day').on(t.day),
+  ]
 );
 
 // Personalized podcasts: private content has an absolute 30-day lifetime.
-export const podcastPreference = table('podcast_preference', {
-  userId: varchar('user_id', { length: 191 })
-    .primaryKey()
-    .references(() => user.id, { onDelete: 'cascade' }),
-  language: varchar('language', { length: 191 }).notNull(),
-  enabled: int('enabled').notNull().default(0),
-  trialConsumedAt: timestamp('trial_consumed_at'),
-  nextDueAt: timestamp('next_due_at'),
-  scanAfter: timestamp('scan_after'),
-  activeEpisodeId: varchar('active_episode_id', { length: 191 }),
-});
+export const podcastPreference = table(
+  'podcast_preference',
+  {
+    userId: varchar('user_id', { length: 191 })
+      .primaryKey()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    language: varchar('language', { length: 191 }).notNull(),
+    proficiencyLevel: varchar('proficiency_level', { length: 16 }),
+    enabled: int('enabled').notNull().default(0),
+    trialConsumedAt: timestamp('trial_consumed_at'),
+    nextDueAt: timestamp('next_due_at'),
+    scanAfter: timestamp('scan_after'),
+    activeEpisodeId: varchar('active_episode_id', { length: 191 }),
+  },
+  (t) => [
+    index('idx_podcast_pref_schedule').on(
+      t.enabled,
+      t.activeEpisodeId,
+      t.scanAfter
+    ),
+    index('idx_podcast_pref_active_episode').on(t.activeEpisodeId),
+  ]
+);
 export const podcastEpisode = table(
   'podcast_episode',
   {
@@ -866,7 +894,6 @@ export const memberUsageDay = table(
       .notNull()
       .references(() => user.id, { onDelete: 'cascade' }),
     day: varchar('day', { length: 191 }).notNull(),
-    translations: int('translations').notNull().default(0),
     playbackMs: int('playback_ms').notNull().default(0),
     updatedAt: timestamp('updated_at').notNull(),
   },
@@ -908,7 +935,11 @@ export const subtitleTranslationAccess = table(
     credits: int('credits').notNull(),
     createdAt: timestamp('created_at', { mode: 'date', fsp: 3 }).notNull(),
   },
-  (t) => [index('idx_subtitle_access_job').on(t.translationId, t.status)]
+  (t) => [
+    index('idx_subtitle_access_job').on(t.translationId, t.status),
+    index('idx_subtitle_access_status_job').on(t.status, t.translationId),
+    index('idx_subtitle_access_user_status').on(t.userId, t.status),
+  ]
 );
 
 export const inviteCode = table(
@@ -966,3 +997,85 @@ export const betaRedemption = table(
   },
   (t) => [index('idx_beta_redemption_code').on(t.inviteCodeId)]
 );
+
+export const aiAllowance = table('ai_allowance', {
+  id: varchar191('id').primaryKey(),
+  used: int('used').notNull().default(0),
+  reserved: int('reserved').notNull().default(0),
+});
+
+export const aiGuestAnalysis = table(
+  'ai_guest_analysis',
+  {
+    id: varchar191('id').primaryKey(),
+    guest: varchar191('guest').notNull(),
+    day: varchar191('day').notNull(),
+    inputHash: varchar191('input_hash').notNull(),
+    createdAt: int('created_at').notNull(),
+    result: longtext('result'),
+  },
+  (t) => [
+    index('idx_ai_guest_day').on(t.guest, t.day),
+    index('idx_ai_guest_created_at').on(t.createdAt),
+  ]
+);
+
+export const aiProTrial = table('ai_pro_trial', {
+  userId: varchar191('user_id').primaryKey().references(() => user.id, { onDelete: 'cascade' }),
+  grantId: varchar191('grant_id').notNull(),
+  endsAt: timestamp('ends_at').notNull(),
+});
+
+// ─── System Health & Error Tracking ──────────────────────────────────────────
+
+export const systemErrorGroup = table(
+  'system_error_group',
+  {
+    id: varchar191('id').primaryKey(),
+    fingerprint: varchar191('fingerprint').notNull().unique(),
+    source: varchar191('source').notNull(),
+    severity: varchar191('severity').notNull().default('error'),
+    code: varchar191('code').notNull(),
+    title: text('title').notNull(),
+    sampleMessage: text('sample_message').notNull(),
+    sampleStack: text('sample_stack'),
+    sampleContext: text('sample_context'),
+    status: varchar191('status').notNull().default('open'),
+    occurrences: int('occurrences').notNull().default(1),
+    firstSeenAt: timestamp('first_seen_at').notNull(),
+    lastSeenAt: timestamp('last_seen_at').notNull(),
+    lastAlertedAt: timestamp('last_alerted_at'),
+    resolvedAt: timestamp('resolved_at'),
+  },
+  (t) => [
+    index('idx_sys_err_group_status_last_seen').on(t.status, t.lastSeenAt),
+    index('idx_sys_err_group_source_last_seen').on(t.source, t.lastSeenAt),
+    index('idx_sys_err_group_last_seen').on(t.lastSeenAt),
+  ]
+);
+
+export const systemErrorEvent = table(
+  'system_error_event',
+  {
+    id: varchar191('id').primaryKey(),
+    groupId: varchar191('group_id')
+      .notNull()
+      .references(() => systemErrorGroup.id, { onDelete: 'cascade' }),
+    source: varchar191('source').notNull(),
+    severity: varchar191('severity').notNull().default('error'),
+    code: varchar191('code').notNull(),
+    message: text('message').notNull(),
+    context: text('context'),
+    occurredAt: timestamp('occurred_at').notNull(),
+  },
+  (t) => [
+    index('idx_sys_err_event_occurred_at').on(t.occurredAt),
+    index('idx_sys_err_event_group_occurred').on(t.groupId, t.occurredAt),
+    index('idx_sys_err_event_source_occurred').on(t.source, t.occurredAt),
+  ]
+);
+
+export type SystemErrorGroup = typeof systemErrorGroup.$inferSelect;
+export type NewSystemErrorGroup = typeof systemErrorGroup.$inferInsert;
+export type SystemErrorEvent = typeof systemErrorEvent.$inferSelect;
+export type NewSystemErrorEvent = typeof systemErrorEvent.$inferInsert;

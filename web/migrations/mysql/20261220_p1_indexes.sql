@@ -1,0 +1,12 @@
+CREATE INDEX `idx_order_payment_session` ON `order` (`payment_session_id`);
+CREATE INDEX `idx_order_subscription_no` ON `order` (`subscription_no`);
+CREATE INDEX `idx_order_paid_at` ON `order` (`paid_at`);
+CREATE INDEX `idx_order_refunded_at` ON `order` (`refunded_at`);
+CREATE INDEX `idx_podcast_pref_schedule` ON `podcast_preference` (`enabled`,`active_episode_id`,`scan_after`);
+CREATE INDEX `idx_podcast_pref_active_episode` ON `podcast_preference` (`active_episode_id`);
+CREATE INDEX `idx_credit_created_at` ON `credit` (`created_at`);
+CREATE INDEX `idx_credit_user_scene_created` ON `credit` (`user_id`,`transaction_type`,`transaction_scene`,`created_at`);
+CREATE INDEX `idx_learning_activity_day` ON `learning_activity` (`day`);
+CREATE INDEX `idx_ai_guest_created_at` ON `ai_guest_analysis` (`created_at`);
+CREATE INDEX `idx_guest_post_order_no` ON `guest_post` (`order_no`);
+CREATE INDEX `idx_session_expires_at` ON `session` (`expires_at`);

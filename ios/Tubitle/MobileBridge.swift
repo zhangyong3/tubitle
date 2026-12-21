@@ -13,10 +13,128 @@ struct BridgeError: Error {
     }
 }
 
-final class NoRedirects: NSObject, URLSessionTaskDelegate {
+final class NoRedirects: NSObject, URLSessionTaskDelegate, Sendable {
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                     newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
         completionHandler(nil)
+    }
+}
+
+private final class BoundedDataLoader: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+    private let limit: Int
+    private let lock = NSLock()
+    private var data = Data()
+    private var statusCode: Int?
+    private var continuation: CheckedContinuation<(Data, Int), Error>?
+    private var task: URLSessionDataTask?
+    private var finished = false
+
+    init(limit: Int) {
+        self.limit = limit
+    }
+
+    func start(request: URLRequest, using session: URLSession, continuation: CheckedContinuation<(Data, Int), Error>) {
+        lock.lock()
+        if finished {
+            lock.unlock()
+            continuation.resume(throwing: CancellationError())
+            return
+        }
+        self.continuation = continuation
+        let task = session.dataTask(with: request)
+        task.delegate = self
+        self.task = task
+        lock.unlock()
+        task.resume()
+    }
+
+    func cancel() {
+        lock.lock()
+        let task = self.task
+        self.task = nil
+        let continuation = finishLocked()
+        lock.unlock()
+        task?.cancel()
+        continuation?.resume(throwing: CancellationError())
+    }
+
+    private func finishLocked() -> CheckedContinuation<(Data, Int), Error>? {
+        guard !finished else { return nil }
+        finished = true
+        let cont = continuation
+        continuation = nil
+        return cont
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+        completionHandler(nil)
+    }
+
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
+                    completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
+        guard let http = response as? HTTPURLResponse, !(300..<400).contains(http.statusCode) else {
+            lock.lock()
+            let continuation = finishLocked()
+            lock.unlock()
+            completionHandler(.cancel)
+            continuation?.resume(throwing: BridgeError(502, "服务返回了意外的重定向"))
+            return
+        }
+        guard response.expectedContentLength <= Int64(limit) else {
+            lock.lock()
+            let continuation = finishLocked()
+            lock.unlock()
+            completionHandler(.cancel)
+            continuation?.resume(throwing: BridgeError(502, "服务响应过大"))
+            return
+        }
+        lock.lock()
+        if finished {
+            lock.unlock()
+            completionHandler(.cancel)
+            return
+        }
+        statusCode = http.statusCode
+        if response.expectedContentLength > 0 {
+            data.reserveCapacity(min(Int(response.expectedContentLength), limit))
+        }
+        lock.unlock()
+        completionHandler(.allow)
+    }
+
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive chunk: Data) {
+        lock.lock()
+        if finished {
+            lock.unlock()
+            return
+        }
+        if data.count + chunk.count > limit {
+            let continuation = finishLocked()
+            lock.unlock()
+            dataTask.cancel()
+            continuation?.resume(throwing: BridgeError(502, "服务响应过大"))
+            return
+        }
+        data.append(chunk)
+        lock.unlock()
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        lock.lock()
+        self.task = nil
+        let continuation = finishLocked()
+        let resultData = data
+        let code = statusCode
+        lock.unlock()
+        guard let continuation else { return }
+        if let error {
+            continuation.resume(throwing: error)
+        } else if let code {
+            continuation.resume(returning: (resultData, code))
+        } else {
+            continuation.resume(throwing: BridgeError(502, "服务暂不可用，请稍后重试"))
+        }
     }
 }
 
@@ -519,19 +637,19 @@ final class MobileBridge: NSObject, WKScriptMessageHandlerWithReply {
         return url
     }
 
+    private nonisolated static func download(_ request: URLRequest, using session: URLSession, limit: Int) async throws -> (Data, Int) {
+        let loader = BoundedDataLoader(limit: limit)
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                loader.start(request: request, using: session, continuation: continuation)
+            }
+        } onCancel: {
+            loader.cancel()
+        }
+    }
+
     private func request(_ request: URLRequest) async throws -> (Data, Int) {
-        let (bytes, response) = try await session.bytes(for: request)
-        guard let http = response as? HTTPURLResponse, !(300..<400).contains(http.statusCode) else {
-            throw BridgeError(502, "服务返回了意外的重定向")
-        }
-        let limit = 2 * 1024 * 1024
-        guard response.expectedContentLength <= limit else { throw BridgeError(502, "服务响应过大") }
-        var data = Data()
-        for try await byte in bytes {
-            guard data.count < limit else { throw BridgeError(502, "服务响应过大") }
-            data.append(byte)
-        }
-        return (data, http.statusCode)
+        try await Self.download(request, using: session, limit: 2 * 1024 * 1024)
     }
 
     private func json(_ object: [String: Any], status: Int = 200) throws -> [String: Any] {

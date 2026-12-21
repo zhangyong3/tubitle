@@ -6,6 +6,7 @@ declare const __TUBITLE_TRANSLATION_URL__: string | undefined;
 import { DEFAULT_TRANSLATION_PROVIDER, serviceMode, translationProvider, TUBITLE_SUBTITLE_SERVICE_ENABLED } from "./service-mode";
 import { DEFAULT_HISTORY_RETENTION_DAYS, normalizeHistoryDays } from "./history-retention";
 import type { ExtensionSettings, ShortcutSettings } from "./types";
+import { findShortcutConflict } from "../content/shortcuts";
 import { DEFAULT_REVIEW_SHORTCUTS } from "./review-shortcuts";
 
 export const MAX_AUTO_RETURN_SECONDS = 3600;
@@ -17,7 +18,6 @@ export const DEFAULT_SETTINGS: ExtensionSettings = {
   settingsVersion: DICTIONARY_DEFAULT_SETTINGS_VERSION,
   uiLanguage: resolveUiLanguage(typeof navigator === "undefined" ? "en" : navigator.language),
   serviceMode: "custom",
-  analysisServiceMode: "tubitle",
   onlineDictionaries: [DEFAULT_ONLINE_DICTIONARY],
   customDictionaries: [],
   enabled: true,
@@ -25,6 +25,7 @@ export const DEFAULT_SETTINGS: ExtensionSettings = {
   hideSubtitles: false,
   learningLanguage: "en",
   targetLanguage: "zh",
+  proficiencyLevel: "B",
   hoverPause: true,
   resumeAfterHover: true,
   autoReturnToSubtitlesSeconds: 10,
@@ -35,9 +36,6 @@ export const DEFAULT_SETTINGS: ExtensionSettings = {
   microsoftTranslatorRegion: "",
   microsoftTranslatorEndpoint: "https://api.cognitive.microsofttranslator.com",
   googleTranslateApiKey: "",
-  llmBaseUrl: "https://api.openai.com/v1",
-  llmApiKey: "",
-  llmModel: "gpt-4.1-mini",
   historyRetentionDays: DEFAULT_HISTORY_RETENTION_DAYS,
   offlineDictionary: { configured: false, name: "", size: 0, lastModified: 0 },
   offlineDictionaryCss: { configured: false, name: "", size: 0, lastModified: 0 },
@@ -54,7 +52,8 @@ export const DEFAULT_SETTINGS: ExtensionSettings = {
     ...DEFAULT_REVIEW_SHORTCUTS,
     togglePlayback: "Space",
     toggleTranslation: "Alt+T",
-    analyze: "Alt+A"
+    analyze: "Alt+A",
+    askVoice: "Alt+V"
   }
 };
 
@@ -62,6 +61,10 @@ const STORAGE_KEY = "settings";
 
 function normalizeLearningLanguage(value: unknown): string {
   return LANGUAGES.find(([code]) => code === value)?.[0] ?? DEFAULT_SETTINGS.learningLanguage;
+}
+
+export function normalizeProficiencyLevel(value: unknown): ExtensionSettings["proficiencyLevel"] {
+  return value === "A" || value === "B" || value === "C" ? value : DEFAULT_SETTINGS.proficiencyLevel;
 }
 
 function restoreShortcuts(saved?: Partial<ExtensionSettings>): ShortcutSettings {
@@ -77,7 +80,11 @@ function restoreShortcuts(saved?: Partial<ExtensionSettings>): ShortcutSettings 
       if (reserved.has(normalize(shortcuts[name]))) shortcuts[name] = "";
     }
   }
-  return { ...shortcuts, ...overrides };
+  const restored = { ...shortcuts, ...overrides };
+  if (overrides.askVoice === undefined && findShortcutConflict(restored, "askVoice", restored.askVoice)) {
+    restored.askVoice = "";
+  }
+  return restored;
 }
 
 export function normalizeAutoReturnSeconds(value: unknown): number {
@@ -127,12 +134,12 @@ export async function getSettings(): Promise<ExtensionSettings> {
     tubitleApiKey: "",
     uiLanguage: resolveUiLanguage(saved?.uiLanguage || DEFAULT_SETTINGS.uiLanguage),
     serviceMode: subtitleMode,
-    analysisServiceMode: serviceMode(saved?.analysisServiceMode ?? saved?.serviceMode),
     onlineDictionaries,
     customDictionaries,
     provider: translationProvider(subtitleMode, !TUBITLE_SUBTITLE_SERVICE_ENABLED && requestedMode === "tubitle" ? DEFAULT_TRANSLATION_PROVIDER : saved?.provider || DEFAULT_SETTINGS.provider),
     historyRetentionDays: normalizeHistoryDays(saved?.historyRetentionDays),
     learningLanguage: normalizeLearningLanguage(saved?.learningLanguage),
+    proficiencyLevel: normalizeProficiencyLevel(saved?.proficiencyLevel),
     autoReturnToSubtitlesSeconds: normalizeAutoReturnSeconds(saved?.autoReturnToSubtitlesSeconds),
     offlineDictionary: { ...DEFAULT_SETTINGS.offlineDictionary, ...saved?.offlineDictionary },
     offlineDictionaryCss: { ...DEFAULT_SETTINGS.offlineDictionaryCss, ...saved?.offlineDictionaryCss },
@@ -162,12 +169,12 @@ export async function updateSettings(
     tubitleApiKey: "",
     uiLanguage: resolveUiLanguage(patch.uiLanguage ?? current.uiLanguage),
     serviceMode: subtitleMode,
-    analysisServiceMode: serviceMode(patch.analysisServiceMode ?? current.analysisServiceMode),
     onlineDictionaries: normalizeOnlineDictionaries(patch.onlineDictionaries ?? current.onlineDictionaries),
     customDictionaries: normalizeCustomDictionaries(patch.customDictionaries ?? current.customDictionaries),
     provider: translationProvider(subtitleMode, !TUBITLE_SUBTITLE_SERVICE_ENABLED && requestedMode === "tubitle" ? DEFAULT_TRANSLATION_PROVIDER : patch.provider ?? current.provider),
     historyRetentionDays: normalizeHistoryDays(patch.historyRetentionDays ?? current.historyRetentionDays),
     learningLanguage: normalizeLearningLanguage(patch.learningLanguage ?? current.learningLanguage),
+    proficiencyLevel: normalizeProficiencyLevel(patch.proficiencyLevel ?? current.proficiencyLevel),
     autoReturnToSubtitlesSeconds: normalizeAutoReturnSeconds(patch.autoReturnToSubtitlesSeconds ?? current.autoReturnToSubtitlesSeconds),
     offlineDictionary: { ...current.offlineDictionary, ...patch.offlineDictionary },
     offlineDictionaryCss: { ...current.offlineDictionaryCss, ...patch.offlineDictionaryCss },

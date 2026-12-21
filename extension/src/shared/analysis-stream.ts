@@ -38,10 +38,10 @@ export async function streamSentenceAnalysis(
     let settled = false;
     const abort = () => { settled = true; try { port.disconnect(); } finally { reject(signal.reason); } };
     signal.addEventListener("abort", abort, { once: true });
-    port.onMessage.addListener((payload: { delta?: string; error?: string; done?: boolean; reason?: string; actionUrl?: string }) => {
+    port.onMessage.addListener((payload: { delta?: string; error?: string; done?: boolean; reason?: string }) => {
       if (settled || signal.aborted) return;
       if (payload.delta) onDelta(payload.delta);
-      if (payload.error) { settled = true; signal.removeEventListener("abort", abort); reject(Object.assign(new Error(payload.error), { reason: payload.reason, actionUrl: payload.actionUrl })); }
+      if (payload.error) { settled = true; signal.removeEventListener("abort", abort); reject(Object.assign(new Error(payload.error), { reason: payload.reason })); }
       if (payload.done) { settled = true; signal.removeEventListener("abort", abort); resolve(); }
     });
     port.onDisconnect.addListener(() => {

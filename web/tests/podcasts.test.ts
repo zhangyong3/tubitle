@@ -337,12 +337,9 @@ test('usage is daily, monotonic across retries, capped by device count and rejec
     ...data,
     days: [{ day, sentences: 5, durationMs: 30000 }],
   });
-  await usage.recordTranslation('usage');
-  await usage.recordTranslation('usage');
   const result = await usage.usageFor('usage');
   assert.equal(result.days.length, 1);
   assert.equal(result.totals.playbackMs, 60000);
-  assert.equal(result.totals.translations, 2);
   for (let i = 0; i < 9; i++)
     await usage.savePlayback('usage', {
       ...data,
@@ -1382,4 +1379,64 @@ test('Pro cap accepts exactly 15 charges under concurrency, counts retries once,
   );
   const nextCycle = await getMembershipCredits(uid, new Date(membership.resetsAt));
   assert.deepEqual(await getPodcastQuota(uid, nextCycle), { used: 0, limit: 15, remaining: 15 });
+});
+
+test('claim increments attempts, caps OOM retries, marks exhausted rows failed, and preserves literal fallback', async () => {
+  await seed('oom-cap');
+  const row = await service.createEpisode('oom-cap');
+  const t0 = new Date();
+
+  // Simulate 3 OOM crashes (claims that never checkpoint before lease expires)
+  const c1 = await service.claim(row.id, t0);
+  assert.equal(c1?.attempts, 1);
+  // Active lease cannot be claimed again
+  assert.equal(await service.claim(row.id, new Date(t0.getTime() + 10_000)), null);
+
+  const t1 = new Date(t0.getTime() + 160_000);
+  const c2 = await service.claim(row.id, t1);
+  assert.equal(c2?.attempts, 2);
+
+  const t2 = new Date(t1.getTime() + 160_000);
+  const c3 = await service.claim(row.id, t2);
+  assert.equal(c3?.attempts, 3);
+
+  // While 3rd lease is active, pendingIds must not prematurely fail it
+  const stillActive = await service.pendingIds(25, new Date(t2.getTime() + 10_000));
+  assert.ok(!stillActive.some((r: { id: string }) => r.id === row.id));
+  assert.equal((await service.ownedEpisode('oom-cap', row.id))?.status, 'working');
+
+  // Once 3rd lease expires, claim() / pendingIds() marks it failed and stops picking it up
+  const t3 = new Date(t2.getTime() + 160_000);
+  assert.equal(await service.claim(row.id, t3), null);
+  const exhausted = await service.ownedEpisode('oom-cap', row.id);
+  assert.equal(exhausted?.status, 'failed');
+  assert.equal(exhausted?.errorCode, 'GENERATION_FAILED');
+  assert.equal(exhausted?.attempts, 3);
+  assert.equal(await runner.runEpisode(row.id, {}, providers()), false);
+
+  // Verify literal fallback semantics: first attempt non-literal, retry literal
+  await seed('literal-retry');
+  const ep = await service.createEpisode('literal-retry');
+  assert.equal(await runner.runEpisode(ep.id, {}, providers()), true); // script step
+  const literalCalls: boolean[] = [];
+  const trackingProviders = (fail: boolean) => ({
+    ...providers(),
+    speech: async (
+      _text: string,
+      _lang: string,
+      _cfg: Record<string, string>,
+      opts?: { literal?: boolean }
+    ) => {
+      literalCalls.push(Boolean(opts?.literal));
+      if (fail) throw new Error('TTS_PROVIDER_FAILED');
+      return { audio: new Uint8Array([1, 2, 3]), durationMs: 2000 };
+    },
+  });
+  assert.equal(await runner.runEpisode(ep.id, {}, trackingProviders(true)), true);
+  await db()
+    .update(schema.podcastEpisode)
+    .set({ retryAt: null })
+    .where(eq(schema.podcastEpisode.id, ep.id));
+  assert.equal(await runner.runEpisode(ep.id, {}, trackingProviders(false)), true);
+  assert.deepEqual(literalCalls, [false, true]);
 });

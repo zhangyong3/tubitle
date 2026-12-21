@@ -8,7 +8,15 @@ import { and, eq } from 'drizzle-orm';
 
 import { db } from '@/core/db';
 import { order as orders } from '@/config/db/schema';
-import { pricingCatalog, PRO_MONTHLY_PRODUCT_ID } from '@/config/pricing';
+import {
+  CREDITS_1000_PRODUCT_ID,
+  CREDITS_3000_PRODUCT_ID,
+  getPricingProduct,
+  isCreditTopupProductId,
+  isProSubscriptionProductId,
+  PRO_MONTHLY_PRODUCT_ID,
+  PRO_YEARLY_PRODUCT_ID,
+} from '@/config/pricing';
 
 import {
   PaymentEventType,
@@ -27,9 +35,20 @@ import {
   type PaymentSession,
 } from './types';
 
-const proProduct = pricingCatalog[PRO_MONTHLY_PRODUCT_ID];
-const proCurrency = proProduct.currency.toUpperCase();
-const proAmount = (proProduct.priceInCents / 100).toFixed(2);
+const WAFFO_PRODUCT_CONFIG_KEYS: Record<string, string> = {
+  [PRO_MONTHLY_PRODUCT_ID]: 'waffo_pro_product_id',
+  [PRO_YEARLY_PRODUCT_ID]: 'waffo_pro_yearly_product_id',
+  [CREDITS_1000_PRODUCT_ID]: 'waffo_credits_1000_product_id',
+  [CREDITS_3000_PRODUCT_ID]: 'waffo_credits_3000_product_id',
+};
+
+export function waffoRemoteProductId(
+  c: Record<string, string>,
+  productId: string
+): string {
+  const key = WAFFO_PRODUCT_CONFIG_KEYS[productId];
+  return key ? (c[key] || '').trim() : '';
+}
 
 export function waffoCredentialsConfigured(c: Record<string, string>) {
   return (
@@ -43,6 +62,13 @@ export function waffoCredentialsConfigured(c: Record<string, string>) {
 
 export function waffoConfigured(c: Record<string, string>) {
   return c.waffo_enabled === 'true' && waffoCredentialsConfigured(c);
+}
+
+export function waffoProductConfigured(
+  c: Record<string, string>,
+  productId: string
+) {
+  return waffoConfigured(c) && !!waffoRemoteProductId(c, productId);
 }
 
 type RemoteOrder = {
@@ -102,7 +128,47 @@ export class WaffoProvider implements PaymentProvider {
       environment: configs.waffo_environment as 'test' | 'prod',
     });
   }
-  async checkProduct() {
+  async checkProduct(productId: string = PRO_MONTHLY_PRODUCT_ID) {
+    const catalog = getPricingProduct(productId);
+    const remoteId = waffoRemoteProductId(this.configs, productId);
+    if (!catalog || !remoteId) {
+      throw new Error(`Waffo product is not configured for ${productId}`);
+    }
+    const expectedCurrency = catalog.currency.toUpperCase();
+    const expectedAmount = (catalog.priceInCents / 100).toFixed(2);
+
+    if (catalog.type === PaymentType.ONE_TIME) {
+      const response = await this.client.graphql.query<{
+        onetimeProduct?: {
+          id: string;
+          prices: {
+            currency: string;
+            priceInfo: { amount: string; taxCategory: TaxCategory };
+          }[];
+        } | null;
+      }>({
+        query: `query ($id: String!) { onetimeProduct(id: $id) {
+          id prices { currency priceInfo { amount taxCategory } } } }`,
+        variables: { id: remoteId },
+      });
+      if (response.errors?.length)
+        throw new Error('Waffo product query failed');
+      const product = response.data?.onetimeProduct;
+      const price = product?.prices.find(
+        (p) =>
+          p.currency.toUpperCase() === expectedCurrency &&
+          Number(p.priceInfo.amount) === Number(expectedAmount)
+      );
+      if (!product || !price) {
+        throw new Error(
+          `Configure a Waffo ${expectedCurrency} ${expectedAmount} one-time product for ${productId}`
+        );
+      }
+      return { product, price, expectedCurrency, expectedAmount };
+    }
+
+    const expectedPeriod =
+      catalog.plan?.interval === PaymentInterval.YEAR ? 'yearly' : 'monthly';
     const products = await this.client.graphql.query<{
       subscriptionProducts: {
         id: string;
@@ -118,46 +184,52 @@ export class WaffoProvider implements PaymentProvider {
       variables: { storeId: this.configs.waffo_store_id },
     });
     const product = products.data?.subscriptionProducts.find(
-      (p) => p.id === this.configs.waffo_pro_product_id
+      (p) => p.id === remoteId
     );
     if (products.errors?.length) throw new Error('Waffo product query failed');
     const price = product?.prices.find(
       (p) =>
-        p.currency.toUpperCase() === proCurrency &&
-        Number(p.priceInfo.amount) === Number(proAmount)
+        p.currency.toUpperCase() === expectedCurrency &&
+        Number(p.priceInfo.amount) === Number(expectedAmount)
     );
-    if (!product || product.billingPeriod !== 'monthly' || !price) {
+    if (!product || product.billingPeriod !== expectedPeriod || !price) {
       throw new Error(
-        `Configure a Waffo ${proCurrency} ${proAmount} monthly subscription product`
+        `Configure a Waffo ${expectedCurrency} ${expectedAmount} ${expectedPeriod} subscription product`
       );
     }
-    return { product, price };
+    return { product, price, expectedCurrency, expectedAmount };
   }
   async createPayment({ order }: { order: PaymentOrder }) {
+    const productId = order.productId || '';
+    const catalog = getPricingProduct(productId);
+    const isSupported =
+      isProSubscriptionProductId(productId) ||
+      isCreditTopupProductId(productId);
     if (
-      order.productId !== PRO_MONTHLY_PRODUCT_ID ||
-      order.type !== PaymentType.SUBSCRIPTION ||
-      order.price?.amount !== proProduct.priceInCents ||
-      order.price.currency.toLowerCase() !== proProduct.currency
+      !catalog ||
+      !isSupported ||
+      order.type !== catalog.type ||
+      order.price?.amount !== catalog.priceInCents ||
+      order.price.currency.toLowerCase() !== catalog.currency
     ) {
-      throw new Error(
-        `Waffo supports only Tubitle Pro at ${proCurrency} ${proAmount}/month`
-      );
+      throw new Error('Waffo order does not match an approved Tubitle product');
     }
-    const { product, price } = await this.checkProduct();
+    const { product, price, expectedCurrency, expectedAmount } =
+      await this.checkProduct(productId);
     const identity = order.customer?.metadata?.userId;
     if (!identity || !order.orderNo) throw new Error('Missing member identity');
+    const isSub = catalog.type === PaymentType.SUBSCRIPTION;
     const result = await this.client.checkout.authenticated.create(
       {
         productId: product.id,
-        currency: proCurrency,
+        currency: expectedCurrency,
         buyerIdentity: identity,
         priceSnapshot: {
-          amount: proAmount,
+          amount: expectedAmount,
           taxCategory: price.priceInfo.taxCategory,
         },
         buyerEmail: order.customer?.email,
-        withTrial: false,
+        ...(isSub ? { withTrial: false } : {}),
         allowPromotionCodes: false,
         successUrl: order.successUrl,
         orderMerchantExternalId: order.orderNo,
@@ -183,7 +255,8 @@ export class WaffoProvider implements PaymentProvider {
   }
   private async snapshot(
     id: string,
-    linkedSubscriptionId?: string | null
+    linkedSubscriptionId?: string | null,
+    expectedProductId?: string
   ): Promise<RemoteOrder> {
     const response = await this.client.graphql.query<{
       subscriptionOrder: RemoteOrder;
@@ -198,12 +271,32 @@ export class WaffoProvider implements PaymentProvider {
     if (response.errors?.length)
       throw new Error('Waffo subscription query failed');
     const remote = response.data?.subscriptionOrder;
+    const configuredSubIds = [
+      waffoRemoteProductId(this.configs, PRO_MONTHLY_PRODUCT_ID),
+      waffoRemoteProductId(this.configs, PRO_YEARLY_PRODUCT_ID),
+    ].filter(Boolean);
+    const expectedRemoteId = expectedProductId
+      ? waffoRemoteProductId(this.configs, expectedProductId)
+      : '';
+    const expectedPeriod =
+      expectedProductId === PRO_YEARLY_PRODUCT_ID
+        ? 'yearly'
+        : expectedProductId === PRO_MONTHLY_PRODUCT_ID
+          ? 'monthly'
+          : undefined;
+    const productMatches =
+      remote?.id === linkedSubscriptionId ||
+      (expectedRemoteId
+        ? remote?.subscriptionProduct.id === expectedRemoteId
+        : configuredSubIds.includes(remote?.subscriptionProduct.id || ''));
+    const periodMatches = expectedPeriod
+      ? remote?.billingPeriod === expectedPeriod
+      : ['monthly', 'yearly'].includes(remote?.billingPeriod || '');
     if (
       !remote ||
       remote.id !== id ||
-      (remote.id !== linkedSubscriptionId &&
-        remote.subscriptionProduct.id !== this.configs.waffo_pro_product_id) ||
-      remote.billingPeriod !== 'monthly' ||
+      !productMatches ||
+      !periodMatches ||
       remote.priceSnapshot.currency.toUpperCase() !== 'USD'
     ) {
       throw new Error(
@@ -232,6 +325,7 @@ export class WaffoProvider implements PaymentProvider {
           : remote.status === 'active'
             ? SubscriptionStatus.ACTIVE
             : SubscriptionStatus.PAUSED;
+    const isYearly = remote.billingPeriod === 'yearly';
     return {
       provider: this.name,
       paymentStatus: payment ? PaymentStatus.SUCCESS : PaymentStatus.PROCESSING,
@@ -251,13 +345,13 @@ export class WaffoProvider implements PaymentProvider {
       subscriptionId: remote.id,
       subscriptionInfo: {
         subscriptionId: remote.id,
-        productId: PRO_MONTHLY_PRODUCT_ID,
+        productId: isYearly ? PRO_YEARLY_PRODUCT_ID : PRO_MONTHLY_PRODUCT_ID,
         status,
         amount: Math.round(
           Number(remote.priceSnapshot.regularPhase.subtotal) * 100
         ),
         currency: 'usd',
-        interval: PaymentInterval.MONTH,
+        interval: isYearly ? PaymentInterval.YEAR : PaymentInterval.MONTH,
         intervalCount: 1,
         currentPeriodStart: start,
         currentPeriodEnd: end,
@@ -285,6 +379,7 @@ export class WaffoProvider implements PaymentProvider {
     )
       throw new Error('Wrong Waffo store or environment');
     const supported = [
+      'order.completed',
       'subscription.activated',
       'subscription.renewed',
       'subscription.recovered',
@@ -342,9 +437,57 @@ export class WaffoProvider implements PaymentProvider {
         )
       )
       .limit(1);
-    if (!local || local.productId !== PRO_MONTHLY_PRODUCT_ID)
+    if (!local) throw new Error('Waffo order not found');
+
+    if (event.eventType === 'order.completed') {
+      if (!isCreditTopupProductId(local.productId))
+        throw new Error('Waffo one-time order does not match a credit pack');
+      if (data.merchantProvidedBuyerIdentity !== local.userId)
+        throw new Error('Wrong Waffo member identity');
+      if (data.orderStatus && data.orderStatus !== 'completed')
+        throw new Error('Waffo one-time order is not completed');
+      const currencyStr =
+        typeof data.currency === 'string' ? data.currency : '';
+      if (currencyStr && currencyStr.toUpperCase() !== 'USD')
+        throw new Error('Waffo one-time order currency mismatch');
+      const paidStr =
+        typeof data.chargedAmount === 'string'
+          ? data.chargedAmount
+          : typeof data.amount === 'string'
+            ? data.amount
+            : undefined;
+      const paidCents = paidStr ? Math.round(Number(paidStr) * 100) : local.amount;
+      return {
+        eventType: PaymentEventType.CHECKOUT_SUCCESS,
+        eventResult: { eventId: event.eventId, eventType: event.eventType },
+        paymentSession: {
+          provider: this.name,
+          paymentStatus: PaymentStatus.SUCCESS,
+          paymentInfo: {
+            transactionId:
+              typeof data.paymentId === 'string'
+                ? data.paymentId
+                : data.orderId,
+            paymentAmount: Number.isFinite(paidCents) ? paidCents : local.amount,
+            paymentCurrency: (currencyStr || 'usd').toLowerCase(),
+            paymentEmail:
+              (typeof data.buyerEmail === 'string' ? data.buyerEmail : '') ||
+              local.userEmail ||
+              undefined,
+            paidAt: new Date(event.timestamp || Date.now()),
+          },
+          paymentResult: { id: local.paymentSessionId, orderId: data.orderId },
+        },
+      };
+    }
+
+    if (!isProSubscriptionProductId(local.productId))
       throw new Error('Waffo order not found');
-    const remote = await this.snapshot(data.orderId, local.subscriptionId);
+    const remote = await this.snapshot(
+      data.orderId,
+      local.subscriptionId,
+      local.productId
+    );
     if (data.merchantProvidedBuyerIdentity !== local.userId)
       throw new Error('Wrong Waffo member identity');
     if (local.subscriptionId && local.subscriptionId !== remote.id)

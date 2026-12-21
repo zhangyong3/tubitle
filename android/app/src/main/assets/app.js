@@ -593,7 +593,7 @@ window.receiveSharedVideo = (text) => {
 };
 
 const channelCode = /^UC[A-Za-z0-9_-]{22}$/;
-const feedFreshness = 5 * 60 * 1000;
+const feedFreshness = 30 * 60 * 1000;
 
 function discoveryRequest(endpoint, params, options) {
   return json("youtube-" + endpoint + "?" + new URLSearchParams(params), options);
@@ -842,15 +842,10 @@ function renderChannels() {
     let type = initialType;
     let submitted = "";
     let generation = 0;
-    let suggestionTimer;
-    let suggestionRequest;
     let composing = false;
     const cache = new Map();
 
     function stopSuggestions() {
-      clearTimeout(suggestionTimer);
-      suggestionRequest?.abort();
-      suggestionRequest = null;
       suggestions.replaceChildren();
       suggestions.hidden = true;
     }
@@ -899,19 +894,6 @@ function renderChannels() {
       const local = (category === "channel" ? channels : channels.flatMap((channel) => channel.videos || []))
         .filter((item) => [item.title, item.channel].some((value) => value?.toLocaleLowerCase(preferences.uiLanguage).includes(query.toLocaleLowerCase(preferences.uiLanguage))));
       showSuggestions([...new Map(local.map((item) => [item.id, item])).values()]);
-      suggestionTimer = setTimeout(async () => {
-        const controller = new AbortController();
-        suggestionRequest = controller;
-        try {
-          const data = await discoveryRequest("search", { q: query, type: category }, { signal: controller.signal });
-          if (controller.signal.aborted || !body.isConnected || input.value.trim() !== query || type !== category) return;
-          if (cache.size >= 16) cache.delete(cache.keys().next().value);
-          cache.set(key, data);
-          showSuggestions(data.items);
-        } catch {
-          // Keep local matches and let explicit search report service errors.
-        }
-      }, 500);
     }
     const setType = (value) => {
       if (type === value) return;
@@ -984,10 +966,15 @@ function renderChannels() {
         }
         if (!reference && /^https?:\/\//i.test(value)) throw new Error("请输入 YouTube 频道或视频链接");
         if (!reference && value.length > 120) throw new Error("搜索词最多 120 个字符");
+        const cacheKey = type + ":" + value.toLocaleLowerCase(preferences.uiLanguage);
+        const cached = !reference && !page ? cache.get(cacheKey) : null;
         const data = reference
           ? { items: [await discoveryRequest("channel", { channel: reference, view: "summary" })] }
-          : (!page && cache.get(type + ":" + value.toLocaleLowerCase(preferences.uiLanguage))) ||
-            await discoveryRequest("search", { q: value, type, ...(page ? { page } : {}) });
+          : cached || await discoveryRequest("search", { q: value, type, ...(page ? { page } : {}) });
+        if (!reference && !page && !cached) {
+          if (cache.size >= 16) cache.delete(cache.keys().next().value);
+          cache.set(cacheKey, data);
+        }
         if (!stillCurrent()) return;
         state.textContent = visibleLabel(data.items.length ? "" : page ? "没有更多结果" : "未找到匹配结果");
         results.querySelector(".more-results")?.remove();
@@ -2736,20 +2723,34 @@ async function lookupWord(word, cue, { pronounce = false } = {}) {
             result.senses?.length
           ) {
             try {
-              const original = result.senses;
-              const convert = (text) =>
-                /\p{Script=Han}/u.test(text)
-                  ? translateText(text, "zh", to)
-                  : text;
-              result.senses = await Promise.all(
-                original.slice(0, 6).map(async (sense) => ({
-                  ...sense,
-                  definitions: await Promise.all(
-                    sense.definitions.map(convert),
-                  ),
-                  examples: await Promise.all(sense.examples.map(convert)),
-                })),
+              const original = result.senses.slice(0, 6);
+              const jobs = [];
+              const nextSenses = original.map((sense) => ({
+                ...sense,
+                definitions: [...sense.definitions],
+                examples: [...sense.examples],
+              }));
+              for (const sense of nextSenses) {
+                for (const field of ["definitions", "examples"]) {
+                  sense[field].forEach((text, index) => {
+                    if (/\p{Script=Han}/u.test(text)) {
+                      jobs.push(async () => {
+                        sense[field][index] = await translateText(text, "zh", to);
+                      });
+                    }
+                  });
+                }
+              }
+              let cursor = 0;
+              await Promise.all(
+                Array.from({ length: Math.min(2, jobs.length) }, async () => {
+                  while (cursor < jobs.length) {
+                    const job = jobs[cursor++];
+                    await job();
+                  }
+                }),
               );
+              result.senses = nextSenses;
               translated = true;
             } catch {
               if (current === lookupEpoch) toast("部分释义翻译失败，显示原文");
@@ -2795,6 +2796,7 @@ async function lookupWord(word, cue, { pronounce = false } = {}) {
       while (saved.length > 50000) {
         const largest = snapshots.reduce((entry, next) =>
           next.senses.length > entry.senses.length ? next : entry);
+        if (!largest || !largest.senses.length) break;
         largest.senses.pop();
         saved = snapshotPrefix + JSON.stringify(snapshots);
       }
@@ -2947,12 +2949,10 @@ function showAnalysis(target, value, language = preferences.target) {
   target.replaceChildren(...sections);
 }
 
+const analysisGuestTokenKey = "tubitleAnalysisGuest";
+
 async function openAnalysis(cue) {
   const owner = account?.userId;
-  if (!owner) {
-    requireWatchAccount("登录后可解析句子");
-    return;
-  }
   if (cue.text.length > 2000) return toast("句子过长");
   const lesson = video;
   const targetLanguage = preferences.target;
@@ -2998,19 +2998,36 @@ async function openAnalysis(cue) {
   const controller = new AbortController();
   analysisController = controller;
   try {
-    const response = await fetch("/api/extension/analysis", {
-      method: "POST",
-      signal: controller.signal,
-      headers: {
-        ...identityHeaders(owner),
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        sentence: cue.text,
-        targetLanguage,
-        requestId: crypto.randomUUID(),
-      }),
-    });
+    const requestId = crypto.randomUUID();
+    const send = async () => {
+      let guestToken = localStorage.getItem(analysisGuestTokenKey);
+      if (!owner && !guestToken) {
+        const admission = await fetch("/api/extension/analysis", {
+          signal: controller.signal, headers: identityHeaders(),
+        });
+        const payload = await admission.json();
+        guestToken = payload.data?.guestToken;
+        if (!admission.ok || !guestToken)
+          throw new Error(payload.message || "匿名分析暂不可用，请稍后重试");
+        localStorage.setItem(analysisGuestTokenKey, guestToken);
+      }
+      return fetch("/api/extension/analysis", {
+        method: "POST",
+        signal: controller.signal,
+        headers: {
+          ...identityHeaders(owner),
+          ...(guestToken ? { "X-Tubitle-Analysis-Guest": guestToken } : {}),
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ sentence: cue.text, targetLanguage, requestId }),
+      });
+    };
+    let response = await send();
+    if (!owner && response.status === 401 &&
+        (await response.clone().json().catch(() => null))?.data?.reason === "GUEST_TOKEN_REQUIRED") {
+      localStorage.removeItem(analysisGuestTokenKey);
+      response = await send();
+    }
     if (!response.ok || !response.body)
       throw new Error((await response.json()).message || "解析请求失败");
     const reader = response.body
@@ -3051,7 +3068,7 @@ async function openAnalysis(cue) {
     if (!completed || !terminal || !result.trim())
       throw new Error("解析未完整完成");
     progress.textContent = visibleLabel("解析完成");
-    if (cue.origin === "comment") return;
+    if (!owner || cue.origin === "comment") return;
     const record = makeRecord(
       "sentence",
       cue.text,

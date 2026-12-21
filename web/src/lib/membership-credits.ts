@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { and, count, eq, gt, gte, like, lt, or, sql } from 'drizzle-orm';
+import { and, count, eq, gt, gte, isNull, like, lt, or, sql } from 'drizzle-orm';
 
 import { db } from '@/core/db';
 import {
@@ -24,6 +24,7 @@ import {
 } from '@/modules/credits/service';
 import { creditVideoMetadata, type CreditVideo } from '@/lib/credit-video';
 import {
+  activeAiProTrial,
   activeBetaRedemption,
   activeProSubscription,
 } from '@/lib/learning-plan';
@@ -110,12 +111,14 @@ export async function getMembershipCredits(userId: string, now = new Date()) {
     .where(eq(user.id, userId));
   if (!account) throw new Error('Membership account not found');
 
-  const [subscription, beta] = await Promise.all([
+  const [subscription, beta, activeTrial] = await Promise.all([
     activeProSubscription(userId, now),
     activeBetaRedemption(userId, now),
+    activeAiProTrial(userId, now),
   ]);
+  const trial = subscription ? null : activeTrial;
   const plan: keyof typeof MONTHLY_MEMBERSHIP_CREDITS =
-    subscription || beta ? 'pro' : 'free';
+    subscription || beta || trial ? 'pro' : 'free';
   const anchor =
     subscription?.createdAt ?? beta?.redeemedAt ?? account.createdAt;
   const period = membershipCreditPeriod(
@@ -131,8 +134,8 @@ export async function getMembershipCredits(userId: string, now = new Date()) {
         Infinity
     )
   );
-  const allowance = MONTHLY_MEMBERSHIP_CREDITS[plan];
-  const grantId = membershipCreditId([
+  const allowance = trial ? 300 : MONTHLY_MEMBERSHIP_CREDITS[plan];
+  const grantId = trial?.grantId ?? membershipCreditId([
     userId,
     subscription?.id ?? beta?.grantId ?? 'free',
     period.start.toISOString(),
@@ -151,7 +154,7 @@ export async function getMembershipCredits(userId: string, now = new Date()) {
   };
 
   let current = await read();
-  if (!current) {
+  if (!current && !trial) {
     const insert = db()
       .insert(credit)
       .values({
@@ -184,7 +187,7 @@ export async function getMembershipCredits(userId: string, now = new Date()) {
         and(eq(credit.id, grantId), eq(credit.expiresAt, current.expiresAt))
       );
   }
-  const bonusGrantId = beta && beta.bonusCredits > 0 ? beta.grantId : undefined;
+  const bonusGrantId = !trial && beta && beta.bonusCredits > 0 ? beta.grantId : undefined;
   const [bonus] = bonusGrantId
     ? await db()
         .select({ remaining: credit.remainingCredits })
@@ -197,24 +200,48 @@ export async function getMembershipCredits(userId: string, now = new Date()) {
           )
         )
     : [];
+  const topupGrants: { id: string; remaining: number }[] = await db()
+    .select({ id: credit.id, remaining: credit.remainingCredits })
+    .from(credit)
+    .where(
+      and(
+        eq(credit.userId, userId),
+        eq(credit.transactionType, CreditTransactionType.GRANT),
+        eq(credit.transactionScene, CreditTransactionScene.PAYMENT),
+        eq(credit.status, CreditStatus.ACTIVE),
+        gt(credit.remainingCredits, 0),
+        or(isNull(credit.expiresAt), gt(credit.expiresAt, now))
+      )
+    );
+  const topupBalance = topupGrants.reduce(
+    (sum: number, g: { id: string; remaining: number }) => sum + g.remaining,
+    0
+  );
+  const extraGrantIds = topupGrants.map(
+    (g: { id: string; remaining: number }) => g.id
+  );
   return {
     plan,
     timeZone: normalizeQuotaTimeZone(account.timeZone),
     grantId,
     allowance,
-    resetsAt: expiresAt.toISOString(),
+    resetsAt: (trial?.endsAt ?? expiresAt).toISOString(),
+    trialEndsAt: trial?.endsAt ?? null,
     subscription,
     betaEndsAt: beta?.proEndsAt ?? null,
     bonusGrantId,
+    extraGrantIds,
+    topupBalance,
     renewalNotice:
-      current?.status === CreditStatus.ACTIVE &&
+      !trial && current?.status === CreditStatus.ACTIVE &&
       +period.start > +anchor &&
       current.metadata !== 'membership_reset_seen'
         ? { grantId, allowance }
         : null,
     balance:
       (current?.status === CreditStatus.ACTIVE ? current.remaining : 0) +
-      (bonus?.remaining ?? 0),
+      (bonus?.remaining ?? 0) +
+      topupBalance,
   };
 }
 
@@ -257,6 +284,7 @@ export async function withMembershipCharge(params: {
     pdf: 'PDF download',
     podcast: 'Personalized podcast',
     subtitle: 'AI subtitle translation',
+    voice: 'AI voice chat',
   };
   for (let attempt = 0; attempt < 8; attempt++) {
     if (await wasCharged()) return;
@@ -290,6 +318,7 @@ export async function withMembershipCharge(params: {
           : creditVideoMetadata(params.videos),
       grantId: membership.grantId,
       bonusGrantId: membership.bonusGrantId,
+      extraGrantIds: membership.extraGrantIds,
       consumeId: id,
       now,
     });

@@ -1,7 +1,7 @@
 import { and, desc, eq, gt, inArray, isNull, lte, or } from 'drizzle-orm';
 
 import { db } from '@/core/db';
-import { betaRedemption, subscription } from '@/config/db/schema';
+import { aiProTrial, betaRedemption, subscription } from '@/config/db/schema';
 import { PRO_PRODUCT_IDS } from '@/config/learning-plans';
 
 export function activeProSubscriptionConditions(userId: string, now: Date) {
@@ -42,11 +42,19 @@ export async function activeBetaRedemption(userId: string, now: Date) {
   return redemption ?? null;
 }
 
+export async function activeAiProTrial(userId: string, now: Date) {
+  const [trial] = await db().select().from(aiProTrial).where(
+    and(eq(aiProTrial.userId, userId), gt(aiProTrial.endsAt, now))
+  );
+  return trial ?? null;
+}
+
 export async function planFor(
   userId: string,
   now = new Date()
 ): Promise<'free' | 'pro'> {
   return (await activeProSubscription(userId, now)) ||
+    (await activeAiProTrial(userId, now)) ||
     (await activeBetaRedemption(userId, now))
     ? 'pro'
     : 'free';

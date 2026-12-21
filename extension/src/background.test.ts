@@ -99,7 +99,7 @@ describe("subtitle translation from the extension background", () => {
           };
         }
       },
-      storage: { onChanged: { addListener: (handler: typeof onStorageChanged) => { onStorageChanged = handler; } }, local: { get: async () => ({ settings: { ...DEFAULT_SETTINGS, targetLanguage, serviceMode: mode, provider: mode === "tubitle" ? "hy-mt-local" : "microsoft", microsoftTranslatorKey: "test-key" } }) } }
+      storage: { onChanged: { addListener: (handler: typeof onStorageChanged) => { onStorageChanged = handler; } }, local: { remove: vi.fn().mockResolvedValue(undefined), get: async () => ({ settings: { ...DEFAULT_SETTINGS, targetLanguage, serviceMode: mode, provider: mode === "tubitle" ? "hy-mt-local" : "microsoft", microsoftTranslatorKey: "test-key" } }) } }
     });
     await import("./background");
   });
@@ -158,11 +158,11 @@ describe("subtitle translation from the extension background", () => {
     expect(platform.activity).toHaveBeenCalledExactlyOnceWith(activity, "bob");
   });
 
-  it("opens language settings on first install only", () => {
+  it("opens the welcome guide on first install only", () => {
     onInstalled({ reason: "update" });
     expect(createTab).not.toHaveBeenCalled();
     onInstalled({ reason: "install" });
-    expect(createTab).toHaveBeenCalledExactlyOnceWith({ url: "chrome-extension://qa-extension/options.html#language" });
+    expect(createTab).toHaveBeenCalledExactlyOnceWith({ url: "chrome-extension://qa-extension/welcome.html" });
   });
 
   it("translates dictionary definitions even when their language does not match the learning language", async () => {

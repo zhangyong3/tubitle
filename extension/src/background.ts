@@ -1,4 +1,4 @@
-import { refreshAccount, flushTargetLanguage, queueTargetLanguage, requestAccountAiSubtitles } from "./learning-sync";
+import { refreshAccount, flushTargetLanguage, queueTargetLanguage, syncProficiencyLevel, requestAccountAiSubtitles, requestVoiceTicket } from "./learning-sync";
 import { readAnalysisResponse } from "./shared/read-analysis";
 import { handleInstallStatus } from "./shared/install-status";
 import { requestSentenceAnalysis } from "./analysis-provider";
@@ -10,7 +10,7 @@ import { getSettings, updateSettings } from "./shared/settings";
 import type { ExtensionMessage, MessageResponse, TranslationProvider } from "./shared/types";
 import { analysisQueryKey, type AnalysisStreamRequest } from "./shared/analysis-stream";
 import { cacheTranslation, getCachedTranslation } from "./background-cache";
-import { getTubitleModel, MicrosoftRateLimitError, requestAnalysis, translateLocally } from "./local-providers";
+import { getTubitleModel, MicrosoftRateLimitError, translateLocally } from "./local-providers";
 import { SUBTITLE_TRANSLATION_PORT, type SubtitleTranslationRequest } from "./shared/subtitle-translation";
 import { tubitleConnection } from "./shared/tubitle-connection";
 import { MAX_ANALYSIS_TEXT_LENGTH } from "../../web/src/lib/analysis-prompt";
@@ -18,6 +18,7 @@ import { MAX_ANALYSIS_TEXT_LENGTH } from "../../web/src/lib/analysis-prompt";
 const learningTabs = new Set<number>();
 
 chrome.runtime.onMessageExternal.addListener(handleInstallStatus);
+void chrome.storage.local.remove("geminiLiveApiKey").catch(() => undefined);
 
 interface TranslationJob {
   key?: string; text: string; provider: TranslationProvider;
@@ -276,9 +277,20 @@ chrome.runtime.onMessage.addListener((message: ExtensionMessage, _sender, sendRe
 
       }
       switch (message.type) {
+        case "START_VOICE_FROM_CAPTION":
+          sendResponse({ ok: true, data: null });
+          break;
+        case "VOICE_TICKET": {
+          if (_sender.id !== chrome.runtime.id || _sender.url?.split("?")[0] !== chrome.runtime.getURL("sidepanel.html")) {
+            throw new Error("仅允许学习面板启动语聊");
+          }
+          sendResponse({ ok: true, data: await requestVoiceTicket(message.sessionId) });
+          break;
+        }
         case "AI_SUBTITLES": sendResponse({ ok: true, data: await requestAccountAiSubtitles(message.request) }); break;
         case "LEARNING_ACTIVITY": {
           if (_sender.tab?.id !== undefined) learningTabs.add(_sender.tab.id);
+          // refreshAccount() uses the 5-minute TTL cache so 15s playback ticks stay local.
           if (message.owner && (await refreshAccount().catch(() => undefined))?.userId === message.owner) {
             await recordLearningActivity(message.activity, message.owner);
             if (message.synchronize) await syncLearningActivity(true);
@@ -289,7 +301,7 @@ chrome.runtime.onMessage.addListener((message: ExtensionMessage, _sender, sendRe
         case "CHECK_TRANSCRIPT_PDF_ACCESS": sendResponse({ ok: true, data: await requireTranscriptPdfAccess() }); break;
         case "CHARGE_TRANSCRIPT_PDF": await chargeTranscriptPdf(message.userId, message.requestId, message.videoId ? { videoId: message.videoId, videoTitle: message.videoTitle || "" } : undefined); sendResponse({ ok: true, data: null }); break;
         case "GET_LEARNING_OWNER": sendResponse({ ok: true, data: (await refreshAccount())?.userId ?? null }); break;
-        case "LEARNING_SYNC_STATUS": sendResponse({ ok: true, data: await syncStatus(message.cached) }); break;
+        case "LEARNING_SYNC_STATUS": sendResponse({ ok: true, data: await syncStatus(message.cached, message.fresh) }); break;
         case "LEARNING_SYNC_ENQUEUE": await enqueueLearning(message.record, message.owner); sendResponse({ ok: true, data: null }); break;
         case "OPEN_TRANSLATION_SETTINGS":
           await chrome.tabs.create({ url: chrome.runtime.getURL("options.html#services") });
@@ -300,10 +312,7 @@ chrome.runtime.onMessage.addListener((message: ExtensionMessage, _sender, sendRe
         case "TRANSLATE": sendResponse({ ok: true, data: await enqueueTranslation(message.text, message.provider, message.priority, message.sourceLanguage, undefined, message.purpose, message.targetLanguage) }); break;
         case "TEST_PROVIDER": {
           const settings = await getSettings();
-          if (message.provider === "llm") {
-            const response = await requestAnalysis("This is a connection test.", settings);
-            await response.body?.cancel();
-          } else if (message.provider === "microsoft" || message.provider === "hy-mt-local") {
+          if (message.provider === "microsoft" || message.provider === "hy-mt-local") {
             await scheduleTranslation({ provider: message.provider, text: "This is a connection test.", priority: "current", settings, source: "" });
           } else {
             await translateLocally(message.provider, "This is a connection test.", settings);
@@ -364,7 +373,7 @@ chrome.runtime.onConnect.addListener((port) => {
     void streamAnalysis(message, controller.signal, (payload) => port.postMessage(payload))
       .catch((error) => {
         if (controller?.signal.aborted) return;
-        try { port.postMessage({ error: errorMessage(error), ...(error instanceof AnalysisAccessError ? { reason: error.reason, actionUrl: error.actionUrl } : {}) }); }
+        try { port.postMessage({ error: errorMessage(error), ...(error instanceof AnalysisAccessError ? { reason: error.reason } : {}) }); }
         catch { controller?.abort(); }
       })
       .finally(() => { try { port.disconnect(); } catch { /* already closed */ } });
@@ -402,7 +411,7 @@ chrome.runtime.onInstalled.addListener(({ reason }) => {
   void getSettings().catch(() => undefined);
   void scheduleLearningSync(true).catch(() => undefined);
   if (reason === "install") {
-    void chrome.tabs.create({ url: chrome.runtime.getURL("options.html#language") }).catch(() => undefined);
+    void chrome.tabs.create({ url: chrome.runtime.getURL("welcome.html") }).catch(() => undefined);
   }
 });
 void scheduleLearningSync().catch(() => undefined);
@@ -414,6 +423,10 @@ chrome.storage.onChanged.addListener((changes, area) => {
   const current = changes.settings?.newValue?.targetLanguage;
   if (area === "local" && previous && current && current !== previous)
     void queueTargetLanguage(current).catch(() => undefined);
+  const prevLevel = changes.settings?.oldValue?.proficiencyLevel;
+  const nextLevel = changes.settings?.newValue?.proficiencyLevel;
+  if (area === "local" && nextLevel && nextLevel !== prevLevel)
+    void syncProficiencyLevel(nextLevel).catch(() => undefined);
 });
 
 chrome.alarms.onAlarm.addListener(alarm => {

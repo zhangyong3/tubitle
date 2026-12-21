@@ -104,6 +104,16 @@ export default {
 };
 
 async function handleRequest(req: Request): Promise<Response> {
+  if (req.headers.get('upgrade')?.toLowerCase() === 'websocket') {
+    // Nitro resolves registered WebSocket routes before invoking this entry.
+    // Do not negotiate an upgrade for ordinary pages and API routes.
+    const reject = () => new Response(null, { status: 404 });
+    return Object.assign(reject(), { crossws: { upgrade: reject } });
+  }
+  if (new URL(req.url).pathname === '/api/extension/voice') {
+    const { handleVoiceTicket } = await import('./server/voice/api');
+    return handleVoiceTicket(req);
+  }
   const localeRedirect = accountLocaleRedirect(req);
   if (localeRedirect) return localeRedirect;
   const response = withPoweredBy(

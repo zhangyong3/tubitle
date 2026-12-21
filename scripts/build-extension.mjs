@@ -77,6 +77,7 @@ export async function buildExtension({ outdir = localDist, watch = false, releas
     entryPoints: {
       popup: resolve(app, "src/popup.tsx"),
       options: resolve(app, "src/options.tsx"),
+      welcome: resolve(app, "src/welcome.tsx"),
       sidepanel: resolve(app, "src/sidepanel.tsx"),
       "learning-dictionary": resolve(app, "src/learning-dictionary.tsx")
     }

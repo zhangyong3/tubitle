@@ -2,8 +2,12 @@ import { createFileRoute } from '@tanstack/react-router';
 import { resolveCharge } from '@/server/payment/charge';
 
 import { getAuth } from '@/core/auth';
-import { waffoConfigured } from '@/core/payment/waffo';
-import { getPricingProduct, PRO_MONTHLY_PRODUCT_ID } from '@/config/pricing';
+import { waffoProductConfigured } from '@/core/payment/waffo';
+import {
+  getPricingProduct,
+  isCreditTopupProductId,
+  isProSubscriptionProductId,
+} from '@/config/pricing';
 import { getAllConfigs } from '@/modules/config/service';
 import { createCheckout } from '@/modules/payment/service';
 import { planFor } from '@/lib/learning-plan';
@@ -70,13 +74,22 @@ async function POST({ request }: { request: Request }) {
       return respErr('Unknown product');
     }
 
-    if (product.productId === PRO_MONTHLY_PRODUCT_ID) {
-      if (!waffoConfigured(configs))
+    if (isProSubscriptionProductId(product.productId)) {
+      if (!waffoProductConfigured(configs, product.productId))
         return respErr('Waffo checkout is not available yet', { status: 503 });
       if ((await planFor(session.user.id)) === 'pro')
         return respErr('You already have an active Pro membership', {
           status: 409,
         });
+      payment_provider = 'waffo';
+    } else if (isCreditTopupProductId(product.productId)) {
+      if (!waffoProductConfigured(configs, product.productId))
+        return respErr('Waffo checkout is not available yet', { status: 503 });
+      if ((await planFor(session.user.id)) !== 'pro')
+        return respErr(
+          'Credit top-up packs are available exclusively to active Pro members',
+          { status: 403 }
+        );
       payment_provider = 'waffo';
     }
 

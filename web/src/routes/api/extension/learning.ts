@@ -6,8 +6,10 @@ import * as learning from '@/modules/learning/service';
 import { savePlayback } from '@/modules/member-usage/service';
 import { learningActivityInput, learningInput } from '@/lib/learning';
 import { planFor } from '@/lib/learning-plan';
+import { getMembershipCredits } from '@/lib/membership-credits';
 import { enforceMinIntervalRateLimit } from '@/lib/rate-limit';
 import { respData, respErr, respJson } from '@/lib/resp';
+import { getTodayVoiceDurationSeconds } from '@/server/voice/access';
 
 export async function handleExtensionLearning(request: Request) {
   const headers = { 'cache-control': 'private, no-store' };
@@ -25,16 +27,24 @@ export async function handleExtensionLearning(request: Request) {
       extraKey: access.userId,
     });
     if (userLimited) return userLimited;
-    if (request.method === 'GET')
+    if (request.method === 'GET') {
+      const membership = await getMembershipCredits(access.userId);
+      const todayVoiceSeconds = await getTodayVoiceDurationSeconds(
+        access.userId,
+        membership.timeZone
+      );
       return respData(
         {
           userId: access.userId,
           name: access.name,
           image: access.image,
-          plan: await planFor(access.userId),
+          plan: membership.plan,
+          creditsBalance: membership.balance,
+          todayVoiceSeconds,
         },
         { headers }
       );
+    }
     const body = await readLearningBody(request, 262144);
     if (
       body &&

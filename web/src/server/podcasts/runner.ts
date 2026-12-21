@@ -12,8 +12,11 @@ import {
 } from '@/config/db/schema';
 import { getAllConfigs } from '@/modules/config/service';
 import * as service from '@/modules/podcasts/service';
+import { budgetScope } from '@/lib/ai-budget';
+import { isProficiencyLevel } from '@/lib/analysis-prompt';
 import { getUuid } from '@/lib/hash';
 import { planFor } from '@/lib/learning-plan';
+import { getMembershipCredits } from '@/lib/membership-credits';
 import {
   DAY_MS,
   oldestUsageDay,
@@ -24,6 +27,7 @@ import { sqlTime } from '@/lib/podcast-db';
 
 import { sendPodcastReadyEmail } from './notification';
 import { generateScript, synthesize, ttsLanguage } from './provider';
+import { recordSystemError } from '../monitoring/system-health';
 import {
   deleteEpisodeAudio,
   localAudio,
@@ -47,15 +51,18 @@ export async function runEpisode(
   id: string,
   config: Record<string, string>,
   providers: Providers = defaults
-) {
+): Promise<boolean> {
   const row = await service.claim(id);
-  if (!row) return;
+  if (!row) return false;
   let readyEpisode: { id: string; title: string; durationMs: number };
   try {
     ttsLanguage(row.sourceLanguage);
     ttsLanguage(row.translationLanguage);
     if (row.kind === 'pro' && (await planFor(row.userId)) !== 'pro')
       throw new Error('PRO_EXPIRED');
+    const membership = await getMembershipCredits(row.userId);
+    const call = <T>(fn: () => Promise<T>) =>
+      membership.trialEndsAt ? budgetScope.run('ai_trial_budget', fn) : fn();
     const records = await service.sourcesFor(id);
     if (
       records.length === 0 ||
@@ -65,11 +72,18 @@ export async function runEpisode(
     )
       throw new Error('SOURCE_DELETED');
     if (!row.script) {
-      const script = await providers.script(
-        records.map((s: any) => s.record),
-        row.sourceLanguage,
-        row.translationLanguage,
-        config
+      const pref = await service.preference(row.userId);
+      const level = isProficiencyLevel(pref.proficiencyLevel)
+        ? pref.proficiencyLevel
+        : undefined;
+      const script = await call(() =>
+        providers.script(
+          records.map((s: any) => s.record),
+          row.sourceLanguage,
+          row.translationLanguage,
+          config,
+          level
+        )
       );
       await service.checkpoint(id, row.leaseToken, {
         script: JSON.stringify(script),
@@ -77,18 +91,17 @@ export async function runEpisode(
         status: 'queued',
         attempts: 0,
       });
-      return;
+      return true;
     }
     const script: PodcastScript = JSON.parse(row.script);
     const manifest: AudioSegment[] = JSON.parse(row.manifest || '[]');
     const index = manifest.length;
     if (index < script.segments.length) {
       const segment = script.segments[index];
-      const { audio, durationMs } = await providers.speech(
-        segment.spokenText,
-        segment.language,
-        config,
-        { literal: row.attempts > 0 }
+      const { audio, durationMs } = await call(() =>
+        providers.speech(segment.spokenText, segment.language, config, {
+          literal: row.attempts > 1,
+        })
       );
       if (
         durationMs > 90000 ||
@@ -108,7 +121,7 @@ export async function runEpisode(
         status: 'queued',
         attempts: 0,
       });
-      return;
+      return true;
     }
     const duration = manifest.reduce((n, s) => n + s.durationMs, 0);
     if (duration <= 0 || duration > 360000)
@@ -122,6 +135,7 @@ export async function runEpisode(
       'PRO_EXPIRED',
       'INSUFFICIENT_CREDITS',
       'PODCAST_MONTHLY_LIMIT',
+      'AI_BUDGET_EXHAUSTED',
     ].includes(safe);
     const terminal = [
       'SOURCE_DELETED',
@@ -129,19 +143,36 @@ export async function runEpisode(
       'AUDIO_DURATION_OUT_OF_RANGE',
       'TTS_LANGUAGE_UNSUPPORTED',
     ].includes(safe);
+    const nextStatus = blocked
+      ? 'blocked'
+      : terminal || row.attempts >= service.MAX_PODCAST_ATTEMPTS
+        ? 'failed'
+        : 'retry';
+    if (!['PRO_EXPIRED', 'INSUFFICIENT_CREDITS', 'PODCAST_MONTHLY_LIMIT'].includes(safe)) {
+      void recordSystemError({
+        source: 'podcast',
+        severity: nextStatus === 'failed' ? 'error' : 'warning',
+        code: safe,
+        title: `播客生成异常 (${safe})`,
+        error,
+        context: {
+          episodeId: id,
+          attempts: row.attempts,
+          nextStatus,
+        },
+      });
+    }
     await service
       .checkpoint(id, row.leaseToken, {
-        status: blocked
-          ? 'blocked'
-          : terminal || row.attempts >= 2
-            ? 'failed'
-            : 'retry',
-        attempts: row.attempts + 1,
+        status: nextStatus,
         errorCode: safe,
-        retryAt: new Date(Date.now() + 60000 * 2 ** row.attempts),
+        retryAt:
+          nextStatus === 'retry'
+            ? new Date(Date.now() + 60000 * 2 ** Math.max(0, row.attempts - 1))
+            : null,
       })
       .catch(() => undefined);
-    return;
+    return true;
   }
 
   if (config.resend_api_key && config.resend_sender_email) {
@@ -163,6 +194,7 @@ export async function runEpisode(
       console.warn('[podcast] ready email failed', id);
     }
   }
+  return true;
 }
 export async function cleanupEpisode(
   id: string,

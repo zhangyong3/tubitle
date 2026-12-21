@@ -84,6 +84,106 @@ export async function writeAudio(
   }
   await remote(key, config, 'PUT', data);
 }
+export type AudioStreamResult =
+  | {
+      status: 200;
+      body: ReadableStream | Uint8Array;
+      size: number;
+    }
+  | {
+      status: 206;
+      body: ReadableStream | Uint8Array;
+      size: number;
+      start: number;
+      end: number;
+    }
+  | {
+      status: 416;
+      size: number;
+    };
+
+function parseByteRange(
+  rangeHeader: string,
+  size: number
+): { start: number; end: number } | null {
+  const m = /^bytes=(\d*)-(\d*)$/.exec(rangeHeader);
+  if (!m || (!m[1] && !m[2])) return null;
+  let start: number;
+  let end: number;
+  if (m[1]) {
+    start = Number(m[1]);
+    end = m[2] ? Math.min(Number(m[2]), size - 1) : size - 1;
+  } else {
+    const suffix = Number(m[2]);
+    if (!Number.isSafeInteger(suffix) || suffix <= 0) return null;
+    start = Math.max(0, size - suffix);
+    end = size - 1;
+  }
+  if (
+    !Number.isSafeInteger(start) ||
+    !Number.isSafeInteger(end) ||
+    start >= size ||
+    end < start
+  )
+    return null;
+  return { start, end };
+}
+
+export async function readAudioStream(
+  key: string,
+  config: Record<string, string>,
+  rangeHeader: string | null
+): Promise<AudioStreamResult> {
+  safeKey(key);
+  if (bucket()) {
+    if (rangeHeader) {
+      const head = await bucket().head(key);
+      if (!head) throw new Error('AUDIO_NOT_FOUND');
+      const size = Number(head.size);
+      const parsed = parseByteRange(rangeHeader, size);
+      if (!parsed) return { status: 416, size };
+      const obj = await bucket().get(key, {
+        range: {
+          offset: parsed.start,
+          length: parsed.end - parsed.start + 1,
+        },
+      });
+      if (!obj) throw new Error('AUDIO_NOT_FOUND');
+      return {
+        status: 206,
+        body: obj.body as ReadableStream,
+        size,
+        start: parsed.start,
+        end: parsed.end,
+      };
+    }
+    const obj = await bucket().get(key);
+    if (!obj) throw new Error('AUDIO_NOT_FOUND');
+    return {
+      status: 200,
+      body: obj.body as ReadableStream,
+      size: Number(obj.size),
+    };
+  }
+  const bytes = await readAudio(key, config);
+  if (rangeHeader) {
+    const parsed = parseByteRange(rangeHeader, bytes.length);
+    if (!parsed) return { status: 416, size: bytes.length };
+    return {
+      status: 206,
+      body: bytes.subarray(parsed.start, parsed.end + 1),
+      size: bytes.length,
+      start: parsed.start,
+      end: parsed.end,
+    };
+  }
+  return {
+    status: 200,
+    body: bytes,
+    size: bytes.length,
+  };
+}
+
 export async function readAudio(
   key: string,
   config: Record<string, string>

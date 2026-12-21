@@ -16,28 +16,7 @@ const ignore = (query: any) =>
   typeof query.onConflictDoNothing === 'function'
     ? query.onConflictDoNothing()
     : query.onDuplicateKeyUpdate({ set: { id: sql`${memberUsageDay.id}` } });
-export async function recordTranslation(userId: string, now = new Date()) {
-  if (!userId) return;
-  const day = usageDay(now),
-    id = createHash('sha256').update(`${userId}:${day}`).digest('hex');
-  const query = db()
-    .insert(memberUsageDay)
-    .values({
-      id,
-      userId,
-      day,
-      translations: 1,
-      playbackMs: 0,
-      updatedAt: now,
-    });
-  const set = {
-    translations: sql`${memberUsageDay.translations}+1`,
-    updatedAt: now,
-  };
-  if (typeof query.onConflictDoUpdate === 'function')
-    await query.onConflictDoUpdate({ target: memberUsageDay.id, set });
-  else await query.onDuplicateKeyUpdate({ set });
-}
+
 export async function savePlayback(
   userId: string,
   input: {
@@ -144,7 +123,6 @@ export async function usageFor(userId: string) {
   return {
     days,
     totals: {
-      translations: days.reduce((n: number, d: any) => n + d.translations, 0),
       playbackMs: days.reduce((n: number, d: any) => n + d.playbackMs, 0),
       podcasts: podcasts.filter((p: any) => p.published).length,
       listenedMs: podcasts.reduce((n: number, p: any) => n + p.listened, 0),
@@ -162,7 +140,6 @@ export async function usageTotalsFor(userIds: string[]) {
   const rows = await db()
     .select({
       userId: memberUsageDay.userId,
-      translations: sum(memberUsageDay.translations),
       playbackMs: sum(memberUsageDay.playbackMs),
     })
     .from(memberUsageDay)
@@ -177,7 +154,6 @@ export async function usageTotalsFor(userIds: string[]) {
     rows.map((r: any) => [
       r.userId,
       {
-        translations: Number(r.translations || 0),
         playbackMs: Number(r.playbackMs || 0),
       },
     ])

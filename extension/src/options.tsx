@@ -1,15 +1,16 @@
+import { VoiceSettings } from "./voice-settings";
 import { dictionaryPermissionOrigins, ONLINE_DICTIONARIES } from "./shared/online-dictionaries";
 import { WIKTIONARY_ORIGIN } from "./shared/wiktionary-audio";
 import { parseCustomDictionaryUrl, type CustomDictionary } from "./shared/custom-dictionaries";
 import { optionalTranslationOrigin } from "./shared/translation-permissions";
 import { translateInChrome } from "./shared/chrome-translator";
-import { t, initializeI18n, UI_LANGUAGES, setUiLanguage, getUiLanguage } from "./shared/i18n";
+import { t, initializeI18n, UI_LANGUAGES, setUiLanguage } from "./shared/i18n";
 import { useI18n } from "./shared/use-i18n";
 import { createSettingsAutosave } from "./shared/settings-autosave";
 import { normalizeHistoryDays } from "./shared/history-retention";
 import { useEffect, useRef, useState, type ChangeEvent, type SetStateAction, type FocusEvent, type KeyboardEvent } from "react";
 import { createRoot } from "react-dom/client";
-import { LANGUAGES } from "./shared/languages";
+import { LANGUAGES, languageName } from "./shared/languages";
 import { DEFAULT_SETTINGS, getSettings, MAX_AUTO_RETURN_SECONDS, normalizeAutoReturnSeconds, updateSettings } from "./shared/settings";
 import {
   removeOfflineDictionary,
@@ -27,15 +28,11 @@ import { findShortcutConflict, shortcutFromEvent } from "./content/shortcuts";
 
 const categories = [
   { id: "general", label: "常规", icon: "settings", description: "" },
-  { id: "services", label: "服务与 API", icon: "services", description: "选择字幕翻译和 AI 语句分析的服务方式。" },
+  { id: "services", label: "翻译与语聊", icon: "services", description: "配置字幕翻译引擎与 AI 语聊偏好。" },
   { id: "dictionary", label: "词典", icon: "dictionary", description: "" },
   { id: "about", label: "关于 Tubitle", icon: "info", description: "" }
 ] as const;
 type CategoryId = typeof categories[number]["id"];
-
-function languageName(code: string) {
-  return new Intl.DisplayNames([getUiLanguage()], { type: "language" }).of(code === "zh" ? "zh-Hans" : code) || code;
-}
 
 function CategoryIcon({ name }: { name: string }) {
   const paths: Record<string, string> = {
@@ -56,7 +53,8 @@ const shortcutLabels: Record<keyof ShortcutSettings, string> = {
   faster: "调快播放速度",
   togglePlayback: "播放／暂停",
   toggleTranslation: "显示/隐藏翻译",
-  analyze: "解析当前句"
+  analyze: "解析当前句",
+  askVoice: "唤起 AI 语音"
 };
 const shortcutNames = Object.keys(shortcutLabels) as Array<keyof ShortcutSettings>;
 const dictionaryLanguages = {
@@ -82,7 +80,7 @@ export function App({ initialCategory = "general", languageSetup = false, extens
   const [dictionaryBusy, setDictionaryBusy] = useState(false);
   const [dictionaryMessage, setDictionaryMessage] = useState("");
   const [providerMessage, setProviderMessage] = useState("");
-  const [testedProvider, setTestedProvider] = useState<TranslationProvider | "llm">();
+  const [testedProvider, setTestedProvider] = useState<TranslationProvider>();
   const dictionaryDirectoryInput = useRef<HTMLInputElement>(null);
   const [shortcutConflict, setShortcutConflict] = useState<{ field: keyof ShortcutSettings; key: string; existing: keyof ShortcutSettings }>();
 
@@ -99,10 +97,8 @@ export function App({ initialCategory = "general", languageSetup = false, extens
     });
   }, []);
 
-  async function requestApiPermissions(settings: ExtensionSettings, provider: TranslationProvider | "llm"): Promise<boolean> {
-    const origin = provider === "llm"
-      ? settings.analysisServiceMode === "custom" && settings.llmApiKey.trim() && new URL(settings.llmBaseUrl).origin + "/*"
-      : optionalTranslationOrigin(provider, settings);
+  async function requestApiPermissions(settings: ExtensionSettings, provider: TranslationProvider): Promise<boolean> {
+    const origin = optionalTranslationOrigin(provider, settings);
     return !origin || chrome.permissions.request({ origins: [origin] });
   }
 
@@ -143,13 +139,12 @@ export function App({ initialCategory = "general", languageSetup = false, extens
       setForm((current) => ({ ...current, autoReturnToSubtitlesSeconds: normalizeAutoReturnSeconds(current.autoReturnToSubtitlesSeconds) }));
     } else if (event.target.id === "history-limit") {
       setForm((current) => ({ ...current, historyRetentionDays: normalizeHistoryDays(current.historyRetentionDays) }));
-    } else if (event.target.id === "ms-endpoint" || event.target.id === "llm-base") {
-      const key = event.target.id === "ms-endpoint" ? "microsoftTranslatorEndpoint" : "llmBaseUrl";
-      setForm((current) => ({ ...current, [key]: current[key].trim().replace(/\/+$/, "") }));
+    } else if (event.target.id === "ms-endpoint") {
+      setForm((current) => ({ ...current, microsoftTranslatorEndpoint: current.microsoftTranslatorEndpoint.trim().replace(/\/+$/, "") }));
     }
   }
 
-  async function testProvider(provider: TranslationProvider | "llm") {
+  async function testProvider(provider: TranslationProvider) {
     setTestedProvider(provider);
     setProviderMessage("正在测试连接…");
     try {
@@ -277,7 +272,7 @@ export function App({ initialCategory = "general", languageSetup = false, extens
         <form hidden={activeCategory === "about"} onSubmit={(event) => event.preventDefault()} onBlur={normalizeField}>
         <div hidden={activeCategory !== "services"}>
         <section className="card">
-          <h2>{t("字幕翻译 API")}</h2>
+          <h2>{t("字幕翻译")}</h2>
           <div className="field">
             <label htmlFor="provider">{t("翻译服务商")}</label>
             <select id="provider" value={form.provider} onChange={(event) => { setForm({ ...form, serviceMode: event.target.value === "hy-mt-local" ? "tubitle" : "custom", provider: event.target.value as TranslationProvider }); setProviderMessage(""); }}>
@@ -310,25 +305,7 @@ export function App({ initialCategory = "general", languageSetup = false, extens
           {testedProvider === "google" && providerMessage && <p className="hint" role="status">{t(providerMessage)}</p>}
           </>}
         </section>
-        <section className="card">
-          <h2>{t("AI 语句分析 API")}</h2>
-          <div className="field"><label htmlFor="analysis-service-mode">{t("AI 语句分析服务")}</label>
-          <select id="analysis-service-mode" value={form.analysisServiceMode} onChange={event => setForm({ ...form, analysisServiceMode: event.target.value === "custom" ? "custom" : "tubitle" })}>
-            <option value="tubitle">{t("Tubitle 服务（有配额限制）")}</option>
-            <option value="custom">{t("自己的大模型 API（不受 Tubitle 配额限制）")}</option>
-          </select></div>
-          {form.analysisServiceMode === "tubitle" ? <p className="hint">{t("AI 解析每次消耗 1 积分，免费版每天最多 3 次。")}</p> : <>
-          <p className="hint">{t("不消耗 Tubitle 额度，费用与使用限额由你的 API 提供方决定。")}</p>
-          <p className="hint">{t("填写 OpenAI 兼容接口的地址、API Key 和模型名称。无需登录 Tubitle 即可使用自备 API 解析句子。")}</p>
-          <div className="grid">
-            <div className="field full"><label htmlFor="llm-base">API Base URL</label><input id="llm-base" type="url" value={form.llmBaseUrl} onChange={(event) => setForm({ ...form, llmBaseUrl: event.target.value })} /></div>
-            <div className="field"><label htmlFor="llm-key">API Key</label><input id="llm-key" type="password" value={form.llmApiKey} onChange={(event) => setForm({ ...form, llmApiKey: event.target.value })} autoComplete="off" /></div>
-            <div className="field"><label htmlFor="llm-model">Model</label><input id="llm-model" value={form.llmModel} onChange={(event) => setForm({ ...form, llmModel: event.target.value })} /></div>
-          </div>
-          <div className="actions"><button className="secondary" type="button" onClick={() => void testProvider("llm")}>{t("测试大模型")}</button></div>
-          {testedProvider === "llm" && providerMessage && <p className="hint" role="status">{t(providerMessage)}</p>}
-        </>}
-        </section>
+        <VoiceSettings active={activeCategory === "services"} />
         </div>
         <div className="compact-settings" hidden={activeCategory !== "dictionary"}>
           <section className="card"><h2>{t("在线词典（可多选）")}</h2>
@@ -428,14 +405,41 @@ export function App({ initialCategory = "general", languageSetup = false, extens
               <div className="field">
                 <label htmlFor="learning-language">{t("学习的语言")}</label>
                 <select id="learning-language" autoFocus={languageSetup} aria-describedby={languageSetup ? "language-setup-hint" : undefined}
-                  value={form.learningLanguage} onChange={(event) => setForm({ ...form, learningLanguage: event.target.value })}>
-                  {LANGUAGES.map(([code]) => <option key={code} value={code}>{languageName(code)}</option>)}
+                  value={form.learningLanguage} onChange={(event) => {
+                    const next = event.target.value;
+                    setForm({
+                      ...form,
+                      learningLanguage: next,
+                      ...(next === form.targetLanguage ? { targetLanguage: form.learningLanguage } : {}),
+                    });
+                  }}>
+                  {LANGUAGES.map(([code]) => <option key={code} value={code}>{languageName(code, uiLanguage)}</option>)}
                 </select>
               </div>
               <div className="field"><label htmlFor="target-language">{t("目标语言（母语）")}</label>
-                <select id="target-language" value={form.targetLanguage} onChange={(event) => setForm({ ...form, targetLanguage: event.target.value })}>
-                  {LANGUAGES.map(([code]) => <option key={code} value={code}>{languageName(code)}</option>)}
+                <select id="target-language" value={form.targetLanguage} onChange={(event) => {
+                  const next = event.target.value;
+                  setForm({
+                    ...form,
+                    targetLanguage: next,
+                    ...(next === form.learningLanguage ? { learningLanguage: form.targetLanguage } : {}),
+                  });
+                }}>
+                  {LANGUAGES.map(([code]) => <option key={code} value={code}>{languageName(code, uiLanguage)}</option>)}
                 </select>
+              </div>
+              <div className="field">
+                <label htmlFor="proficiency-level">{t("学习语言当前水平")}</label>
+                <select
+                  id="proficiency-level"
+                  value={form.proficiencyLevel}
+                  onChange={(event) => setForm({ ...form, proficiencyLevel: event.target.value as ExtensionSettings["proficiencyLevel"] })}
+                >
+                  <option value="A">{t("初级（A 档 · A1–A2）")}</option>
+                  <option value="B">{t("中级（B 档 · B1–B2）")}</option>
+                  <option value="C">{t("高级（C 档 · C1–C2）")}</option>
+                </select>
+                <p className="hint">{t("AI 语句分析与语音陪聊将根据你的水平调整词汇难度、讲解深度与提问方式。")}</p>
               </div>
             </section>
             <section className="card">
@@ -499,6 +503,12 @@ export function App({ initialCategory = "general", languageSetup = false, extens
               <div className="actions">
                 <button type="button" onClick={() => void chrome.tabs.create({ url: "chrome://extensions/shortcuts" })}>
                   {t("查看 Chrome 扩展快捷键")}
+                </button>
+                <button type="button" onClick={() => {
+                  setShortcutConflict(undefined);
+                  setForm((current) => ({ ...current, shortcuts: { ...DEFAULT_SETTINGS.shortcuts } }));
+                }}>
+                  {t("恢复默认快捷键")}
                 </button>
               </div>
             </section>

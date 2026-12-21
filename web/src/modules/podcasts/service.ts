@@ -4,6 +4,7 @@ import {
   desc,
   eq,
   gt,
+  gte,
   inArray,
   isNotNull,
   isNull,
@@ -24,6 +25,7 @@ import {
 import { MEMBERSHIP_CREDIT_COSTS } from '@/config/learning-plans';
 import { getUuid } from '@/lib/hash';
 import { planFor } from '@/lib/learning-plan';
+import { VOICE_LEARNING_RECORD_PREFIX } from '@/lib/voice-learning';
 import {
   getMembershipCredits,
   getPodcastQuota,
@@ -121,7 +123,8 @@ const sourceOwned = (userId: string) =>
   and(
     eq(learningRecord.userId, userId),
     isNull(learningRecord.deletedAt),
-    isNotNull(learningRecord.sourceLanguage)
+    isNotNull(learningRecord.sourceLanguage),
+    sql`${learningRecord.clientRecordId} not like ${VOICE_LEARNING_RECORD_PREFIX + '%'}`
   );
 
 const supportedLanguage = (language: string) =>
@@ -142,7 +145,9 @@ export async function manualMaterials(
 ) {
   const pageSize = 20;
   const batchSize = 100;
-  const first = (page - 1) * pageSize;
+  const maxIterations = 10;
+  const safePage = Math.max(1, Math.min(25, Math.floor(page) || 1));
+  const first = (safePage - 1) * pageSize;
   const latestFirst = [desc(learningRecord.createdAt), desc(learningRecord.id)];
   // Interleave the two kinds in All so a long run of lookups doesn't bury sentences.
   const order = kind
@@ -166,7 +171,11 @@ export async function manualMaterials(
     fingerprint: string;
   }[] = [];
   const seen = new Set<string>();
-  for (let offset = 0; ; offset += batchSize) {
+  for (
+    let iter = 0, offset = 0;
+    iter < maxIterations;
+    iter++, offset += batchSize
+  ) {
     const batch: Pick<
       typeof learningRecord.$inferSelect,
       'id' | 'kind' | 'text' | 'sourceLanguage'
@@ -194,6 +203,7 @@ export async function manualMaterials(
     }
     if (batch.length < batchSize) return { rows, hasMore: false };
   }
+  return { rows, hasMore: false };
 }
 
 async function selectedMaterials(userId: string, ids: string[]) {
@@ -248,7 +258,9 @@ export async function selectSources(userId: string, now = new Date()) {
           eq(learningRecord.userId, userId),
           isNotNull(learningRecord.lastPodcastAt)
         )
-      ),
+      )
+      .orderBy(desc(learningRecord.lastPodcastAt))
+      .limit(500),
   ]);
   const seen = new Set<string>(
     used
@@ -509,6 +521,34 @@ export async function updateProgress(
       )
     );
 }
+export const MAX_PODCAST_ATTEMPTS = 3;
+
+export async function failExhausted(now = new Date()) {
+  const where = and(
+    inArray(episode.status, ['queued', 'working', 'retry']),
+    gte(episode.attempts, MAX_PODCAST_ATTEMPTS),
+    gt(episode.expiresAt, now),
+    sql`(${episode.leaseUntil} is null or ${episode.leaseUntil} < ${sqlTime(now)})`
+  );
+  // Skip acquiring a SQLite write lock every 1s when there are no exhausted rows.
+  const [candidate] = await db()
+    .select({ id: episode.id })
+    .from(episode)
+    .where(where)
+    .limit(1);
+  if (!candidate) return;
+  await db()
+    .update(episode)
+    .set({
+      status: 'failed',
+      errorCode: 'GENERATION_FAILED',
+      leaseToken: null,
+      leaseUntil: null,
+      retryAt: null,
+    })
+    .where(where);
+}
+
 export async function claim(id: string, now = new Date()) {
   const token = getUuid();
   const result = await db()
@@ -517,6 +557,7 @@ export async function claim(id: string, now = new Date()) {
       leaseToken: token,
       leaseUntil: new Date(now.getTime() + 150000),
       status: 'working',
+      attempts: sql`${episode.attempts} + 1`,
       errorCode: null,
       retryAt: null,
     })
@@ -524,12 +565,33 @@ export async function claim(id: string, now = new Date()) {
       and(
         eq(episode.id, id),
         inArray(episode.status, ['queued', 'working', 'retry']),
+        lt(episode.attempts, MAX_PODCAST_ATTEMPTS),
         gt(episode.expiresAt, now),
         sql`(${episode.leaseUntil} is null or ${episode.leaseUntil} < ${sqlTime(now)})`,
         sql`(${episode.retryAt} is null or ${episode.retryAt} <= ${sqlTime(now)})`
       )
     );
-  if (affectedRows(result) === 0) return null;
+  if (affectedRows(result) === 0) {
+    await db()
+      .update(episode)
+      .set({
+        status: 'failed',
+        errorCode: 'GENERATION_FAILED',
+        leaseToken: null,
+        leaseUntil: null,
+        retryAt: null,
+      })
+      .where(
+        and(
+          eq(episode.id, id),
+          inArray(episode.status, ['queued', 'working', 'retry']),
+          gte(episode.attempts, MAX_PODCAST_ATTEMPTS),
+          gt(episode.expiresAt, now),
+          sql`(${episode.leaseUntil} is null or ${episode.leaseUntil} < ${sqlTime(now)})`
+        )
+      );
+    return null;
+  }
   const [row] = await db()
     .select()
     .from(episode)
@@ -639,16 +701,18 @@ export async function publish(
     throw error;
   }
 }
-export async function pendingIds(limit = 25) {
+export async function pendingIds(limit = 25, now = new Date()) {
+  await failExhausted(now);
   return db()
     .select({ id: episode.id })
     .from(episode)
     .where(
       and(
         inArray(episode.status, ['queued', 'working', 'retry']),
-        gt(episode.expiresAt, new Date()),
-        sql`(${episode.retryAt} is null or ${episode.retryAt} <= ${sqlTime(new Date())})`,
-        sql`(${episode.leaseUntil} is null or ${episode.leaseUntil} < ${sqlTime(new Date())})`
+        lt(episode.attempts, MAX_PODCAST_ATTEMPTS),
+        gt(episode.expiresAt, now),
+        sql`(${episode.retryAt} is null or ${episode.retryAt} <= ${sqlTime(now)})`,
+        sql`(${episode.leaseUntil} is null or ${episode.leaseUntil} < ${sqlTime(now)})`
       )
     )
     .orderBy(asc(episode.createdAt))

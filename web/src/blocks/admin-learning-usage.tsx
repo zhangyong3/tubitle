@@ -56,9 +56,8 @@ export function AdminLearningUsage({ userId }: { userId: string }) {
               <p role="alert">{m['podcast.loadError']()}</p>
             ) : (
               <>
-                <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+                <div className="grid grid-cols-2 gap-4 lg:grid-cols-3">
                   {[
-                    [m['podcast.translations'](), t?.translations || 0],
                     [m['podcast.playback'](), duration(t?.playbackMs || 0)],
                     [m['podcast.episodes'](), t?.podcasts || 0],
                     [m['podcast.listened'](), duration(t?.listenedMs || 0)],
@@ -83,9 +82,6 @@ export function AdminLearningUsage({ userId }: { userId: string }) {
                       <tr className="border-b text-start">
                         <th className="p-2 text-start">{m['podcast.day']()}</th>
                         <th className="p-2 text-end">
-                          {m['podcast.translations']()}
-                        </th>
-                        <th className="p-2 text-end">
                           {m['podcast.playback']()}
                         </th>
                       </tr>
@@ -94,9 +90,6 @@ export function AdminLearningUsage({ userId }: { userId: string }) {
                       {usage.data?.days.map((d) => (
                         <tr key={d.day} className="border-b">
                           <td className="p-2">{d.day}</td>
-                          <td className="p-2 text-end tabular-nums">
-                            {d.translations}
-                          </td>
                           <td className="p-2 text-end tabular-nums">
                             {duration(d.playbackMs)}
                           </td>

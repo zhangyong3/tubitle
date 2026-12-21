@@ -1,5 +1,4 @@
 export {
-  recordTranslation,
   savePlayback,
   usageFor,
   usageTotalsFor,

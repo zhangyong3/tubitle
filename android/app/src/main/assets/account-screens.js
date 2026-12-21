@@ -171,7 +171,7 @@ function drawPlans(data) {
     return card;
   }
   const freePlan = plan("免费版", !pro ? "当前套餐" : ending ? "到期后生效" : "免费", false,
-    ["每月 100 积分", "每天最多 3 次 AI 语句分析", "每个积分周期最多 1 期个性化播客"],
+    ["每月 100 积分", "每天最多 5 次 AI 语句分析", "每天 1 次 AI 语音聊天", "每个积分周期最多 1 期个性化播客"],
     pro && !ending && data.subscription?.subscriptionNo ? studyAction("到期转为免费版", () =>
       studyConfirm("关闭自动续费", visibleLabel("Pro 权益保留至 {0}，到期后转为免费版。", date), "确认关闭续费",
         (confirm) => studySubmit(confirm, () => studyJson("/api/user/subscriptions/cancel", "POST", {
@@ -182,9 +182,20 @@ function drawPlans(data) {
   if (ios) upgrade.hidden = true;
   const proPlan = plan("Tubitle Pro", pro ? ending ? "已关闭续费" : "当前套餐" : "Pro 月付", true,
     ["每月 1,500 积分", "按可用积分使用 AI 语句分析", "每个积分周期最多 15 期个性化播客"], pro || ios ? null : upgrade);
-  if (pro) main.append(proPlan, studyHeading("调整套餐"), freePlan);
+  if (data.trialEndsAt) {
+    main.append(plan("Pro 试用", "当前套餐", false,
+      ["300 试用积分", visibleLabel("Pro 权益保留至 {0}", studyDate(data.trialEndsAt))], null), freePlan);
+  } else if (pro) main.append(proPlan, studyHeading("调整套餐"), freePlan);
   else {
-    main.append(freePlan, studyHeading("升级会员"), proPlan);
+    main.append(freePlan);
+    if (data.trialOffer?.eligible) {
+      const claim = studyAction("领取 7 天 Pro", () => {
+        void studySubmit(claim, () => studyJson(membershipPath, "POST", {}), reloadStudy, "试用暂不可领取");
+      }, "primary");
+      claim.disabled = !data.trialOffer.available;
+      main.append(plan("Pro 试用", "7 天", false, ["300 试用积分", "到期后转为免费版"], claim));
+    }
+    main.append(studyHeading("升级会员"), proPlan);
     if (!data.checkoutAvailable) main.append(studyNote("目前暂无法开通 Pro。"));
   }
 }

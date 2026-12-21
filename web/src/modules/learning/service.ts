@@ -225,7 +225,8 @@ export async function exportRecords(userId: string, range?: { start: Date; end: 
       range ? gte(learningRecord.createdAt, range.start) : undefined,
       range ? lt(learningRecord.createdAt, range.end) : undefined
     ))
-    .orderBy(desc(learningRecord.createdAt), desc(learningRecord.id));
+    .orderBy(desc(learningRecord.createdAt), desc(learningRecord.id))
+    .limit(5000);
 }
 
 export { savePlayback as saveActivity } from '@/lib/member-usage';

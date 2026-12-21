@@ -10,10 +10,13 @@ import { subtitleTranslation as jobs } from '@/config/db/schema';
 import { getAllConfigs } from '@/modules/config/service';
 import {
   claim,
+  MAX_SUBTITLE_REPAIR_ATTEMPTS,
   pendingIds,
   reconcile,
   settlePending,
 } from '@/modules/subtitle-ai/service';
+import { budgetScope } from '@/lib/ai-budget';
+import { activeAiProTrial, activeProSubscription } from '@/lib/learning-plan';
 import { subtitleTargetMismatch } from '@/lib/subtitle-ai';
 import {
   addSubtitleUsage,
@@ -21,16 +24,19 @@ import {
   type SubtitleUsage,
   type SubtitleWorkInput,
 } from '@/lib/subtitle-context';
+import { recordSystemError } from '../monitoring/system-health';
 
-export async function runChunk(id: string) {
+export async function runChunk(id: string): Promise<boolean> {
   const job = await claim(id);
-  if (!job) return;
+  if (!job) return false;
   const fence = and(
     eq(jobs.id, id),
     eq(jobs.status, 'running'),
     eq(jobs.leaseToken, job.leaseToken!)
   );
-  const input = JSON.parse(job.input) as SubtitleWorkInput;
+  const input = JSON.parse(job.input) as SubtitleWorkInput & {
+    repairAttempts?: number;
+  };
   const record = (usage: SubtitleUsage) => {
     addSubtitleUsage(input, usage);
     console.info('[subtitle-ai] task usage', { id, ...usage });
@@ -38,13 +44,17 @@ export async function runChunk(id: string) {
   try {
     if (job.attempts > 3) throw new Error('AI_RETRY_EXHAUSTED');
     const config = await getAllConfigs();
+    const sponsor = input.trialUserId;
+    const paid = sponsor ? await activeProSubscription(sponsor) : null;
+    if (sponsor && !paid && !(await activeAiProTrial(sponsor, new Date())))
+      throw new Error('AI_TRIAL_EXPIRED');
+    const call = <T>(fn: () => Promise<T>) =>
+      sponsor && !paid ? budgetScope.run('ai_trial_budget', fn) : fn();
     if (subtitleModel(config) !== job.model)
       throw new Error('AI_MODEL_CHANGED');
     if (needsSubtitleContext(input) && !input.translationContext) {
-      input.translationContext = await summarizeSubtitleContext(
-        input,
-        config,
-        record
+      input.translationContext = await call(() =>
+        summarizeSubtitleContext(input, config, record)
       );
       // One model call per lease/queue message. Persist the brief before the
       // first translation so crashes and other workers do not read the full
@@ -61,16 +71,19 @@ export async function runChunk(id: string) {
           updatedAt: new Date(),
         })
         .where(fence);
-      return;
+      return true;
     }
     const previous = JSON.parse(job.result) as string[];
     const repair = subtitleTargetMismatch(previous, input.target);
+    if (repair) {
+      const repairAttempts = input.repairAttempts ?? 0;
+      if (repairAttempts >= MAX_SUBTITLE_REPAIR_ATTEMPTS)
+        throw new Error('AI_REPAIR_EXHAUSTED');
+      input.repairAttempts = repairAttempts + 1;
+    }
     const start = repair ? 0 : job.progress;
-    const { end, output } = await runAdaptiveSubtitleBatch(
-      input,
-      start,
-      config,
-      record
+    const { end, output } = await call(() =>
+      runAdaptiveSubtitleBatch(input, start, config, record)
     );
     const combined = [...(repair ? [] : previous), ...output];
     if (
@@ -99,7 +112,13 @@ export async function runChunk(id: string) {
         : 'AI_REQUEST_FAILED';
     const terminal =
       job.attempts >= 3 ||
-      ['AI_NOT_CONFIGURED', 'AI_MODEL_CHANGED'].includes(code);
+      [
+        'AI_NOT_CONFIGURED',
+        'AI_MODEL_CHANGED',
+        'AI_TRIAL_EXPIRED',
+        'AI_BUDGET_EXHAUSTED',
+        'AI_REPAIR_EXHAUSTED',
+      ].includes(code);
     const retryDelay =
       code === 'AI_HTTP_429' ? 30_000 * 2 ** (job.attempts - 1) : 30_000;
     console.warn('[subtitle-ai] chunk failed', {
@@ -108,6 +127,21 @@ export async function runChunk(id: string) {
       terminal,
       code,
     });
+    if (code !== 'AI_TRIAL_EXPIRED') {
+      void recordSystemError({
+        source: 'subtitle',
+        severity: terminal ? 'error' : 'warning',
+        code,
+        title: `AI 字幕翻译分片失败 (${code})`,
+        error,
+        context: {
+          jobId: id,
+          progress: job.progress,
+          attempts: job.attempts,
+          terminal,
+        },
+      });
+    }
     await db()
       .update(jobs)
       .set({
@@ -122,6 +156,7 @@ export async function runChunk(id: string) {
       .where(fence);
   }
   await reconcile(id);
+  return true;
 }
 export async function tick() {
   await settlePending();

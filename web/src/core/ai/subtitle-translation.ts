@@ -1,3 +1,4 @@
+import { reserveTextBudget } from '@/lib/ai-budget';
 import { aiLanguageName } from '@/lib/analysis-prompt';
 import {
   parseSubtitleOutput,
@@ -33,6 +34,8 @@ async function subtitleCompletion(
   maxTokens = 8192
 ): Promise<string> {
   const [base, model] = JSON.parse(subtitleModel(config));
+  const settle = await reserveTextBudget(base, model, messages, maxTokens);
+  let providerUsage: unknown;
   let reported = false;
   const report = (raw: any) => {
     const n = (value: unknown): number | null =>
@@ -50,6 +53,7 @@ async function subtitleCompletion(
       ),
       cacheMiss: n(raw?.prompt_cache_miss_tokens),
     };
+    providerUsage = raw;
     reported = true;
     record?.(usage);
     if (!record) console.info('[subtitle-ai] token usage', usage);
@@ -117,6 +121,7 @@ async function subtitleCompletion(
     throw error;
   } finally {
     if (!reported) report(undefined);
+    await settle?.(providerUsage);
   }
 }
 

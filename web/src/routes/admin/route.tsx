@@ -3,10 +3,12 @@ import {
   Bot,
   CreditCard,
   FolderOpen,
+  HeartPulse,
   Home,
   LayoutDashboard,
   Settings,
   Shield,
+  TrendingUp,
 } from 'lucide-react';
 
 import { envConfigs } from '@/config';
@@ -24,6 +26,18 @@ function AdminLayout() {
       href: '/admin',
       label: m['admin.nav.overview'](),
       icon: LayoutDashboard,
+      group,
+    },
+    {
+      href: '/admin/finance',
+      label: m['admin.nav.finance'](),
+      icon: TrendingUp,
+      group,
+    },
+    {
+      href: '/admin/health',
+      label: m['admin.nav.health'](),
+      icon: HeartPulse,
       group,
     },
     {

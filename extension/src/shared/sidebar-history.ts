@@ -25,6 +25,7 @@ interface HistoryBase {
 export interface DictionaryHistoryEntry extends HistoryBase {
   type: "dictionary";
   word: string;
+  sourceLanguage?: string;
   // Older installations saved MDX excerpts here. They are never exported.
   definitionNote?: string;
   dictionarySnapshots?: import("./dictionary-snapshots").DictionarySnapshot[];
@@ -88,8 +89,8 @@ export function filterRecentHistory(entries: SidebarHistoryEntry[], days: number
   return deduplicateHistory(entries).filter((entry) => Number.isFinite(entry.createdAt) && entry.createdAt >= cutoff).sort((left, right) => right.createdAt - left.createdAt);
 }
 
-export function groupHistoryByDate(entries: SidebarHistoryEntry[]): Array<{ date: string; entries: SidebarHistoryEntry[] }> {
-  const groups = new Map<string, SidebarHistoryEntry[]>();
+export function groupHistoryByDate<Entry extends { createdAt: number }>(entries: Entry[]): Array<{ date: string; entries: Entry[] }> {
+  const groups = new Map<string, Entry[]>();
   for (const entry of [...entries].sort((a, b) => b.createdAt - a.createdAt)) {
     const date = historyDateKey(entry.createdAt);
     const group = groups.get(date) || [];
@@ -117,7 +118,7 @@ export async function getSidebarHistory(owner: LearningOwner): Promise<SidebarHi
   return filterRecentHistory(parseSidebarHistory(stored[key]), (await getSettings()).historyRetentionDays);
 }
 
-export function recordDictionaryHistory(word: string, days: number, source: Pick<HistoryBase, "videoId" | "videoTitle" | "startMs" | "endMs" | "context">, owner: LearningOwner): Promise<SidebarHistoryEntry[]> {
+export function recordDictionaryHistory(word: string, days: number, source: Pick<DictionaryHistoryEntry, "videoId" | "videoTitle" | "startMs" | "endMs" | "context" | "sourceLanguage">, owner: LearningOwner): Promise<SidebarHistoryEntry[]> {
   const normalized = normalizeDictionaryWord(word);
   if (!normalized) return getSidebarHistory(owner);
   const entry: DictionaryHistoryEntry = {
@@ -185,7 +186,12 @@ export function recordTranslationHistory(
 }
 
 export async function deleteSidebarHistory(id: string, owner: LearningOwner): Promise<SidebarHistoryEntry[]> {
-  return writeHistory((current) => current.filter((entry) => entry.id !== id), (await getSettings()).historyRetentionDays, owner);
+  return deleteSidebarHistoryEntries([id], owner);
+}
+
+export async function deleteSidebarHistoryEntries(ids: readonly string[], owner: LearningOwner): Promise<SidebarHistoryEntry[]> {
+  const removed = new Set(ids);
+  return writeHistory((current) => current.filter((entry) => !removed.has(entry.id)), (await getSettings()).historyRetentionDays, owner);
 }
 
 export async function clearSidebarHistory(owner: LearningOwner): Promise<void> {

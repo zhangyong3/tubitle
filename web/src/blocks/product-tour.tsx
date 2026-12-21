@@ -1,10 +1,16 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ArrowUpRight,
   Captions,
+  Check,
+  Headphones,
   History,
+  Mic,
+  Pause,
+  Play,
   ScanText,
   Search,
+  Volume2,
 } from 'lucide-react';
 
 import { Link } from '@/core/i18n/navigation';
@@ -14,57 +20,177 @@ const libraryReviewImage = '/images/product/library-review-dark.webp';
 
 export function ProductTour() {
   const [active, setActive] = useState(0);
+  const [playingVideoId, setPlayingVideoId] = useState<string | null>(null);
+  const videoRefs = useRef<Record<string, HTMLVideoElement | null>>({});
+  const [libMode, setLibMode] = useState<'workspace' | 'practice'>('workspace');
+  const [podPlaying, setPodPlaying] = useState(false);
+  const [podStep, setPodStep] = useState(0);
+
+  useEffect(() => {
+    // Pause any active demo video when switching away from its tab.
+    for (const [id, el] of Object.entries(videoRefs.current)) {
+      if (el && !el.paused) {
+        el.pause();
+      }
+      if (playingVideoId === id) {
+        setPlayingVideoId(null);
+      }
+    }
+  }, [active]);
+
+  useEffect(() => {
+    if (!podPlaying) return;
+    const timer = window.setInterval(() => {
+      setPodStep((current) => (current + 1) % 3);
+    }, 2400);
+    return () => window.clearInterval(timer);
+  }, [podPlaying]);
+
   const items = [
     {
+      id: 'voice',
+      icon: Mic,
+      label: m['tubitle.showcase.voiceLabel'](),
+      title: m['tubitle.showcase.voiceTitle'](),
+      text: m['tubitle.showcase.voiceText'](),
+      points: [
+        m['tubitle.showcase.voicePoint1'](),
+        m['tubitle.showcase.voicePoint2'](),
+      ],
+      detail: m['tubitle.showcase.voiceDetail'](),
+      image: null as string | null,
+      video: {
+        src: '/images/product/voice-pronunciation-demo.mp4',
+        poster: '/images/product/voice-pronunciation-demo.jpg',
+        hasAudio: true,
+        loop: false,
+        badge: 'Live',
+      },
+      width: 1280,
+      height: 720,
+    },
+    {
+      id: 'subtitles',
       icon: Captions,
       label: m['tubitle.showcase.tag1'](),
       title: m['tubitle.showcase.subTitle'](),
       text: m['tubitle.showcase.subText'](),
+      points: null as string[] | null,
       detail: m['tubitle.showcase.subDetail'](),
       image: 'subtitles.webp',
-      width: 460,
-      height: 668,
+      video: null,
+      width: 494,
+      height: 713,
     },
     {
+      id: 'dictionary',
       icon: Search,
       label: m['tubitle.showcase.tag2'](),
       title: m['tubitle.showcase.wordTitle'](),
       text: m['tubitle.showcase.wordText'](),
+      points: null as string[] | null,
       detail: m['tubitle.showcase.wordDetail'](),
-      image: 'dictionary.webp',
-      width: 460,
-      height: 668,
+      image: 'dictionary-panel.webp',
+      video: null,
+      width: 479,
+      height: 713,
     },
     {
+      id: 'sentence',
       icon: ScanText,
       label: m['tubitle.showcase.tag3'](),
       title: m['tubitle.showcase.sentenceTitle'](),
       text: m['tubitle.showcase.sentenceText'](),
+      points: null as string[] | null,
       detail: m['tubitle.showcase.sentenceDetail'](),
-      image: 'sentence-analysis-panel-v2.webp',
-      width: 460,
-      height: 668,
+      image: null as string | null,
+      video: {
+        src: '/images/product/sentence-analysis-demo.mp4',
+        poster: '/images/product/sentence-analysis-demo.jpg',
+        hasAudio: false,
+        loop: true,
+        badge: 'AI',
+      },
+      width: 1280,
+      height: 704,
     },
     {
+      id: 'history',
       icon: History,
       label: m['tubitle.showcase.history'](),
       title: m['tubitle.showcase.historyTitle'](),
       text: m['tubitle.showcase.historyText'](),
+      points: null as string[] | null,
       detail: m['tubitle.showcase.historyDetail'](),
       image: 'history-panel.webp',
-      width: 460,
-      height: 668,
+      video: null,
+      width: 479,
+      height: 713,
     },
   ];
+
+  const podcastSteps = [
+    {
+      time: '00:48',
+      pct: '18%',
+      tag: m['tubitle.showcase.podcastLine1Tag'](),
+      text: m['tubitle.showcase.podcastLine1'](),
+      serif: false,
+    },
+    {
+      time: '01:12',
+      pct: '46%',
+      tag: m['tubitle.showcase.podcastLine2Tag'](),
+      text: '“They have to navigate a treacherous landscape.”',
+      serif: true,
+    },
+    {
+      time: '01:36',
+      pct: '74%',
+      tag: m['tubitle.showcase.podcastLine3Tag'](),
+      text: m['tubitle.showcase.podcastLine3'](),
+      serif: false,
+    },
+  ];
+
+  const practiceModes = [
+    {
+      num: '01',
+      title: m['tubitle.showcase.pm1'](),
+      desc: m['tubitle.showcase.pm1d'](),
+    },
+    {
+      num: '02',
+      title: m['tubitle.showcase.pm2'](),
+      desc: m['tubitle.showcase.pm2d'](),
+    },
+    {
+      num: '03',
+      title: m['tubitle.showcase.pm3'](),
+      desc: m['tubitle.showcase.pm3d'](),
+    },
+    {
+      num: '04',
+      title: m['tubitle.showcase.pm4'](),
+      desc: m['tubitle.showcase.pm4d'](),
+    },
+  ];
+
   return (
     <>
+      {/* 01 · Extension Panel Tour */}
       <section id="product-tour" className="tt-section tt-container tt-tour">
         <div className="tt-section-heading">
           <div>
-            <p className="tt-eyebrow">{m['tubitle.showcase.eyebrow']()}</p>
+            <p className="tt-eyebrow">
+              <span className="tt-dot" aria-hidden="true" />
+              {m['tubitle.showcase.eyebrow']()}
+            </p>
             <h2>{m['tubitle.showcase.title']()}</h2>
           </div>
+          <p>{m['tubitle.showcase.description']()}</p>
         </div>
+
         <div
           className="tt-tour-tabs"
           role="tablist"
@@ -72,7 +198,7 @@ export function ProductTour() {
         >
           {items.map((item, i) => (
             <button
-              key={item.image}
+              key={item.id}
               id={`tour-tab-${i}`}
               type="button"
               role="tab"
@@ -93,31 +219,48 @@ export function ProductTour() {
                 document.getElementById(`tour-tab-${next}`)?.focus();
               }}
             >
-              <item.icon size={18} />
-              {item.label}
+              <item.icon size={17} aria-hidden="true" />
+              <span>{item.label}</span>
             </button>
           ))}
         </div>
+
         <div className="tt-tour-panels">
           {items.map((selected, i) => (
             <div
-              key={selected.image}
+              key={selected.id}
               id={`tour-panel-${i}`}
               role="tabpanel"
               aria-labelledby={`tour-tab-${i}`}
-              className="tt-tour-panel"
+              className={
+                selected.video
+                  ? 'tt-tour-panel is-wide-media'
+                  : 'tt-tour-panel'
+              }
               aria-hidden={active !== i}
               inert={active !== i}
             >
               <div className="tt-tour-copy">
-                <span className="tt-section-number">0{i + 1} / 04</span>
+                <span className="tt-section-number">
+                  0{i + 1} / 0{items.length}
+                </span>
                 <h3>{selected.title}</h3>
                 <p>{selected.text}</p>
+                {selected.points && (
+                  <ul className="tt-tour-points">
+                    {selected.points.map((point) => (
+                      <li key={point}>
+                        <Check size={16} aria-hidden="true" />
+                        <span>{point}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
                 <div className="tt-tour-detail">
-                  <selected.icon size={20} />
+                  <selected.icon size={19} aria-hidden="true" />
                   <p>{selected.detail}</p>
                 </div>
-                {i === 1 && (
+                {selected.id === 'dictionary' && (
                   <div>
                     <Link href="/offline-dictionary" className="tt-text-link">
                       {m['tubitle.dictionaryGuide.nav']()}
@@ -125,48 +268,173 @@ export function ProductTour() {
                   </div>
                 )}
               </div>
-              <figure className="tt-tour-figure">
-                <a
-                  href={`/images/product/${selected.image}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  <img
-                    src={`/images/product/${selected.image}`}
-                    alt={selected.title}
-                    width={selected.width}
-                    height={selected.height}
-                    loading="lazy"
-                  />
-                </a>
-                <figcaption>{m['tubitle.showcase.real']()}</figcaption>
-              </figure>
+
+              {selected.video ? (
+                <figure className="tt-tour-figure tt-tour-media-wide">
+                  <div className="tt-demo-video-frame">
+                    <video
+                      ref={(el) => {
+                        videoRefs.current[selected.id] = el;
+                      }}
+                      src={selected.video.src}
+                      poster={selected.video.poster}
+                      width={selected.width}
+                      height={selected.height}
+                      playsInline
+                      preload="metadata"
+                      loop={selected.video.loop}
+                      muted={!selected.video.hasAudio}
+                      controls={playingVideoId === selected.id}
+                      onPlay={() => setPlayingVideoId(selected.id)}
+                      onPause={() =>
+                        setPlayingVideoId((cur) =>
+                          cur === selected.id ? null : cur
+                        )
+                      }
+                      onEnded={() =>
+                        setPlayingVideoId((cur) =>
+                          cur === selected.id ? null : cur
+                        )
+                      }
+                    />
+                    {playingVideoId !== selected.id && (
+                      <button
+                        type="button"
+                        className="tt-demo-video-overlay"
+                        aria-label={`${m['tubitle.library.play']()} · ${selected.title}`}
+                        onClick={() => {
+                          const el = videoRefs.current[selected.id];
+                          if (!el) return;
+                          el.muted = !selected.video!.hasAudio;
+                          setPlayingVideoId(selected.id);
+                          void el.play().catch(() => undefined);
+                        }}
+                      >
+                        <span className="tt-demo-video-badge">
+                          {selected.video.hasAudio ? (
+                            <Volume2 size={13} aria-hidden="true" />
+                          ) : (
+                            <ScanText size={13} aria-hidden="true" />
+                          )}
+                          <span>{selected.video.badge}</span>
+                        </span>
+                        <span className="tt-demo-video-play" aria-hidden="true">
+                          <Play size={26} fill="currentColor" />
+                        </span>
+                      </button>
+                    )}
+                  </div>
+                  <figcaption>
+                    {m['tubitle.showcase.real']()}
+                    {' · '}
+                    <a
+                      href={selected.video.poster}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="tt-demo-hd-link"
+                    >
+                      HD
+                    </a>
+                  </figcaption>
+                </figure>
+              ) : (
+                <figure className="tt-tour-figure">
+                  <a
+                    href={`/images/product/${selected.image}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    <img
+                      src={`/images/product/${selected.image}`}
+                      alt={selected.title}
+                      width={selected.width}
+                      height={selected.height}
+                      loading="lazy"
+                    />
+                  </a>
+                  <figcaption>{m['tubitle.showcase.real']()}</figcaption>
+                </figure>
+              )}
             </div>
           ))}
         </div>
       </section>
+
+      {/* 02 · Learning Library & 4 Practice Modes */}
       <section className="tt-section tt-container tt-library-story">
-        <div className="tt-section-heading">
-          <p className="tt-eyebrow">{m['tubitle.showcase.libraryEyebrow']()}</p>
-          <h2>{m['tubitle.showcase.libraryTitle']()}</h2>
-        </div>
-        <div className="tt-library-evidence">
-          <figure>
-            <a
-              href={libraryReviewImage}
-              target="_blank"
-              rel="noopener noreferrer"
+        <div className="tt-section-heading tt-library-heading">
+          <div>
+            <p className="tt-eyebrow">
+              <span className="tt-dot" aria-hidden="true" />
+              {m['tubitle.showcase.libraryEyebrow']()}
+            </p>
+            <h2>{m['tubitle.showcase.libraryTitle']()}</h2>
+          </div>
+          <div
+            className="tt-library-mode-switch"
+            role="group"
+            aria-label={m['tubitle.showcase.libraryTitle']()}
+          >
+            <button
+              type="button"
+              aria-pressed={libMode === 'workspace'}
+              onClick={() => setLibMode('workspace')}
             >
-              <img
-                src={libraryReviewImage}
-                width="1295"
-                height="994"
-                loading="lazy"
-                alt={m['tubitle.showcase.sentenceTitle']()}
-              />
-            </a>
-            <figcaption>{m['tubitle.showcase.analysisCaption']()}</figcaption>
-          </figure>
+              {m['tubitle.showcase.libModeWorkspace']()}
+            </button>
+            <button
+              type="button"
+              aria-pressed={libMode === 'practice'}
+              onClick={() => setLibMode('practice')}
+            >
+              {m['tubitle.showcase.libModePractice']()}
+            </button>
+          </div>
+        </div>
+
+        <div className="tt-library-evidence">
+          {libMode === 'workspace' ? (
+            <figure>
+              <a
+                href={libraryReviewImage}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <img
+                  src={libraryReviewImage}
+                  width="1295"
+                  height="994"
+                  loading="lazy"
+                  alt={m['tubitle.showcase.sentenceTitle']()}
+                />
+              </a>
+              <figcaption>{m['tubitle.showcase.analysisCaption']()}</figcaption>
+            </figure>
+          ) : (
+            <div className="tt-practice-showcase">
+              <div className="tt-practice-mode-grid">
+                {practiceModes.map((mode) => (
+                  <div key={mode.num} className="tt-practice-mode-card">
+                    <span>{mode.num}</span>
+                    <h3>{mode.title}</h3>
+                    <p>{mode.desc}</p>
+                  </div>
+                ))}
+              </div>
+              <div className="tt-practice-cloze-sample">
+                <span className="tt-practice-sample-tag">
+                  {m['tubitle.showcase.pmSampleTag']()}
+                </span>
+                <p className="tt-practice-sample-line" lang="en">
+                  They have to <mark>navigate</mark> a treacherous landscape.
+                </p>
+                <p className="tt-practice-sample-hint">
+                  {m['tubitle.showcase.pmSampleHint']()}
+                </p>
+              </div>
+            </div>
+          )}
+
           <div className="tt-library-list">
             {[
               m['tubitle.showcase.library1'](),
@@ -182,6 +450,102 @@ export function ProductTour() {
           </div>
         </div>
       </section>
+
+      {/* 03 · Personalized Review Podcast */}
+      <section className="tt-section tt-container tt-podcast-story">
+        <div className="tt-podcast-card">
+          <div className="tt-podcast-copy">
+            <p className="tt-eyebrow">
+              <span className="tt-dot" aria-hidden="true" />
+              {m['tubitle.showcase.podcastEyebrow']()}
+            </p>
+            <h2>{m['tubitle.showcase.podcastTitle']()}</h2>
+            <p className="tt-podcast-desc">
+              {m['tubitle.showcase.podcastDesc']()}
+            </p>
+            <ul className="tt-podcast-points">
+              {[
+                m['tubitle.showcase.podcastPoint1'](),
+                m['tubitle.showcase.podcastPoint2'](),
+                m['tubitle.showcase.podcastPoint3'](),
+              ].map((point) => (
+                <li key={point}>
+                  <Check size={16} aria-hidden="true" />
+                  <span>{point}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          <div className="tt-podcast-player-card">
+            <div className="tt-podcast-player-top">
+              <div className="tt-podcast-player-meta">
+                <span className="tt-podcast-icon" aria-hidden="true">
+                  <Headphones size={20} />
+                </span>
+                <div>
+                  <h3>{m['tubitle.showcase.podcastEpTitle']()}</h3>
+                  <p>{m['tubitle.showcase.podcastEpMeta']()}</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                className="tt-podcast-play-btn"
+                aria-label={
+                  podPlaying
+                    ? m['tubitle.library.pause']()
+                    : m['tubitle.library.play']()
+                }
+                aria-pressed={podPlaying}
+                onClick={() => setPodPlaying((v) => !v)}
+              >
+                {podPlaying ? <Pause size={16} /> : <Play size={16} />}
+              </button>
+            </div>
+
+            <div className="tt-podcast-progress">
+              <span>{podcastSteps[podStep].time}</span>
+              <div className="tt-podcast-track" aria-hidden="true">
+                <div style={{ width: podcastSteps[podStep].pct }} />
+              </div>
+              <span>05:24</span>
+            </div>
+
+            <div className="tt-podcast-transcript">
+              {podcastSteps.map((line, idx) => (
+                <button
+                  key={line.time}
+                  type="button"
+                  className={
+                    idx === podStep
+                      ? 'tt-podcast-line is-active'
+                      : 'tt-podcast-line'
+                  }
+                  aria-current={idx === podStep ? 'true' : undefined}
+                  onClick={() => setPodStep(idx)}
+                >
+                  <div className="tt-podcast-line-meta">
+                    <span>{line.tag}</span>
+                    <span>{line.time}</span>
+                  </div>
+                  <p
+                    className={line.serif ? 'tt-podcast-line-serif' : undefined}
+                    lang={line.serif ? 'en' : undefined}
+                  >
+                    {line.text}
+                  </p>
+                </button>
+              ))}
+            </div>
+
+            <p className="tt-podcast-sample-note">
+              {m['tubitle.showcase.podcastSampleNote']()}
+            </p>
+          </div>
+        </div>
+      </section>
+
+      {/* 04 · Channel Inspiration */}
       <section className="tt-section tt-container tt-interests">
         <p className="tt-eyebrow">{m['tubitle.showcase.interestsEyebrow']()}</p>
         <h2>{m['tubitle.showcase.interestsTitle']()}</h2>

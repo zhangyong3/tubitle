@@ -84,6 +84,7 @@ export const session = table(
   },
   (table) => [
     index('idx_session_user_expires').on(table.userId, table.expiresAt),
+    index('idx_session_expires_at').on(table.expiresAt),
   ]
 );
 
@@ -288,6 +289,10 @@ export const order = table(
       table.paymentProvider
     ),
     index('idx_order_created_at').on(table.createdAt),
+    index('idx_order_payment_session').on(table.paymentSessionId),
+    index('idx_order_subscription_no').on(table.subscriptionNo),
+    index('idx_order_paid_at').on(table.paidAt),
+    index('idx_order_refunded_at').on(table.refundedAt),
   ]
 );
 
@@ -388,6 +393,13 @@ export const credit = table(
     ),
     index('idx_credit_order_no').on(table.orderNo),
     index('idx_credit_subscription_no').on(table.subscriptionNo),
+    index('idx_credit_created_at').on(table.createdAt),
+    index('idx_credit_user_scene_created').on(
+      table.userId,
+      table.transactionType,
+      table.transactionScene,
+      table.createdAt
+    ),
   ]
 );
 
@@ -726,6 +738,7 @@ export const guestPost = table(
   (t) => [
     index('idx_guest_post_user').on(t.userId),
     index('idx_guest_post_status').on(t.status),
+    index('idx_guest_post_order_no').on(t.orderNo),
   ]
 );
 
@@ -955,21 +968,36 @@ export const learningActivity = table(
     durationMs: integer('duration_ms').notNull(),
     updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull(),
   },
-  (t) => [index('idx_learning_activity_user_day').on(t.userId, t.day)]
+  (t) => [
+    index('idx_learning_activity_user_day').on(t.userId, t.day),
+    index('idx_learning_activity_day').on(t.day),
+  ]
 );
 
 // Personalized podcasts: private content has an absolute 30-day lifetime.
-export const podcastPreference = table('podcast_preference', {
-  userId: text('user_id')
-    .primaryKey()
-    .references(() => user.id, { onDelete: 'cascade' }),
-  language: text('language').notNull(),
-  enabled: integer('enabled').notNull().default(0),
-  trialConsumedAt: integer('trial_consumed_at', { mode: 'timestamp_ms' }),
-  nextDueAt: integer('next_due_at', { mode: 'timestamp_ms' }),
-  scanAfter: integer('scan_after', { mode: 'timestamp_ms' }),
-  activeEpisodeId: text('active_episode_id'),
-});
+export const podcastPreference = table(
+  'podcast_preference',
+  {
+    userId: text('user_id')
+      .primaryKey()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    language: text('language').notNull(),
+    proficiencyLevel: text('proficiency_level'),
+    enabled: integer('enabled').notNull().default(0),
+    trialConsumedAt: integer('trial_consumed_at', { mode: 'timestamp_ms' }),
+    nextDueAt: integer('next_due_at', { mode: 'timestamp_ms' }),
+    scanAfter: integer('scan_after', { mode: 'timestamp_ms' }),
+    activeEpisodeId: text('active_episode_id'),
+  },
+  (t) => [
+    index('idx_podcast_pref_schedule').on(
+      t.enabled,
+      t.activeEpisodeId,
+      t.scanAfter
+    ),
+    index('idx_podcast_pref_active_episode').on(t.activeEpisodeId),
+  ]
+);
 export const podcastEpisode = table(
   'podcast_episode',
   {
@@ -1033,7 +1061,6 @@ export const memberUsageDay = table(
       .notNull()
       .references(() => user.id, { onDelete: 'cascade' }),
     day: text('day').notNull(),
-    translations: integer('translations').notNull().default(0),
     playbackMs: integer('playback_ms').notNull().default(0),
     updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull(),
   },
@@ -1075,5 +1102,91 @@ export const subtitleTranslationAccess = table(
     credits: integer('credits').notNull(),
     createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
   },
-  (t) => [index('idx_subtitle_access_job').on(t.translationId, t.status)]
+  (t) => [
+    index('idx_subtitle_access_job').on(t.translationId, t.status),
+    index('idx_subtitle_access_status_job').on(t.status, t.translationId),
+    index('idx_subtitle_access_user_status').on(t.userId, t.status),
+  ]
 );
+
+export const aiAllowance = table('ai_allowance', {
+  id: text('id').primaryKey(),
+  used: integer('used').notNull().default(0),
+  reserved: integer('reserved').notNull().default(0),
+});
+
+export const aiGuestAnalysis = table(
+  'ai_guest_analysis',
+  {
+    id: text('id').primaryKey(),
+    guest: text('guest').notNull(),
+    day: text('day').notNull(),
+    inputHash: text('input_hash').notNull(),
+    createdAt: integer('created_at').notNull(),
+    result: text('result'),
+  },
+  (t) => [
+    index('idx_ai_guest_day').on(t.guest, t.day),
+    index('idx_ai_guest_created_at').on(t.createdAt),
+  ]
+);
+
+export const aiProTrial = table('ai_pro_trial', {
+  userId: text('user_id').primaryKey().references(() => user.id, { onDelete: 'cascade' }),
+  grantId: text('grant_id').notNull(),
+  endsAt: integer('ends_at', { mode: 'timestamp_ms' }).notNull(),
+});
+
+// ─── System Health & Error Tracking ──────────────────────────────────────────
+
+export const systemErrorGroup = table(
+  'system_error_group',
+  {
+    id: text('id').primaryKey(),
+    fingerprint: text('fingerprint').notNull().unique(),
+    source: text('source').notNull(), // voice | podcast | subtitle | payment | database | background | api | auth | other
+    severity: text('severity').notNull().default('error'), // critical | error | warning
+    code: text('code').notNull(),
+    title: text('title').notNull(),
+    sampleMessage: text('sample_message').notNull().default(''),
+    sampleStack: text('sample_stack'),
+    sampleContext: text('sample_context'),
+    status: text('status').notNull().default('open'), // open | acknowledged | resolved | muted
+    occurrences: integer('occurrences').notNull().default(1),
+    firstSeenAt: integer('first_seen_at', { mode: 'timestamp_ms' }).notNull(),
+    lastSeenAt: integer('last_seen_at', { mode: 'timestamp_ms' }).notNull(),
+    lastAlertedAt: integer('last_alerted_at', { mode: 'timestamp_ms' }),
+    resolvedAt: integer('resolved_at', { mode: 'timestamp_ms' }),
+  },
+  (t) => [
+    index('idx_sys_err_group_status_last_seen').on(t.status, t.lastSeenAt),
+    index('idx_sys_err_group_source_last_seen').on(t.source, t.lastSeenAt),
+    index('idx_sys_err_group_last_seen').on(t.lastSeenAt),
+  ]
+);
+
+export const systemErrorEvent = table(
+  'system_error_event',
+  {
+    id: text('id').primaryKey(),
+    groupId: text('group_id')
+      .notNull()
+      .references(() => systemErrorGroup.id, { onDelete: 'cascade' }),
+    source: text('source').notNull(),
+    severity: text('severity').notNull().default('error'),
+    code: text('code').notNull(),
+    message: text('message').notNull().default(''),
+    context: text('context'),
+    occurredAt: integer('occurred_at', { mode: 'timestamp_ms' }).notNull(),
+  },
+  (t) => [
+    index('idx_sys_err_event_occurred_at').on(t.occurredAt),
+    index('idx_sys_err_event_group_occurred').on(t.groupId, t.occurredAt),
+    index('idx_sys_err_event_source_occurred').on(t.source, t.occurredAt),
+  ]
+);
+
+export type SystemErrorGroup = typeof systemErrorGroup.$inferSelect;
+export type NewSystemErrorGroup = typeof systemErrorGroup.$inferInsert;
+export type SystemErrorEvent = typeof systemErrorEvent.$inferSelect;
+export type NewSystemErrorEvent = typeof systemErrorEvent.$inferInsert;

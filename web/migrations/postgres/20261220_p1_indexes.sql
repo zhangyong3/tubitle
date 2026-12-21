@@ -1,0 +1,12 @@
+CREATE INDEX IF NOT EXISTS "idx_order_payment_session" ON "order" USING btree ("payment_session_id");
+CREATE INDEX IF NOT EXISTS "idx_order_subscription_no" ON "order" USING btree ("subscription_no");
+CREATE INDEX IF NOT EXISTS "idx_order_paid_at" ON "order" USING btree ("paid_at");
+CREATE INDEX IF NOT EXISTS "idx_order_refunded_at" ON "order" USING btree ("refunded_at");
+CREATE INDEX IF NOT EXISTS "idx_podcast_pref_schedule" ON "podcast_preference" USING btree ("enabled","active_episode_id","scan_after");
+CREATE INDEX IF NOT EXISTS "idx_podcast_pref_active_episode" ON "podcast_preference" USING btree ("active_episode_id");
+CREATE INDEX IF NOT EXISTS "idx_credit_created_at" ON "credit" USING btree ("created_at");
+CREATE INDEX IF NOT EXISTS "idx_credit_user_scene_created" ON "credit" USING btree ("user_id","transaction_type","transaction_scene","created_at");
+CREATE INDEX IF NOT EXISTS "idx_learning_activity_day" ON "learning_activity" USING btree ("day");
+CREATE INDEX IF NOT EXISTS "idx_ai_guest_created_at" ON "ai_guest_analysis" USING btree ("created_at");
+CREATE INDEX IF NOT EXISTS "idx_guest_post_order_no" ON "guest_post" USING btree ("order_no");
+CREATE INDEX IF NOT EXISTS "idx_session_expires_at" ON "session" USING btree ("expires_at");

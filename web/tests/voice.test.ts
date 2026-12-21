@@ -1,0 +1,1293 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, test } from 'node:test';
+
+import {
+  STANDARD_VOICE_CREDIT_MS,
+  VOICE_CREDIT_MS,
+  VOICE_LIMIT_MS,
+  voiceCreditMs,
+} from '../src/lib/voice-protocol';
+import { VoiceMeter } from '../src/server/voice/meter';
+
+const dir = await mkdtemp(join(tmpdir(), 'tubitle-voice-'));
+Object.assign(process.env, {
+  DATABASE_PROVIDER: 'sqlite',
+  DATABASE_URL: `file:${dir}/test.db`,
+  AUTH_SECRET: 'isolated-voice-test-secret-not-a-real-credential',
+  NODE_ENV: 'test',
+});
+execFileSync(
+  process.execPath,
+  [
+    'node_modules/drizzle-kit/bin.cjs',
+    'push',
+    '--dialect=sqlite',
+    '--schema=./src/config/db/schema.sqlite.ts',
+    `--url=${process.env.DATABASE_URL}`,
+    '--force',
+  ],
+  { stdio: 'pipe', env: process.env }
+);
+after(async () => {
+  await rm(dir, { recursive: true, force: true });
+});
+
+const { db } = await import('../src/core/db');
+const { config, credit, subscription, user } =
+  await import('../src/config/db/schema');
+const { eq } = await import('drizzle-orm');
+const { getMembershipCredits, MembershipCreditsError } =
+  await import('../src/lib/membership-credits');
+const {
+  chargeVoiceCredit,
+  finalizeVoiceCredit,
+  getTodayVoiceDurationSeconds,
+  getVoiceDurationTotalsForUsers,
+  parseVoiceDurationSeconds,
+  revokeVoiceCredit,
+  voiceAccess,
+} = await import('../src/server/voice/access');
+const { issueVoiceTicket, verifyVoiceTicket, voiceTicketSecret } =
+  await import('../src/server/voice/ticket');
+const { VoiceSocket } = await import('../src/server/voice/socket');
+const { geminiLiveKey, geminiSetup, voiceOpeningTurn } =
+  await import('../src/server/voice/gemini');
+const {
+  azureAsrLocales,
+  azureVoiceName,
+  buildAzureSsml,
+  deepgramLanguage,
+  encodePcm16kWav,
+  sanitizeForSpeech,
+  SentenceBuffer,
+  shouldUseAzureFastAsr,
+  StandardVoiceSession,
+  standardVoiceSystemPrompt,
+} = await import('../src/server/voice/standard');
+const { filterPublicConfigs, getAdminConfigs, getAllConfigs, saveConfigs } =
+  await import('../src/modules/config/service');
+
+test('each opening prompt starts a complete Gemini turn without microphone audio', () => {
+  for (const focused of [false, true]) {
+    const { clientContent } = voiceOpeningTurn(focused);
+    assert.equal(clientContent.turnComplete, true);
+    assert.equal(clientContent.turns[0].role, 'user');
+    assert.match(
+      clientContent.turns[0].parts[0].text,
+      focused ? /selected subtitle/ : /video.s topic/
+    );
+    assert.match(
+      clientContent.turns[0].parts[0].text,
+      /practice question in the learning language/
+    );
+  }
+});
+
+test('the tutor models pronunciation and defaults to English practice and automatic replies for older extensions', () => {
+  const { systemInstruction, tools, generationConfig } = geminiSetup(
+    {
+      videoId: 'abcdefghijk',
+      title: 'Test video',
+      focusSentence: 'Put it off.',
+      subtitles: [],
+      partialTranscript: false,
+    },
+    { voice: 'Kore' }
+  );
+  const prompt = systemInstruction.parts[0].text;
+  assert.deepEqual(generationConfig.speechConfig, {
+    voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Kore' } },
+  });
+  assert.match(prompt, /match the learner's latest question/);
+  assert.match(prompt, /^You are the learner's teacher of English \(en\)/);
+  assert.match(prompt, /slang.*word stress and sentence stress/);
+  assert.match(
+    prompt,
+    /wait for the learner to answer in the learning language/
+  );
+  assert.match(prompt, /give a hint or a sample answer/);
+  assert.match(prompt, /a farewell used in a practice exercise/);
+  assert.deepEqual(
+    tools.flatMap(({ functionDeclarations }) =>
+      functionDeclarations.map(({ name }) => name)
+    ),
+    ['end_voice_session']
+  );
+});
+test('examples and practice follow the learning language independently of replies and subtitle quotes', () => {
+  const reference = {
+    videoId: 'abcdefghijk',
+    title: 'Test video',
+    subtitleLanguage: 'en',
+    focusSentence: 'Put it off.',
+    subtitles: [],
+    partialTranscript: false,
+  };
+  const fixed = geminiSetup(reference, {
+    learningLanguage: 'ja',
+    replyLanguage: 'zh-TW',
+  }).systemInstruction.parts[0].text;
+  const auto = geminiSetup(reference, {
+    learningLanguage: 'ja',
+  }).systemInstruction.parts[0].text;
+  for (const prompt of [fixed, auto]) {
+    assert.match(prompt, /^You are the learner's teacher of Japanese \(ja\)/);
+    assert.match(
+      prompt,
+      /Use the learning language for examples, pronunciation demonstrations, practice questions/
+    );
+    assert.match(prompt, /Quote subtitles verbatim in their original language/);
+    assert.ok(prompt.endsWith(JSON.stringify(reference)));
+  }
+  assert.match(
+    fixed,
+    /Use Traditional Chinese \(zh-TW\).*starting with the opening turn/
+  );
+  assert.doesNotMatch(fixed, /match the learner's latest question/);
+  assert.match(
+    auto,
+    /For explanations, hints, feedback.*match the learner's latest question/
+  );
+});
+
+test('the tutor identifies itself by the learning language even when the reply and subtitle languages differ', () => {
+  const reference = {
+    videoId: 'abcdefghijk',
+    title: 'Test video',
+    subtitleLanguage: 'en',
+    subtitles: [],
+    partialTranscript: false,
+  };
+  for (const [learningLanguage, teacherLanguage] of [
+    ['fr', 'French (fr)'],
+    ['zh', 'Simplified Chinese (zh)'],
+  ] as const) {
+    const prompt = geminiSetup(reference, {
+      learningLanguage,
+      replyLanguage: 'ja',
+    }).systemInstruction.parts[0].text;
+    assert.ok(
+      prompt.startsWith(`You are the learner's teacher of ${teacherLanguage}.`)
+    );
+    assert.match(prompt, /Use Japanese \(ja\) for explanations/);
+  }
+});
+
+test('admin Gemini credentials are encrypted, masked and refreshed for new sessions', async () => {
+  const previousEncryptionKey = process.env.CONFIG_ENCRYPTION_KEY;
+  const previousGeminiKey = process.env.GEMINI_LIVE_API_KEY;
+  const setting = 'gemini_live_api_key';
+  const original = 'test-only-original-Gemini-key';
+  const replacement = 'test-only-replacement-Gemini-key';
+  try {
+    delete process.env.CONFIG_ENCRYPTION_KEY;
+    process.env.GEMINI_LIVE_API_KEY = 'test-only-environment-key';
+    assert.equal(await geminiLiveKey(), process.env.GEMINI_LIVE_API_KEY);
+    await assert.rejects(
+      saveConfigs({ [setting]: original }),
+      /CONFIG_ENCRYPTION_KEY/
+    );
+
+    process.env.CONFIG_ENCRYPTION_KEY = 'test-only-config-encryption-key';
+    await saveConfigs({ [setting]: original });
+    const [row] = await db()
+      .select()
+      .from(config)
+      .where(eq(config.name, setting));
+    assert.match(row.value ?? '', /^enc:v1:/);
+    assert.equal(await geminiLiveKey(), original);
+
+    const masked = (await getAdminConfigs())[setting];
+    assert.match(masked, /^••••••••/);
+    assert.deepEqual(
+      filterPublicConfigs(await getAllConfigs(true), [setting]),
+      {}
+    );
+    await saveConfigs({ [setting]: masked });
+    assert.equal(await geminiLiveKey(), original);
+
+    await saveConfigs({ [setting]: replacement });
+    assert.equal(await geminiLiveKey(), replacement);
+    await saveConfigs({ [setting]: '' });
+    assert.equal(await geminiLiveKey(), '');
+  } finally {
+    if (previousEncryptionKey === undefined)
+      delete process.env.CONFIG_ENCRYPTION_KEY;
+    else process.env.CONFIG_ENCRYPTION_KEY = previousEncryptionKey;
+    if (previousGeminiKey === undefined) delete process.env.GEMINI_LIVE_API_KEY;
+    else process.env.GEMINI_LIVE_API_KEY = previousGeminiKey;
+  }
+});
+
+test('free accounts can spend credits on voice, and concurrent sessions cannot spend the same credit', async () => {
+  await db()
+    .insert(user)
+    .values([
+      { id: 'free', name: 'Free', email: 'free-voice@example.test' },
+      { id: 'pro', name: 'Pro', email: 'pro-voice@example.test' },
+    ]);
+  await db()
+    .insert(subscription)
+    .values({
+      id: 'subscription',
+      userId: 'pro',
+      subscriptionNo: 'pro-voice',
+      subscriptionId: 'pro-voice',
+      paymentProvider: 'test',
+      status: 'active',
+      productId: 'tubitle-pro-monthly',
+      currentPeriodEnd: new Date(Date.now() + 86_400_000),
+    });
+  const video = { videoId: 'abcdefghijk', videoTitle: 'How to listen' };
+  assert.equal((await voiceAccess('free')).plan, 'free');
+  await chargeVoiceCredit('free', 'free', 1, video);
+  assert.equal((await getMembershipCredits('free')).balance, 99);
+  const membership = await voiceAccess('pro');
+  await db()
+    .update(credit)
+    .set({ remainingCredits: 1 })
+    .where(eq(credit.id, membership.grantId));
+  const requests = ['session-a:1', 'session-b:1'];
+  const results = await Promise.allSettled(
+    requests.map((requestId) => chargeVoiceCredit('pro', requestId, 1, video))
+  );
+  assert.equal(
+    results.filter(({ status }) => status === 'fulfilled').length,
+    1
+  );
+  assert.ok(
+    results.some(
+      (result) =>
+        result.status === 'rejected' &&
+        result.reason instanceof MembershipCreditsError
+    )
+  );
+  const winner =
+    requests[results.findIndex(({ status }) => status === 'fulfilled')];
+  await chargeVoiceCredit('pro', winner, 1, video);
+  assert.equal((await voiceAccess('pro')).balance, 0);
+  await Promise.all([
+    revokeVoiceCredit('pro', winner, 1),
+    revokeVoiceCredit('pro', winner, 1),
+  ]);
+  assert.equal((await voiceAccess('pro')).balance, 1);
+
+  await db()
+    .update(credit)
+    .set({ remainingCredits: 3 })
+    .where(eq(credit.id, membership.grantId));
+  const session = 'multi-slice-test';
+  await chargeVoiceCredit('pro', session, 1, video);
+  await Promise.all([
+    chargeVoiceCredit('pro', session, 2, video),
+    chargeVoiceCredit('pro', session, 2, video),
+  ]);
+  await chargeVoiceCredit('pro', session, 3, video);
+  await Promise.all([
+    revokeVoiceCredit('pro', session, 3),
+    revokeVoiceCredit('pro', session, 3),
+  ]);
+  await finalizeVoiceCredit('pro', session, 9_000);
+  const [row] = await db()
+    .select()
+    .from(credit)
+    .where(eq(credit.id, 'voice:' + session));
+  assert.equal(row.credits, -2);
+  assert.equal(row.description, 'AI voice chat · 0:09');
+  assert.equal(JSON.parse(row.consumedDetail ?? '[]').length, 2);
+  assert.equal((await voiceAccess('pro')).balance, 1);
+});
+
+test('the relay acknowledges hangup and sends the complete farewell before closing', async (t) => {
+  const userId = 'pro-farewell';
+  await db()
+    .insert(user)
+    .values({ id: userId, name: 'Farewell', email: 'farewell@example.test' });
+  await db()
+    .insert(subscription)
+    .values({
+      id: userId,
+      userId,
+      subscriptionNo: userId,
+      subscriptionId: userId,
+      paymentProvider: 'test',
+      status: 'active',
+      productId: 'tubitle-pro-monthly',
+      currentPeriodEnd: new Date(Date.now() + 86_400_000),
+    });
+  await db().delete(config).where(eq(config.name, 'gemini_live_api_key'));
+  const previousKey = process.env.GEMINI_LIVE_API_KEY;
+  const originalWebSocket = globalThis.WebSocket;
+  process.env.GEMINI_LIVE_API_KEY = 'test-farewell-key';
+  const upstreamSent: unknown[] = [];
+  let upstream: FakeWebSocket;
+  class FakeWebSocket extends EventTarget {
+    static readonly OPEN = 1;
+    readonly readyState = 1;
+    readonly bufferedAmount = 0;
+    constructor() {
+      super();
+      upstream = this;
+      queueMicrotask(() => this.dispatchEvent(new Event('open')));
+    }
+    send(data: string) {
+      upstreamSent.push(JSON.parse(data));
+    }
+    close() {
+      this.dispatchEvent(new Event('close'));
+    }
+    receive(data: object) {
+      this.dispatchEvent(
+        new MessageEvent('message', { data: JSON.stringify(data) })
+      );
+    }
+  }
+  globalThis.WebSocket = FakeWebSocket as unknown as typeof WebSocket;
+  const origin = 'chrome-extension://' + 'a'.repeat(32);
+  const peerSent: unknown[] = [];
+  let closed = false;
+  const settlements: Promise<unknown>[] = [];
+  const relay = new VoiceSocket(
+    {
+      send: (data) => peerSent.push(JSON.parse(data)),
+      close: () => {
+        closed = true;
+      },
+    },
+    origin,
+    (task) => settlements.push(task)
+  );
+  t.after(async () => {
+    relay.close();
+    globalThis.WebSocket = originalWebSocket;
+    if (previousKey === undefined) delete process.env.GEMINI_LIVE_API_KEY;
+    else process.env.GEMINI_LIVE_API_KEY = previousKey;
+    await Promise.all(settlements);
+  });
+
+  await relay.message(
+    JSON.stringify({
+      ticket: issueVoiceTicket(userId, origin, voiceTicketSecret()),
+      video: {
+        videoId: 'abcdefghijk',
+        title: 'Lesson',
+        subtitles: [],
+        partialTranscript: false,
+      },
+    })
+  );
+  upstream!.receive({ setupComplete: {} });
+  await relay.message(JSON.stringify({ start: true }));
+  const tool = { id: 'end-1', name: 'end_voice_session' };
+  upstream!.receive({ toolCall: { functionCalls: [tool] } });
+  assert.deepEqual(upstreamSent.at(-1), {
+    toolResponse: {
+      functionResponses: [{ ...tool, response: { accepted: true } }],
+    },
+  });
+  upstream!.receive({ serverContent: { turnComplete: true } });
+  assert.equal(closed, false);
+
+  const audio = {
+    modelTurn: {
+      parts: [{ inlineData: { data: 'AAA=', mimeType: 'audio/pcm' } }],
+    },
+  };
+  const transcript = { outputTranscription: { text: 'See you next time.' } };
+  upstream!.receive({ serverContent: audio });
+  upstream!.receive({ serverContent: transcript });
+  assert.equal(closed, false);
+  upstream!.receive({ serverContent: { generationComplete: true } });
+  assert.equal(closed, true);
+  assert.deepEqual(peerSent.slice(-4), [
+    { serverContent: audio },
+    { serverContent: transcript },
+    { serverContent: { generationComplete: true } },
+    { ended: 'USER_REQUESTED_END' },
+  ]);
+});
+
+test('a relay ticket expires and is bound to its extension origin', () => {
+  const origin = 'chrome-extension://' + 'a'.repeat(32);
+  const ticket = issueVoiceTicket('pro', origin, 'test-secret', 100);
+  assert.equal(verifyVoiceTicket(ticket, origin, 'test-secret', 101), 'pro');
+  assert.equal(
+    verifyVoiceTicket(ticket, origin + 'b', 'test-secret', 101),
+    undefined
+  );
+  assert.equal(
+    verifyVoiceTicket(ticket, origin, 'test-secret', 30_100),
+    undefined
+  );
+  assert.equal(
+    verifyVoiceTicket('x' + ticket, origin, 'test-secret', 101),
+    undefined
+  );
+});
+
+test('90 seconds of a connected session costs 30 credits', async (context) => {
+  context.mock.timers.enable({ apis: ['setTimeout'] });
+  let now = 0;
+  const debit = context.mock.fn(async () => {});
+  const meter = new VoiceMeter(
+    {
+      debit,
+      refund: async () => assert.fail('unexpected refund'),
+      active: () => undefined,
+      expired: () => assert.fail('unexpected limit'),
+      failed: () => assert.fail('unexpected failure'),
+    },
+    () => now
+  );
+  await meter.start();
+  for (now = VOICE_CREDIT_MS; now < 90_000; now += VOICE_CREDIT_MS) {
+    context.mock.timers.tick(VOICE_CREDIT_MS);
+    await Promise.resolve();
+  }
+  meter.close();
+  assert.equal(debit.mock.callCount(), 30);
+});
+
+test('a failed connection before activation incurs no debit and disconnect during authorization refunds it', async () => {
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const debits: number[] = [];
+  const refunds: number[] = [];
+  const events = {
+    debit: (slice: number) => {
+      debits.push(slice);
+      return pending;
+    },
+    refund: async (slice: number) => {
+      refunds.push(slice);
+    },
+    active: () => assert.fail('closed session became active'),
+    expired: () => assert.fail('unexpected expiry'),
+    failed: () => assert.fail('unexpected failure'),
+  };
+  const failedConnection = new VoiceMeter(events);
+  failedConnection.close();
+  await failedConnection.start();
+  assert.deepEqual(debits, []);
+
+  const meter = new VoiceMeter(events);
+  const start = meter.start();
+  meter.close();
+  release();
+  await start;
+  assert.deepEqual(debits, [1]);
+  assert.deepEqual(refunds, [1]);
+  assert.equal(meter.paid, false);
+});
+
+for (const empty of [true, false]) {
+  test(
+    empty
+      ? 'empty balance stops the relay at the paid boundary'
+      : '15 minutes stops the relay without charging a 301st credit',
+    async (context) => {
+      context.mock.timers.enable({ apis: ['setTimeout'] });
+      let now = 0;
+      const debit = context.mock.fn(async (slice: number) => {
+        if (empty && slice > 1) throw new MembershipCreditsError();
+      });
+      const expired = context.mock.fn();
+      const failed = context.mock.fn();
+      const meter = new VoiceMeter(
+        {
+          debit,
+          expired,
+          failed,
+          refund: async () => assert.fail('unexpected refund'),
+          active: () => undefined,
+        },
+        () => now
+      );
+      await meter.start();
+      assert.equal(meter.paid, true);
+      const duration = empty ? VOICE_CREDIT_MS : VOICE_LIMIT_MS;
+      while (now < duration) {
+        now += VOICE_CREDIT_MS;
+        context.mock.timers.tick(VOICE_CREDIT_MS);
+        await Promise.resolve();
+      }
+      assert.equal(meter.paid, false);
+      assert.equal(debit.mock.callCount(), empty ? 2 : 300);
+      assert.equal(failed.mock.callCount(), empty ? 1 : 0);
+      assert.equal(expired.mock.callCount(), empty ? 0 : 1);
+    }
+  );
+}
+
+test('one completed free call unlocks one trial with 300 points, within the shared claim limit', async () => {
+  const { claimAiTrial } = await import('../src/lib/ai-trial');
+  const { holdFreeVoice, freeVoiceUsed } = await import('../src/server/voice/access');
+  const { saveConfigs } = await import('../src/modules/config/service');
+  const { quota } = await import('../src/modules/analysis/service');
+  const users = ['trial-a', 'trial-b', 'trial-paid'];
+  await db().insert(user).values(users.map((id) => ({ id, name: id, email: id + '@example.test' })));
+  await saveConfigs({ ai_trial_daily_claims: '1', ai_trial_budget: '10' });
+  const now = new Date();
+  const tz = 'Asia/Shanghai';
+  assert.equal(await claimAiTrial(users[0], now), null);
+  const abandoned = await holdFreeVoice(users[0], tz, now);
+  await abandoned.release();
+  assert.equal(await freeVoiceUsed(users[0], tz, now), false);
+  for (const id of users) {
+    const hold = await holdFreeVoice(id, tz, now);
+    await hold.confirm();
+  }
+  await db().insert(subscription).values({
+    id: 'historical', userId: 'trial-paid', subscriptionNo: 'historical',
+    subscriptionId: 'historical', paymentProvider: 'test', productId: 'tubitle-pro-monthly',
+    status: 'expired', currentPeriodEnd: new Date(+now - 86_400_000),
+  });
+  assert.equal(await claimAiTrial('trial-paid', now), null);
+  const results = await Promise.all(users.slice(0, 2).map((id) => claimAiTrial(id, now)));
+  assert.equal(results.filter(Boolean).length, 1);
+  const winner = users[results.findIndex(Boolean)];
+  const member = await getMembershipCredits(winner, now);
+  assert.equal(member.plan, 'pro');
+  assert.equal(member.balance, 300);
+  assert.equal((await quota(winner, now)).limit, null);
+  const expiry = new Date(+now + 7 * 86_400_000);
+  assert.equal((await claimAiTrial(winner, now))?.endsAt.getTime(), +expiry);
+  assert.equal((await getMembershipCredits(winner, expiry)).balance, 100);
+  assert.equal((await getMembershipCredits(winner, expiry)).plan, 'free');
+  assert.equal(await claimAiTrial(winner, expiry), null);
+});
+
+test('short voice reconnects keep the original deadline and cannot open a second relay', async () => {
+  const { holdFreeVoice, canResumeFreeVoice, FreeVoiceLimitError } = await import('../src/server/voice/access');
+  const id = 'trial-voice-reconnect';
+  await db().insert(user).values({ id, name: id, email: id + '@example.test' });
+  const logicalSession = crypto.randomUUID();
+  const tz = 'UTC';
+  const now = new Date();
+  const start = await holdFreeVoice(id, tz, now, logicalSession);
+  await start.confirm();
+  assert.equal(await canResumeFreeVoice(id, tz, logicalSession), false);
+  await start.release();
+  assert.equal(await canResumeFreeVoice(id, tz, logicalSession), true);
+  const results = await Promise.allSettled([
+    holdFreeVoice(id, tz, new Date(), logicalSession),
+    holdFreeVoice(id, tz, new Date(), logicalSession),
+  ]);
+  const accepted = results.filter((r) => r.status === 'fulfilled');
+  assert.equal(accepted.length, 1);
+  assert.ok(accepted[0].value.resumeDeadline <= +now + 181_000);
+  await assert.rejects(holdFreeVoice(id, tz, new Date(), crypto.randomUUID()), FreeVoiceLimitError);
+  await accepted[0].value.release(false);
+  assert.equal(await canResumeFreeVoice(id, tz, logicalSession), false);
+});
+
+test('metered voice refuses to send an opening turn when the daily budget cannot reserve it', async () => {
+  const { BudgetedVoice } = await import('../src/server/voice/budget');
+  const { saveConfigs } = await import('../src/modules/config/service');
+  await saveConfigs({ ai_free_voice_budget: '0' });
+  const send = () => assert.fail('Do not send chargeable audio or text without a budget');
+  const gate = new BudgetedVoice('ai_free_voice_budget', send, send, (task) => task());
+  await assert.rejects(gate.prepareOpening(), /AI_BUDGET_EXHAUSTED/);
+  gate.close();
+  await saveConfigs({ ai_free_voice_budget: '5' });
+});
+
+test('a voice ticket is single-use and rejects replay attempts', async (t) => {
+  const userId = 'pro-replay-check';
+  await db()
+    .insert(user)
+    .values({ id: userId, name: 'Replay', email: 'replay@example.test' });
+  await db()
+    .insert(subscription)
+    .values({
+      id: userId,
+      userId,
+      subscriptionNo: userId,
+      subscriptionId: userId,
+      paymentProvider: 'test',
+      status: 'active',
+      productId: 'tubitle-pro-monthly',
+      currentPeriodEnd: new Date(Date.now() + 86_400_000),
+    });
+  await db().delete(config).where(eq(config.name, 'gemini_live_api_key'));
+  const previousKey = process.env.GEMINI_LIVE_API_KEY;
+  const originalWebSocket = globalThis.WebSocket;
+  process.env.GEMINI_LIVE_API_KEY = 'test-replay-key';
+  class FakeWebSocket extends EventTarget {
+    static readonly OPEN = 1;
+    readonly readyState = 1;
+    readonly bufferedAmount = 0;
+    constructor() {
+      super();
+      queueMicrotask(() => this.dispatchEvent(new Event('open')));
+    }
+    send() {}
+    close() {
+      this.dispatchEvent(new Event('close'));
+    }
+  }
+  globalThis.WebSocket = FakeWebSocket as unknown as typeof WebSocket;
+  const origin = 'chrome-extension://' + 'b'.repeat(32);
+  const ticket = issueVoiceTicket(userId, origin, voiceTicketSecret());
+  const firstMessages: unknown[] = [];
+  const secondMessages: unknown[] = [];
+  let secondClosed = false;
+  const first = new VoiceSocket(
+    {
+      send: (data) => firstMessages.push(JSON.parse(data)),
+      close: () => {},
+    },
+    origin
+  );
+  const second = new VoiceSocket(
+    {
+      send: (data) => secondMessages.push(JSON.parse(data)),
+      close: () => {
+        secondClosed = true;
+      },
+    },
+    origin
+  );
+  t.after(async () => {
+    await Promise.all([first.close(), second.close()]);
+    globalThis.WebSocket = originalWebSocket;
+    if (previousKey === undefined) delete process.env.GEMINI_LIVE_API_KEY;
+    else process.env.GEMINI_LIVE_API_KEY = previousKey;
+  });
+
+  const payload = JSON.stringify({
+    ticket,
+    video: {
+      videoId: 'abcdefghijk',
+      title: 'Replay lesson',
+      subtitles: [],
+      partialTranscript: false,
+    },
+  });
+  await first.message(payload);
+  await second.message(payload);
+  assert.equal(secondClosed, true);
+  assert.deepEqual(secondMessages, [{ ended: 'LOGIN_REQUIRED' }]);
+  assert.deepEqual(firstMessages, []);
+});
+
+test('standard voice helpers split clauses for low-latency TTS, strip markdown, and map multilingual voices', () => {
+  assert.equal(azureVoiceName('Kore'), 'en-US-AvaMultilingualNeural');
+  assert.equal(azureVoiceName('Puck'), 'en-US-AndrewMultilingualNeural');
+  assert.equal(azureVoiceName(undefined), 'en-US-AvaMultilingualNeural');
+  assert.equal(deepgramLanguage('zh'), 'zh-CN');
+  assert.equal(deepgramLanguage('zh-TW'), 'zh-TW');
+  assert.equal(deepgramLanguage('ko'), 'ko');
+  assert.equal(deepgramLanguage('ja'), 'multi');
+  assert.equal(deepgramLanguage('en'), 'multi');
+  assert.equal(deepgramLanguage('auto'), 'multi');
+  assert.deepEqual(azureAsrLocales('en', 'zh'), ['en-US', 'zh-CN']);
+  assert.deepEqual(azureAsrLocales('en', 'zh-TW'), ['en-US', 'zh-TW']);
+  assert.deepEqual(azureAsrLocales('en', 'ko'), ['en-US', 'ko-KR']);
+  assert.equal(shouldUseAzureFastAsr('dg-key', 'en', 'zh'), true);
+  assert.equal(shouldUseAzureFastAsr('dg-key', 'en', 'ko'), true);
+  assert.equal(shouldUseAzureFastAsr('dg-key', 'en', 'ja'), false);
+  assert.equal(shouldUseAzureFastAsr('', 'en', 'ja'), true);
+  const wav = encodePcm16kWav([new Uint8Array(320)]);
+  assert.equal(wav.byteLength, 44 + 320);
+  assert.equal(new TextDecoder().decode(wav.subarray(0, 4)), 'RIFF');
+  assert.equal(sanitizeForSpeech('**Nice** job with `take off`!'), 'Nice job with take off!');
+  assert.match(
+    buildAzureSsml('A & B <good>', 'en-US-AvaMultilingualNeural'),
+    /A &amp; B &lt;good&gt;/
+  );
+  // Explicit <lang> tagging locks Mandarin, Taiwanese, Japanese, and Korean accents cleanly
+  const zhEnSsml = buildAzureSsml(
+    '这个表达 burn through 很常见。',
+    'en-US-AvaMultilingualNeural',
+    'zh',
+    'en'
+  );
+  assert.match(zhEnSsml, /<lang xml:lang="zh-CN">这个表达<\/lang>/);
+  assert.match(zhEnSsml, /<lang xml:lang="en-US">burn through<\/lang>/);
+  assert.match(zhEnSsml, /<lang xml:lang="zh-CN">很常见。<\/lang>/);
+  assert.match(
+    buildAzureSsml('表現 burn through を使う', 'en-US-AvaMultilingualNeural', 'ja', 'en'),
+    /<voice name="ja-JP-NanamiNeural">表現<\/voice> <voice name="en-US-AvaMultilingualNeural"><lang xml:lang="en-US">burn through<\/lang><\/voice>/
+  );
+  assert.match(
+    buildAzureSsml('표현 burn through 연습', 'en-US-AvaMultilingualNeural', 'ko', 'en'),
+    /<voice name="ko-KR-SunHiNeural">표현<\/voice> <voice name="en-US-AvaMultilingualNeural"><lang xml:lang="en-US">burn through<\/lang><\/voice>/
+  );
+  assert.match(
+    buildAzureSsml('這個表達很常見。', 'en-US-AvaMultilingualNeural', 'zh-TW', 'en'),
+    /<voice name="zh-TW-HsiaoChenNeural"><lang xml:lang="zh-TW">這個表達很常見。<\/lang><\/voice>/
+  );
+
+  const sentences = new SentenceBuffer();
+  assert.deepEqual(sentences.push('这个表达在日常英语里非常常见，'), [
+    '这个表达在日常英语里非常常见，',
+  ]);
+  assert.deepEqual(sentences.push('你可以这样说。 Try making one! '), [
+    '你可以这样说。',
+    'Try making one!',
+  ]);
+  assert.equal(sentences.flush(), null);
+
+  const prompt = standardVoiceSystemPrompt(
+    {
+      videoId: 'abcdefghijk',
+      title: 'Daily English',
+      subtitles: [],
+      partialTranscript: false,
+    },
+    { learningLanguage: 'en', replyLanguage: 'ja' }
+  );
+  assert.match(prompt, /NEVER use markdown/);
+  assert.match(prompt, /Japanese \(ja\)/);
+});
+
+test('standard voice mode meters at 4 credits per minute (15 seconds per credit)', async () => {
+  assert.equal(voiceCreditMs('standard'), STANDARD_VOICE_CREDIT_MS);
+  assert.equal(STANDARD_VOICE_CREDIT_MS, 15_000);
+  let now = 0;
+  let debits = 0;
+  const meter = new VoiceMeter(
+    {
+      debit: async () => {
+        debits += 1;
+      },
+      refund: async () => {
+        debits -= 1;
+      },
+      active: () => {},
+      expired: () => {},
+      failed: (error) => {
+        throw error;
+      },
+    },
+    () => now,
+    VOICE_LIMIT_MS,
+    undefined,
+    voiceCreditMs('standard')
+  );
+  await meter.start();
+  assert.equal(debits, 1);
+  now = 14_999;
+  assert.equal(meter.paid, true);
+  now = 15_000;
+  assert.equal(meter.paid, false);
+  meter.close();
+});
+
+test('StandardVoiceSession streams ASR -> DeepSeek SSE -> Azure 24kHz PCM and supports interrupt', async () => {
+  const events: Array<Record<string, unknown>> = [];
+  const closedReasons: Array<string | undefined> = [];
+  const asrSent: unknown[] = [];
+
+  class MockAsrSocket extends EventTarget {
+    readyState = 1;
+    bufferedAmount = 0;
+    send(data: unknown) {
+      asrSent.push(data);
+    }
+    close() {
+      this.readyState = 3;
+    }
+  }
+  const asrSocket = new MockAsrSocket();
+
+  const encoder = new TextEncoder();
+  const mockFetch = (async (input: string | URL) => {
+    const url = String(input);
+    if (url.endsWith('/chat/completions')) {
+      const sse = [
+        'data: {"choices":[{"delta":{"content":"Great job! "}}]}\n\n',
+        'data: {"choices":[{"delta":{"content":"Try another one?"}}]}\n\n',
+        'data: [DONE]\n\n',
+      ].join('');
+      return new Response(
+        new ReadableStream({
+          start(controller) {
+            controller.enqueue(encoder.encode(sse));
+            controller.close();
+          },
+        }),
+        { status: 200, headers: { 'Content-Type': 'text/event-stream' } }
+      );
+    }
+    if (url.includes('.tts.speech.microsoft.com/')) {
+      const pcm = new Uint8Array(4800).fill(7);
+      return new Response(
+        new ReadableStream({
+          start(controller) {
+            controller.enqueue(pcm);
+            controller.close();
+          },
+        }),
+        { status: 200 }
+      );
+    }
+    throw new Error(`Unexpected URL: ${url}`);
+  }) as unknown as typeof fetch;
+
+  const session = new StandardVoiceSession({
+    config: {
+      asrApiKey: 'dg-test',
+      llmBaseUrl: 'https://api.deepseek.com/v1',
+      llmApiKey: 'ds-test',
+      llmModel: 'deepseek-chat',
+      ttsApiKey: 'az-test',
+      ttsRegion: 'japaneast',
+    },
+    reference: {
+      videoId: 'abcdefghijk',
+      title: 'Test video',
+      subtitles: [],
+      partialTranscript: false,
+    },
+    voice: 'Kore',
+    replyLanguage: 'ja',
+    learningLanguage: 'en',
+    onEvent: (event) => events.push(event),
+    onClose: (reason) => closedReasons.push(reason),
+    openAsrSocket: async () => asrSocket as unknown as WebSocket,
+    fetchImpl: mockFetch,
+  });
+
+  await session.connect(new AbortController().signal);
+  assert.deepEqual(events[0], { setupComplete: {} });
+
+  // Simulate user speaking via Deepgram final transcript
+  asrSocket.dispatchEvent(
+    new MessageEvent('message', {
+      data: JSON.stringify({
+        type: 'Results',
+        is_final: true,
+        speech_final: true,
+        channel: { alternatives: [{ transcript: 'I took it for granted.' }] },
+      }),
+    })
+  );
+
+  // Wait for async LLM + TTS stream to finish
+  for (let i = 0; i < 40; i++) {
+    if (
+      events.some(
+        (e) =>
+          (e.serverContent as { turnComplete?: boolean } | undefined)
+            ?.turnComplete
+      )
+    )
+      break;
+    await new Promise((r) => setTimeout(r, 10));
+  }
+
+  const serverContents = events
+    .map((e) => e.serverContent as Record<string, unknown> | undefined)
+    .filter(Boolean);
+  assert.ok(
+    serverContents.some(
+      (c) =>
+        (c?.inputTranscription as { text?: string } | undefined)?.text?.includes(
+          'I took it for granted.'
+        )
+    )
+  );
+  assert.ok(
+    serverContents.some(
+      (c) =>
+        (c?.outputTranscription as { text?: string } | undefined)?.text ===
+        'Great job! '
+    )
+  );
+  assert.ok(
+    serverContents.some((c) => {
+      const parts = (
+        c?.modelTurn as
+          | { parts?: Array<{ inlineData?: { mimeType?: string } }> }
+          | undefined
+      )?.parts;
+      return parts?.[0]?.inlineData?.mimeType === 'audio/pcm;rate=24000';
+    })
+  );
+  assert.ok(serverContents.some((c) => c?.turnComplete === true));
+  assert.deepEqual(closedReasons, []);
+  session.close();
+});
+
+test('StandardVoiceSession uses Azure multi-locale Fast Transcription for zh+en so both languages transcribe accurately', async () => {
+  const events: Array<Record<string, unknown>> = [];
+  let capturedLocales: string[] | undefined;
+  const encoder = new TextEncoder();
+
+  const mockFetch = (async (input: string | URL, init?: RequestInit) => {
+    const url = String(input);
+    if (url.includes('/speechtotext/transcriptions:transcribe')) {
+      const form = init?.body as FormData;
+      const def = JSON.parse(String(form.get('definition'))) as { locales: string[] };
+      capturedLocales = def.locales;
+      return new Response(
+        JSON.stringify({
+          combinedPhrases: [{ text: 'I burned through my budget.' }],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
+    if (url.endsWith('/chat/completions')) {
+      return new Response(
+        new ReadableStream({
+          start(controller) {
+            controller.enqueue(
+              encoder.encode(
+                'data: {"choices":[{"delta":{"content":"说得很地道！"}}]}\n\ndata: [DONE]\n\n'
+              )
+            );
+            controller.close();
+          },
+        }),
+        { status: 200, headers: { 'Content-Type': 'text/event-stream' } }
+      );
+    }
+    if (url.includes('.tts.speech.microsoft.com/')) {
+      return new Response(
+        new ReadableStream({
+          start(controller) {
+            controller.enqueue(new Uint8Array(4800).fill(5));
+            controller.close();
+          },
+        }),
+        { status: 200 }
+      );
+    }
+    throw new Error(`Unexpected URL: ${url}`);
+  }) as unknown as typeof fetch;
+
+  const session = new StandardVoiceSession({
+    config: {
+      asrApiKey: 'dg-test',
+      llmBaseUrl: 'https://api.deepseek.com/v1',
+      llmApiKey: 'ds-test',
+      llmModel: 'deepseek-chat',
+      ttsApiKey: 'az-test',
+      ttsRegion: 'japaneast',
+    },
+    reference: {
+      videoId: 'abcdefghijk',
+      title: 'Test video',
+      subtitles: [],
+      partialTranscript: false,
+    },
+    voice: 'Kore',
+    replyLanguage: 'zh',
+    learningLanguage: 'en',
+    onEvent: (event) => events.push(event),
+    onClose: () => {},
+    openAsrSocket: async () => {
+      throw new Error('Should not open Deepgram socket for zh+en');
+    },
+    fetchImpl: mockFetch,
+  });
+
+  await session.connect(new AbortController().signal);
+  assert.deepEqual(events[0], { setupComplete: {} });
+
+  // Send ~200 ms of 16 kHz Int16 PCM (6400 bytes) then endAudio
+  const pcm = Buffer.alloc(6400, 1).toString('base64');
+  session.sendAudio(pcm);
+  session.endAudio();
+
+  for (let i = 0; i < 40; i++) {
+    if (
+      events.some(
+        (e) =>
+          (e.serverContent as { turnComplete?: boolean } | undefined)
+            ?.turnComplete
+      )
+    )
+      break;
+    await new Promise((r) => setTimeout(r, 10));
+  }
+
+  assert.deepEqual(capturedLocales, ['en-US', 'zh-CN']);
+  assert.ok(
+    events.some(
+      (e) =>
+        (
+          e.serverContent as { inputTranscription?: { text?: string } } | undefined
+        )?.inputTranscription?.text === 'I burned through my budget.'
+    )
+  );
+  assert.ok(
+    events.some(
+      (e) =>
+        (
+          e.serverContent as { outputTranscription?: { text?: string } } | undefined
+        )?.outputTranscription?.text === '说得很地道！'
+    )
+  );
+  session.close();
+});
+
+test('free accounts cannot start Live voice mode and receive PRO_REQUIRED', async (t) => {
+  const userId = 'free-live-blocked';
+  await db()
+    .insert(user)
+    .values({ id: userId, name: 'Free User', email: 'free-live@example.test' });
+  const origin = 'chrome-extension://' + 'c'.repeat(32);
+  const ticket = issueVoiceTicket(userId, origin, voiceTicketSecret());
+  const received: unknown[] = [];
+  let closed = false;
+  const socket = new VoiceSocket(
+    {
+      send: (data) => received.push(JSON.parse(data)),
+      close: () => {
+        closed = true;
+      },
+    },
+    origin
+  );
+  t.after(async () => {
+    await socket.close();
+  });
+
+  await socket.message(
+    JSON.stringify({
+      ticket,
+      mode: 'live',
+      video: {
+        videoId: 'abcdefghijk',
+        title: 'Live restriction test',
+        subtitles: [],
+        partialTranscript: false,
+      },
+    })
+  );
+  assert.equal(closed, true);
+  assert.deepEqual(received, [{ ended: 'PRO_REQUIRED' }]);
+});
+
+test('parseVoiceDurationSeconds and getTodayVoiceDurationSeconds sum active voice durations for today', async () => {
+  assert.equal(parseVoiceDurationSeconds('AI voice chat (Standard) · 2:21'), 141);
+  assert.equal(parseVoiceDurationSeconds('AI voice chat (Live) · 0:39'), 39);
+  assert.equal(parseVoiceDurationSeconds('AI voice chat'), 0);
+
+  const userId = 'voice-today-duration-user';
+  await db()
+    .insert(user)
+    .values({ id: userId, name: 'Duration', email: 'duration@example.test' });
+  const now = new Date();
+  await db().insert(credit).values([
+    {
+      id: 'voice:dur-1',
+      userId,
+      transactionNo: 'dur-1',
+      transactionType: 'consume',
+      transactionScene: 'voice',
+      credits: -10,
+      remainingCredits: 0,
+      description: 'AI voice chat (Standard) · 2:21',
+      status: 'active',
+      createdAt: now,
+    },
+    {
+      id: 'voice:dur-2',
+      userId,
+      transactionNo: 'dur-2',
+      transactionType: 'consume',
+      transactionScene: 'voice',
+      credits: -3,
+      remainingCredits: 0,
+      description: 'AI voice chat (Live) · 0:39',
+      status: 'active',
+      createdAt: now,
+    },
+  ]);
+  assert.equal(
+    await getTodayVoiceDurationSeconds(userId, 'Asia/Shanghai', now),
+    180
+  );
+  const byUser = await getVoiceDurationTotalsForUsers([userId]);
+  assert.deepEqual(byUser.get(userId), {
+    standardSeconds: 141,
+    liveSeconds: 39,
+  });
+});
+
+test('StandardVoiceSession enforces site-wide budget circuit breaker and settles actual turn cost', async () => {
+  const { AiBudgetError } = await import('../src/lib/ai-budget');
+  const closedReasons: Array<string | undefined> = [];
+  const settledCosts: Array<number | undefined> = [];
+  const encoder = new TextEncoder();
+
+  const mockFetch = (async (input: string | URL) => {
+    const url = String(input);
+    if (url.endsWith('/chat/completions')) {
+      return new Response(
+        new ReadableStream({
+          start(controller) {
+            controller.enqueue(
+              encoder.encode(
+                'data: {"choices":[{"delta":{"content":"Nice expression!"}}]}\n\ndata: [DONE]\n\n'
+              )
+            );
+            controller.close();
+          },
+        }),
+        { status: 200, headers: { 'Content-Type': 'text/event-stream' } }
+      );
+    }
+    if (url.includes('.tts.speech.microsoft.com/')) {
+      return new Response(
+        new ReadableStream({
+          start(controller) {
+            controller.enqueue(new Uint8Array(4800).fill(3));
+            controller.close();
+          },
+        }),
+        { status: 200 }
+      );
+    }
+    throw new Error(`Unexpected URL: ${url}`);
+  }) as unknown as typeof fetch;
+
+  let reserves = 0;
+  const events: Array<Record<string, unknown>> = [];
+  const session = new StandardVoiceSession({
+    config: {
+      asrApiKey: '',
+      llmBaseUrl: 'https://api.deepseek.com/v1',
+      llmApiKey: 'ds-test',
+      llmModel: 'deepseek-chat',
+      ttsApiKey: 'az-test',
+      ttsRegion: 'japaneast',
+    },
+    reference: {
+      videoId: 'abcdefghijk',
+      title: 'Budget test video',
+      subtitles: [],
+      partialTranscript: false,
+    },
+    voice: 'Kore',
+    replyLanguage: 'en',
+    learningLanguage: 'en',
+    budget: {
+      reserveTurn: async () => {
+        reserves++;
+        if (reserves > 1) throw new AiBudgetError();
+        return async (cost?: number) => {
+          settledCosts.push(cost);
+        };
+      },
+    },
+    onEvent: (event) => events.push(event),
+    onClose: (reason) => closedReasons.push(reason),
+    fetchImpl: mockFetch,
+  });
+
+  await session.prepareOpeningBudget();
+  await session.connect(new AbortController().signal);
+  session.startOpening(false);
+
+  for (let i = 0; i < 40; i++) {
+    if (
+      events.some(
+        (e) =>
+          (e.serverContent as { turnComplete?: boolean } | undefined)
+            ?.turnComplete
+      )
+    )
+      break;
+    await new Promise((r) => setTimeout(r, 10));
+  }
+
+  assert.equal(reserves, 1);
+  assert.equal(settledCosts.length, 1);
+  assert.ok((settledCosts[0] ?? 0) >= 1_000 && (settledCosts[0] ?? 0) <= 25_000);
+  assert.deepEqual(closedReasons, []);
+
+  // Second turn hits exhausted budget and closes cleanly with VOICE_BUDGET_EXHAUSTED
+  (session as any).lastTurnAt = 0;
+  await (session as any).runAssistantTurn('Second turn after budget exhausted');
+  assert.deepEqual(closedReasons, ['VOICE_BUDGET_EXHAUSTED']);
+  session.close();
+});
+
+test('buildAzureSsml uses native zh-CN voices for Simplified Chinese and native zh-TW voices for Traditional Chinese', async () => {
+  const { buildAzureSsml, azureVoiceName } = await import(
+    '../src/server/voice/standard'
+  );
+  const enVoice = azureVoiceName('Kore');
+  const zhCnSsml = buildAzureSsml(
+    '这个短语 take it for granted 意思是习以为常。',
+    enVoice,
+    'zh',
+    'en'
+  );
+  assert.match(zhCnSsml, /voice name="zh-CN-XiaoxiaoMultilingualNeural"/);
+  assert.doesNotMatch(zhCnSsml, /en-US-AvaMultilingualNeural/);
+  assert.match(zhCnSsml, /<lang xml:lang="zh-CN">这个短语<\/lang>/);
+  assert.match(zhCnSsml, /<lang xml:lang="en-US">take it for granted<\/lang>/);
+
+  const zhTwSsml = buildAzureSsml(
+    '這個片語 take it for granted 的意思是習以為常。',
+    enVoice,
+    'zh-TW',
+    'en'
+  );
+  assert.match(zhTwSsml, /<voice name="zh-TW-HsiaoChenNeural">這個片語<\/voice>/);
+  assert.match(
+    zhTwSsml,
+    /<voice name="en-US-AvaMultilingualNeural"><lang xml:lang="en-US">take it for granted<\/lang><\/voice>/
+  );
+
+  // Pure English sentence when replyLanguage is Korean / Japanese / Chinese MUST still use native en-US (never ko-KR / ja-JP / zh-CN)
+  for (const replyLang of ['ko', 'ja', 'zh', 'zh-TW'] as const) {
+    const pureEn = buildAzureSsml('See you next time!', enVoice, replyLang, 'en');
+    assert.match(pureEn, /voice name="en-US-AvaMultilingualNeural"/);
+    assert.match(pureEn, /<lang xml:lang="en-US">See you next time!<\/lang>/);
+    assert.doesNotMatch(pureEn, /ko-KR|ja-JP|zh-CN|zh-TW/);
+  }
+
+  // Mixed Korean explanation + English phrase switches cleanly between native ko-KR and native en-US voices
+  const koMixed = buildAzureSsml(
+    '좋아요! See you next time!',
+    enVoice,
+    'ko',
+    'en'
+  );
+  assert.match(koMixed, /<voice name="ko-KR-SunHiNeural">좋아요!<\/voice>/);
+  assert.match(
+    koMixed,
+    /<voice name="en-US-AvaMultilingualNeural"><lang xml:lang="en-US">See you next time!<\/lang><\/voice>/
+  );
+
+  // Learning Japanese with English explanation uses native ja-JP voice for Japanese and en-US for English
+  const jaLearn = buildAzureSsml(
+    'Try saying ありがとうございます to be polite.',
+    enVoice,
+    'en',
+    'ja'
+  );
+  assert.match(jaLearn, /<voice name="ja-JP-NanamiNeural">ありがとうございます<\/voice>/);
+  assert.match(
+    jaLearn,
+    /<voice name="en-US-AvaMultilingualNeural"><lang xml:lang="en-US">Try saying<\/lang><\/voice>/
+  );
+});
+
+test('isExplicitFarewell detects standalone goodbyes as Live hangup fallback without false positives', async () => {
+  const { isExplicitFarewell } = await import('../src/server/voice/socket');
+  assert.equal(isExplicitFarewell('拜拜'), true);
+  assert.equal(isExplicitFarewell('再见。'), true);
+  assert.equal(isExplicitFarewell('好的，就到这儿吧，再见。'), true);
+  assert.equal(isExplicitFarewell('Bye bye!'), true);
+  assert.equal(isExplicitFarewell('Okay, see you next time.'), true);
+  assert.equal(isExplicitFarewell('バイバイ'), true);
+  assert.equal(
+    isExplicitFarewell('He said goodbye to his old plan and made a revised plan.'),
+    false
+  );
+  assert.equal(isExplicitFarewell('I made a revised plan for our picnic.'), false);
+});

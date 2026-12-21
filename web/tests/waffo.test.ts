@@ -30,8 +30,14 @@ const { user, order, subscription } = await import('../src/config/db/schema');
 const { WaffoProvider, waffoConfigured } =
   await import('../src/core/payment/waffo');
 const { settleCheckoutOrder } = await import('../src/modules/payment/service');
-const { getPricingProduct, PRO_MONTHLY_PRODUCT_ID } =
-  await import('../src/config/pricing');
+const {
+  CREDITS_1000_PRODUCT_ID,
+  CREDITS_3000_PRODUCT_ID,
+  getPricingProduct,
+  PRO_MONTHLY_PRODUCT_ID,
+  PRO_YEARLY_PRODUCT_ID,
+} = await import('../src/config/pricing');
+const { getMembershipCredits } = await import('../src/lib/membership-credits');
 const { activeProSubscription, planFor } =
   await import('../src/lib/learning-plan');
 const { isSecretConfigKey, filterPublicConfigs, saveConfigs, getAdminConfigs } =
@@ -43,6 +49,9 @@ const configs = {
   waffo_merchant_id: 'MER_0000000000000000000000',
   waffo_store_id: 'store',
   waffo_pro_product_id: 'product',
+  waffo_pro_yearly_product_id: 'product-yearly',
+  waffo_credits_1000_product_id: 'product-topup-1000',
+  waffo_credits_3000_product_id: 'product-topup-3000',
   waffo_private_key: keys.privateKey
     .export({ type: 'pkcs8', format: 'pem' })
     .toString(),
@@ -126,11 +135,28 @@ function request(
     },
   });
 }
-test('price is USD 500 cents monthly; disabled or incomplete Waffo cannot sell', () => {
-  const product = getPricingProduct(PRO_MONTHLY_PRODUCT_ID)!;
-  assert.equal(product.priceInCents, 500);
-  assert.equal(product.currency, 'usd');
-  assert.equal(product.plan?.interval, 'month');
+test('catalog prices match Scheme A early bird + top-ups; disabled or incomplete Waffo cannot sell', () => {
+  const monthly = getPricingProduct(PRO_MONTHLY_PRODUCT_ID)!;
+  assert.equal(monthly.priceInCents, 690);
+  assert.equal(monthly.originalPriceInCents, 990);
+  assert.equal(monthly.currency, 'usd');
+  assert.equal(monthly.plan?.interval, 'month');
+
+  const yearly = getPricingProduct(PRO_YEARLY_PRODUCT_ID)!;
+  assert.equal(yearly.priceInCents, 5900);
+  assert.equal(yearly.originalPriceInCents, 7900);
+  assert.equal(yearly.plan?.interval, 'year');
+
+  const topup1000 = getPricingProduct(CREDITS_1000_PRODUCT_ID)!;
+  assert.equal(topup1000.priceInCents, 690);
+  assert.equal(topup1000.credits, 1000);
+  assert.equal(topup1000.creditsValidDays, 180);
+
+  const topup3000 = getPricingProduct(CREDITS_3000_PRODUCT_ID)!;
+  assert.equal(topup3000.priceInCents, 1690);
+  assert.equal(topup3000.credits, 3000);
+  assert.equal(topup3000.creditsValidDays, 180);
+
   assert.equal(waffoConfigured(configs), true);
   assert.equal(waffoConfigured({ ...configs, waffo_enabled: 'false' }), false);
   assert.equal(waffoConfigured({ ...configs, waffo_private_key: '' }), false);
@@ -201,7 +227,7 @@ test('browser return cannot activate membership', async () => {
   );
 });
 
-test('checkout binds member identity and forces USD 5.00 without trial', async () => {
+test('checkout binds member identity and forces USD 6.90 without trial', async () => {
   const originalQuery = client.graphql.query;
   const originalCreate = client.checkout.authenticated.create;
   let params: any;
@@ -214,7 +240,7 @@ test('checkout binds member identity and forces USD 5.00 without trial', async (
           prices: [
             {
               currency: 'USD',
-              priceInfo: { amount: '5.00', taxCategory: 'saas' },
+              priceInfo: { amount: '6.90', taxCategory: 'saas' },
             },
           ],
         },
@@ -234,7 +260,7 @@ test('checkout binds member identity and forces USD 5.00 without trial', async (
         type: 'subscription' as any,
         productId: PRO_MONTHLY_PRODUCT_ID,
         orderNo: 'new-order',
-        price: { amount: 500, currency: 'usd' },
+        price: { amount: 690, currency: 'usd' },
         customer: {
           email: 'member@example.test',
           metadata: { userId: 'member' },
@@ -244,7 +270,7 @@ test('checkout binds member identity and forces USD 5.00 without trial', async (
     assert.equal(params.buyerIdentity, 'member');
     assert.equal(params.orderMerchantExternalId, 'new-order');
     assert.deepEqual(params.priceSnapshot, {
-      amount: '5.00',
+      amount: '6.90',
       taxCategory: 'saas',
     });
     assert.equal(params.withTrial, false);
@@ -496,4 +522,52 @@ test('async Waffo refund waits for verified success, keeps options and settles d
     WaffoProvider.prototype.refundPayment = original;
     client.graphql.query = originalQuery;
   }
+});
+
+test('Waffo one-time top-up pack settles via order.completed and adds to membership credits balance', async () => {
+  const { eq } = await import('drizzle-orm');
+  await db().insert(order).values({
+    id: 'topup-order-1',
+    orderNo: 'topup-order-1',
+    userId: 'member',
+    userEmail: 'member@example.test',
+    status: 'created',
+    amount: 690,
+    currency: 'usd',
+    productId: CREDITS_1000_PRODUCT_ID,
+    productName: '1,000 Credits Top-up Pack',
+    planName: 'Credits Top-up',
+    creditsAmount: 1000,
+    creditsValidDays: 180,
+    paymentProvider: 'waffo',
+    paymentSessionId: 'checkout-topup-1',
+    checkoutInfo: '{}',
+    paymentType: 'one-time',
+  });
+  const beforeCredits = await getMembershipCredits('member');
+  const event = await provider.getPaymentEvent({
+    req: request({
+      eventType: 'order.completed',
+      data: {
+        orderId: 'ORD_topup_remote',
+        orderStatus: 'completed',
+        orderMerchantExternalId: 'topup-order-1',
+        merchantProvidedBuyerIdentity: 'member',
+        paymentId: 'PAY_topup_1',
+        currency: 'USD',
+        chargedAmount: '6.90',
+        amount: '6.90',
+        buyerEmail: 'member@example.test',
+      },
+    }),
+  });
+  assert.equal(event.eventType, 'checkout.success');
+  const [local] = await db()
+    .select()
+    .from(order)
+    .where(eq(order.orderNo, 'topup-order-1'));
+  await settleCheckoutOrder(local, event.paymentSession, 'waffo');
+  const afterCredits = await getMembershipCredits('member');
+  assert.equal(afterCredits.topupBalance, 1000 + beforeCredits.topupBalance);
+  assert.equal(afterCredits.balance, beforeCredits.balance + 1000);
 });

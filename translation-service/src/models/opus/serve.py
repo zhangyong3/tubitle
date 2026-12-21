@@ -4,7 +4,7 @@ import os
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from queue import SimpleQueue
+from queue import Empty, SimpleQueue
 
 import ctranslate2
 from transformers import MarianTokenizer
@@ -26,6 +26,10 @@ for tokenizer in tokenizers:
 class Handler(BaseHTTPRequestHandler):
     protocol_version = 'HTTP/1.1'
     disable_nagle_algorithm = True
+
+    def setup(self):
+        self.request.settimeout(30)
+        super().setup()
 
     def log_message(self, *_):
         pass
@@ -49,6 +53,11 @@ class Handler(BaseHTTPRequestHandler):
         if self.path != '/v1/translate':
             self.respond(404, {'error': 'Not found'})
             return
+        content_type = (self.headers.get('Content-Type') or '').split(';', 1)[0].strip().lower()
+        if content_type != 'application/json':
+            self.close_connection = True
+            self.respond(415, {'error': 'Content-Type must be application/json'})
+            return
         try:
             size = int(self.headers['Content-Length'])
             if not 0 < size <= 16 * 1024:
@@ -62,7 +71,11 @@ class Handler(BaseHTTPRequestHandler):
             self.respond(400, {'error': str(error)})
             return
         start = time.perf_counter()
-        tokenizer = available.get()
+        try:
+            tokenizer = available.get(timeout=15)
+        except Empty:
+            self.respond(503, {'error': 'Inference workers busy, please retry'})
+            return
         try:
             source_tokens = tokenizer.convert_ids_to_tokens(tokenizer.encode(f'>>cmn_Hans<< {source}'))
             if len(source_tokens) > 512:

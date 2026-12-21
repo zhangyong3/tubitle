@@ -11,7 +11,7 @@ async function handle(request: Request) {
   const headers = { 'cache-control': 'private, no-store' };
   try {
     const params = new URL(request.url).searchParams;
-    const page = z.coerce.number().int().min(1).max(1000)
+    const page = z.coerce.number().int().min(1).max(25)
       .parse(params.get('page') || 1);
     const kind = z.enum(['word', 'sentence']).optional()
       .parse(params.get('kind') ?? undefined);

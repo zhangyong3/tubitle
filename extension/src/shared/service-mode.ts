@@ -1,5 +1,6 @@
 import type { TranslationProvider } from './types';
-// Subtitle service entry is temporarily closed; retain the provider and server implementation.
+// Tubitle no longer provides a self-hosted real-time translation service; clients use
+// Microsoft, Google, and other third-party translation interfaces directly.
 export const TUBITLE_SUBTITLE_SERVICE_ENABLED = false;
 export type ServiceMode = 'tubitle' | 'custom';
 export function serviceMode(value: unknown): ServiceMode { return value === 'custom' ? 'custom' : 'tubitle'; }

@@ -1,3 +1,4 @@
+import { SignInButton } from "./sign-in-button";
 import { useState, type ReactNode } from 'react';
 import { t, getUiLanguage } from './shared/i18n';
 import { useI18n } from './shared/use-i18n';
@@ -63,11 +64,7 @@ export function LearningSyncStatusView({ status, loginNotice, checkingOwner, dis
   return <DismissibleNotice error={hasError} onDismiss={dismiss}>
     {visibleLoginError && <span className="learning-login-notice" dir="auto">{t(visibleLoginError)}</span>}
     {lookupReminder && <span dir="auto">{t('登录后同步学习记录')}</span>}
-    {(visibleLoginError || lookupReminder) && (
-      <a className="learning-login-link" href={learningPageUrl('sign-in', getUiLanguage())} target="_blank" rel="noreferrer" dir="auto">
-        {t('登录 Tubitle')}<span aria-hidden="true"> ↗</span>
-      </a>
-    )}
+    {(visibleLoginError || lookupReminder) && <SignInButton />}
     {visibleSyncError && <span className="learning-sync-detail" dir="auto">{t(visibleSyncError)}</span>}
   </DismissibleNotice>;
 }

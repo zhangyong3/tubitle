@@ -12,7 +12,7 @@ test('unsupported account locales redirect to the default page and preserve quer
 });
 
 test('supported locales, non-account pages and write requests are unchanged', () => {
-  for (const path of ['/settings', '/zh/settings', '/learning-library', '/zh/learning-library', '/zh/sign-in', '/ja', '/ja/settings/credits', '/ja/learning-library?from=extension', '/ja/sign-in', '/en/nonexistent', '/api/settings', '/assets/settings']) {
+  for (const path of ['/settings', '/zh/settings', '/learning-library', '/zh/learning-library', '/zh/sign-in', '/ja', '/ja/settings/credits', '/ja/learning-library?from=extension', '/ja/sign-in', '/ko/settings/credits', '/ko/learning-library', '/zh-tw/settings/credits', '/zh-tw/sign-in', '/en/nonexistent', '/api/settings', '/assets/settings']) {
     assert.equal(accountLocaleRedirect(new Request(`https://tubitle.com${path}`)), null);
   }
   assert.equal(accountLocaleRedirect(new Request('https://tubitle.com/en/settings', { method: 'POST' })), null);

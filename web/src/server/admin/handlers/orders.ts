@@ -34,7 +34,13 @@ export async function GET({ request, actor }: AdminHandlerContext) {
     const conditions: SQL[] = [];
     if (userId) conditions.push(eq(order.userId, userId));
     if (status) conditions.push(eq(order.status, status));
-    if (paymentType) conditions.push(eq(order.paymentType, paymentType));
+    if (paymentType) {
+      if (paymentType === 'one-time' || paymentType === 'one_time') {
+        conditions.push(inArray(order.paymentType, ['one-time', 'one_time']));
+      } else {
+        conditions.push(eq(order.paymentType, paymentType));
+      }
+    }
     const keyword = keywordMatch(search, {
       contains: [
         order.orderNo,

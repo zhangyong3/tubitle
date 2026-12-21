@@ -1,3 +1,4 @@
+import { PanelError } from "./panel-errors";
 import { useEffect, useRef, useState } from 'react';
 import { t } from './shared/i18n';
 import { speakDictionaryWord } from './shared/dictionary-speech';
@@ -29,7 +30,7 @@ export function DictionaryHeadword({ word, language }: { word: string; language?
       <h1 className="word" dir="auto">{word}</h1>
       <DictionarySpeaker label={t('使用设备语音朗读')} onClick={play} />
     </div>
-    {error && <p className="brand error" role="status">{t('设备无法朗读此语言。')}</p>}
+    {error && <PanelError message={t('设备无法朗读此语言。')} />}
   </div>;
 }
 
@@ -82,6 +83,6 @@ export function DictionaryPronunciation({ word, language, recording, phonetics }
       {recording !== undefined && (recording || typeof globalThis.SpeechSynthesisUtterance === 'function') &&
         <DictionarySpeaker label={label} onClick={play} />}
     </div>
-    {error && <p className="status error" role="status">{t(error)}</p>}
+    {error && <PanelError message={t(error)} />}
   </>;
 }

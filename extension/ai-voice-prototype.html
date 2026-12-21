@@ -1,0 +1,568 @@
+<!doctype html>
+<html lang="zh-CN" data-youtube-panel>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TubeTitle · AI 语聊原型</title>
+<style>
+:root {
+  color-scheme:dark; font:14px Inter,system-ui,-apple-system,"PingFang SC",sans-serif;
+  --page:#111219; --surface:#191b24; --control:#242735; --hover:#20222d;
+  --border:#292c38; --control-border:#393c4b; --track:#343743;
+  --text:#eceef5; --muted:#9ca0ad; --accent:#bdaeff; --accent-surface:#2a2442;
+  --focus:#a999ff; --highlight:#ffe58f; --success:#70d7a6; --error:#ffb8b8;
+  background:var(--page); color:var(--text);
+}
+@media(prefers-color-scheme:light) {
+  :root { color-scheme:light; --page:#fff; --surface:#f8f8fb; --control:#f2f2f6; --hover:#f1eff6;
+    --border:#dedee6; --control-border:#d0ceda; --track:#d9d7e3; --text:#20212b; --muted:#5e606e;
+    --accent:#5137ad; --accent-surface:#eee9fd; --focus:#6848ce; --highlight:#775000;
+    --success:#17694e; --error:#9d2634;
+  }
+}
+* { box-sizing:border-box }
+body { margin:0 }
+[hidden] { display:none!important }
+h1,h2,p { margin:0 }
+button,select { font:inherit }
+button { cursor:pointer }
+button:disabled { cursor:default; opacity:.5 }
+button:focus-visible,select:focus-visible,summary:focus-visible { outline:2px solid var(--focus); outline-offset:2px }
+.top { border-bottom:1px solid var(--border) }
+.top-inner,.layout { width:min(1180px,100% - 48px); margin:auto }
+.top-inner { display:flex; align-items:center; gap:12px; min-height:55px }
+.top strong { font-size:16px }
+.meta,.hint { color:var(--muted); font-size:12px; line-height:1.5 }
+.layout { display:grid; grid-template-columns:minmax(0,1fr) minmax(340px,420px); align-items:start; gap:22px; padding:24px 0 }
+.video { --video-text:#eceef5; color:var(--video-text); background:#14131b; border-radius:12px; overflow:hidden }
+.video-stage { position:relative; display:grid; place-items:center; text-align:center; aspect-ratio:16/9; padding:32px 20px 70px; background:linear-gradient(145deg,#1c1930,#101117 74%) }
+.slide h2 { max-width:13ch; font-size:clamp(25px,4vw,52px); line-height:1.04; letter-spacing:-.035em }
+.slide-line { width:36px; height:3px; margin:15px auto 0; background:#8d70ff }
+.caption-overlay { position:absolute; bottom:12px; left:50%; transform:translateX(-50%); display:flex; align-items:center; gap:6px; width:max-content; max-width:calc(100% - 20px); padding:4px 5px 4px 8px; border-radius:6px; background:#08080ccc }
+.video-caption { min-width:0; font-size:13px; line-height:1.45; overflow-wrap:anywhere }
+.caption-actions { display:flex; flex:none }
+.caption-action { display:grid; width:30px; height:30px; place-items:center; border:0; border-radius:5px; padding:0; background:transparent; color:#d8ceff }
+.caption-action svg { width:19px; height:19px; fill:none; stroke:currentColor; stroke-width:1.55; stroke-linecap:round; stroke-linejoin:round }
+.caption-action:hover,.caption-action:focus-visible { color:#fff }
+.caption-action:hover svg,.caption-action:focus-visible svg { filter:drop-shadow(0 0 5px #b29aff) }
+@media(hover:hover) and (pointer:fine) {
+  .caption-actions { opacity:0; pointer-events:none }
+  .caption-overlay:hover .caption-actions,.caption-overlay:focus-within .caption-actions { opacity:1; pointer-events:auto }
+}
+.player-controls { display:flex; align-items:center; gap:9px; padding:8px 12px; background:#101117; font-size:12px }
+.player-controls button { border:0; background:transparent; color:inherit; min-width:32px; padding:5px }
+.player-progress,.transcript-progress>span { height:3px; flex:1; border-radius:4px; background:var(--track); overflow:hidden }
+.player-progress i,.transcript-progress i { display:block; width:52%; height:100%; background:#8d70ff }
+.video-title { margin-top:13px; font-size:18px }
+.panel { min-width:0; min-height:520px; border:1px solid var(--border); border-radius:13px; overflow:hidden; background:var(--page) }
+.panel-header { display:flex; align-items:center; background:var(--page); border-bottom:1px solid var(--border) }
+.side-tabs { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); flex:1; gap:4px; padding:4px 8px; min-width:0 }
+.side-tab { position:relative; padding:4px 3px; min-width:0; border:0; border-radius:6px; background:transparent; color:var(--muted); font-size:13px; font-weight:650; line-height:1.45 }
+.side-tab:hover { background:var(--hover); color:var(--text) }
+.side-tab[aria-selected=true] { background:var(--accent-surface); color:var(--accent) }
+.side-tab[aria-selected=true]::after { content:""; position:absolute; left:22%; right:22%; bottom:2px; height:2px; border-radius:2px; background:#8d70ff }
+.icon { padding:0; width:27px; height:27px; margin-right:6px; border:0; border-radius:5px; background:transparent; color:var(--muted) }
+.icon:hover { background:var(--hover); color:var(--text) }
+.panel.collapsed { min-height:0 }
+.panel.collapsed [role=tabpanel] { display:none }
+.panel-body { min-height:481px; display:flex; flex-direction:column; background:linear-gradient(var(--surface),var(--page)) }
+.padded { padding:14px 13px }
+.transcript-header,.transcript-progress { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:9px 13px 4px }
+.transcript-header h2 { font-size:15px; min-width:0 }
+.transcript-progress { padding-block:3px 10px; font-size:11px; color:var(--muted) }
+.transcript-list { list-style:none; margin:0; padding:0 7px 12px }
+.transcript-item { border-radius:9px }
+.transcript-item:hover { background:var(--hover) }
+.transcript-item.active { background:var(--accent-surface) }
+.transcript-seek { display:grid; grid-template-columns:35px 18px minmax(0,1fr); gap:6px; width:100%; text-align:left; padding:10px 6px; border:0; border-radius:9px; background:none; color:var(--text) }
+.timestamp { font-variant-numeric:tabular-nums; font-size:11px; color:var(--muted) }
+.timeline-node { display:grid; place-items:center; width:8px; height:8px; margin:5px auto 0; border:2px solid var(--muted); border-radius:50%; font-size:9px }
+.active .timeline-node { width:18px; height:18px; margin-top:0; border:0; background:#8d70ff; color:#fff }
+.transcript-copy { display:grid; gap:4px; font-size:13px; line-height:1.42 }
+.transcript-copy small { color:var(--muted); font-size:12px }
+.active .transcript-copy strong,.active .timestamp { color:var(--accent) }
+.active .transcript-copy small { color:var(--highlight) }
+.button,.select { background:var(--control); color:var(--text); border:1px solid var(--control-border); border-radius:8px; padding:7px 10px; font-size:12px; line-height:1.4 }
+.button:not(:disabled):hover { background:var(--accent-surface); border-color:var(--focus) }
+.button.primary { color:#fff; background:#6848ce; border-color:#6848ce; font-weight:650 }
+.button.primary:not(:disabled):hover { background:#593bbb }
+.button.ghost { color:var(--accent); background:none; border-color:transparent }
+.button.danger { color:var(--error) }
+.button[aria-pressed=true] { color:var(--accent); background:var(--accent-surface); border-color:var(--focus) }
+.row { display:flex; align-items:center; flex-wrap:wrap; gap:7px }
+.between { justify-content:space-between }
+.context,.notice { border:1px solid var(--border); border-radius:12px; background:var(--surface); padding:11px 12px }
+.context .timestamp,.context-label { color:var(--accent); font-size:12px; font-weight:650 }
+.context p { margin-top:5px; line-height:1.5 }
+.voice-top { display:grid; gap:10px }
+.voice-top h2 { font-size:15px; line-height:1.45 }
+.voice-spacer { flex:1; min-height:20px }
+.conversation { max-height:225px; min-height:85px; overflow:auto; padding:0 2px; scrollbar-width:thin }
+.message { display:grid; grid-template-columns:24px minmax(0,1fr); gap:7px; margin-bottom:9px; font-size:13px; line-height:1.55 }
+.message span { color:var(--accent); font-weight:650; font-size:12px; padding-top:4px }
+.message p { background:var(--surface); border-radius:8px; padding:4px 8px }
+.voice-bottom { margin-top:10px; border-top:1px solid var(--border); padding-top:11px; display:grid; gap:9px }
+.voice-bottom .primary { min-height:34px }
+.state { display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:650 }
+.state::before { content:""; width:7px; height:7px; border-radius:50%; background:var(--muted); flex:none }
+.state[data-live=true]::before { background:var(--success) }
+.state[data-speaking=true]::before { background:#8d70ff }
+.notice { font-size:13px; line-height:1.5 }
+.notice p+p { margin-top:4px }
+.demo-options { margin-top:17px; padding-top:12px; border-top:1px solid var(--border) }
+.demo-options summary { width:max-content; max-width:100%; cursor:pointer; color:var(--muted); font-size:12px }
+.demo-options .row { margin-top:8px }
+@media(max-width:780px) {
+  .layout { grid-template-columns:1fr; gap:15px; padding-top:14px }
+  .top-inner,.layout { width:min(520px,100% - 24px) }
+  .video-stage { aspect-ratio:2.25; min-height:164px; padding-bottom:54px }
+  .slide h2 { font-size:clamp(20px,6vw,34px) }
+  .slide-line { margin-top:6px }
+  .video-title { font-size:15px; margin-top:8px }
+  .panel,.panel-body { min-height:0 }
+  .voice-spacer { min-height:15px }
+  .conversation { max-height:190px }
+}
+</style>
+</head>
+<body>
+<header class="top"><div class="top-inner"><strong>TubeTitle</strong><span class="meta">AI 语聊交互原型</span></div></header>
+<main class="layout">
+  <section aria-label="示例视频">
+    <div class="video">
+      <div class="video-stage">
+        <div class="slide"><h2>Why we procrastinate</h2><div class="slide-line"></div></div>
+        <div class="caption-overlay" id="caption-overlay">
+          <p class="video-caption" id="video-caption"></p>
+          <div class="caption-actions">
+            <button class="caption-action" id="analyze-caption" type="button" title="AI 解析本句" aria-label="AI 解析本句">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M3.9 20.1a1.7 1.7 0 0 0 2.4 0L19 7.4a1.7 1.7 0 0 0-2.4-2.4L3.9 17.7a1.7 1.7 0 0 0 0 2.4ZM13.5 8.1l2.4 2.4"/>
+                <path d="M6 3v5M3.5 5.5h5M19 14v5m-2.5-2.5h5"/>
+              </svg>
+            </button>
+            <button class="caption-action" id="ask-caption" type="button" title="问这句" aria-label="问这句">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="9" y="3" width="6" height="12" rx="3"/>
+                <path d="M5.5 11.5v.5a6.5 6.5 0 0 0 13 0v-.5M12 18.5V22m-3 0h6"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+      </div>
+      <div class="player-controls">
+        <button id="player-toggle" type="button" aria-label="暂停视频">❚❚</button>
+        <span id="player-time">03:42</span><div class="player-progress" aria-hidden="true"><i></i></div><span>07:10</span>
+      </div>
+    </div>
+    <h1 class="video-title">为什么我们总是拖到最后一刻？</h1>
+    <details class="demo-options">
+      <summary>试试其他场景</summary>
+      <div class="row">
+        <button class="button" type="button" id="deny">下次拒绝麦克风</button>
+        <button class="button" type="button" id="disconnect" disabled>模拟断线</button>
+        <button class="button" type="button" id="captions" aria-pressed="true">字幕可用</button>
+      </div>
+      <p class="hint" id="demo-notice" aria-live="polite"></p>
+    </details>
+  </section>
+  <section class="panel" aria-label="TubeTitle 学习面板">
+    <header class="panel-header">
+      <nav class="side-tabs" role="tablist" aria-label="学习工具">
+        <button class="side-tab" type="button" id="tab-subtitles" data-tab="subtitles" role="tab" aria-controls="subtitles" aria-selected="true">字幕</button>
+        <button class="side-tab" type="button" id="tab-dictionary" data-tab="dictionary" role="tab" aria-controls="dictionary" aria-selected="false">查词</button>
+        <button class="side-tab" type="button" id="tab-analysis" data-tab="analysis" role="tab" aria-controls="analysis" aria-selected="false">语句分析</button>
+        <button class="side-tab" type="button" id="tab-voice" data-tab="voice" role="tab" aria-controls="voice" aria-selected="false">AI 语聊</button>
+        <button class="side-tab" type="button" id="tab-history" data-tab="history" role="tab" aria-controls="history" aria-selected="false">历史</button>
+      </nav>
+      <button class="icon" id="collapse" type="button" aria-label="收起学习面板" aria-expanded="true">⌃</button>
+    </header>
+    <section class="panel-body" id="subtitles" role="tabpanel" aria-labelledby="tab-subtitles">
+      <div class="transcript-header"><h2>为什么我们总是拖到最后一刻？</h2></div>
+      <div class="transcript-progress"><time id="transcript-time">03:42</time><span aria-hidden="true"><i></i></span><time>07:10</time></div>
+      <ol class="transcript-list" id="subtitle-list"></ol>
+      <p class="notice padded" id="missing-subtitles" hidden>此视频的字幕暂不可用。你仍可以在 AI 语聊里讨论视频主题。</p>
+    </section>
+    <section class="panel-body padded" id="dictionary" role="tabpanel" aria-labelledby="tab-dictionary" hidden>
+      <p class="notice">在 YouTube 字幕中双击词语，即可在这里查询。</p>
+    </section>
+    <section class="panel-body padded" id="analysis" role="tabpanel" aria-labelledby="tab-analysis" hidden>
+      <p class="notice" id="analysis-empty">点击播放器字幕旁的魔法棒，即可在这里查看解析。</p>
+      <div class="context" id="analysis-example" hidden>
+        <div class="context-label">原句</div>
+        <p id="analysis-text" dir="auto"></p>
+        <p class="hint" id="analysis-gloss"></p>
+      </div>
+    </section>
+    <section class="panel-body padded" id="history" role="tabpanel" aria-labelledby="tab-history" hidden>
+      <p class="notice">暂无学习记录。</p>
+    </section>
+    <section class="panel-body padded" id="voice" role="tabpanel" aria-labelledby="tab-voice" hidden>
+      <div class="voice-top">
+        <div class="row between">
+          <h2 id="voice-title">为什么我们总是拖到最后一刻？</h2>
+          <span class="meta" id="video-paused" hidden>视频已暂停</span>
+        </div>
+        <div class="row between">
+          <div class="row" aria-label="讨论范围">
+            <button class="button" id="sentence-mode" type="button" aria-pressed="true">问这句</button>
+            <button class="button" id="topic-mode" type="button" aria-pressed="false">聊视频主题</button>
+          </div>
+          <label class="meta">回复语言
+            <select class="select" id="language">
+              <option value="auto">自动</option>
+              <option value="zh">中文</option>
+              <option value="en">English</option>
+            </select>
+          </label>
+        </div>
+        <div class="context">
+          <div class="row between">
+            <span class="context-label" id="context-label">当前句</span><time class="timestamp" id="context-time"></time>
+          </div>
+          <p id="context-text" dir="auto"></p>
+        </div>
+      </div>
+      <div class="voice-spacer"></div>
+      <div class="conversation" id="conversation" role="log" aria-label="对话转写" hidden></div>
+      <div id="voice-notice" class="notice" aria-live="polite" hidden></div>
+      <div class="voice-bottom">
+        <div class="row between" id="call-controls" hidden>
+          <span class="state" id="call-state" aria-live="polite"></span>
+          <div class="row">
+            <button class="button" id="mute" type="button">静音</button>
+            <button class="button danger" id="end" type="button">结束对话</button>
+          </div>
+        </div>
+        <div class="row" id="voice-actions">
+          <button class="button primary" id="start" type="button">开始语音对话</button>
+          <button class="button primary" id="resume" type="button" hidden>继续播放</button>
+          <button class="button" id="interrupt" type="button" hidden>打断</button>
+        </div>
+        <p class="hint" id="voice-hint">开始对话时视频会暂停。原型使用模拟语音。</p>
+        <div class="row" id="examples" aria-label="模拟提问" hidden></div>
+      </div>
+    </section>
+  </section>
+</main>
+<script>
+const subtitles = [
+  { time:"03:30", text:"We know the deadline is coming.", translation:"我们知道截止日期快到了。" },
+  { time:"03:36", text:"But we still tell ourselves we have plenty of time.", translation:"但我们还是告诉自己，时间还很充裕。" },
+  { time:"03:42", text:"I used to put it off until the last minute.", translation:"我以前总是把事情拖到最后一刻。" },
+  { time:"03:49", text:"It often comes down to how the task makes us feel.", translation:"归根结底，这往往取决于任务带给我们的感受。" },
+  { time:"03:56", text:"One small step can make it easier to get started.", translation:"迈出一小步，就能让开始变得更容易。" },
+  { time:"04:03", text:"Try making the first step as small as possible.", translation:"试着让第一步尽可能简单。" }
+];
+const glossary = [
+  ["deadline", "截止日期"], ["plenty of time", "充裕的时间"], ["used to", "以前常常"],
+  ["comes down to", "归根结底取决于"], ["get started", "开始做某事"], ["as small as possible", "尽可能小"]
+];
+const byId = (id) => document.getElementById(id);
+const tabs = [...document.querySelectorAll("[data-tab]")];
+const panel = document.querySelector(".panel");
+const transcript = byId("conversation");
+const language = byId("language");
+let activeTab = "subtitles";
+let selected = 2;
+let playing = true;
+let hasCaptions = true;
+let mode = "sentence";
+let phase = "ready";
+let muted = false;
+let denyOnce = false;
+let pending;
+let timer;
+
+function inCall() {
+  return ["connecting", "listening", "speaking"].includes(phase);
+}
+
+function resolveReply(id) {
+  const [phrase, meaning] = glossary[selected];
+  const english = language.value === "en" || (language.value === "auto" && id === "practice");
+  const turns = {
+    meaning: [
+      selected === 2 ? "这里的 used to 是「习惯」的意思吗？" : "这里的 “" + phrase + "” 是什么意思？",
+      "这里的 " + phrase + " 是「" + meaning + "」的意思。" + (selected === 2 ? " 说话者在描述自己以前常做的事。整句是说，我以前总把事情拖到最后一刻。" : " 结合这句原文，可以理解为「" + subtitles[selected].translation + "」。"),
+      "In this sentence, “" + phrase + "” means " + ["the last day or time to finish something", "more than enough time", "something you regularly did in the past", "is mainly about or depends on", "start doing something", "as small as it can be"][selected] + "."
+    ],
+    follow: selected === 2 ? [
+      "那和 be used to 有什么区别？",
+      "used to do 说的是以前常做某事。be used to doing 是已经习惯做某事。比如 I used to work at night 是我以前常在夜里工作，I’m used to working at night 是我习惯了夜里工作。",
+      "“Used to do” describes a past habit. “Be used to doing” means you’re comfortable with something because it’s familiar."
+    ] : [
+      "可以给我一个例句吗？",
+      "可以。比如 “" + ["The deadline is Friday.", "We have plenty of time to prepare.", "", "It comes down to trust.", "Let's get started.", "Keep the first step as small as possible."][selected] + "”",
+      "Try making a sentence about your own plans using “" + phrase + "”."
+    ],
+    practice: [
+      selected === 2 ? "Can we practice “put it off”?" : "Can we practice “" + phrase + "”?",
+      selected === 2 ? "试试用 put off 说一件你常拖着不做的事。" : "试试用 “" + phrase + "” 说一句和你自己的计划有关的话。",
+      selected === 2 ? "Sure. What’s one thing you tend to put off until the last minute?" : "Sure. Can you say something about your own plans using “" + phrase + "”?"
+    ],
+    topic: [
+      "视频为什么说拖延和情绪有关？",
+      hasCaptions ? "字幕提到，我们是否愿意开始，往往取决于任务让我们感觉如何。你可以试着把第一步缩小，比如只打开文档，先写一句。" : "从标题看，视频主题是拖延。目前没有字幕可以核对视频的解释。你可以告诉我你刚听到的内容，我们一起聊。",
+      hasCaptions ? "The captions link procrastination to how a task makes us feel. The video suggests making the first step smaller." : "The title points to procrastination. I can’t verify the video’s explanation without captions. What did you hear?"
+    ],
+    unrelated: [
+      "明天上海天气怎么样？",
+      "我们可以继续聊这段视频。要不要用 “put it off” 说说你最近拖延的一件事？",
+      "Let’s stay with this video. Can you use “put it off” to talk about something you delayed?"
+    ]
+  };
+  const turn = turns[id];
+  return { question:turn[0], answer:turn[english ? 2 : 1] };
+}
+
+function drawSubtitles() {
+  const list = byId("subtitle-list");
+  list.replaceChildren();
+  list.hidden = !hasCaptions;
+  byId("missing-subtitles").hidden = hasCaptions;
+  if (!hasCaptions) return;
+  subtitles.forEach((cue, index) => {
+    const item = document.createElement("li");
+    item.className = "transcript-item" + (selected === index ? " active" : "");
+    // All subtitle strings in this mock are static fixture data.
+    item.innerHTML = '<button class="transcript-seek" type="button"><time class="timestamp">' + cue.time +
+      '</time><span class="timeline-node" aria-hidden="true">' + (selected === index ? "▶" : "") +
+      '</span><span class="transcript-copy"><strong>' + cue.text + '</strong><small>' + cue.translation +
+      '</small></span></button>';
+    const seek = item.querySelector("button");
+    seek.addEventListener("click", () => {
+      selected = index;
+      render();
+      byId("subtitle-list").children[index].querySelector(".transcript-seek").focus();
+    });
+    list.append(item);
+  });
+}
+
+function drawExamples() {
+  const examples = byId("examples");
+  const buttons = mode === "sentence"
+    ? [["meaning","问词义"],["follow","追问用法"],["practice","用英语练习"],["unrelated","问无关问题"]]
+    : [["topic","问视频内容"],["unrelated","问无关问题"]];
+  if (examples.dataset.mode !== mode) {
+    examples.dataset.mode = mode;
+    examples.replaceChildren();
+    for (const [id, label] of buttons) {
+      const button = document.createElement("button");
+      button.className = "button ghost";
+      button.textContent = label;
+      button.type = "button";
+      button.addEventListener("click", () => askExample(id));
+      examples.append(button);
+    }
+  }
+  examples.hidden = !["listening","speaking"].includes(phase);
+  [...examples.children].forEach((button) => { button.disabled = muted; });
+}
+
+function appendMessage(who, text) {
+  const message = document.createElement("div");
+  message.className = "message";
+  const speaker = document.createElement("span");
+  speaker.textContent = who;
+  const line = document.createElement("p");
+  line.dir = "auto";
+  line.textContent = text;
+  message.append(speaker, line);
+  transcript.append(message);
+  transcript.hidden = false;
+  transcript.scrollTop = transcript.scrollHeight;
+  return line;
+}
+
+function render({ redrawSubtitles = true } = {}) {
+  if (redrawSubtitles) drawSubtitles();
+  const cue = subtitles[selected];
+  byId("video-caption").textContent = hasCaptions ? cue.text : "";
+  byId("caption-overlay").hidden = !hasCaptions;
+  byId("player-time").textContent = cue.time;
+  byId("transcript-time").textContent = cue.time;
+  byId("player-toggle").textContent = playing ? "❚❚" : "▶";
+  byId("player-toggle").setAttribute("aria-label", playing ? "暂停视频" : "播放视频");
+  byId("player-toggle").disabled = inCall();
+  byId("disconnect").disabled = !inCall();
+  byId("video-paused").hidden = playing;
+  const sentence = hasCaptions && mode === "sentence";
+  byId("sentence-mode").disabled = !hasCaptions || inCall();
+  byId("topic-mode").disabled = inCall();
+  byId("sentence-mode").setAttribute("aria-pressed", sentence);
+  byId("topic-mode").setAttribute("aria-pressed", !sentence);
+  byId("context-label").textContent = sentence ? "当前句" : "视频主题";
+  byId("context-time").textContent = sentence ? cue.time : "";
+  byId("context-text").textContent = sentence ? cue.text : (hasCaptions ? "拖延、情绪，以及怎么开始行动" : "拖延 · 字幕暂不可用");
+  byId("start").hidden = inCall();
+  byId("start").textContent = {
+    ready:"开始语音对话", denied:"重试麦克风", offline:"重新连接",
+    ended:sentence ? "再聊这句" : "再聊视频"
+  }[phase] ?? "开始语音对话";
+  byId("start").classList.toggle("primary", phase !== "ended");
+  byId("resume").hidden = phase !== "ended";
+  byId("interrupt").hidden = phase !== "speaking" || muted;
+  byId("voice-actions").hidden = inCall() && byId("interrupt").hidden;
+  byId("call-controls").hidden = !inCall();
+  byId("mute").disabled = phase === "connecting";
+  byId("mute").textContent = muted ? "取消静音" : "静音";
+  byId("mute").setAttribute("aria-pressed", muted);
+  const status = byId("call-state");
+  status.dataset.live = phase === "listening" && !muted;
+  status.dataset.speaking = phase === "speaking";
+  status.textContent = phase === "connecting" ? "正在连接…" : phase === "speaking" ? (muted ? "AI 正在说 · 麦克风已静音" : "AI 正在说") : muted ? "麦克风已静音" : "正在听";
+  const notice = byId("voice-notice");
+  notice.textContent = {
+    denied:"麦克风权限被拒绝。允许麦克风后重试。",
+    offline:"语音连接已断开，视频仍暂停。可以重新连接。",
+    ended:"对话已结束 · 麦克风已关闭"
+  }[phase] ?? "";
+  notice.hidden = !notice.textContent;
+  const hint = byId("voice-hint");
+  hint.textContent = inCall() ? "点下方示例，模拟开口提问。" : "开始对话时视频会暂停。原型使用模拟语音。";
+  hint.hidden = !["ready","listening","speaking"].includes(phase);
+  drawExamples();
+}
+
+function showTab(tab) {
+  if (activeTab === "voice" && tab !== "voice" && inCall()) stop("ended");
+  activeTab = tab;
+  for (const button of tabs) {
+    const selectedTab = button.dataset.tab === tab;
+    button.setAttribute("aria-selected", selectedTab);
+    byId(button.dataset.tab).hidden = !selectedTab;
+  }
+  setCollapsed(false);
+  render();
+}
+
+function setCollapsed(collapsed) {
+  panel.classList.toggle("collapsed", collapsed);
+  byId("collapse").textContent = collapsed ? "⌄" : "⌃";
+  byId("collapse").setAttribute("aria-expanded", !collapsed);
+  byId("collapse").setAttribute("aria-label", collapsed ? "展开学习面板" : "收起学习面板");
+  if (collapsed && inCall()) stop("ended");
+}
+
+function start() {
+  if (denyOnce) {
+    denyOnce = false;
+    byId("demo-notice").textContent = "";
+    phase = "denied";
+    render();
+    return;
+  }
+  if (phase !== "offline") {
+    transcript.replaceChildren();
+    transcript.hidden = true;
+  }
+  phase = "connecting";
+  muted = false;
+  render();
+  byId("end").focus();
+  timer = setTimeout(() => {
+    playing = false;
+    phase = "listening";
+    render();
+  }, 400);
+}
+
+function finishReply(interrupted) {
+  if (!pending) return;
+  clearInterval(timer);
+  if (interrupted) pending.line.append(" …（已打断）");
+  pending = undefined;
+}
+
+function stop(nextPhase) {
+  clearTimeout(timer);
+  finishReply(true);
+  phase = nextPhase;
+  muted = false;
+  render();
+  if (activeTab === "voice" && !panel.classList.contains("collapsed")) {
+    byId(nextPhase === "ended" ? "resume" : "start").focus();
+  }
+}
+
+function askExample(id) {
+  if (muted || !["listening","speaking"].includes(phase)) return;
+  finishReply(true);
+  const turn = resolveReply(id);
+  appendMessage("你", turn.question);
+  const line = appendMessage("AI", "");
+  pending = { line };
+  let offset = 0;
+  phase = "speaking";
+  render({ redrawSubtitles:false });
+  timer = setInterval(() => {
+    offset += 3;
+    line.textContent = turn.answer.slice(0, offset);
+    transcript.scrollTop = transcript.scrollHeight;
+    if (offset < turn.answer.length) return;
+    const interruptFocused = document.activeElement === byId("interrupt");
+    finishReply(false);
+    phase = "listening";
+    render({ redrawSubtitles:false });
+    if (interruptFocused) byId("examples").querySelector("button").focus();
+  }, 65);
+}
+
+for (const tab of tabs) tab.addEventListener("click", () => showTab(tab.dataset.tab));
+byId("ask-caption").addEventListener("click", () => {
+  mode = "sentence";
+  showTab("voice");
+  byId(inCall() ? "end" : "start").focus();
+});
+byId("analyze-caption").addEventListener("click", () => {
+  const [phrase, meaning] = glossary[selected];
+  byId("analysis-empty").hidden = true;
+  byId("analysis-example").hidden = false;
+  byId("analysis-text").textContent = subtitles[selected].text;
+  byId("analysis-gloss").textContent = phrase + " · " + meaning;
+  showTab("analysis");
+  byId("tab-analysis").focus();
+});
+byId("collapse").addEventListener("click", () => setCollapsed(!panel.classList.contains("collapsed")));
+byId("sentence-mode").addEventListener("click", () => { mode = "sentence"; render(); });
+byId("topic-mode").addEventListener("click", () => { mode = "topic"; render(); });
+byId("start").addEventListener("click", start);
+byId("end").addEventListener("click", () => stop("ended"));
+byId("mute").addEventListener("click", () => { muted = !muted; render({ redrawSubtitles:false }); });
+byId("interrupt").addEventListener("click", () => {
+  finishReply(true);
+  phase = "listening";
+  render({ redrawSubtitles:false });
+  byId("examples").querySelector("button").focus();
+});
+byId("resume").addEventListener("click", () => {
+  playing = true;
+  phase = "ready";
+  transcript.replaceChildren();
+  transcript.hidden = true;
+  showTab("subtitles");
+  byId("tab-subtitles").focus();
+});
+byId("player-toggle").addEventListener("click", () => { playing = !playing; render(); });
+byId("deny").addEventListener("click", () => {
+  denyOnce = true;
+  byId("demo-notice").textContent = "下一次点击「开始语音对话」将模拟拒绝权限。";
+});
+byId("disconnect").addEventListener("click", () => {
+  playing = false;
+  stop("offline");
+});
+byId("captions").addEventListener("click", () => {
+  if (inCall()) stop("ended");
+  hasCaptions = !hasCaptions;
+  mode = hasCaptions ? "sentence" : "topic";
+  byId("captions").setAttribute("aria-pressed", hasCaptions);
+  byId("captions").textContent = hasCaptions ? "字幕可用" : "无字幕";
+  render();
+});
+render();
+</script>
+</body>
+</html>

@@ -6,7 +6,6 @@ import { providerLanguage } from "./shared/languages";
 import type { ExtensionSettings, TranslationProvider } from "./shared/types";
 import { DEFAULT_SETTINGS } from "./shared/settings";
 import { tubitleConnection } from "./shared/tubitle-connection";
-import { analysisPrompt } from "../../web/src/lib/analysis-prompt";
 
 export { LOCAL_TRANSLATION_ORIGIN } from "./shared/tubitle-connection";
 
@@ -154,22 +153,4 @@ export async function translateLocally(provider: TranslationProvider, text: stri
   if (provider === "google") return google(text, settings, source, signal);
   if (provider === "hy-mt-local") return tubitle(text, settings, source, signal, expectedModel);
   return Promise.reject(new Error("不支持的翻译引擎"));
-}
-
-export async function requestAnalysis(sentence: string, settings: ExtensionSettings, signal?: AbortSignal): Promise<Response> {
-  const key = required(settings.llmApiKey, "请先配置大模型 API Key");
-  const base = required(settings.llmBaseUrl, "请先配置大模型 API 地址").replace(/\/+$/, "");
-  const response = await fetch(`${base}/chat/completions`, {
-    method: "POST", credentials: "omit", redirect: "error",
-    headers: { "Authorization": `Bearer ${key}`, "Content-Type": "application/json", "Accept": "text/event-stream, application/json" },
-    body: JSON.stringify({
-      model: settings.llmModel.trim() || "gpt-4.1-mini",
-      temperature: 0.2,
-      stream: true,
-      messages: [{ role: "system", content: analysisPrompt(settings.targetLanguage) }, { role: "user", content: sentence }]
-    }),
-    signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(55_000)]) : AbortSignal.timeout(55_000)
-  });
-  if (!response.ok) throw new Error(`大模型请求失败（${response.status}）`);
-  return response;
 }

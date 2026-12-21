@@ -11,9 +11,9 @@ it("discovers the running extension's offline dictionary URL and returns only re
   const unpackedOrigin = "chrome-extension://cfekeedlpbmhkkbooacbhjcekgfklead";
   vi.stubGlobal("chrome", { runtime: { getURL: (path: string) => `${unpackedOrigin}/${path}` } });
   vi.mocked(getSettings).mockResolvedValue({
-    shortcuts: { ...shortcuts, analyze: "Alt+A", toggleTranslation: "Alt+T", togglePlayback: "Space" },
+    shortcuts: { ...shortcuts, analyze: "Alt+A", toggleTranslation: "Alt+T", togglePlayback: "Space", askVoice: "Alt+V" },
     offlineDictionary: { configured: true, name: "local.mdx" },
-    llmApiKey: "local-only",
+    googleTranslateApiKey: "local-only",
   } as Awaited<ReturnType<typeof getSettings>>);
   const reply = vi.fn();
   handleReviewSettings({ type: REVIEW_SETTINGS_REQUEST, requestId: "request-1" }, reply);

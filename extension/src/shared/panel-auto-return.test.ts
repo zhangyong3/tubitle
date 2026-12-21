@@ -40,3 +40,23 @@ it('keeps dictionary timing independent of a background analysis and honors paus
   vi.advanceTimersByTime(10_000);
   expect(onReturn).toHaveBeenCalledOnce();
 });
+
+it('returns from voice chat after the configured time while video plays and cancels on pause', () => {
+  vi.useFakeTimers();
+  const onReturn = vi.fn();
+  const voice = { ...state, tab: 'voice' as const };
+
+  const cancel = startPanelAutoReturn(voice, onReturn);
+  vi.advanceTimersByTime(9_000);
+  cancel?.();
+  startPanelAutoReturn({ ...voice, playing: false }, onReturn);
+  startPanelAutoReturn({ ...voice, seconds: 0 }, onReturn);
+  vi.advanceTimersByTime(30_000);
+  expect(onReturn).not.toHaveBeenCalled();
+
+  startPanelAutoReturn(voice, onReturn);
+  vi.advanceTimersByTime(9_999);
+  expect(onReturn).not.toHaveBeenCalled();
+  vi.advanceTimersByTime(1);
+  expect(onReturn).toHaveBeenCalledOnce();
+});

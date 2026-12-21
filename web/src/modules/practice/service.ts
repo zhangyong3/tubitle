@@ -27,6 +27,7 @@ function owned(userId: string) {
 
 const practiceColumns = {
   id: learningRecord.id,
+  clientRecordId: learningRecord.clientRecordId,
   kind: learningRecord.kind,
   text: learningRecord.text,
   context: learningRecord.context,
@@ -66,7 +67,8 @@ export async function loadPractice(
           )
         )
       )
-      .orderBy(desc(learningRecord.createdAt), desc(learningRecord.id)),
+      .orderBy(desc(learningRecord.createdAt), desc(learningRecord.id))
+      .limit(500),
     db()
       .select({
         recordId: practiceAttempt.recordId,
