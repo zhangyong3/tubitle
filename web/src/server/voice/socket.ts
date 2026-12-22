@@ -48,6 +48,7 @@ import {
   standardVoiceConfig,
   StandardVoiceSession,
 } from './standard';
+import { isTrustedVoiceOrigin } from './api';
 import { verifyVoiceAdmission, voiceTicketSecret } from './ticket';
 
 const supportedLanguage = z.custom<AnalysisLanguage>(
@@ -524,20 +525,24 @@ export class VoiceSocket {
           type: error instanceof Error ? error.name : 'unknown',
           ...(code ? { code } : {}),
         });
-        void recordSystemError({
-          source: code ? 'database' : 'voice',
-          severity: code ? 'critical' : 'error',
-          code: code || 'VOICE_SESSION_FAILED',
-          title: `语音会话异常 (${this.mode})`,
-          error,
-          context: {
-            mode: this.mode,
-            ready: this.ready,
-            colo: this.colo ?? 'local',
-          },
-        });
+        this.track(
+          runWithDbScope(() =>
+            recordSystemError({
+              source: code ? 'database' : 'voice',
+              severity: code ? 'critical' : 'error',
+              code: code || 'VOICE_SESSION_FAILED',
+              title: `语音会话异常 (${this.mode})`,
+              error,
+              context: {
+                mode: this.mode,
+                ready: this.ready,
+                colo: this.colo ?? 'local',
+              },
+            })
+          ).catch(() => undefined)
+        );
       }
-      this.close(reason);
+      await this.close(reason);
     }
   }
 
@@ -767,7 +772,7 @@ const sessions = new WeakMap<VoicePeer, VoiceSocket>();
 export default defineWebSocketHandler({
   upgrade(request) {
     const origin = request.headers.get('origin') || '';
-    if (!/^chrome-extension:\/\/[a-p]{32}$/.test(origin))
+    if (!isTrustedVoiceOrigin(origin, request.url))
       return new Response(null, { status: 403 });
     return (
       enforceMinIntervalRateLimit(request, {

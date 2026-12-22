@@ -8,15 +8,26 @@ import { respData, respJson } from '@/lib/resp';
 
 import { canResumeFreeVoice, freeVoiceUsed, voiceAccess } from './access';
 import { geminiLiveKey } from './gemini';
+import { standardVoiceConfig } from './standard';
 import { issueVoiceTicket, voiceTicketSecret } from './ticket';
 
 const headers = { 'cache-control': 'private, no-store' };
+
+export function isTrustedVoiceOrigin(origin: string, requestUrl: string): boolean {
+  if (!origin) return false;
+  if (/^chrome-extension:\/\/[a-p]{32}$/.test(origin)) return true;
+  try {
+    return origin === new URL(requestUrl).origin;
+  } catch {
+    return false;
+  }
+}
 
 export async function handleVoiceTicket(request: Request): Promise<Response> {
   if (request.method !== 'POST')
     return new Response(null, { status: 405, headers: { allow: 'POST' } });
   const origin = request.headers.get('origin') || '';
-  if (!/^chrome-extension:\/\/[a-p]{32}$/.test(origin)) {
+  if (!isTrustedVoiceOrigin(origin, request.url)) {
     return respJson(-1, 'Invalid extension request', undefined, {
       status: 403,
       headers,
@@ -38,7 +49,10 @@ export async function handleVoiceTicket(request: Request): Promise<Response> {
     });
     if (userLimited) return userLimited;
     const body = z
-      .object({ sessionId: z.string().uuid().optional() })
+      .object({
+        sessionId: z.string().uuid().optional(),
+        mode: z.enum(['standard', 'live']).optional(),
+      })
       .safeParse(await readLearningBody(request, 1024));
     if (!body.success)
       return respJson(-1, 'Invalid voice session', undefined, {
@@ -46,6 +60,7 @@ export async function handleVoiceTicket(request: Request): Promise<Response> {
         headers,
       });
     const sessionId = body.data.sessionId;
+    const requestedMode = body.data.mode;
     const membership = await voiceAccess(access.userId);
     if (
       membership.plan === 'free' &&
@@ -74,7 +89,11 @@ export async function handleVoiceTicket(request: Request): Promise<Response> {
       );
     }
     const secret = voiceTicketSecret();
-    if (!secret || !(await geminiLiveKey())) {
+    const providerReady =
+      requestedMode === 'standard'
+        ? Boolean(await standardVoiceConfig())
+        : Boolean((await geminiLiveKey()) || (await standardVoiceConfig()));
+    if (!secret || !providerReady) {
       return respJson(
         -1,
         'Voice chat unavailable',

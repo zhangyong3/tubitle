@@ -144,13 +144,46 @@ function renderMembership() {
   studyLoad(studyJson(membershipPath, "GET", undefined, studyRequest.signal), drawPlans, reloadStudy);
 }
 
+const CHECKOUT_PRODUCTS = {
+  "tubitle-pro-monthly": {
+    title: "Tubitle Pro 月付（早鸟价）",
+    price: "US$6.90",
+    original: "US$9.90",
+    unit: "/ 月",
+    note: "按月自动续费，可在会员套餐页随时关闭续费。适用税费由收银台显示。",
+  },
+  "tubitle-pro-yearly": {
+    title: "Tubitle Pro 年付（早鸟价）",
+    price: "US$59.00",
+    original: "US$79.00",
+    unit: "/ 年（约 US$4.92/月）",
+    note: "按年自动续费，相比月付立省 29%，可在会员套餐页随时关闭续费。适用税费由收银台显示。",
+  },
+  "tubitle-credits-1000": {
+    title: "1,000 积分加油包",
+    price: "US$6.90",
+    original: "",
+    unit: "一次性购买",
+    note: "Pro 会员专享，有效期 180 天，优先于月度重置积分消耗或补充不足。",
+  },
+  "tubitle-credits-3000": {
+    title: "3,000 积分加油包（更划算）",
+    price: "US$16.90",
+    original: "",
+    unit: "一次性购买",
+    note: "Pro 会员专享，有效期 180 天，适合高频使用 Live 实时发音纠错与播客功能。",
+  },
+};
+
 function drawPlans(data) {
   const pro = data.plan === "pro";
   const ending = data.subscription?.status === "pending_cancel";
   const date = studyDate(data.subscription?.currentPeriodEnd, { year: "numeric", month: "numeric", day: "numeric" });
-  function plan(title, badge, price, notes, actions) {
+  let billing = data.yearlyCheckoutAvailable ? "yearly" : "monthly";
+
+  function plan(title, badge, priceSpec, notes, actions) {
     const header = node("div", null, "plan-head");
-    header.append(node("h3", title), studyBadge(badge, price ? "crown" : undefined));
+    header.append(node("h3", title), studyBadge(badge, priceSpec ? "crown" : undefined));
     const benefits = node("div", null, "plan-benefits");
     for (const note of notes) {
       const item = node("p");
@@ -158,58 +191,204 @@ function drawPlans(data) {
       benefits.append(item);
     }
     const content = studyInset(header);
-    if (price) {
-      const amount = node("p", "US$5.00 ", "plan-price");
-      amount.append(node("small", "/ 月"));
+    if (priceSpec) {
+      const amount = node("p", "", "plan-price");
+      amount.append(node("span", priceSpec.price + " "));
+      if (priceSpec.original) {
+        const orig = node("s", priceSpec.original, "plan-original");
+        amount.append(orig, " ");
+      }
+      amount.append(node("small", priceSpec.unit));
       content.append(amount);
+      if (priceSpec.subline) content.append(studyNote(priceSpec.subline));
       if (date) content.append(studyNote(visibleLabel(ending ? "Pro 权益保留至 {0}" : "下次续费日期 · {0}", date)));
     }
     content.append(benefits);
-    if (actions) content.append(studyActions(actions));
+    if (actions) content.append(studyActions(...(Array.isArray(actions) ? actions : [actions])));
     const card = studyCard(content);
-    if (price) card.classList.add("plan-card");
+    if (priceSpec) card.classList.add("plan-card");
     return card;
   }
-  const freePlan = plan("免费版", !pro ? "当前套餐" : ending ? "到期后生效" : "免费", false,
-    ["每月 100 积分", "每天最多 5 次 AI 语句分析", "每天 1 次 AI 语音聊天", "每个积分周期最多 1 期个性化播客"],
-    pro && !ending && data.subscription?.subscriptionNo ? studyAction("到期转为免费版", () =>
-      studyConfirm("关闭自动续费", visibleLabel("Pro 权益保留至 {0}，到期后转为免费版。", date), "确认关闭续费",
-        (confirm) => studySubmit(confirm, () => studyJson("/api/user/subscriptions/cancel", "POST", {
-          subscriptionNo: data.subscription.subscriptionNo,
-        }), () => { reloadStudy(); toast("已关闭自动续费"); }, "关闭续费失败，请重试"))) : null);
-  const upgrade = studyAction("订阅 Pro", () => openStudy("checkout"), "primary");
-  upgrade.disabled = !data.checkoutAvailable;
-  if (ios) upgrade.hidden = true;
-  const proPlan = plan("Tubitle Pro", pro ? ending ? "已关闭续费" : "当前套餐" : "Pro 月付", true,
-    ["每月 1,500 积分", "按可用积分使用 AI 语句分析", "每个积分周期最多 15 期个性化播客"], pro || ios ? null : upgrade);
+
+  const freePlan = plan(
+    "免费版",
+    !pro ? "当前套餐" : ending ? "到期后生效" : "免费",
+    null,
+    [
+      "每月 100 积分",
+      "每天 1 次标准 AI 语音陪练（最长 3 分钟）",
+      "每天最多 5 次 AI 语句分析",
+      "每个积分周期最多 1 期个性化播客 · 离线 MDX 词典",
+    ],
+    pro && !ending && data.subscription?.subscriptionNo
+      ? studyAction("到期转为免费版", () =>
+          studyConfirm(
+            "关闭自动续费",
+            visibleLabel("Pro 权益保留至 {0}，到期后转为免费版。", date),
+            "确认关闭续费",
+            (confirm) =>
+              studySubmit(
+                confirm,
+                () =>
+                  studyJson("/api/user/subscriptions/cancel", "POST", {
+                    subscriptionNo: data.subscription.subscriptionNo,
+                  }),
+                () => {
+                  reloadStudy();
+                  toast("已关闭自动续费");
+                },
+                "关闭续费失败，请重试"
+              )
+          )
+        )
+      : null
+  );
+
+  const proContainer = node("div", null, "pro-plan-slot");
+  function renderProCard() {
+    proContainer.replaceChildren();
+    const isYearly = billing === "yearly" && data.yearlyCheckoutAvailable;
+    const productId = isYearly ? "tubitle-pro-yearly" : "tubitle-pro-monthly";
+    const priceSpec = isYearly
+      ? {
+          price: "US$4.92",
+          original: "US$6.58",
+          unit: "/ 月",
+          subline: "按年计费 US$59.00/年（原价 US$79）· 早鸟立省 29%",
+        }
+      : {
+          price: "US$6.90",
+          original: "US$9.90",
+          unit: "/ 月",
+          subline: "早鸟月付特惠 · 随时可取消",
+        };
+    const upgrade = studyAction(
+      isYearly ? "订阅 Pro 年付" : "订阅 Pro 月付",
+      () => openStudy("checkout", { productId }),
+      "primary"
+    );
+    upgrade.disabled = !data.checkoutAvailable;
+    if (ios) upgrade.hidden = true;
+
+    const proCard = plan(
+      "Tubitle Pro",
+      pro ? (ending ? "已关闭续费" : "当前套餐") : "早鸟价",
+      priceSpec,
+      [
+        "每月 1,500 积分",
+        "标准语音（4 积分/分）+ Live 实时发音纠错（20 积分/分）",
+        "不限每日 AI 语句分析 · 无限学习库同步",
+        "每月最多 15 期个性化播客（支持定期自动生成）",
+      ],
+      pro || ios ? null : upgrade
+    );
+    if (!pro && !ios && data.yearlyCheckoutAvailable) {
+      const switcher = studySegments(
+        [
+          ["yearly", "年付 · 省 29%"],
+          ["monthly", "月付"],
+        ],
+        billing,
+        (next) => {
+          billing = next;
+          renderProCard();
+        }
+      );
+      switcher.classList.add("billing-switch");
+      proContainer.append(switcher);
+    }
+    proContainer.append(proCard);
+  }
+  renderProCard();
+
+  function renderTopups() {
+    if (!pro || ios) return;
+    const packs = [
+      ["tubitle-credits-1000", "1,000 积分加油包", "US$6.90", "有效期 180 天"],
+      ["tubitle-credits-3000", "3,000 积分加油包", "US$16.90", "更划算 · 有效期 180 天"],
+    ];
+    const available = packs.filter(
+      ([id]) => data.topupCheckoutAvailable?.[id] !== false && data.checkoutAvailable
+    );
+    if (!available.length) return;
+    main.append(studyHeading("Pro 积分加油包"));
+    const list = studyCard(
+      ...available.map(([id, title, price, detail]) =>
+        studyRow(title, () => openStudy("checkout", { productId: id }), {
+          glyph: "coins",
+          detail,
+          value: studyBadge(price),
+        })
+      )
+    );
+    main.append(list);
+  }
+
   if (data.trialEndsAt) {
-    main.append(plan("Pro 试用", "当前套餐", false,
-      ["300 试用积分", visibleLabel("Pro 权益保留至 {0}", studyDate(data.trialEndsAt))], null), freePlan);
-  } else if (pro) main.append(proPlan, studyHeading("调整套餐"), freePlan);
-  else {
+    main.append(
+      plan(
+        "Pro 7 天试用",
+        "当前套餐",
+        null,
+        [
+          "300 试用积分 · 已解锁 Live 实时发音纠错",
+          visibleLabel("Pro 权益保留至 {0}，到期自动回到免费版不扣费", studyDate(data.trialEndsAt)),
+        ],
+        null
+      ),
+      studyHeading("升级正式会员"),
+      proContainer,
+      freePlan
+    );
+  } else if (pro) {
+    main.append(proContainer);
+    renderTopups();
+    main.append(studyHeading("调整套餐"), freePlan);
+  } else {
     main.append(freePlan);
     if (data.trialOffer?.eligible) {
-      const claim = studyAction("领取 7 天 Pro", () => {
-        void studySubmit(claim, () => studyJson(membershipPath, "POST", {}), reloadStudy, "试用暂不可领取");
-      }, "primary");
+      const claim = studyAction(
+        "免绑卡领取 7 天 Pro",
+        () => {
+          void studySubmit(claim, () => studyJson(membershipPath, "POST", {}), reloadStudy, "试用暂不可领取");
+        },
+        "primary"
+      );
       claim.disabled = !data.trialOffer.available;
-      main.append(plan("Pro 试用", "7 天", false, ["300 试用积分", "到期后转为免费版"], claim));
+      main.append(
+        plan(
+          "Pro 7 天免费试用",
+          "免绑卡",
+          null,
+          ["赠送 300 试用积分 · 体验 Live 实时发音纠错", "到期自动回到免费版，不自动扣费"],
+          claim
+        )
+      );
     }
-    main.append(studyHeading("升级会员"), proPlan);
+    main.append(studyHeading("升级会员"), proContainer);
     if (!data.checkoutAvailable) main.append(studyNote("目前暂无法开通 Pro。"));
   }
 }
 
 function renderCheckout() {
   if (!account) return main.append(studySignIn());
+  if (ios) {
+    main.append(studyNote("iOS 暂未开放应用内订阅。"));
+    return;
+  }
+  const productId = studyRouteData?.productId || "tubitle-pro-monthly";
+  const spec = CHECKOUT_PRODUCTS[productId] || CHECKOUT_PRODUCTS["tubitle-pro-monthly"];
   const heading = node("div", null, "plan-head");
-  heading.append(node("h3", "Tubitle Pro 月付"), studyBadge("升级套餐", "crown"));
-  const card = studyCard(studyInset(heading, node("p", "US$5.00 / 月", "plan-price"),
-    studyNote("按月自动续费，可在会员套餐页关闭续费。适用税费由收银台显示。")));
+  heading.append(node("h3", spec.title), studyBadge(productId.includes("credits") ? "加油包" : "早鸟价", "crown"));
+  const priceLine = node("p", "", "plan-price");
+  priceLine.append(node("span", spec.price + " "));
+  if (spec.original) priceLine.append(node("s", spec.original, "plan-original"), " ");
+  priceLine.append(node("small", spec.unit));
+  const card = studyCard(studyInset(heading, priceLine, studyNote(spec.note)));
   card.classList.add("plan-card");
   const control = studyAction("前往收银台", () => studySubmit(control, async () => {
     const { checkout_url } = await studyJson("/api/payment/checkout", "POST", {
-      product_id: "tubitle-pro-monthly", payment_provider: "waffo", redirect: "/settings/membership",
+      product_id: productId, payment_provider: "waffo", redirect: "/settings/membership",
       locale: androidWebLocale(),
     });
     const url = new URL(checkout_url);
@@ -255,7 +434,21 @@ function renderCredits() {
       node("p", visibleLabel("每月赠送 {0} · {1} 重置", localeNumber(data.credits.allowance), studyDate(data.credits.resetsAt, {
         month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit",
       }))));
-    const scenes = { membership_month: "月度赠送", analysis: "语句分析", podcast: "个性化播客", pdf: "字幕 PDF", subtitle: "AI 字幕翻译" };
+    if (data.credits.topupBalance > 0) {
+      balance.append(node("p", visibleLabel("含加油包积分 {0}", localeNumber(data.credits.topupBalance)), "study-footnote"));
+    }
+    const scenes = {
+      membership_month: "月度赠送",
+      trial: "7 天试用赠送",
+      credit_topup: "积分加油包",
+      voice: "AI 语音聊天",
+      voice_standard: "标准 AI 语音",
+      voice_live: "Live 语音纠错",
+      analysis: "语句分析",
+      podcast: "个性化播客",
+      pdf: "字幕 PDF",
+      subtitle: "AI 字幕翻译",
+    };
     const change = (nextFilter, nextPage) => reloadStudy({ filter: nextFilter, page: nextPage });
     main.append(balance, studyHeading("积分明细"), studySegments([["all", "全部"], ["grant", "获得"], ["consume", "消耗"]], filter, (key) => change(key, 1)),
       studyCard(...(ledger.items.length ? ledger.items.map((entry) => studyRow(scenes[entry.transactionScene] || entry.description || "积分", null, {
@@ -371,6 +564,14 @@ function renderAccountSettings() {
     language("界面语言", "uiLanguage", config.ui),
     language("学习语言", "source", languages),
     language("目标语言（母语）", "target", languages),
+  ), studyHeading("AI 语音陪练"), studyCard(
+    studyRow("AI 语聊设置", () => {
+      if (typeof openVoiceSettingsSheet === "function") openVoiceSettingsSheet(() => reloadStudy());
+    }, {
+      glyph: "mic",
+      detail: "音色、回复语言、学习水平、按住说话",
+      value: preferences.voiceMode === "live" ? "Live 纠音" : "标准语聊",
+    })
   ), studyHeading("翻译引擎"), studyCard(studyRow("字幕翻译 API", () => openStudy("engines"), {
     glyph: "translate", value: engineLabel(),
   })), studyHeading("词典"), studyCard(

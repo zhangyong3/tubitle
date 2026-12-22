@@ -128,7 +128,7 @@ export async function runChunk(id: string): Promise<boolean> {
       code,
     });
     if (code !== 'AI_TRIAL_EXPIRED') {
-      void recordSystemError({
+      await recordSystemError({
         source: 'subtitle',
         severity: terminal ? 'error' : 'warning',
         code,

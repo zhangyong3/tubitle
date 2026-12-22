@@ -149,7 +149,7 @@ export async function runEpisode(
         ? 'failed'
         : 'retry';
     if (!['PRO_EXPIRED', 'INSUFFICIENT_CREDITS', 'PODCAST_MONTHLY_LIMIT'].includes(safe)) {
-      void recordSystemError({
+      await recordSystemError({
         source: 'podcast',
         severity: nextStatus === 'failed' ? 'error' : 'warning',
         code: safe,

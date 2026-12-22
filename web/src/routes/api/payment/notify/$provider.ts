@@ -46,7 +46,7 @@ export const Route = createFileRoute('/api/payment/notify/$provider')({
           }
 
           console.error('webhook error:', error);
-          void recordSystemError({
+          await recordSystemError({
             source: 'payment',
             severity: 'critical',
             code: `PAYMENT_WEBHOOK_${String(provider || 'UNKNOWN').toUpperCase()}`,

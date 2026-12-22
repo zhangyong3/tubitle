@@ -57,7 +57,7 @@ export async function runBackgroundLoop(
         type: error instanceof Error ? error.name : 'unknown',
         ...(code ? { code } : {}),
       });
-      void recordSystemError({
+      await recordSystemError({
         source: code ? 'database' : 'background',
         severity: code ? 'critical' : 'error',
         code: code || 'BACKGROUND_LOOP_FAILED',

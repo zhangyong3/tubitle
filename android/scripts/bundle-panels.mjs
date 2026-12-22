@@ -63,6 +63,14 @@ await Promise.all([
     target: ios ? "safari16.4" : "chrome100",
   }),
   build({
+    entryPoints: [fileURLToPath(new URL("./voice-client.ts", import.meta.url))],
+    outfile: assetRoot + "/voice-client.js",
+    bundle: true,
+    format: "iife",
+    globalName: "TubitleVoice",
+    target: ios ? "safari16.4" : "chrome100",
+  }),
+  build({
     stdin: {
       contents: 'export { createTranscriptPdf } from "../../extension/src/shared/transcript-pdf";',
       resolveDir: fileURLToPath(new URL(".", import.meta.url)),

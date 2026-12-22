@@ -15,6 +15,9 @@ const studyRoutes = {
   about: ["关于", () => renderAbout()],
   practice: ["练习", () => renderPractice()],
   flash: ["闪卡复习", () => renderPracticeRound("flash")],
+  choice: ["选择题", () => renderPracticeRound("choice")],
+  listen: ["听力复习", () => renderPracticeRound("listen")],
+  cloze: ["语境填空", () => renderPracticeRound("cloze")],
   match: ["词义配对", () => renderPracticeRound("match")],
   podcasts: ["学习播客", () => renderPodcasts()],
   podsettings: ["播客设置", () => renderPodcastSettings()],
@@ -240,12 +243,49 @@ function renderPractice() {
   }
   studyLoad(studyJson(practicePath, "GET", undefined, studyRequest.signal), (overview) => {
     const cards = overview.due ? overview.queue : overview.extra;
+    const choiceItems = Array.isArray(overview.choice) ? overview.choice : [];
+    const listenItems = Array.isArray(overview.listening) ? overview.listening : [];
+    const clozeItems = Array.isArray(overview.cloze) ? overview.cloze : [];
+    const matchItems = Array.isArray(overview.match) ? overview.match : [];
+
     const start = (mode, items = cards) => {
-      const meanings = mode === "match" ? shufflePractice(items) : [];
-      openStudy(mode, { cards: items, index: 0, revealed: false, meanings, pairs: new Set(), selected: {}, misses: 0 });
+      if (mode === "match") {
+        openStudy("match", { cards: items, index: 0, revealed: false, meanings: shufflePractice(items), pairs: new Set(), selected: {}, misses: 0 });
+        return;
+      }
+      if (mode === "listen") {
+        openStudy("listen", { cards: items, index: 0, revealed: false, listening: true });
+        return;
+      }
+      if (mode === "choice") {
+        const prepared = items.map((q) => ({ ...q, options: shufflePractice(q.options || []) }));
+        openStudy("choice", { cards: prepared, index: 0, selected: null, correctCount: 0 });
+        return;
+      }
+      if (mode === "cloze") {
+        openStudy("cloze", { cards: items, index: 0, answered: null, inputValue: "", correctCount: 0 });
+        return;
+      }
+      openStudy(mode, { cards: items, index: 0, revealed: false, listening: false });
     };
-    const tabs = studySegments([["practice", "学习统计"], ["flash", "闪卡"], ["match", "配对"]], "practice",
-      (mode) => { if (mode !== "practice") start(mode, mode === "match" ? overview.match : cards); }, "practice-tabs");
+
+    const tabs = studySegments(
+      [
+        ["practice", "统计"],
+        ["flash", "闪卡"],
+        ["choice", "选择"],
+        ["listen", "听力"],
+        ["cloze", "填空"],
+      ],
+      "practice",
+      (mode) => {
+        if (mode === "flash") start("flash", cards);
+        else if (mode === "choice") start("choice", choiceItems);
+        else if (mode === "listen") start("listen", listenItems);
+        else if (mode === "cloze") start("cloze", clozeItems);
+      },
+      "practice-tabs"
+    );
     const total = overview.due + overview.completed;
     const title = node("h3", "今日复习");
     const labels = node("div", null, "practice-count");
@@ -270,7 +310,25 @@ function renderPractice() {
       metric.classList.add("study-metric");
       metrics.append(metric);
     }
-    main.append(tabs, todayCard, podcastEntry("用收藏的词句生成和收听播客"), studyHeading("近 7 天"), metrics,
+    const quickDrills = studyCard(
+      studyRow("选择题", () => start("choice", choiceItems), {
+        glyph: "review",
+        detail: choiceItems.length ? visibleLabel("{0} 题可练", localeNumber(choiceItems.length)) : "保存更多词汇后自动生成",
+      }),
+      studyRow("听力复习", () => start("listen", listenItems), {
+        glyph: "play",
+        detail: listenItems.length ? visibleLabel("{0} 条原声片段", localeNumber(listenItems.length)) : "有原声时间戳的词句会出现在这里",
+      }),
+      studyRow("语境填空", () => start("cloze", clozeItems), {
+        glyph: "book",
+        detail: clozeItems.length ? visibleLabel("{0} 题可练", localeNumber(clozeItems.length)) : "带语境句子的表达会出现在这里",
+      }),
+      studyRow("词义配对", () => start("match", matchItems), {
+        glyph: "globe",
+        detail: matchItems.length ? visibleLabel("{0} 对词汇", localeNumber(matchItems.length)) : "保存 4 个以上词汇即可开始配对",
+      })
+    );
+    main.append(tabs, todayCard, podcastEntry("用收藏的词句生成和收听播客"), studyHeading("专项练习"), quickDrills, studyHeading("近 7 天"), metrics,
       practiceChart(overview.days), studyHeading("容易忘记的表达"),
       studyCard(...(overview.difficult.length ? overview.difficult.map(({ card, forgotten, attempts }) => studyRow(card.text,
         () => start("flash", [card]), { detail: visibleLabel("近 {0} 次有 {1} 次没想起来", localeNumber(attempts), localeNumber(forgotten)), value: "再练", rawLabel: true }))
@@ -333,17 +391,24 @@ function renderPracticeRound(mode) {
   const round = studyRouteData;
   if (!account) return main.append(studySignIn());
   if (!round.cards.length) {
-    const flash = mode === "flash";
-    return main.append(studyEmpty(flash ? "book" : "review", flash ? "暂无可用闪卡" : "暂无可配对的词汇",
-      flash ? "学习库中有释义的单词或有译文的句子会出现在这里。" : "请至少保存 4 个同一语言的词汇，每个词都需有不同的词典释义。",
+    const emptyCopy = {
+      flash: ["book", "暂无可用闪卡", "学习库中有释义的单词或有译文的句子会出现在这里。"],
+      listen: ["play", "暂无可用听力卡片", "保存带完整原声片段与译文的词句后即可进行盲听复习。"],
+      choice: ["review", "暂无可用选择题", "请先在学习库中保存至少 4 个带释义的表达。"],
+      cloze: ["book", "暂无可用语境填空题", "保存带原句语境的单词或已解析句子后会自动生成填空题。"],
+      match: ["review", "暂无可配对的词汇", "请至少保存 4 个同一语言的词汇，每个词都需有不同的词典释义。"],
+    }[mode] || ["book", "暂无可练习内容", ""];
+    return main.append(studyEmpty(emptyCopy[0], emptyCopy[1], emptyCopy[2],
       studyAction("去学习库", () => navigate("library"))));
   }
-  if (mode === "flash") renderFlash(round);
+  if (mode === "flash" || mode === "listen") renderFlash(round, mode);
+  else if (mode === "choice") renderChoice(round);
+  else if (mode === "cloze") renderCloze(round);
   else renderMatching(round);
 }
 
 function repaintPractice(mode) {
-  if (mode === "flash") {
+  if (mode === "flash" || mode === "listen") {
     stopDictionarySpeech();
     studyCleanup?.();
     studyCleanup = null;
@@ -353,7 +418,178 @@ function repaintPractice(mode) {
   renderPracticeRound(mode);
 }
 
-function renderFlash(round) {
+function normalizeClozeInput(text) {
+  return String(text || "")
+    .normalize("NFKC")
+    .replace(/[‘’]/g, "'")
+    .trim()
+    .replace(/\s+/g, " ")
+    .toLowerCase();
+}
+
+function renderChoice(round) {
+  const q = round.cards[round.index];
+  if (!q) {
+    return practiceResult(
+      "选择题练完了",
+      visibleLabel("已完成 {0} 题，首次答对 {1} 题。", localeNumber(round.cards.length), localeNumber(round.correctCount || 0)),
+      studyAction("再练一组", () => {
+        Object.assign(round, {
+          cards: shufflePractice(round.cards).map((item) => ({ ...item, options: shufflePractice(item.options || []) })),
+          index: 0,
+          selected: null,
+          correctCount: 0,
+        });
+        repaintPractice("choice");
+      }, "primary")
+    );
+  }
+  main.append(practiceProgress("选择题", "根据释义选出对应的表达", round.index + 1, round.cards.length));
+
+  const promptCard = studyCard(
+    studyInset(
+      node("span", "释义", "exercise-tag"),
+      contentNode("p", q.definition, "exercise-prompt")
+    )
+  );
+  main.append(promptCard);
+
+  const optionsWrap = node("div", null, "choice-options");
+  const answered = round.selected !== null;
+  const isRight = answered && round.selected === q.answer;
+
+  for (const opt of q.options || []) {
+    const btn = button("", () => {
+      if (answered || round.saving) return;
+      round.selected = opt;
+      if (opt === q.answer) {
+        round.correctCount = (round.correctCount || 0) + 1;
+        void submitPracticeAttempt(round, q.recordId, "choice", () => {}, () => {});
+      }
+      repaintPractice("choice");
+    }, "choice-option");
+    btn.append(contentNode("span", opt));
+    btn.disabled = answered;
+    if (answered) {
+      if (opt === q.answer) {
+        btn.classList.add("is-correct");
+        btn.append(icon("check"));
+      } else if (opt === round.selected) {
+        btn.classList.add("is-wrong");
+      }
+    }
+    optionsWrap.append(btn);
+  }
+  main.append(optionsWrap);
+
+  if (answered) {
+    const feedback = studyInset(
+      node("p", isRight ? "回答正确！" : visibleLabel("正确答案：{0}", q.answer), isRight ? "exercise-feedback ok" : "exercise-feedback err")
+    );
+    if (q.lookup?.context) {
+      const ctx = contentNode("p", q.lookup.context, "exercise-context");
+      ctx.dir = "auto";
+      feedback.append(ctx);
+    }
+    if (q.lookup?.contextTranslation) {
+      feedback.append(contentNode("p", q.lookup.contextTranslation, "study-footnote"));
+    }
+    const nextBtn = studyAction(round.index + 1 < round.cards.length ? "下一题" : "查看结果", () => {
+      round.index++;
+      round.selected = null;
+      round.pending = null;
+      repaintPractice("choice");
+    }, "primary");
+    feedback.append(studyActions(nextBtn));
+    main.append(studyCard(feedback));
+  }
+}
+
+function renderCloze(round) {
+  const q = round.cards[round.index];
+  if (!q) {
+    return practiceResult(
+      "语境填空练完了",
+      visibleLabel("已完成 {0} 题，答对 {1} 题。", localeNumber(round.cards.length), localeNumber(round.correctCount || 0)),
+      studyAction("再练一组", () => {
+        Object.assign(round, {
+          cards: shufflePractice(round.cards),
+          index: 0,
+          answered: null,
+          inputValue: "",
+          correctCount: 0,
+        });
+        repaintPractice("cloze");
+      }, "primary")
+    );
+  }
+  main.append(practiceProgress("语境填空", "根据句子语境与提示填写缺失的表达", round.index + 1, round.cards.length));
+
+  const sentenceEl = node("p", "", "cloze-sentence");
+  sentenceEl.dir = "auto";
+  const blank = node("span", round.answered ? q.answer : "\u00A0", "cloze-blank" + (round.answered === "ok" ? " is-ok" : round.answered === "err" ? " is-err" : ""));
+  sentenceEl.append(document.createTextNode(q.before || ""), blank, document.createTextNode(q.after || ""));
+
+  const hintText = q.card?.contextTranslation || q.card?.meaning || "";
+  const promptBody = studyInset(node("span", "原句语境", "exercise-tag"), sentenceEl);
+  if (hintText) promptBody.append(contentNode("p", hintText, "study-footnote"));
+  main.append(studyCard(promptBody));
+
+  if (!round.answered) {
+    const form = node("form", null, "study-inset cloze-form");
+    const input = node("input");
+    input.type = "text";
+    input.autocomplete = "off";
+    input.autocapitalize = "off";
+    input.spellcheck = false;
+    input.placeholder = "输入缺失的单词或短语…";
+    input.value = round.inputValue || "";
+    input.addEventListener("input", () => { round.inputValue = input.value; });
+
+    const checkBtn = studyAction("检查答案", () => {}, "primary");
+    checkBtn.type = "submit";
+    const skipBtn = studyAction("看答案", () => {
+      round.answered = "err";
+      repaintPractice("cloze");
+    });
+
+    form.append(studyField("填写表达", input), studyActions(skipBtn, checkBtn));
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      const val = input.value.trim();
+      if (!val) return;
+      const ok = normalizeClozeInput(val) === normalizeClozeInput(q.answer);
+      round.answered = ok ? "ok" : "err";
+      if (ok) {
+        round.correctCount = (round.correctCount || 0) + 1;
+        void submitPracticeAttempt(round, q.card.id, "cloze", () => {}, () => {});
+      }
+      repaintPractice("cloze");
+    });
+    main.append(studyCard(form));
+    setTimeout(() => input.focus(), 50);
+  } else {
+    const ok = round.answered === "ok";
+    const resultBody = studyInset(
+      node("p", ok ? "拼写完全正确！" : visibleLabel("参考答案：{0}", q.answer), ok ? "exercise-feedback ok" : "exercise-feedback err")
+    );
+    if (code.test(q.card?.videoId || "")) {
+      const play = setIconLabel(studyAction("", () => openFlashVideo(q.card), "flash-video"), "play", "播放原视频");
+      play.append(node("span", formatTime(q.card.startSeconds), "muted"));
+      resultBody.append(play);
+    }
+    resultBody.append(studyActions(studyAction(round.index + 1 < round.cards.length ? "下一题" : "查看结果", () => {
+      round.index++;
+      round.answered = null;
+      round.inputValue = "";
+      round.pending = null;
+      repaintPractice("cloze");
+    }, "primary")));
+    main.append(studyCard(resultBody));
+  }
+}
+
+function renderFlash(round, roundMode = "flash") {
   const card = round.cards[round.index];
   if (!card) {
     return practiceResult("这组闪卡练完了", visibleLabel("已完成 {0} 张闪卡。", localeNumber(round.cards.length)), studyAction("去做配对", async () => {

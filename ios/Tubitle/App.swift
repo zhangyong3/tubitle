@@ -1,4 +1,5 @@
 import AuthenticationServices
+import AVFoundation
 import CryptoKit
 import Security
 import UIKit
@@ -247,6 +248,19 @@ final class TubitleViewController: UIViewController, WKNavigationDelegate, WKUID
             return .cancel
         }
         return .allow
+    }
+
+    func webView(_ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin,
+                 initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType,
+                 decisionHandler: @escaping (WKPermissionDecision) -> Void) {
+        guard type == .microphone, origin.host == Self.start.host else {
+            decisionHandler(.deny)
+            return
+        }
+        let session = AVAudioSession.sharedInstance()
+        try? session.setCategory(.playAndRecord, mode: .voiceChat, options: [.defaultToSpeaker, .allowBluetooth])
+        try? session.setActive(true)
+        decisionHandler(.grant)
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {

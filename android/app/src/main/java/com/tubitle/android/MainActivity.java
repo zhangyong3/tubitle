@@ -1,9 +1,11 @@
 package com.tubitle.android;
 
+import android.Manifest;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
+import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
@@ -16,6 +18,7 @@ import android.view.ViewConfiguration;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.webkit.CookieManager;
+import android.webkit.PermissionRequest;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
@@ -59,6 +62,8 @@ public final class MainActivity extends Activity {
     private static final String PREFIX = "/_android/";
     private static final int PICK_FILE = 51;
     private static final int PICK_DICTIONARY = 53;
+    private static final int REQUEST_AUDIO = 54;
+    private PermissionRequest pendingAudioPermission;
     private final ExecutorService workers = Executors.newFixedThreadPool(2);
     private final CaptionTranslator translator = new CaptionTranslator();
     private WebView web;
@@ -122,6 +127,26 @@ public final class MainActivity extends Activity {
             @Override
             public void onHideCustomView() {
                 closeFullscreen();
+            }
+
+            @Override
+            public void onPermissionRequest(PermissionRequest request) {
+                runOnUiThread(() -> {
+                    Uri origin = request.getOrigin();
+                    boolean trusted = origin != null && SITE.equalsIgnoreCase(origin.getScheme() + "://" + origin.getAuthority());
+                    boolean wantsAudio = Arrays.asList(request.getResources()).contains(PermissionRequest.RESOURCE_AUDIO_CAPTURE);
+                    if (!trusted || !wantsAudio) {
+                        request.deny();
+                        return;
+                    }
+                    if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                        request.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});
+                    } else {
+                        if (pendingAudioPermission != null) pendingAudioPermission.deny();
+                        pendingAudioPermission = request;
+                        requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQUEST_AUDIO);
+                    }
+                });
             }
 
             @Override
@@ -196,6 +221,20 @@ public final class MainActivity extends Activity {
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
         if (hasFocus && fullscreen != null) updateFullscreenSystemBars(true);
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQUEST_AUDIO && pendingAudioPermission != null) {
+            PermissionRequest req = pendingAudioPermission;
+            pendingAudioPermission = null;
+            if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                req.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});
+            } else {
+                req.deny();
+            }
+        }
     }
 
     @Override
@@ -486,7 +525,7 @@ public final class MainActivity extends Activity {
             if (!"https".equals(uri.getScheme()) || !Uri.parse(SITE).getHost().equals(uri.getHost())
                     || path == null || !path.startsWith(PREFIX)) return null;
             String name = path.substring(PREFIX.length());
-            if (Arrays.asList("index.html", "app.js", "app.css", "auth.js", "study.css", "study-screens.js", "account-screens.js", "podcast-screens.js", "google.svg", "tubitle-logo.svg", "shared-panel.js", "watch-tools.js", "transcript-pdf.js").contains(name)
+            if (Arrays.asList("index.html", "app.js", "app.css", "auth.js", "study.css", "study-screens.js", "account-screens.js", "podcast-screens.js", "voice-client.js", "voice-screens.js", "google.svg", "tubitle-logo.svg", "shared-panel.js", "watch-tools.js", "transcript-pdf.js").contains(name)
                     || name.matches("pdf-fonts/[a-zA-Z0-9_.-]+")) return asset(name);
             boolean appRequest = false;
             for (java.util.Map.Entry<String, String> header : request.getRequestHeaders().entrySet()) {

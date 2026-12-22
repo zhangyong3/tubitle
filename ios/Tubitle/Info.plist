@@ -10,6 +10,7 @@
     <key>CFBundleVersion</key><string>$(CURRENT_PROJECT_VERSION)</string>
     <key>TubitleSiteHost</key><string>$(TUBITLE_SITE_HOST)</string>
     <key>TubitleYouTubeKey</key><string>$(TUBITLE_YOUTUBE_API_KEY)</string>
+    <key>NSMicrophoneUsageDescription</key><string>Tubitle 需要使用麦克风进行 AI 语音口语练习。</string>
     <key>CFBundleURLTypes</key>
     <array>
         <dict>

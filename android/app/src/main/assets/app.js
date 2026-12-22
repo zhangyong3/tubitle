@@ -167,6 +167,7 @@ const glyphs = {
   ticket: "M4 4h16v12H9l-5 4V4Zm4 5h8m-8 3h5",
   info: "M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM12 11v5m0-8h.01",
   crown: "m3 6 4 5 5-7 5 7 4-5-2 13H5Z",
+  mic: "M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Zm7 9a7 7 0 0 1-14 0m7 7v3m-4 0h8",
   globe: "M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM2 12h20M12 2c5 6 5 14 0 20-5-6-5-14 0-20Z",
   translate: "M3 5h12M9 3v2m4 0c0 5-4 9-9 11m2-8c1 4 4 6 7 8m0 5 4-10 4 10m-6-3h4",
   book: "M12 6C8 3 4 4 3 4v14c3-1 6-1 9 2 3-3 6-3 9-2V4c-1 0-5-1-9 2Zm0 0v14",
@@ -1393,7 +1394,7 @@ function watchStage(lesson, stage, area, overlay, surface, actions) {
     paintPosition();
   }
   surface.addEventListener("pointerdown", (event) => {
-    if (!event.isPrimary || event.button !== 0 || event.target.closest(".video-subtitle-wand")) return;
+    if (!event.isPrimary || event.button !== 0 || event.target.closest(".video-subtitle-actions")) return;
     if (surface.classList.contains("scrollable") && lesson.overlay.text.contains(event.target)) return;
     const bounds = overlay.getBoundingClientRect();
     lastDrag = -Infinity;
@@ -1462,14 +1463,21 @@ function renderWatch() {
   original.dir = "auto";
   const translation = node("p", null, "video-subtitle-translation");
   translation.dir = "auto";
+  const overlayVoice = iconButton("mic", visibleLabel("围绕当前字幕语聊"), () => {
+    const cue = lesson.cues[activeCue];
+    if (cue && video === lesson && typeof openVoiceChat === "function") openVoiceChat(lesson, cue);
+  });
+  overlayVoice.classList.add("video-subtitle-wand");
   const wand = iconButton("wand", visibleLabel("解析视频字幕"), () => {
     const cue = lesson.cues[activeCue];
     if (cue && video === lesson) void openAnalysis(cue);
   });
   wand.classList.add("video-subtitle-wand");
+  const overlayActions = node("div", null, "video-subtitle-actions");
+  overlayActions.append(overlayVoice, wand);
   const text = node("div", null, "video-subtitle-text");
   text.append(original, translation);
-  surface.append(text, wand);
+  surface.append(text, overlayActions);
   overlay.append(surface);
   area.append(mountPlayer(lesson.id, 0, lesson.autoplay, true), overlay);
   addPlayerBack(area);
@@ -1774,8 +1782,14 @@ function watchToolbar(lesson) {
     lesson.paintToolbar();
     followActiveCue();
   });
+  const voiceTool = button("", () => {
+    const cue = activeCue >= 0 ? lesson.cues[activeCue] : null;
+    if (typeof openVoiceChat === "function") openVoiceChat(lesson, cue);
+  }, "watch-tool watch-voice-tool");
+  voiceTool.setAttribute("aria-label", visibleLabel("AI 语聊"));
+  voiceTool.append(icon("mic"), node("span", "语聊"));
   for (const control of [ai, mode, pdf, follow]) control.classList.add("watch-tool");
-  toolbar.append(ai, mode, pdf, follow);
+  toolbar.append(voiceTool, ai, mode, pdf, follow);
   lesson.paintToolbar = () => {
     const aiState = lesson.ai.state;
     const busy = TubitleWatchTools.isAiSubtitleBusy(aiState.status);
@@ -2086,9 +2100,15 @@ function renderCues() {
       updateCue(cue.start);
     });
     item.dataset.index = String(index);
+    const cueVoice = iconButton("mic", "围绕这条字幕语聊", () => {
+      if (typeof openVoiceChat === "function") openVoiceChat(video, cue);
+    });
+    cueVoice.classList.add("cue-analysis", "cue-voice");
     const analysis = iconButton("wand", "解析这条字幕", () => void openAnalysis(cue));
     analysis.classList.add("cue-analysis");
-    item.append(timestamp, content, analysis);
+    const cueActions = node("div", null, "cue-actions");
+    cueActions.append(cueVoice, analysis);
+    item.append(timestamp, content, cueActions);
     cueList.append(item);
   });
   void translateVisibleCues(Math.max(0, activeCue));
