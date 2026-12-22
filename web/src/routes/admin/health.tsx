@@ -1291,7 +1291,7 @@ function AdminHealthPage() {
           if (!open) setSelectedGroupId(null);
         }}
       >
-        <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-3xl">
+        <DialogContent className="max-h-[85vh] overflow-x-hidden overflow-y-auto sm:max-w-3xl">
           {detailQuery.isLoading || !detailQuery.data ? (
             <div className="space-y-3 py-8">
               <div className="bg-muted/50 h-6 w-2/3 animate-pulse rounded" />
@@ -1303,8 +1303,8 @@ function AdminHealthPage() {
               const sev = severityMeta(g.severity);
               const st = statusMeta(g.status);
               return (
-                <>
-                  <DialogHeader>
+                <div className="min-w-0 space-y-4">
+                  <DialogHeader className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                       <Badge variant="outline" className={sev.badge}>
                         {sev.label}
@@ -1319,10 +1319,10 @@ function AdminHealthPage() {
                         {g.code}
                       </code>
                     </div>
-                    <DialogTitle className="mt-2 text-lg leading-snug">
+                    <DialogTitle className="mt-2 break-words text-lg leading-snug">
                       {g.title}
                     </DialogTitle>
-                    <DialogDescription className="font-mono text-xs">
+                    <DialogDescription className="break-all font-mono text-xs">
                       Fingerprint: {g.fingerprint.slice(0, 24)}
                     </DialogDescription>
                   </DialogHeader>
@@ -1449,32 +1449,32 @@ function AdminHealthPage() {
                   </div>
 
                   {/* Sample Error Message */}
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between">
+                  <div className="min-w-0 space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
                       <span className="text-xs font-semibold">错误消息样本</span>
                       <Button
                         type="button"
                         size="sm"
                         variant="ghost"
-                        className="h-6 gap-1 px-2 text-xs"
+                        className="h-6 shrink-0 gap-1 px-2 text-xs"
                         onClick={() => copyText(g.sampleMessage)}
                       >
                         <Copy className="size-3" aria-hidden="true" />
                         复制
                       </Button>
                     </div>
-                    <pre className="bg-muted/50 overflow-x-auto rounded-lg border p-3 font-mono text-xs whitespace-pre-wrap break-all">
+                    <pre className="bg-muted/50 max-w-full overflow-hidden rounded-lg border p-3 font-mono text-xs whitespace-pre-wrap break-all">
                       {g.sampleMessage}
                     </pre>
                   </div>
 
                   {/* Sample Context */}
                   {g.sampleContext && (
-                    <div className="space-y-1.5">
+                    <div className="min-w-0 space-y-1.5">
                       <span className="text-xs font-semibold">
                         脱敏上下文 (Context)
                       </span>
-                      <pre className="bg-muted/50 overflow-x-auto rounded-lg border p-3 font-mono text-xs">
+                      <pre className="bg-muted/50 max-w-full overflow-hidden rounded-lg border p-3 font-mono text-xs whitespace-pre-wrap break-all">
                         {JSON.stringify(g.sampleContext, null, 2)}
                       </pre>
                     </div>
@@ -1482,43 +1482,43 @@ function AdminHealthPage() {
 
                   {/* Sample Stack Trace */}
                   {g.sampleStack && (
-                    <div className="space-y-1.5">
-                      <div className="flex items-center justify-between">
+                    <div className="min-w-0 space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
                         <span className="text-xs font-semibold">调用堆栈</span>
                         <Button
                           type="button"
                           size="sm"
                           variant="ghost"
-                          className="h-6 gap-1 px-2 text-xs"
+                          className="h-6 shrink-0 gap-1 px-2 text-xs"
                           onClick={() => copyText(g.sampleStack || '')}
                         >
                           <Copy className="size-3" aria-hidden="true" />
                           复制堆栈
                         </Button>
                       </div>
-                      <pre className="bg-muted/50 max-h-48 overflow-auto rounded-lg border p-3 font-mono text-[11px] leading-relaxed">
+                      <pre className="bg-muted/50 max-h-48 max-w-full overflow-x-hidden overflow-y-auto rounded-lg border p-3 font-mono text-[11px] leading-relaxed whitespace-pre-wrap break-all">
                         {g.sampleStack}
                       </pre>
                     </div>
                   )}
 
                   {/* Recent Events Timeline */}
-                  <div className="space-y-2">
+                  <div className="min-w-0 space-y-2">
                     <div className="text-xs font-semibold">
                       最近发生记录（最多 25 条）
                     </div>
-                    <div className="max-h-56 divide-y overflow-y-auto rounded-lg border">
+                    <div className="max-h-56 divide-y overflow-x-hidden overflow-y-auto rounded-lg border">
                       {g.recentEvents.map((ev) => (
                         <div
                           key={ev.id}
-                          className="flex flex-col gap-1 px-3 py-2 text-xs sm:flex-row sm:items-start sm:justify-between"
+                          className="flex min-w-0 flex-col gap-1 px-3 py-2 text-xs sm:flex-row sm:items-start sm:justify-between sm:gap-3"
                         >
                           <div className="min-w-0 flex-1">
-                            <p className="truncate font-mono text-[11px]">
+                            <p className="font-mono text-[11px] break-all">
                               {ev.message}
                             </p>
                             {ev.context && (
-                              <p className="text-muted-foreground mt-0.5 truncate font-mono text-[10px]">
+                              <p className="text-muted-foreground mt-0.5 font-mono text-[10px] break-all">
                                 {JSON.stringify(ev.context)}
                               </p>
                             )}
@@ -1530,7 +1530,7 @@ function AdminHealthPage() {
                       ))}
                     </div>
                   </div>
-                </>
+                </div>
               );
             })()
           )}

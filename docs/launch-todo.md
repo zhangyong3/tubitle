@@ -41,10 +41,10 @@
   - [x] 已增强 `/llms.txt` 与 `/llms-full.txt`，补全 AI 语聊双模式、定价、7 天免绑卡试用与核心功能说明，提升 ChatGPT / Perplexity / Google AI Overviews（GEO）引用率。
 - [x] **立即更新现有 3 篇竞品对比文（修复过期信息）**
   - 已更新 `language-reactor-alternative.en.mdx`、`language-reactor-alternative.ja.mdx`、`trancy-alternative.en.mdx`，修正为早鸟价 `$6.90/月` / `$59/年` + 7 天免绑卡 Pro 试用，并将「AI 实时语音陪聊（标准 + Live 双模式）」升级为第一核心差异卖点。
-- [ ] **提交 Sitemap 至三大搜索引擎**
-  - **Google Search Console**：验证域名、提交 `https://tubitle.com/sitemap.xml` 并手动请求索引 5 语种首页、`/pricing` 与对比文。
-  - **Bing Webmaster Tools**：提交 Sitemap（覆盖 Bing / Edge / ChatGPT 搜索源）。
-  - **Naver Search Advisor**（韩国必做）：验证域名并提交 Sitemap，打通韩国自然搜索流量。
+- [x] **提交 Sitemap 至三大搜索引擎**
+  - **Google Search Console**：已验证域名并提交 `https://tubitle.com/sitemap.xml`（建议再手动对 `/youtube-ai-speaking`、`/pricing` 及 `speak-vs-tubitle` 等核心多语种 URL 点一次「请求编入索引」加速收录）。
+  - **Bing Webmaster Tools**：已提交 Sitemap（覆盖 Bing / Edge / ChatGPT 搜索源）。
+  - **Naver Search Advisor**：已提交 Sitemap，打通韩国自然搜索收录。
 
 ### Chrome Web Store 商店页 ASO
 - [ ] **将已准备好的多语言商店文案与截图同步至 Chrome Web Store 后台**

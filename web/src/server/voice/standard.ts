@@ -440,13 +440,22 @@ const FIRST_CLAUSE_END = /([,，;；:：]+)(?:\s+|$)/;
  */
 export class SentenceBuffer {
   private buffer = '';
-  private emittedFirst = false;
+  private emittedCount = 0;
+  private readonly maxStreamingSplits: number;
+
+  constructor(options?: { maxStreamingSplits?: number }) {
+    this.maxStreamingSplits = options?.maxStreamingSplits ?? Infinity;
+  }
 
   push(delta: string): string[] {
     this.buffer += delta;
+    if (this.emittedCount >= this.maxStreamingSplits) return [];
     const ready: string[] = [];
 
-    while (this.buffer.length > 0) {
+    while (
+      this.buffer.length > 0 &&
+      this.emittedCount < this.maxStreamingSplits
+    ) {
       const sentenceMatch = SENTENCE_END.exec(this.buffer);
       if (sentenceMatch) {
         const end = sentenceMatch.index + sentenceMatch[0].length;
@@ -454,12 +463,12 @@ export class SentenceBuffer {
         this.buffer = this.buffer.slice(end);
         if (chunk) {
           ready.push(chunk);
-          this.emittedFirst = true;
+          this.emittedCount++;
         }
         continue;
       }
 
-      if (!this.emittedFirst) {
+      if (this.emittedCount === 0) {
         const clauseMatch = FIRST_CLAUSE_END.exec(this.buffer);
         if (clauseMatch) {
           const end = clauseMatch.index + clauseMatch[0].length;
@@ -468,7 +477,7 @@ export class SentenceBuffer {
           if (candidate.length >= minLen) {
             this.buffer = this.buffer.slice(end);
             ready.push(candidate);
-            this.emittedFirst = true;
+            this.emittedCount++;
             continue;
           }
         }
@@ -609,6 +618,7 @@ export interface StandardVoiceSessionOptions {
   proficiencyLevel?: ProficiencyLevel;
   budget?: StandardVoiceBudget;
   onEvent: (event: Record<string, unknown>) => void;
+  onError?: (error: unknown) => void;
   onClose: (reason?: VoiceEnd) => void;
   openAsrSocket?: typeof openDeepgramSocket;
   fetchImpl?: typeof fetch;
@@ -639,7 +649,8 @@ export class StandardVoiceSession {
   constructor(private readonly options: StandardVoiceSessionOptions) {
     this.voiceName = azureVoiceName(options.voice);
     this.openAsr = options.openAsrSocket ?? openDeepgramSocket;
-    this.fetchImpl = options.fetchImpl ?? fetch;
+    this.fetchImpl =
+      options.fetchImpl ?? ((input, init) => globalThis.fetch(input, init));
     this.useAzureAsr = shouldUseAzureFastAsr(
       options.config.asrApiKey,
       options.learningLanguage,
@@ -1065,6 +1076,7 @@ export class StandardVoiceSession {
       );
       if (controller.signal.aborted || this.closed) return;
       console.warn('[voice:standard] turn failed:', error);
+      this.options.onError?.(error);
       this.options.onClose('VOICE_FAILED');
     } finally {
       await finishBudget(0);
@@ -1106,7 +1118,9 @@ export class StandardVoiceSession {
       throw new Error(`LLM HTTP ${response.status}`);
     }
 
-    const sentences = new SentenceBuffer();
+    // Emit the first clause/sentence immediately for low TTFA, then coalesce the
+    // remainder into a single TTS request on flush() to minimize Worker subrequests.
+    const sentences = new SentenceBuffer({ maxStreamingSplits: 1 });
     let fullText = '';
     let endToolCall: { id: string; arguments: string } | undefined;
     let ttsChain = Promise.resolve();

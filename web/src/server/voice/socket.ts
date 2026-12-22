@@ -328,6 +328,24 @@ export class VoiceSocket {
                   this.pendingOutput.push(event);
               }
             },
+            onError: (error) => {
+              this.track(
+                runWithDbScope(() =>
+                  recordSystemError({
+                    source: 'voice',
+                    severity: 'error',
+                    code: 'VOICE_STANDARD_TURN_FAILED',
+                    title: '标准语音会话异常 (standard)',
+                    error,
+                    context: {
+                      mode: this.mode,
+                      ready: this.ready,
+                      colo: this.colo ?? 'local',
+                    },
+                  })
+                ).catch(() => undefined)
+              );
+            },
             onClose: (reason) => {
               void this.close(reason);
             },

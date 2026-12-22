@@ -735,6 +735,13 @@ test('standard voice helpers split clauses for low-latency TTS, strip markdown, 
   ]);
   assert.equal(sentences.flush(), null);
 
+  const coalesced = new SentenceBuffer({ maxStreamingSplits: 1 });
+  assert.deepEqual(coalesced.push('这个表达在日常英语里非常常见，'), [
+    '这个表达在日常英语里非常常见，',
+  ]);
+  assert.deepEqual(coalesced.push('你可以这样说。 Try making one! '), []);
+  assert.equal(coalesced.flush(), '你可以这样说。 Try making one!');
+
   const prompt = standardVoiceSystemPrompt(
     {
       videoId: 'abcdefghijk',
