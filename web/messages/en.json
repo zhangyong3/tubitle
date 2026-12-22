@@ -2055,5 +2055,12 @@
   "tubitle.pricing.freeLimitsLink": "See full credit & daily limits →",
   "tubitle.pricing.proTrialNote": "Includes 300 credits · No credit card required",
   "tubitle.pricing.topupMinutes": "Up to {standard} mins Standard or {live} mins Live",
-  "tubitle.footer.featuredOnPeekwire": "Featured on Peekwire"
+  "tubitle.footer.featuredOnPeekwire": "Featured on Peekwire",
+  "tubitle.extension.installedOpenYoutube": "Installed · Open YouTube",
+  "tubitle.nav.aiSpeaking": "AI Speaking",
+  "tubitle.footer.compare": "Compare",
+  "tubitle.footer.compareLanguageReactor": "Tubitle vs Language Reactor",
+  "tubitle.footer.compareTrancy": "Tubitle vs Trancy",
+  "tubitle.footer.compareSpeak": "Tubitle vs Speak",
+  "tubitle.showcase.voiceExploreLink": "Explore AI Speaking Tutor →"
 }

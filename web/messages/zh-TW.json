@@ -1113,5 +1113,12 @@
   "tubitle.pricing.freeLimitsLink": "查看完整積分與每日額度規則 →",
   "tubitle.pricing.proTrialNote": "含 300 積分 · 免綁卡 · 到期不自動扣款",
   "tubitle.pricing.topupMinutes": "最多 {standard} 分鐘標準語聊或 {live} 分鐘即時發音糾錯",
-  "tubitle.footer.featuredOnPeekwire": "Peekwire 專訪報導"
+  "tubitle.footer.featuredOnPeekwire": "Peekwire 專訪報導",
+  "tubitle.extension.installedOpenYoutube": "已安裝 · 開啟 YouTube",
+  "tubitle.nav.aiSpeaking": "AI 語音陪練",
+  "tubitle.footer.compare": "競品對比",
+  "tubitle.footer.compareLanguageReactor": "Tubitle vs Language Reactor",
+  "tubitle.footer.compareTrancy": "Tubitle vs Trancy",
+  "tubitle.footer.compareSpeak": "Tubitle vs Speak",
+  "tubitle.showcase.voiceExploreLink": "深入了解 AI 語音陪練 →"
 }

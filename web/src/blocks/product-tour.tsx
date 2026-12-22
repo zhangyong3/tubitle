@@ -260,6 +260,13 @@ export function ProductTour() {
                   <selected.icon size={19} aria-hidden="true" />
                   <p>{selected.detail}</p>
                 </div>
+                {selected.id === 'voice' && (
+                  <div>
+                    <Link href="/youtube-ai-speaking" className="tt-text-link">
+                      {m['tubitle.showcase.voiceExploreLink']()}
+                    </Link>
+                  </div>
+                )}
                 {selected.id === 'dictionary' && (
                   <div>
                     <Link href="/offline-dictionary" className="tt-text-link">

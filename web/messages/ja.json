@@ -1030,5 +1030,12 @@
   "tubitle.pricing.freeLimitsLink": "クレジットと1日上限の詳細を見る →",
   "tubitle.pricing.proTrialNote": "300クレジット付き · クレジットカード不要",
   "tubitle.pricing.topupMinutes": "標準最大{standard}分、またはLive最大{live}分",
-  "tubitle.footer.featuredOnPeekwire": "Peekwire に掲載"
+  "tubitle.footer.featuredOnPeekwire": "Peekwire に掲載",
+  "tubitle.extension.installedOpenYoutube": "インストール済み · YouTubeを開く",
+  "tubitle.nav.aiSpeaking": "AIスピーキング",
+  "tubitle.footer.compare": "比較",
+  "tubitle.footer.compareLanguageReactor": "Tubitle vs Language Reactor",
+  "tubitle.footer.compareTrancy": "Tubitle vs Trancy",
+  "tubitle.footer.compareSpeak": "Tubitle vs Speak",
+  "tubitle.showcase.voiceExploreLink": "AIスピーキングコーチの詳細を見る →"
 }

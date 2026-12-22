@@ -12,16 +12,33 @@ export function Footer() {
         {
           title: m['tubitle.footer.product'](),
           links: [
-            { label: m['tubitle.nav.features'](), href: '/#features' },
             {
               label: m['tubitle.showcase.voiceLabel'](),
               href: '/youtube-ai-speaking',
             },
-            { label: m['tubitle.nav.pricing'](), href: '/pricing' },
-            { label: m['blog.title'](), href: '/blog' },
+            { label: m['tubitle.nav.features'](), href: '/#features' },
             {
               label: m['tubitle.dictionaryGuide.nav'](),
               href: '/offline-dictionary',
+            },
+            { label: m['tubitle.nav.pricing'](), href: '/pricing' },
+            { label: m['blog.title'](), href: '/blog' },
+          ],
+        },
+        {
+          title: m['tubitle.footer.compare'](),
+          links: [
+            {
+              label: m['tubitle.footer.compareLanguageReactor'](),
+              href: '/blog/language-reactor-alternative',
+            },
+            {
+              label: m['tubitle.footer.compareTrancy'](),
+              href: '/blog/trancy-alternative',
+            },
+            {
+              label: m['tubitle.footer.compareSpeak'](),
+              href: '/blog/speak-vs-tubitle',
             },
           ],
         },

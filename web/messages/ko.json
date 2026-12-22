@@ -1113,5 +1113,12 @@
   "tubitle.pricing.freeLimitsLink": "전체 크레딧 및 일일 한도 규칙 보기 →",
   "tubitle.pricing.proTrialNote": "300 크레딧 포함 · 카드 등록 불필요",
   "tubitle.pricing.topupMinutes": "스탠다드 최대 {standard}분 또는 Live 최대 {live}분",
-  "tubitle.footer.featuredOnPeekwire": "Peekwire 소개 기사"
+  "tubitle.footer.featuredOnPeekwire": "Peekwire 소개 기사",
+  "tubitle.extension.installedOpenYoutube": "설치됨 · YouTube 열기",
+  "tubitle.nav.aiSpeaking": "AI 스피킹",
+  "tubitle.footer.compare": "비교",
+  "tubitle.footer.compareLanguageReactor": "Tubitle vs Language Reactor",
+  "tubitle.footer.compareTrancy": "Tubitle vs Trancy",
+  "tubitle.footer.compareSpeak": "Tubitle vs Speak",
+  "tubitle.showcase.voiceExploreLink": "AI 스피킹 튜터 자세히 보기 →"
 }
