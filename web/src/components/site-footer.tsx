@@ -1,4 +1,5 @@
 import type { ComponentType, SVGProps } from 'react';
+import { ArrowUpRight } from 'lucide-react';
 
 import { Link } from '@/core/i18n/navigation';
 import { envConfigs } from '@/config';
@@ -34,11 +35,13 @@ export function SiteFooter({
   tagline,
   columns,
   socials,
+  featured,
   copyright,
 }: {
   tagline?: string;
   columns?: FooterColumn[];
   socials?: FooterSocial[];
+  featured?: { label: string; href: string };
   copyright?: string;
 }) {
   const year = new Date().getFullYear();
@@ -68,7 +71,7 @@ export function SiteFooter({
                 <p className="text-[13px] font-semibold tracking-wide text-neutral-100">
                   {col.title}
                 </p>
-                <ul className="space-y-1 sm:space-y-2">
+                <ul className="list-none space-y-1 pl-0 sm:space-y-2">
                   {col.links.map((link) => (
                     <li key={link.label}>
                       {link.onClick || !link.href ? (
@@ -137,6 +140,17 @@ export function SiteFooter({
 
         {/* Bottom bar */}
         <div className="mt-6 flex flex-col gap-3 border-t border-neutral-800 pt-5 sm:flex-row sm:items-center sm:justify-between">
+          {featured && (
+            <a
+              href={featured.href}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex w-fit items-center gap-1.5 text-sm text-neutral-400 transition-colors hover:text-neutral-100"
+            >
+              <span>{featured.label}</span>
+              <ArrowUpRight className="size-3.5" aria-hidden="true" />
+            </a>
+          )}
           <span className="text-sm text-neutral-400 sm:ml-auto">
             {copyright ||
               m['landing.footer.copyright']({ year, appName: envConfigs.app_name })}

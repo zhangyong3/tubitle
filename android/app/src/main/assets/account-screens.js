@@ -164,14 +164,14 @@ const CHECKOUT_PRODUCTS = {
     price: "US$6.90",
     original: "",
     unit: "一次性购买",
-    note: "Pro 会员专享，有效期 180 天，优先于月度重置积分消耗或补充不足。",
+    note: "Pro 会员专享，最多 250 分钟标准语聊或 50 分钟实时发音纠错。180 天有效，优先消耗每月订阅积分。",
   },
   "tubitle-credits-3000": {
     title: "3,000 积分加油包（更划算）",
     price: "US$16.90",
     original: "",
     unit: "一次性购买",
-    note: "Pro 会员专享，有效期 180 天，适合高频使用 Live 实时发音纠错与播客功能。",
+    note: "Pro 会员专享，最多 750 分钟标准语聊或 150 分钟实时发音纠错。180 天有效，优先消耗每月订阅积分。",
   },
 };
 
@@ -215,10 +215,10 @@ function drawPlans(data) {
     !pro ? "当前套餐" : ending ? "到期后生效" : "免费",
     null,
     [
-      "每月 100 积分",
-      "每天 1 次标准 AI 语音陪练（最长 3 分钟）",
-      "每天最多 5 次 AI 语句分析",
-      "每个积分周期最多 1 期个性化播客 · 离线 MDX 词典",
+      "每日免费体验标准 AI 语音陪聊",
+      "每月 100 免费积分，可用于语聊、难句分析与 1 期播客",
+      "闪卡、词义选择、听力训练与填空等复习功能",
+      "导入自己的 MDX 词典离线查词 · Anki 与带批注 PDF 导出",
     ],
     pro && !ending && data.subscription?.subscriptionNo
       ? studyAction("到期转为免费版", () =>
@@ -275,10 +275,11 @@ function drawPlans(data) {
       pro ? (ending ? "已关闭续费" : "当前套餐") : "早鸟价",
       priceSpec,
       [
-        "每月 1,500 积分",
-        "标准语音（4 积分/分）+ Live 实时发音纠错（20 积分/分）",
-        "不限每日 AI 语句分析 · 无限学习库同步",
-        "每月最多 15 期个性化播客（支持定期自动生成）",
+        "包含免费版全部功能，并升级：",
+        "每月最多 375 分钟标准语聊或 75 分钟实时发音纠错（1,500 积分）",
+        "积分充足时，可以随时使用 AI 难句分析与智能翻译",
+        "学习库记录数不限",
+        "每个积分周期最多生成 15 期播客（支持定期自动生成）",
       ],
       pro || ios ? null : upgrade
     );
@@ -304,8 +305,8 @@ function drawPlans(data) {
   function renderTopups() {
     if (!pro || ios) return;
     const packs = [
-      ["tubitle-credits-1000", "1,000 积分加油包", "US$6.90", "有效期 180 天"],
-      ["tubitle-credits-3000", "3,000 积分加油包", "US$16.90", "更划算 · 有效期 180 天"],
+      ["tubitle-credits-1000", "1,000 积分加油包", "US$6.90", "最多 250 分钟标准或 50 分钟实时 · 180 天有效"],
+      ["tubitle-credits-3000", "3,000 积分加油包", "US$16.90", "更划算 · 最多 750 分钟标准或 150 分钟实时 · 180 天有效"],
     ];
     const available = packs.filter(
       ([id]) => data.topupCheckoutAvailable?.[id] !== false && data.checkoutAvailable

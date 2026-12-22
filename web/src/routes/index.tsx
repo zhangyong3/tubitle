@@ -13,7 +13,6 @@ import { Features } from '@/blocks/features';
 import { Footer } from '@/blocks/footer';
 import { Header } from '@/blocks/header';
 import { Hero } from '@/blocks/hero';
-import { PoweredBy } from '@/blocks/powered-by';
 import { Pricing } from '@/blocks/pricing';
 import { ProductTour } from '@/blocks/product-tour';
 
@@ -48,7 +47,6 @@ function HomePage() {
         <Pricing headingLevel="h2" />
         <FAQ />
         <CTA />
-        <PoweredBy />
       </main>
       <Footer />
     </div>

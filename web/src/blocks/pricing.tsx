@@ -3,8 +3,6 @@ import { ArrowRight, Check, Sparkles, Zap } from 'lucide-react';
 
 import { Link } from '@/core/i18n/navigation';
 import {
-  ANALYSIS_DAILY_LIMITS,
-  MONTHLY_MEMBERSHIP_CREDITS,
   MONTHLY_PODCAST_LIMITS,
 } from '@/config/learning-plans';
 import {
@@ -70,24 +68,15 @@ export function Pricing({
       badge: null as string | null,
       description: m['tubitle.pricing.freeDescription'](),
       features: [
-        m['tubitle.pricing.free1'](),
-        m['tubitle.pricing.freeVoice'](),
-        m['tubitle.pricing.monthlyCredits']({
-          count: MONTHLY_MEMBERSHIP_CREDITS.free,
-        }),
-        m['tubitle.pricing.freeSubtitle'](),
-        m['tubitle.pricing.free3']({ count: ANALYSIS_DAILY_LIMITS.free }),
-        m['tubitle.pricing.free2'](),
+        m['tubitle.pricing.freeCore1'](),
+        m['tubitle.pricing.freeCore2'](),
+        m['tubitle.pricing.freeCore3'](),
         m['tubitle.pricing.reviewModes'](),
-        m['tubitle.pricing.freePodcast'](),
-        m['tubitle.pricing.podcastLimit']({
-          count: MONTHLY_PODCAST_LIMITS.free,
-        }),
         m['tubitle.pricing.offlineLookup'](),
-        m['tubitle.pricing.pro3'](),
-        m['tubitle.pricing.ankiExport'](),
+        m['tubitle.pricing.freeCore6'](),
       ],
       cta: m['tubitle.pricing.freeCta'](),
+      footnote: 'free' as const,
     },
     {
       title: m['tubitle.pricing.pro'](),
@@ -107,18 +96,15 @@ export function Pricing({
       features: [
         m['tubitle.pricing.proIncludesFree'](),
         m['tubitle.pricing.proVoice'](),
-        m['tubitle.pricing.monthlyCredits']({
-          count: MONTHLY_MEMBERSHIP_CREDITS.pro,
-        }),
         m['tubitle.pricing.pro1'](),
         m['tubitle.pricing.pro2'](),
-        m['tubitle.pricing.reviewModes'](),
         m['tubitle.pricing.proPodcast'](),
         m['tubitle.pricing.podcastLimit']({
           count: MONTHLY_PODCAST_LIMITS.pro,
         }),
       ],
       cta: m['tubitle.pricing.proCta'](),
+      footnote: 'pro' as const,
     },
   ];
   return (
@@ -203,15 +189,28 @@ export function Pricing({
               ))}
             </ul>
             {i === 0 ? (
-              <ChromeInstallButton />
+              <div className="flex flex-col gap-2.5">
+                <ChromeInstallButton />
+                <a
+                  href="#faq"
+                  className="text-muted-foreground hover:text-foreground text-center text-xs transition-colors"
+                >
+                  {m['tubitle.pricing.freeLimitsLink']()}
+                </a>
+              </div>
             ) : (
-              <Link
-                href="/settings/membership"
-                className="tt-button tt-button-secondary"
-              >
-                {plan.cta}
-                <ArrowRight size={17} />
-              </Link>
+              <div className="flex flex-col gap-2.5">
+                <Link
+                  href="/settings/membership"
+                  className="tt-button tt-button-secondary"
+                >
+                  {plan.cta}
+                  <ArrowRight size={17} />
+                </Link>
+                <p className="text-muted-foreground text-center text-xs">
+                  {m['tubitle.pricing.proTrialNote']()}
+                </p>
+              </div>
             )}
           </article>
         ))}
@@ -265,6 +264,12 @@ export function Pricing({
                     )}
                   </div>
                   <p className="text-muted-foreground mt-1 text-xs">
+                    {m['tubitle.pricing.topupMinutes']({
+                      standard: numFmt.format(Math.floor(pack.credits / 4)),
+                      live: numFmt.format(Math.floor(pack.credits / 20)),
+                    })}
+                  </p>
+                  <p className="text-muted-foreground mt-0.5 text-xs">
                     {m['tubitle.pricing.topupValidDays']()}
                   </p>
                 </div>

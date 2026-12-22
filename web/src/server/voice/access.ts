@@ -13,7 +13,11 @@ import {
   MembershipCreditsError,
 } from '@/lib/membership-credits';
 import { quotaDayWindow } from '@/lib/quota-timezone';
-import { FREE_VOICE_LIMIT_MS, type VoiceMode } from '@/lib/voice-protocol';
+import {
+  FREE_VOICE_LIMIT_MS,
+  voiceCreditMs,
+  type VoiceMode,
+} from '@/lib/voice-protocol';
 
 const unitCost = MEMBERSHIP_CREDIT_COSTS.voice;
 const voiceDescription = 'AI voice chat';
@@ -22,6 +26,18 @@ function voiceDescriptionFor(mode?: VoiceMode): string {
   if (mode === 'standard') return `${voiceDescription} (Standard)`;
   if (mode === 'live') return `${voiceDescription} (Live)`;
   return voiceDescription;
+}
+
+function formatVoiceDuration(elapsedMs: number): string {
+  const seconds = Math.max(0, Math.ceil(elapsedMs / 1000));
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+}
+
+function voiceDescriptionWithDuration(
+  elapsedMs: number,
+  mode?: VoiceMode
+): string {
+  return `${voiceDescriptionFor(mode)} · ${formatVoiceDuration(elapsedMs)}`;
 }
 
 function voiceEntry(userId: string, sessionId: string) {
@@ -205,11 +221,15 @@ export async function chargeVoiceCredit(
         +(membership.trialEndsAt ?? 0) !== +(admission.trialEndsAt ?? 0))
     )
       throw new MembershipCreditsError();
+    const sliceDescription = voiceDescriptionWithDuration(
+      slice * voiceCreditMs(mode ?? 'live'),
+      mode
+    );
     const plan = await planConsume({
       userId,
       credits: unitCost,
       scene: 'voice',
-      description: voiceDescriptionFor(mode),
+      description: sliceDescription,
       consumeId: 'voice:' + sessionId,
       metadata: creditVideoMetadata([video]),
       grantId: membership.grantId,
@@ -235,6 +255,7 @@ export async function chargeVoiceCredit(
                 .update(credit)
                 .set({
                   credits: -amount,
+                  description: sliceDescription,
                   consumedDetail: JSON.stringify([
                     ...consumedGrants(previous.consumedDetail),
                     ...consumedGrants(plan.consumedCredit.consumedDetail),
@@ -308,11 +329,9 @@ export async function finalizeVoiceCredit(
   elapsedMs: number,
   mode?: VoiceMode
 ) {
-  const seconds = Math.ceil(elapsedMs / 1000);
-  const duration = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
   await db()
     .update(credit)
-    .set({ description: `${voiceDescriptionFor(mode)} · ${duration}` })
+    .set({ description: voiceDescriptionWithDuration(elapsedMs, mode) })
     .where(
       and(voiceEntry(userId, sessionId), eq(credit.status, CreditStatus.ACTIVE))
     );

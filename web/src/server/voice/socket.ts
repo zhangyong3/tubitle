@@ -455,7 +455,23 @@ export class VoiceSocket {
       // also covers clustered delivery and UI messages.
       if (++this.frames > 75) return this.close('VOICE_FAILED');
 
-      const message = realtime.parse(JSON.parse(raw));
+      const parsed = JSON.parse(raw);
+      // Fast-path high-frequency 25 fps audio frames to save Worker CPU time
+      // instead of running a 6-way Zod union + 4KB base64 regex on every frame.
+      let message: z.infer<typeof realtime>;
+      if (
+        parsed &&
+        typeof parsed === 'object' &&
+        !Array.isArray(parsed) &&
+        typeof parsed.audio === 'string' &&
+        Object.keys(parsed).length === 1 &&
+        parsed.audio.length >= 4 &&
+        parsed.audio.length <= 4096
+      ) {
+        message = { audio: parsed.audio };
+      } else {
+        message = realtime.parse(parsed);
+      }
       if ('start' in message) {
         await this.meter?.start();
         return;

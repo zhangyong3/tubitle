@@ -5,7 +5,6 @@ import { toast } from 'sonner';
 
 import { Link } from '@/core/i18n/navigation';
 import {
-  MONTHLY_MEMBERSHIP_CREDITS,
   MONTHLY_PODCAST_LIMITS,
 } from '@/config/learning-plans';
 import {
@@ -226,39 +225,30 @@ function MembershipPage() {
                   </p>
                 )}
                 <ul className="list-disc space-y-2 pl-5">
-                  {member.plan !== 'pro' && (
-                    <li>{m['tubitle.pricing.freeSubtitle']()}</li>
-                  )}
-                  <li>
-                    {member.analysisDaily === null
-                      ? m['tubitle.pricing.pro1']()
-                      : m['tubitle.membership.analysis']({
-                          count: member.analysisDaily,
+                  {member.plan === 'pro' ? (
+                    <>
+                      <li>{m['tubitle.pricing.proVoice']()}</li>
+                      <li>{m['tubitle.pricing.pro1']()}</li>
+                      <li>{m['tubitle.pricing.pro2']()}</li>
+                      <li>{m['tubitle.pricing.reviewModes']()}</li>
+                      <li>{m['tubitle.pricing.freeCore6']()}</li>
+                      <li>{m['tubitle.pricing.proPodcast']()}</li>
+                      <li>
+                        {m['tubitle.pricing.podcastLimit']({
+                          count: MONTHLY_PODCAST_LIMITS.pro,
                         })}
-                  </li>
-                  <li>
-                    {member.plan === 'pro'
-                      ? m['tubitle.pricing.pro2']()
-                      : m['tubitle.pricing.free2']()}
-                  </li>
-                  <li>{m['tubitle.pricing.reviewModes']()}</li>
-                  <li>
-                    {member.plan === 'pro'
-                      ? m['tubitle.membership.voice_pro']()
-                      : m['tubitle.membership.voice_free']()}
-                  </li>
-                  <li>{m['tubitle.pricing.pro3']()}</li>
-                  <li>{m['tubitle.pricing.ankiExport']()}</li>
-                  <li>
-                    {member.plan === 'pro'
-                      ? m['tubitle.pricing.proPodcast']()
-                      : m['tubitle.pricing.freePodcast']()}
-                  </li>
-                  <li>
-                    {m['tubitle.pricing.podcastLimit']({
-                      count: MONTHLY_PODCAST_LIMITS[member.plan],
-                    })}
-                  </li>
+                      </li>
+                    </>
+                  ) : (
+                    <>
+                      <li>{m['tubitle.pricing.freeCore1']()}</li>
+                      <li>{m['tubitle.pricing.freeCore2']()}</li>
+                      <li>{m['tubitle.pricing.freeCore3']()}</li>
+                      <li>{m['tubitle.pricing.reviewModes']()}</li>
+                      <li>{m['tubitle.pricing.offlineLookup']()}</li>
+                      <li>{m['tubitle.pricing.freeCore6']()}</li>
+                    </>
+                  )}
                 </ul>
                 {member.credits?.topupBalance ? (
                   <p className="text-muted-foreground text-sm">
@@ -373,6 +363,16 @@ function MembershipPage() {
                               </p>
                             )}
                             <p className="text-muted-foreground mt-1 text-xs">
+                              {m['tubitle.pricing.topupMinutes']({
+                                standard: numFmt.format(
+                                  Math.floor(pack.credits / 4)
+                                ),
+                                live: numFmt.format(
+                                  Math.floor(pack.credits / 20)
+                                ),
+                              })}
+                            </p>
+                            <p className="text-muted-foreground mt-0.5 text-xs">
                               {m['tubitle.pricing.topupValidDays']()}
                             </p>
                           </div>
@@ -469,17 +469,10 @@ function MembershipPage() {
                       : m['tubitle.membership.recurring']()}
                   </p>
                   <ul className="list-disc space-y-2 pl-5">
+                    <li>{m['tubitle.pricing.proIncludesFree']()}</li>
+                    <li>{m['tubitle.pricing.proVoice']()}</li>
                     <li>{m['tubitle.pricing.pro1']()}</li>
-                    <li>
-                      {m['tubitle.pricing.monthlyCredits']({
-                        count: MONTHLY_MEMBERSHIP_CREDITS.pro,
-                      })}
-                    </li>
                     <li>{m['tubitle.pricing.pro2']()}</li>
-                    <li>{m['tubitle.pricing.reviewModes']()}</li>
-                    <li>{m['tubitle.membership.voice_pro']()}</li>
-                    <li>{m['tubitle.pricing.pro3']()}</li>
-                    <li>{m['tubitle.pricing.ankiExport']()}</li>
                     <li>{m['tubitle.pricing.proPodcast']()}</li>
                     <li>
                       {m['tubitle.pricing.podcastLimit']({

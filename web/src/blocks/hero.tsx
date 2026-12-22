@@ -48,10 +48,6 @@ export function Hero() {
           fetchPriority="high"
         />
         <figcaption>
-          <span>
-            <span className="tt-live-dot" />
-            {m['tubitle.showcase.real']()}
-          </span>
           <span>{m['tubitle.showcase.heroCaption']()}</span>
         </figcaption>
       </figure>

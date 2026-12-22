@@ -4,6 +4,10 @@ import { SiteFooter } from '@/components/site-footer';
 export function Footer() {
   return (
     <SiteFooter
+      featured={{
+        label: m['tubitle.footer.featuredOnPeekwire'](),
+        href: 'https://peekwire.com/article/learning-english-with-youtube-why-flow-and-retention-matter-more-than-pausing-for-every-word',
+      }}
       columns={[
         {
           title: m['tubitle.footer.product'](),
@@ -18,10 +22,6 @@ export function Footer() {
             {
               label: m['tubitle.dictionaryGuide.nav'](),
               href: '/offline-dictionary',
-            },
-            {
-              label: 'FreeDictionaryAPI.com',
-              href: 'https://freedictionaryapi.com/',
             },
           ],
         },

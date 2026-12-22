@@ -99,7 +99,6 @@ export function getHomeFaqItems(locale: string): FaqEntry[] {
       q: m['tubitle.faq.subtitle.q']({}, opts),
       a: m['tubitle.faq.subtitle.a']({}, opts),
     },
-    { q: m['tubitle.faq.8.q']({}, opts), a: m['tubitle.faq.8.a']({}, opts) },
   ];
 }
 

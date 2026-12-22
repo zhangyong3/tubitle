@@ -324,18 +324,6 @@ export function ProductTour() {
                       </button>
                     )}
                   </div>
-                  <figcaption>
-                    {m['tubitle.showcase.real']()}
-                    {' · '}
-                    <a
-                      href={selected.video.poster}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="tt-demo-hd-link"
-                    >
-                      HD
-                    </a>
-                  </figcaption>
                 </figure>
               ) : (
                 <figure className="tt-tour-figure">
@@ -352,7 +340,6 @@ export function ProductTour() {
                       loading="lazy"
                     />
                   </a>
-                  <figcaption>{m['tubitle.showcase.real']()}</figcaption>
                 </figure>
               )}
             </div>
