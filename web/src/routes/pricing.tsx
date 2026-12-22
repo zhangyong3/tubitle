@@ -2,11 +2,10 @@ import { createFileRoute } from '@tanstack/react-router';
 
 import { envConfigs } from '@/config';
 import {
-  getPricingProduct,
-  PRO_MONTHLY_PRODUCT_ID,
-  PRO_YEARLY_PRODUCT_ID,
-} from '@/config/pricing';
-import { marketingPageHead } from '@/lib/marketing-seo';
+  buildFaqPageJsonLd,
+  buildSoftwareApplicationJsonLd,
+  marketingPageHead,
+} from '@/lib/marketing-seo';
 import { m } from '@/paraglide/messages.js';
 import { getLocale, locales } from '@/paraglide/runtime.js';
 import { FAQ, getBillingFaqItems } from '@/blocks/faq';
@@ -15,58 +14,14 @@ import { Header } from '@/blocks/header';
 import { Pricing } from '@/blocks/pricing';
 
 function buildPricingJsonLd(locale: string) {
-  const monthly = getPricingProduct(PRO_MONTHLY_PRODUCT_ID)!;
-  const yearly = getPricingProduct(PRO_YEARLY_PRODUCT_ID)!;
-  const faqItems = getBillingFaqItems(locale);
-  const baseUrl = envConfigs.app_url.replace(/\/+$/, '');
-
-  const softwareApp = {
-    '@context': 'https://schema.org',
-    '@type': 'SoftwareApplication',
-    name: envConfigs.app_name,
-    applicationCategory: 'EducationalApplication',
-    operatingSystem: 'Chrome',
-    url: baseUrl,
-    description: m['tubitle.pricing.metaDescription']({}, { locale: locale as any }),
-    offers: [
-      {
-        '@type': 'Offer',
-        name: m['tubitle.pricing.free']({}, { locale: locale as any }),
-        price: '0',
-        priceCurrency: 'USD',
-        availability: 'https://schema.org/InStock',
-      },
-      {
-        '@type': 'Offer',
-        name: `${m['tubitle.pricing.pro']({}, { locale: locale as any })} (${m['tubitle.pricing.billingMonthly']({}, { locale: locale as any })})`,
-        price: (monthly.priceInCents / 100).toFixed(2),
-        priceCurrency: 'USD',
-        availability: 'https://schema.org/InStock',
-      },
-      {
-        '@type': 'Offer',
-        name: `${m['tubitle.pricing.pro']({}, { locale: locale as any })} (${m['tubitle.pricing.billingYearly']({}, { locale: locale as any })})`,
-        price: (yearly.priceInCents / 100).toFixed(2),
-        priceCurrency: 'USD',
-        availability: 'https://schema.org/InStock',
-      },
-    ],
-  };
-
-  const faqPage = {
-    '@context': 'https://schema.org',
-    '@type': 'FAQPage',
-    mainEntity: faqItems.map((item) => ({
-      '@type': 'Question',
-      name: item.q,
-      acceptedAnswer: {
-        '@type': 'Answer',
-        text: item.a,
-      },
-    })),
-  };
-
-  return [softwareApp, faqPage];
+  const description = m['tubitle.pricing.metaDescription'](
+    {},
+    { locale: locale as any }
+  );
+  return [
+    buildSoftwareApplicationJsonLd(locale, description),
+    buildFaqPageJsonLd(getBillingFaqItems(locale)),
+  ];
 }
 
 export const Route = createFileRoute('/pricing')({

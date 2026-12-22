@@ -34,7 +34,7 @@ function parseAnalysis(result: string): Pick<TranscriptNoteRow, "translation" | 
   };
 }
 
-export function buildTranscriptNotes(snapshot: TranscriptPanelSnapshot, history: SidebarHistoryEntry[]): TranscriptNoteRow[] {
+export function buildTranscriptNotes(snapshot: TranscriptPanelSnapshot, history: SidebarHistoryEntry[]) {
   const dictionary = new Map<string, DictionaryHistoryEntry>();
   let maxWords = 1;
   for (const entry of history) {
@@ -88,6 +88,7 @@ export function buildTranscriptNotes(snapshot: TranscriptPanelSnapshot, history:
   });
   const analysed = new Set<number>();
   const analysisCoverage = new Set<number>();
+  const translatedAnalysisCoverage = new Set<number>();
   const savedTranslations = new Map<number, string>();
   for (const entry of history) {
     if (entry.type === "dictionary" || (entry.videoId && entry.videoId !== snapshot.videoId)) continue;
@@ -115,8 +116,11 @@ export function buildTranscriptNotes(snapshot: TranscriptPanelSnapshot, history:
       if (!savedTranslations.has(match.start)) savedTranslations.set(match.start, entry.result);
     } else if (!analysed.has(match.start)) {
       analysed.add(match.start);
-      for (let index = match.start; index <= match.end; index++) analysisCoverage.add(index);
       const analysis = parseAnalysis(entry.result);
+      for (let index = match.start; index <= match.end; index++) {
+        analysisCoverage.add(index);
+        if (analysis.translation) translatedAnalysisCoverage.add(index);
+      }
       row.translation = analysis.translation;
       if (analysis.contextBackground) row.contextBackground = analysis.contextBackground;
       row.explanation = match.start === match.end ? analysis.explanation
@@ -128,5 +132,10 @@ export function buildTranscriptNotes(snapshot: TranscriptPanelSnapshot, history:
     if (analysisCoverage.has(index)) return;
     row.translation = snapshot.sentences[index]!.translation?.trim() || savedTranslations.get(index);
   });
-  return rows;
+  const hasMissingTranslations = rows.some((row, index) =>
+    !snapshot.sentences[index]!.translationSkipped &&
+    !row.translation?.trim() &&
+    !translatedAnalysisCoverage.has(index)
+  );
+  return { rows, hasMissingTranslations };
 }

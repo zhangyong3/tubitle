@@ -1,0 +1,279 @@
+import { ChromeInstallButton } from '../../components/chrome-install-button';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '../../components/ui/table';
+
+export const meta = {
+  title:
+    'Language Reactor 替代推薦：邊看 YouTube 邊練 AI 英文口說的 Tubitle 完整比較',
+  seo_title: 'Language Reactor 替代工具｜YouTube 雙語字幕與 AI 英文口說教練',
+  description:
+    '完整比較 Tubitle 與 Language Reactor。除了 YouTube 雙語字幕與離線 MDX 辭典，Tubitle 內建結合影片語境的 AI 即時語音口說教練與 Live 發音糾錯，提供免綁卡 7 天 Pro 免費試用。',
+  created_at: '2026-12-22T09:40:00+08:00',
+  image: '/images/product/workspace-bbc-earth-960.webp',
+};
+
+export const installUtm = { source: 'website', medium: 'compare_lr_zh_tw' };
+
+別只盯著雙語字幕看，遇到喜歡的道地表達，直接暫停開口練英文。Tubitle 將 YouTube 雙語字幕、影片語境 AI 即時語音陪練、離線 MDX 辭典、AI 難句分析與原聲時間戳複習整合在同一個 Chrome 擴充功能裡。
+
+<div className="my-4 flex flex-wrap items-center gap-x-4 gap-y-2">
+  <ChromeInstallButton utm={installUtm} />
+  <a
+    href="#tubitle-vs-language-reactor"
+    className="text-primary font-medium underline-offset-4 hover:underline"
+  >
+    查看功能比較表
+  </a>
+</div>
+
+支援桌面版 Chrome 觀看帶字幕的 YouTube 影片。安裝後免登入即可免費開始使用，還可領取 **免綁卡 7 天 Pro 免費試用（含 300 積分）**；早鳥 Pro 方案為 **月付 US$6.90** 或 **年付 US$59（約 US$4.92/月）**，每月附贈 1,500 積分。
+
+<h2
+  id="tubitle-vs-language-reactor"
+  className="text-foreground mt-6 mb-2 scroll-mt-24 text-lg font-semibold tracking-tight md:text-xl"
+>
+  Tubitle vs. Language Reactor 功能比較
+</h2>
+
+如果你經常在 Netflix 與 YouTube 之間切換，或習慣用 PhrasePump 刷字彙聽力，Language Reactor 會很順手。如果你想在看 YouTube 時**直接跟 AI 語音老師開口練造句、即時糾正發音**，同時保留自己習慣的離線 MDX 辭典與複習播客，Tubitle 會更貼合你的學習流程。
+
+<Table className="min-w-[34rem] text-sm leading-6 whitespace-normal">
+  <TableHeader>
+    <TableRow>
+      <TableHead scope="col" className="h-auto py-3 whitespace-normal">
+        比較項目
+      </TableHead>
+      <TableHead scope="col" className="h-auto py-3 whitespace-normal">
+        Tubitle
+      </TableHead>
+      <TableHead scope="col" className="h-auto py-3 whitespace-normal">
+        Language Reactor
+      </TableHead>
+    </TableRow>
+  </TableHeader>
+  <TableBody>
+    <TableRow>
+      <TableHead
+        scope="row"
+        className="h-auto w-[25%] py-3 align-top whitespace-normal"
+      >
+        AI 即時語音口說與發音糾錯
+      </TableHead>
+      <TableCell className="align-top whitespace-normal">
+        <strong>內建雙語音模式 AI 口說教練</strong>：標準模式（4 積分/分鐘，支援中英混說提問）適合每天高頻練造句；Live 模式（20 積分/分鐘）直接聽你的原聲糾正發音、重音、連讀與語調
+      </TableCell>
+      <TableCell className="align-top whitespace-normal">
+        主打字幕觀看、閱讀與聽力練習，未提供影片旁即時語音對話與發音糾錯
+      </TableCell>
+    </TableRow>
+    <TableRow>
+      <TableHead
+        scope="row"
+        className="h-auto w-[25%] py-3 align-top whitespace-normal"
+      >
+        雙語字幕與跟讀控制
+      </TableHead>
+      <TableCell className="align-top whitespace-normal">
+        專注 YouTube：單句重播（S）、上/下一句（A/D）、倍速（Q/W/E）與影子跟讀自動暫停（AP）
+      </TableCell>
+      <TableCell className="align-top whitespace-normal">
+        支援 YouTube 與 Netflix 雙語字幕、字幕跳轉與播放快捷鍵
+      </TableCell>
+    </TableRow>
+    <TableRow>
+      <TableHead
+        scope="row"
+        className="h-auto w-[25%] py-3 align-top whitespace-normal"
+      >
+        字幕翻譯品質
+      </TableHead>
+      <TableCell className="align-top whitespace-normal">
+        一般機翻 + <strong>全片語境 AI 智慧翻譯</strong>，結合前後字幕處理俚語與指代，譯文更自然
+      </TableCell>
+      <TableCell className="align-top whitespace-normal">
+        依影片來源與方案提供人工字幕或機器翻譯
+      </TableCell>
+    </TableRow>
+    <TableRow>
+      <TableHead
+        scope="row"
+        className="h-auto w-[25%] py-3 align-top whitespace-normal"
+      >
+        查詞與離線辭典
+      </TableHead>
+      <TableCell className="align-top whitespace-normal">
+        內建雙擊查詞 + <strong>免費匯入本地 MDX 辭典</strong>（支援 MDD 真人發音離線播放）
+      </TableCell>
+      <TableCell className="align-top whitespace-normal">
+        彈出式辭典、例句與 Lexa AI 解釋
+      </TableCell>
+    </TableRow>
+    <TableRow>
+      <TableHead
+        scope="row"
+        className="h-auto w-[25%] py-3 align-top whitespace-normal"
+      >
+        AI 難句拆解與筆記
+      </TableHead>
+      <TableCell className="align-top whitespace-normal">
+        <strong>串流式 AI 句析</strong>拆解句型結構、片語、俚語與文化背景，並可匯出帶旁批的 PDF 腳本
+      </TableCell>
+      <TableCell className="align-top whitespace-normal">
+        Lexa AI 語法解釋（Pro 可用進階模型）
+      </TableCell>
+    </TableRow>
+    <TableRow>
+      <TableHead
+        scope="row"
+        className="h-auto w-[25%] py-3 align-top whitespace-normal"
+      >
+        複習庫與播客
+      </TableHead>
+      <TableCell className="align-top whitespace-normal">
+        一鍵跳回原影片時間點重聽原聲、閃卡複習、Anki（.tsv）匯出，還可將紀錄製作成<strong>專屬個人複習播客</strong>
+      </TableCell>
+      <TableCell className="align-top whitespace-normal">
+        單字片語收藏、PhrasePump 聽力練習、Pro 匯出 Anki、現有播客字幕學習
+      </TableCell>
+    </TableRow>
+    <TableRow>
+      <TableHead
+        scope="row"
+        className="h-auto w-[25%] py-3 align-top whitespace-normal"
+      >
+        價格與免費試用
+      </TableHead>
+      <TableCell className="align-top whitespace-normal">
+        免費版 + <strong>免綁卡 7 天 Pro 試用（300 積分）</strong>。早鳥 Pro{' '}
+        <strong>US$6.90/月</strong> 或 <strong>US$59/年</strong>（每月 1,500 積分）
+      </TableCell>
+      <TableCell className="align-top whitespace-normal">
+        提供免費版；美國區 Pro 月費約 US$5.95
+      </TableCell>
+    </TableRow>
+  </TableBody>
+</Table>
+
+[Language Reactor 官網](https://www.languagereactor.com/) · [查看 Tubitle 方案與台幣參考價](/zh-tw/pricing)
+
+## 把「只看 YouTube」變成「直接開口說英文」
+
+很多人用雙語字幕看了幾年 YouTube，聽力進步了，但真要自己開口還是說不出來。在 Tubitle 裡，看到喜歡的片語或訪談觀點時，隨時按下暫停就能在影片旁邊開啟 AI 語音教練。AI 已經讀過當前影片與前後字幕，可以直接帶你造句、換句話說，或展開情境對話。
+
+- **標準語音模式（4 積分/分鐘，所有登入用戶可用）**：專為每天高頻練口說設計。原生支援多語種辨識與中英混說，卡住時可以直接用中文發問、再用英文造句，大幅降低開口壓力。
+- **即時語音模式 Live（20 積分/分鐘，Pro 與 7 天試用專享）**：原生音訊理解，直接聽你的聲音糾正發音、重音、連讀與語調，並支援自然打斷。
+- **友善初學者的通話節奏**：放寬思考停頓時間避免被搶話，語聊設定中也提供「按住空白鍵說話」選項。
+
+<div className="my-5">
+  <img
+    src="/images/product/voice-pronunciation-demo.jpg"
+    alt="在 YouTube 影片旁使用 Tubitle AI 語音教練進行英文口說對練與即時發音糾錯"
+    width={960}
+    height={540}
+    loading="lazy"
+    className="border-border w-full rounded-xl border"
+  />
+</div>
+
+## 免費開始、免綁卡 7 天 Pro 試用與早鳥方案
+
+<Table className="min-w-[34rem] text-sm leading-6 whitespace-normal">
+  <TableHeader>
+    <TableRow>
+      <TableHead scope="col" className="h-auto py-3 whitespace-normal">
+        項目
+      </TableHead>
+      <TableHead scope="col" className="h-auto py-3 whitespace-normal">
+        Tubitle 免費版
+      </TableHead>
+      <TableHead scope="col" className="h-auto py-3 whitespace-normal">
+        Tubitle Pro（早鳥價）
+      </TableHead>
+    </TableRow>
+  </TableHeader>
+  <TableBody>
+    <TableRow>
+      <TableHead
+        scope="row"
+        className="h-auto w-[25%] py-3 align-top whitespace-normal"
+      >
+        價格
+      </TableHead>
+      <TableCell className="align-top whitespace-normal">
+        免費（另享免綁卡 7 天 Pro 試用，含 300 積分）
+      </TableCell>
+      <TableCell className="align-top whitespace-normal">
+        <strong>US$6.90/月</strong>（原價 $9.90）或{' '}
+        <strong>US$59/年</strong>（約 $4.92/月，原價 $79）
+      </TableCell>
+    </TableRow>
+    <TableRow>
+      <TableHead
+        scope="row"
+        className="h-auto w-[25%] py-3 align-top whitespace-normal"
+      >
+        AI 語音口說教練
+      </TableHead>
+      <TableCell className="align-top whitespace-normal">
+        登入後每天 1 場標準語音陪練（最長 3 分鐘）
+      </TableCell>
+      <TableCell className="align-top whitespace-normal">
+        <strong>標準模式（4 積分/分）+ Live 發音糾錯（20 積分/分）</strong>
+      </TableCell>
+    </TableRow>
+    <TableRow>
+      <TableHead
+        scope="row"
+        className="h-auto w-[25%] py-3 align-top whitespace-normal"
+      >
+        每月積分與 AI 難句分析
+      </TableHead>
+      <TableCell className="align-top whitespace-normal">
+        每月 100 積分；登入每天最多 5 次 AI 句析（免登入每天 2 次）
+      </TableCell>
+      <TableCell className="align-top whitespace-normal">
+        <strong>每月 1,500 積分</strong>，積分內不限每日次數，並可加購積分加油包
+      </TableCell>
+    </TableRow>
+    <TableRow>
+      <TableHead
+        scope="row"
+        className="h-auto w-[25%] py-3 align-top whitespace-normal"
+      >
+        學習庫與個人播客
+      </TableHead>
+      <TableCell className="align-top whitespace-normal">
+        每天新增 5 筆（上限 100 筆）、每月 1 期播客、支援 Anki 匯出
+      </TableCell>
+      <TableCell className="align-top whitespace-normal">
+        不限筆數、每月最多 15 期播客（支援定期自動產生）、Anki 匯出
+      </TableCell>
+    </TableRow>
+  </TableBody>
+</Table>
+
+[查看完整方案、台幣參考價與積分規則](/zh-tw/pricing)
+
+## 常見問題
+
+### 7 天 Pro 免費試用到期會自動扣款嗎？
+
+不會。領取 7 天 Pro 試用完全不需要綁定信用卡，到期後會自動回到免費版，絕不自動扣款。
+
+### 免費版就能匯入自己的 MDX 離線辭典嗎？
+
+可以。在 Tubitle 擴充功能中匯入相容的 MDX 與選配的 MDD 語音檔，免費版即可離線查詞與播放發音。[查看離線辭典匯入教學](/offline-dictionary)
+
+### 還想比較其他英文學習工具？
+
+歡迎延伸閱讀：[Tubitle vs. Trancy 比較](/zh-tw/blog/trancy-alternative) · [Speak vs. Tubitle 比較](/zh-tw/blog/speak-vs-tubitle)。
+
+<div className="mt-5">
+  <ChromeInstallButton utm={installUtm} />
+</div>

@@ -21,7 +21,8 @@ it("exports existing translations including prefetch and manual study, leaving f
     { type: "dictionary", id: "d", createdAt: 1, word: "cat",
       wordNet: [{ partOfSpeech: "noun", definitions: ["a small domesticated feline"], examples: [] }] }
   ];
-  const rows = buildTranscriptNotes(snapshot, history);
+  const { rows, hasMissingTranslations } = buildTranscriptNotes(snapshot, history);
+  expect(hasMissingTranslations).toBe(true);
   expect(rows.map(({ text }) => text)).toEqual(snapshot.sentences.map(({ text }) => text));
   expect(rows.map(({ translation }) => translation)).toEqual(["把猫留在室内。", "预取的译文", "猫出去了。", undefined]);
   expect(rows.map(({ highlights }) => highlights.length)).toEqual([0, 1, 1, 0]);
@@ -29,7 +30,7 @@ it("exports existing translations including prefetch and manual study, leaving f
 });
 
 it("keeps a legacy AI note on the source passage after it was split into shorter rows", () => {
-  const rows = buildTranscriptNotes(snapshot, [{
+  const { rows, hasMissingTranslations } = buildTranscriptNotes({ ...snapshot, sentences: snapshot.sentences.slice(0, 2) }, [{
     type: "analysis", id: "a", requestId: "a", createdAt: 1,
     sentence: "Keep the cats indoors. The CAT is out.",
     result: "**翻译：** 把猫留在室内。猫出去了。\n**结构：** 第一句是祈使句。"
@@ -38,10 +39,24 @@ it("keeps a legacy AI note on the source passage after it was split into shorter
   expect(rows[0]?.translation).toBe("把猫留在室内。猫出去了。");
   expect(rows[0]?.explanation).toBe("解析对应第 1 至 2 段\n结构： 第一句是祈使句。");
   expect(rows[1]?.translation).toBeUndefined();
+  expect(hasMissingTranslations).toBe(false);
+});
+
+it("warns only for captions that need translation and have no usable PDF translation", () => {
+  const complete = {
+    ...snapshot,
+    sentences: [
+      ...snapshot.sentences.slice(0, 2),
+      { ...snapshot.sentences[2]!, translationSkipped: true },
+    ],
+  };
+  expect(buildTranscriptNotes(complete, []).hasMissingTranslations).toBe(false);
+  complete.sentences[1] = { ...complete.sentences[1]!, translation: "   " };
+  expect(buildTranscriptNotes(complete, []).hasMissingTranslations).toBe(true);
 });
 
 it("does not add an online translation when a saved analysis omits its translation section", () => {
-  const [row] = buildTranscriptNotes(snapshot, [{
+  const { rows: [row] } = buildTranscriptNotes(snapshot, [{
     type: "analysis", id: "a", requestId: "a", createdAt: 1, videoId: "current",
     sentence: "Keep the cats indoors.", result: "结构：这是一个祈使句。"
   }]);
@@ -50,7 +65,7 @@ it("does not add an online translation when a saved analysis omits its translati
 });
 
 it("keeps background in its own PDF note instead of the preceding translation", () => {
-  const [row] = buildTranscriptNotes(snapshot, [{
+  const { rows: [row] } = buildTranscriptNotes(snapshot, [{
     type: "analysis", id: "a", requestId: "a", createdAt: 1, videoId: "current",
     sentence: "Keep the cats indoors.", result: "翻译：把猫留在室内。\n语境背景：\n这句话用于提醒养猫人。"
   }]);
@@ -60,13 +75,13 @@ it("keeps background in its own PDF note instead of the preceding translation", 
 
 it("ignores cached MDX excerpts and exports WordNet senses and examples for whole phrases", () => {
   const legacy = { type: "dictionary", id: "old", createdAt: 1, word: "cat", definitionNote: "BrE NAmE 小猫" } as const;
-  const oldRow = buildTranscriptNotes(snapshot, [legacy])[1]!;
+  const oldRow = buildTranscriptNotes(snapshot, [legacy]).rows[1]!;
   expect(oldRow.highlights).toHaveLength(1);
   expect(oldRow.words).toEqual([]);
 
   const phrase: SidebarHistoryEntry = { ...legacy, id: "phrase", word: "vantage point",
     wordNet: [{ partOfSpeech: "noun", definitions: ["a place to observe from"], examples: ["from that vantage point"] }] };
-  const [matched, missed] = buildTranscriptNotes({ ...snapshot, sentences: [
+  const { rows: [matched, missed] } = buildTranscriptNotes({ ...snapshot, sentences: [
     { id: "p", startMs: 0, endMs: 2000, text: "From this vantage point." },
     { id: "q", startMs: 2000, endMs: 4000, text: "A vantage, point it out." }
   ] }, [phrase]);
@@ -77,7 +92,7 @@ it("ignores cached MDX excerpts and exports WordNet senses and examples for whol
 
 it("prefers the saved Free Dictionary senses and their translation over WordNet", () => {
   const senses = [{ partOfSpeech: "noun", definitions: ["a feline"], examples: [], definitionTranslations: ["猫科动物"] }];
-  const rows = buildTranscriptNotes(snapshot, [{
+  const { rows } = buildTranscriptNotes(snapshot, [{
     type: "dictionary", id: "d", createdAt: 1, word: "cat",
     wordNet: [{ partOfSpeech: "noun", definitions: ["legacy gloss"], examples: [] }],
     dictionarySnapshots: [{

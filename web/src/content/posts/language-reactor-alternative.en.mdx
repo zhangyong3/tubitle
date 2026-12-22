@@ -9,17 +9,18 @@ import {
 } from '../../components/ui/table';
 
 export const meta = {
-  title: 'A Language Reactor alternative for studying YouTube line by line',
-  seo_title: 'Language Reactor Alternative for YouTube',
+  title:
+    'A Language Reactor alternative for speaking and studying with YouTube',
+  seo_title: 'Language Reactor Alternative for YouTube & AI Speaking Practice',
   description:
-    'Compare Tubitle and Language Reactor for YouTube. Bring your own MDX dictionary, break down subtitles with AI, and replay saved lines. Pro is $5/month.',
-  created_at: '2026-12-14T12:00:00+08:00',
+    'Compare Tubitle and Language Reactor for YouTube. Practice speaking with a context-aware AI voice tutor, use offline MDX dictionaries, and review saved lines. 7-day no-card Pro trial.',
+  created_at: '2026-12-22T09:30:00+08:00',
   image: '/images/product/workspace-bbc-earth-960.webp',
 };
 
 export const installUtm = { source: 'website', medium: 'compare_lr' };
 
-Watch with bilingual subtitles, look up words in your own offline dictionary, and use AI to break down tricky sentences. When you come back to review, Tubitle takes you to the moment you heard the line.
+Stop only reading subtitles—start speaking right beside the video. Tubitle pairs YouTube bilingual subtitles with a context-aware AI voice speaking tutor, offline MDX dictionary lookup, AI sentence analysis, and timestamped review.
 
 <div className="my-4 flex flex-wrap items-center gap-x-4 gap-y-2">
   <ChromeInstallButton utm={installUtm} />
@@ -31,7 +32,7 @@ Watch with bilingual subtitles, look up words in your own offline dictionary, an
   </a>
 </div>
 
-Works with captioned YouTube videos in desktop Chrome. Pro is **$5/month with 1,500 credits**.
+Works with captioned YouTube videos in desktop Chrome. Start free with no login required, claim a **7-day Pro trial (no credit card, 300 credits)**, or upgrade at the Early Bird rate (**$6.90/month** or **$59/year** with 1,500 credits/month).
 
 <h2
   id="tubitle-vs-language-reactor"
@@ -40,7 +41,7 @@ Works with captioned YouTube videos in desktop Chrome. Pro is **$5/month with 1,
   Tubitle vs. Language Reactor
 </h2>
 
-Language Reactor is a good fit if you move between Netflix and YouTube or use PhrasePump to practice listening with saved vocabulary. Tubitle is built for studying captioned YouTube videos with a dictionary you already use and a record of what you looked up or analyzed.
+Language Reactor is a strong choice if you move between Netflix and YouTube or use PhrasePump to drill saved vocabulary. Tubitle is built for learners who want to turn captioned YouTube videos into active speaking practice—pausing any line to talk with an AI tutor in context—while keeping their own offline dictionary and timestamped study library.
 
 <Table className="min-w-[34rem] text-sm leading-6 whitespace-normal">
   <TableHeader>
@@ -62,10 +63,29 @@ Language Reactor is a good fit if you move between Netflix and YouTube or use Ph
         scope="row"
         className="h-auto w-[25%] py-3 align-top whitespace-normal"
       >
+        Practice speaking with AI
+      </TableHead>
+      <TableCell className="align-top whitespace-normal">
+        <strong>Built-in Dual-Mode AI Voice Tutor</strong> beside the YouTube
+        player: Standard Mode (4 credits/min, multilingual code-switching) for
+        daily speaking, and Live Mode (20 credits/min) for real-time
+        pronunciation, stress, linking, and intonation coaching
+      </TableCell>
+      <TableCell className="align-top whitespace-normal">
+        Focused on watching, reading, and text/listening drills rather than live
+        voice conversation beside the video
+      </TableCell>
+    </TableRow>
+    <TableRow>
+      <TableHead
+        scope="row"
+        className="h-auto w-[25%] py-3 align-top whitespace-normal"
+      >
         Watch with bilingual subtitles
       </TableHead>
       <TableCell className="align-top whitespace-normal">
-        YouTube, with line replay, playback speed controls, and auto-pause
+        YouTube, with line replay (S), line navigation (A/D), speed controls
+        (Q/W/E), and auto-pause (AP) for shadowing
       </TableCell>
       <TableCell className="align-top whitespace-normal">
         YouTube and Netflix, with subtitle navigation and playback controls
@@ -95,7 +115,7 @@ Language Reactor is a good fit if you move between Netflix and YouTube or use Ph
       </TableHead>
       <TableCell className="align-top whitespace-normal">
         Built-in lookup or <strong>your own offline MDX dictionary</strong>,
-        with optional MDD resources
+        with optional MDD pronunciation audio
       </TableCell>
       <TableCell className="align-top whitespace-normal">
         Pop-up dictionary, usage examples, and Lexa AI
@@ -109,8 +129,8 @@ Language Reactor is a good fit if you move between Netflix and YouTube or use Ph
         Understand a difficult sentence
       </TableHead>
       <TableCell className="align-top whitespace-normal">
-        <strong>AI analysis of the subtitle line</strong> explains its clauses,
-        vocabulary, and expressions in context
+        <strong>Streaming AI sentence analysis</strong> breaks down clauses,
+        idioms, slang, and cultural context; export margin-annotated PDFs
       </TableCell>
       <TableCell className="align-top whitespace-normal">
         Lexa offers AI explanations, with an enhanced model on Pro
@@ -124,8 +144,8 @@ Language Reactor is a good fit if you move between Netflix and YouTube or use Ph
         Review what you studied
       </TableHead>
       <TableCell className="align-top whitespace-normal">
-        <strong>Search synced lookups and completed analyses</strong>, replay
-        the original YouTube moment, and add notes
+        <strong>Timestamped learning library</strong> with flashcards,
+        original-clip replay, and Anki (.tsv) export
       </TableCell>
       <TableCell className="align-top whitespace-normal">
         Saved words and phrases, PhrasePump listening practice, and Anki export
@@ -137,27 +157,11 @@ Language Reactor is a good fit if you move between Netflix and YouTube or use Ph
         scope="row"
         className="h-auto w-[25%] py-3 align-top whitespace-normal"
       >
-        Practice from past study
-      </TableHead>
-      <TableCell className="align-top whitespace-normal">
-        <strong>Flashcards and word-to-meaning matching</strong> based on your
-        synced study records
-      </TableCell>
-      <TableCell className="align-top whitespace-normal">
-        PhrasePump listening and review based on saved vocabulary, with fresh
-        examples
-      </TableCell>
-    </TableRow>
-    <TableRow>
-      <TableHead
-        scope="row"
-        className="h-auto w-[25%] py-3 align-top whitespace-normal"
-      >
         Learn with podcasts
       </TableHead>
       <TableCell className="align-top whitespace-normal">
-        <strong>Generate a personal review episode</strong> from words and
-        sentences in your library
+        <strong>Generate a personal review podcast</strong> from words and
+        sentences in your library (with optional auto-generation on Pro)
       </TableCell>
       <TableCell className="align-top whitespace-normal">
         Study with existing podcasts and their subtitles
@@ -168,11 +172,12 @@ Language Reactor is a good fit if you move between Netflix and YouTube or use Ph
         scope="row"
         className="h-auto w-[25%] py-3 align-top whitespace-normal"
       >
-        Pay month to month
+        Pricing & trial
       </TableHead>
       <TableCell className="align-top whitespace-normal">
-        Free plan available.{' '}
-        <strong>Pro is US$5/month with 1,500 credits per cycle</strong>
+        Free plan + <strong>7-day Pro trial (no card, 300 credits)</strong>.
+        Early Bird Pro is <strong>US$6.90/month</strong> or{' '}
+        <strong>US$59/year</strong> (1,500 credits/month)
       </TableCell>
       <TableCell className="align-top whitespace-normal">
         Free plan available. Pro reported at US$5.95/month in the U.S.
@@ -182,6 +187,25 @@ Language Reactor is a good fit if you move between Netflix and YouTube or use Ph
 </Table>
 
 [Language Reactor features](https://www.languagereactor.com/) · [Language Reactor subtitle options](https://dev.languagereactor.com/help/basic) · [Language Reactor Pro features](https://dev.languagereactor.com/pro-mode) · [Reported U.S. price, checked October 30, 2026](https://www.lingosive.com/en/blog/language-reactor-pricing) · [Tubitle pricing](/pricing)
+
+## Turn passive YouTube watching into real speaking practice
+
+The biggest gap in subtitle-only tools is that you recognize expressions while watching, yet still freeze when it is your turn to speak. In Tubitle, you can pause any YouTube video and open the AI Voice Tutor directly beside the player. Because the tutor already sees the video and surrounding subtitles, it helps you build sentences, paraphrase what you just heard, or run a short role-play on the exact topic.
+
+- **Standard Voice Mode (4 credits/min, all signed-in users)**: Built for daily speaking reps. It supports multilingual speech recognition and code-switching, so you can ask a question in your native language and answer in English without pressure.
+- **Live Voice Mode (20 credits/min, Pro & 7-day trial)**: Native end-to-end audio coaching that listens to your actual voice to correct pronunciation, word stress, linking, and intonation—with natural real-time interruption.
+- **Learner-friendly pacing**: Generous pause tolerance so you are not cut off mid-thought, plus an optional Push-to-Talk mode (hold Space to speak).
+
+<div className="my-5">
+  <img
+    src="/images/product/voice-pronunciation-demo.jpg"
+    alt="Tubitle AI voice speaking tutor beside a YouTube video providing real-time pronunciation and expression feedback"
+    width={960}
+    height={540}
+    loading="lazy"
+    className="border-border w-full rounded-xl border"
+  />
+</div>
 
 ## Translate a line in the context of the conversation
 
@@ -193,7 +217,7 @@ Imagine a guest in an interview says, “I would've backed out if she hadn't cal
 
 1. **Look up “backed out” in a dictionary you know.** Import a compatible MDX edition, such as Longman, Oxford, or Collins. The lookup runs locally after import. If a matching MDD contains pronunciation audio, you can play it from the entry. [See how to import MDX and MDD files](/offline-dictionary)
 2. **See what each clause does.** Ask Tubitle to analyze the subtitle. In this example, “if she hadn't called” sets up an unreal past condition, and “I would've backed out” gives the result the speaker imagined. The same analysis can explain how “back out” is used in the sentence.
-3. **Replay it during review.** If you were signed in when you studied the line, open its completed analysis in your personal library and jump to the source timestamp. Play it again at a slower speed to hear how the speaker says “would've.” [Explore the Tubitle learning library](/learning-library)
+3. **Say it out loud and replay it during review.** Practice your own sentence with the AI voice tutor right beside the video, then revisit the saved line later in your personal library and jump back to the original timestamp. [Explore the Tubitle learning library](/learning-library)
 
 <div className="my-5 grid items-start gap-4 sm:grid-cols-2">
   <img
@@ -216,11 +240,7 @@ Imagine a guest in an interview says, “I would've backed out if she hadn't cal
 
 You can also translate YouTube comments or analyze a comment when an expression catches your eye below the video. [Tubitle on the Chrome Web Store](https://chromewebstore.google.com/detail/tubitle-youtube-bilingual/njgmilmnklbdmmjnioaealhcolbmhfcn)
 
-## Practice with the words and sentences you studied
-
-Open your study history the next day and test your recall with flashcards or match expressions to their meanings. If “back out” comes up on a card, you can reveal the answer and listen to the original clip again. For a listening session, pick words and sentences from your library and turn them into a personal review podcast with explanations and new example sentences. [Tubitle learning library](/learning-library) · [Tubitle plans](/pricing)
-
-## Start free. Upgrade for $5/month when you need more credits.
+## Start free, try Pro for 7 days without a card, or lock in Early Bird pricing
 
 <Table className="min-w-[34rem] text-sm leading-6 whitespace-normal">
   <TableHeader>
@@ -233,7 +253,7 @@ Open your study history the next day and test your recall with flashcards or mat
         Tubitle Free
       </TableHead>
       <TableHead scope="col" className="h-auto py-3 whitespace-normal">
-        Tubitle Pro
+        Tubitle Pro (Early Bird)
       </TableHead>
     </TableRow>
   </TableHeader>
@@ -245,9 +265,12 @@ Open your study history the next day and test your recall with flashcards or mat
       >
         Price
       </TableHead>
-      <TableCell className="align-top whitespace-normal">$0</TableCell>
       <TableCell className="align-top whitespace-normal">
-        <strong>$5/month</strong>
+        $0 (plus 7-day Pro trial with 300 credits, no card required)
+      </TableCell>
+      <TableCell className="align-top whitespace-normal">
+        <strong>$6.90/month</strong> (list $9.90) or <strong>$59/year</strong>{' '}
+        (~$4.92/mo, list $79)
       </TableCell>
     </TableRow>
     <TableRow>
@@ -255,25 +278,41 @@ Open your study history the next day and test your recall with flashcards or mat
         scope="row"
         className="h-auto w-[25%] py-3 align-top whitespace-normal"
       >
-        Bilingual subtitles and offline MDX/MDD lookup
+        AI Voice Speaking Tutor
       </TableHead>
+      <TableCell className="align-top whitespace-normal">
+        1 Standard voice session/day (up to 3 min) when signed in
+      </TableCell>
+      <TableCell className="align-top whitespace-normal">
+        <strong>Standard (4 credits/min) + Live pronunciation coaching (20 credits/min)</strong>
+      </TableCell>
+    </TableRow>
+    <TableRow>
+      <TableHead
+        scope="row"
+        className="h-auto w-[25%] py-3 align-top whitespace-normal"
+      >
+        Bilingual subtitles & offline MDX/MDD lookup
+      </TableHead>
+      <TableCell className="align-top whitespace-normal">
+        Included (works without login)
+      </TableCell>
       <TableCell className="align-top whitespace-normal">Included</TableCell>
-      <TableCell className="align-top whitespace-normal">Included</TableCell>
     </TableRow>
     <TableRow>
       <TableHead
         scope="row"
         className="h-auto w-[25%] py-3 align-top whitespace-normal"
       >
-        Credits
+        Monthly credits & AI analysis
       </TableHead>
       <TableCell className="align-top whitespace-normal">
-        100 per monthly cycle. Up to 3 AI sentence analyses per day when signed
-        in
+        100 credits/month; up to 5 AI sentence analyses/day when signed in (2/day
+        without login)
       </TableCell>
       <TableCell className="align-top whitespace-normal">
-        <strong>1,500 per monthly cycle</strong>. Run analyses as long as you
-        have credits
+        <strong>1,500 credits/month</strong>, unlimited daily analyses while
+        credits last, plus optional credit top-up packs
       </TableCell>
     </TableRow>
     <TableRow>
@@ -281,13 +320,14 @@ Open your study history the next day and test your recall with flashcards or mat
         scope="row"
         className="h-auto w-[25%] py-3 align-top whitespace-normal"
       >
-        Personal learning library
+        Personal learning library & podcasts
       </TableHead>
       <TableCell className="align-top whitespace-normal">
-        Add up to 5 records a day and keep up to 100
+        Up to 5 records/day (100 total), 1 review podcast/month, Anki export
       </TableCell>
       <TableCell className="align-top whitespace-normal">
-        Unlimited records
+        Unlimited records, up to 15 review podcasts/month (with optional
+        auto-generation), Anki export
       </TableCell>
     </TableRow>
   </TableBody>
@@ -297,17 +337,21 @@ Open your study history the next day and test your recall with flashcards or mat
 
 ## Frequently asked questions
 
+### How does the AI voice tutor use credits?
+
+Standard Voice Mode uses **4 credits per minute** (billed every 15 seconds) and is designed for high-frequency daily speaking practice. Live Voice Mode uses **20 credits per minute** (billed every 3 seconds) for real-time audio pronunciation, stress, linking, and intonation coaching. All features share your monthly credit balance. [See the full credit breakdown](/pricing)
+
+### Can I try Live pronunciation coaching before paying?
+
+Yes. Eligible free accounts can claim a **7-day Pro free trial** with **300 credits** and no credit card required. When the trial ends, your account returns automatically to Free with no auto-charge.
+
 ### Can I use my own MDX dictionary for free?
 
 Yes. Import a compatible MDX file and its optional companion MDD files in the Tubitle Chrome extension. You can use the imported dictionary for offline word lookup on the Free plan.
 
-### How many videos can I study with 1,500 credits?
-
-A new sentence analysis uses one credit. If you analyze 30 lines per video and spend all 1,500 credits on analysis, that's 50 videos per cycle. Other uses draw from the same balance. AI subtitle translation costs 2 credits per 1,000 source characters, rounded up, and a personalized podcast costs 15 credits per episode. Annotated transcript PDFs also use credits. [See the credit breakdown](/pricing)
-
 ### Can I use Tubitle to learn a language other than English?
 
-Yes. Open a YouTube video with captions in the language you're learning and choose a supported translation language you understand. For offline lookup, import a compatible dictionary that covers the words you want to look up. [Tubitle supported workflow](/pricing)
+Yes. Open a YouTube video with captions in the language you're learning and choose a supported translation language you understand. Standard Voice Mode also supports multilingual recognition and code-switching. [Tubitle supported workflow](/pricing)
 
 <div className="mt-5">
   <ChromeInstallButton utm={installUtm} />

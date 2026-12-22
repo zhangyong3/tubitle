@@ -1,0 +1,159 @@
+import { ChromeInstallButton } from '../../components/chrome-install-button';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '../../components/ui/table';
+
+export const meta = {
+  title:
+    'スピーク（Speak）とTubitleを比較｜固定教材ではなく好きなYouTubeでAI英会話',
+  seo_title: 'スピーク（Speak）比較｜YouTubeでAI英会話・発音指導ならTubitle',
+  description:
+    '人気AI英会話アプリ「スピーク（Speak）」やELSA SpeakとTubitleを比較。決まった教材に飽きやすい人向けに、好きなYouTube動画の横でそのまま話せるAI音声英会話・Live発音指導を紹介。カード不要の7日間Pro無料体験あり。',
+  created_at: '2026-12-22T09:50:00+08:00',
+  image: '/images/product/voice-pronunciation-demo.jpg',
+};
+
+export const installUtm = { source: 'website', medium: 'compare_speak_ja' };
+
+スピーク（Speak）やELSA Speakは、スマホでカリキュラムに沿って発話量を稼げる優れたAI英会話アプリです。一方で「決まった教材やロールプレイにすぐ飽きてしまう」「普段からYouTubeを英語で見ている」なら、好きなYouTube動画をそのままAI英会話レッスンに変えられる**Tubitle**が続けやすさとコスパで強力な選択肢になります。
+
+<div className="my-4 flex flex-wrap items-center gap-x-4 gap-y-2">
+  <ChromeInstallButton utm={installUtm} />
+  <a
+    href="#speak-vs-tubitle"
+    className="text-primary font-medium underline-offset-4 hover:underline"
+  >
+    比較表を見る
+  </a>
+</div>
+
+パソコン版Chromeでログイン不要・無料で開始でき、**クレジットカード不要の7日間Pro無料トライアル（300クレジット付き）**を提供。早割Proは**月額US$6.90**または**年額US$59（月約US$4.92）**です。
+
+<h2
+  id="speak-vs-tubitle"
+  className="text-foreground mt-6 mb-2 scroll-mt-24 text-lg font-semibold tracking-tight md:text-xl"
+>
+  スピーク（Speak）/ ELSA Speak と Tubitle の比較
+</h2>
+
+ゼロから体系的なカリキュラムで学びたい場合はスピークが向いています。すでに基礎的なリーディング力があり、「好きなYouTubeのトーク・Vlog・テック解説を教材にして、インプットからアウトプットまで一気に完結させたい」場合はTubitleがフィットします。
+
+<Table className="min-w-[34rem] text-sm leading-6 whitespace-normal">
+  <TableHeader>
+    <TableRow>
+      <TableHead scope="col" className="h-auto py-3 whitespace-normal">
+        比較項目
+      </TableHead>
+      <TableHead scope="col" className="h-auto py-3 whitespace-normal">
+        Tubitle
+      </TableHead>
+      <TableHead scope="col" className="h-auto py-3 whitespace-normal">
+        スピーク（Speak）/ ELSA Speak
+      </TableHead>
+    </TableRow>
+  </TableHeader>
+  <TableBody>
+    <TableRow>
+      <TableHead
+        scope="row"
+        className="h-auto w-[25%] py-3 align-top whitespace-normal"
+      >
+        学習教材
+      </TableHead>
+      <TableCell className="align-top whitespace-normal">
+        <strong>好きな字幕付きYouTube動画すべて</strong>
+        （TED、インタビュー、海外Vlog、ニュース、技術解説など）
+      </TableCell>
+      <TableCell className="align-top whitespace-normal">
+        アプリ内の固定コース、定型フレーズ練習、用意されたロールプレイ
+      </TableCell>
+    </TableRow>
+    <TableRow>
+      <TableHead
+        scope="row"
+        className="h-auto w-[25%] py-3 align-top whitespace-normal"
+      >
+        AI音声英会話・発音指導
+      </TableHead>
+      <TableCell className="align-top whitespace-normal">
+        <strong>動画の文脈を理解する2つのAI音声モード</strong>：標準モード（4クレジット/分・日本語で質問しながら英語で発話OK）＋Liveモード（20クレジット/分・発音・アクセント・リンキング・抑揚をリアルタイム指導）
+      </TableCell>
+      <TableCell className="align-top whitespace-normal">
+        モバイルアプリ内でのAIフリートーク、定型ドリル、音素・発音スコア評価
+      </TableCell>
+    </TableRow>
+    <TableRow>
+      <TableHead
+        scope="row"
+        className="h-auto w-[25%] py-3 align-top whitespace-normal"
+      >
+        インプット→アウトプット連携
+      </TableHead>
+      <TableCell className="align-top whitespace-normal">
+        日英二言語字幕 → 単語検索（<strong>手持ちMDX辞書対応</strong>）→ AI難文解析 →{' '}
+        <strong>その場でAI講師と声に出して練習</strong>までワンストップ
+      </TableCell>
+      <TableCell className="align-top whitespace-normal">
+        アプリ単体の発話レッスン中心で、普段のYouTube視聴とは分離
+      </TableCell>
+    </TableRow>
+    <TableRow>
+      <TableHead
+        scope="row"
+        className="h-auto w-[25%] py-3 align-top whitespace-normal"
+      >
+        復習の仕組み
+      </TableHead>
+      <TableCell className="align-top whitespace-normal">
+        元動画タイムスタンプ復習、フラッシュカード、Anki（.tsv）書き出し、
+        <strong>学習履歴から作る専用復習ポッドキャスト</strong>
+      </TableCell>
+      <TableCell className="align-top whitespace-normal">
+        アプリ内のコース復習・反復ドリル
+      </TableCell>
+    </TableRow>
+    <TableRow>
+      <TableHead
+        scope="row"
+        className="h-auto w-[25%] py-3 align-top whitespace-normal"
+      >
+        体験と料金
+      </TableHead>
+      <TableCell className="align-top whitespace-normal">
+        無料プラン＋<strong>カード不要の7日間Pro無料体験（300クレジット・自動課金なし）</strong>。早割Proは<strong>月額US$6.90</strong>／<strong>年額US$59</strong>
+      </TableCell>
+      <TableCell className="align-top whitespace-normal">
+        主に年間サブスクリプション型のモバイル課金（無料体験時に決済登録・自動更新が必要な場合が多い）
+      </TableCell>
+    </TableRow>
+  </TableBody>
+</Table>
+
+[Tubitleの料金と円参考価格を見る](/ja/pricing)
+
+## なぜ「YouTube × AI英会話」は挫折しにくいのか
+
+多くの人がAI英会話アプリを数週間で開かなくなる理由は、教材のトピックが自分の興味と合わず「勉強のための勉強」になってしまうからです。Tubitleは、すでに毎日見ているYouTubeをそのまま会話の題材に変えます。
+
+- **生きた表現をその場で使う**：ネイティブのリアルな話し方を聞いた直後に一時停止し、同じ表現で自分の文を作れます。
+- **日本語混じりでOK（標準モード）**：詰まったら日本語で「これって別の言い方ある？」と聞きながら英語で練習できるため、初級者でも緊張しません。
+- **発音・リンキングを磨く（Liveモード）**：ネイティブ音声理解により、発音やアクセント、語のつながり（リンキング）をリアルタイムで指導してもらえます。
+
+## よくある質問
+
+### カード登録なしで試せますか？
+
+はい。無料アカウントで1日1回（最大3分）の標準モードが使えるほか、**クレジットカード登録不要の7日間Pro無料体験（300クレジット付き）**でLive発音指導までじっくり試せます。期間終了後の自動課金は一切ありません。
+
+### YouTube学習向け拡張機能との比較も見る
+
+[Language Reactorとの比較](/ja/blog/language-reactor-alternative) · [Trancyとの比較](/ja/blog/trancy-alternative)
+
+<div className="mt-5">
+  <ChromeInstallButton utm={installUtm} />
+</div>

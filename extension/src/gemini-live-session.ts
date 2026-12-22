@@ -197,23 +197,23 @@ export class GeminiLiveSession {
         try {
           this.receive(JSON.parse(typeof data === "string" ? data : new TextDecoder().decode(data)) as LiveMessage);
         } catch {
-          this.fail("Gemini 语聊响应无法读取");
+          this.fail("无法读取 AI 语音服务的响应");
         }
       };
       socket.onerror = () => {
-        if (!this.finishing) this.fail("Gemini 语聊连接失败");
+        if (!this.finishing) this.fail("AI 语音服务连接失败");
       };
       socket.onclose = () => {
-        if (!this.finishing) this.fail(this.ready ? "Gemini 语聊已断开" : "语聊暂不可用，请稍后重试");
+        if (!this.finishing) this.fail(this.ready ? "AI 语音服务已断开" : "AI 语音服务暂不可用，请稍后重试");
       };
-      this.timer = setTimeout(() => this.fail("Gemini 语聊连接超时"), 18_000);
+      this.timer = setTimeout(() => this.fail("AI 语音服务连接超时"), 18_000);
     } catch (error) {
       const name = error instanceof Error ? error.name : "";
       this.fail(name === "NotAllowedError" || name === "SecurityError"
         ? "无法使用麦克风，请在插件设置中授权"
         : name === "NotFoundError" || name === "NotReadableError"
           ? "没有可用的麦克风"
-          : error instanceof Error ? error.message : "Gemini 语聊连接失败");
+          : error instanceof Error ? error.message : "AI 语音服务连接失败");
     }
   }
 
@@ -313,7 +313,7 @@ export class GeminiLiveSession {
   private fail(error: string): void {
     if (this.closed) return;
     this.close();
-    this.events.disconnected(knownUiMessage(error, "语聊暂不可用，请稍后重试"));
+    this.events.disconnected(knownUiMessage(error, "AI 语音服务暂不可用，请稍后重试"));
   }
 
   private send(message: object): void {
@@ -469,11 +469,11 @@ export class GeminiLiveSession {
         INSUFFICIENT_CREDITS: "积分不足，语聊已停止",
         VOICE_DAILY_LIMIT: "今天的免费语聊已用完，请明天再试",
         VOICE_BUDGET_EXHAUSTED: "今日语聊体验额度已用完，请稍后再试",
-        VOICE_UNAVAILABLE: "语聊暂不可用，请稍后重试",
-        VOICE_FAILED: "Gemini 语聊已断开",
+        VOICE_UNAVAILABLE: "AI 语音服务暂不可用，请稍后重试",
+        VOICE_FAILED: "AI 语音服务已断开",
         TIME_LIMIT: "本次语聊已达到时长上限"
       };
-      this.fail(reasons[message.ended] || "Gemini 语聊已断开");
+      this.fail(reasons[message.ended] || "AI 语音服务已断开");
       return;
     }
     const content = message.serverContent;

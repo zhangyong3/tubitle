@@ -1,10 +1,14 @@
 import { createFileRoute } from '@tanstack/react-router';
 
 import { envConfigs } from '@/config';
+import {
+  buildFaqPageJsonLd,
+  buildSoftwareApplicationJsonLd,
+} from '@/lib/marketing-seo';
 import { m } from '@/paraglide/messages.js';
 import { getLocale, locales, localizeUrl } from '@/paraglide/runtime.js';
 import { CTA } from '@/blocks/cta';
-import { FAQ } from '@/blocks/faq';
+import { FAQ, getHomeFaqItems } from '@/blocks/faq';
 import { Features } from '@/blocks/features';
 import { Footer } from '@/blocks/footer';
 import { Header } from '@/blocks/header';
@@ -13,14 +17,26 @@ import { PoweredBy } from '@/blocks/powered-by';
 import { Pricing } from '@/blocks/pricing';
 import { ProductTour } from '@/blocks/product-tour';
 
-/**
- * Default landing page — demo content. Rewrite this file (and the blocks in
- * src/blocks/) for your project. The primitives in src/components/ stay.
- * See /quick-start or /clone-website to automate the rewrite.
- */
 function HomePage() {
+  const locale = getLocale();
+  const homeUrl = localizeUrl(new URL('/', envConfigs.app_url), {
+    locale,
+  }).href;
+  const description = m['tubitle.home.metadata.description']({}, { locale });
+  const schemas = [
+    buildSoftwareApplicationJsonLd(locale, description, homeUrl),
+    buildFaqPageJsonLd(getHomeFaqItems(locale)),
+  ];
+
   return (
     <div className="tt-marketing bg-background text-foreground">
+      {schemas.map((schema, idx) => (
+        <script
+          key={idx}
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(schema) }}
+        />
+      ))}
       <a className="tt-skip" href="#main-content">
         {m['tubitle.home.skip_to_content']()}
       </a>

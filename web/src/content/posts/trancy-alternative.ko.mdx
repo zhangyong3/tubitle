@@ -1,0 +1,168 @@
+import { ChromeInstallButton } from '../../components/chrome-install-button';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '../../components/ui/table';
+
+export const meta = {
+  title:
+    'Trancy 대안 비교｜유튜브 AI 음성 회화 & 오프라인 MDX 사전을 지원하는 Tubitle',
+  seo_title: 'Trancy 대안｜유튜브 AI 영어 회화 튜터 · 오프라인 MDX 사전',
+  description:
+    'Trancy와 Tubitle을 비교해 보세요. 유튜브 영상 맥락 기반 AI 실시간 영어 회화·Live 발음 교정, 로컬 MDX 사전 무료 불러오기, 맞춤형 복습 팟캐스트까지. 카드 등록 없는 7일 Pro 무료 체험 제공.',
+  created_at: '2026-12-22T09:40:00+08:00',
+  image: '/images/product/workspace-bbc-earth-dictionary.webp',
+};
+
+export const installUtm = { source: 'website', medium: 'compare_trancy_ko' };
+
+유튜브를 이중 자막으로 보다가 바로 AI 튜터와 영어로 대화하고, 내가 가진 오프라인 MDX 사전으로 단어를 찾은 뒤, 저장한 표현을 나만의 복습 팟캐스트로 만들어 보세요.
+
+<div className="my-4 flex flex-wrap items-center gap-x-4 gap-y-2">
+  <ChromeInstallButton utm={installUtm} />
+  <a
+    href="#tubitle-vs-trancy"
+    className="text-primary font-medium underline-offset-4 hover:underline"
+  >
+    기능 비교 보기
+  </a>
+</div>
+
+데스크톱 Chrome에서 로그인 없이 무료로 시작할 수 있습니다. **카드 불필요 7일 Pro 무료 체험(300크레딧 포함)**과 얼리버드 Pro(**월 US$6.90** / **연 US$59**, 월 1,500크레딧)를 제공합니다.
+
+<h2
+  id="tubitle-vs-trancy"
+  className="text-foreground mt-6 mb-2 scroll-mt-24 text-lg font-semibold tracking-tight md:text-xl"
+>
+  Tubitle vs. Trancy 비교
+</h2>
+
+여러 OTT 스트리밍 사이트와 웹 페이지 번역을 함께 쓰거나 쉐도잉 점수 기능을 원한다면 Trancy가 좋은 선택입니다. 반면 유튜브 학습에 집중하면서 **영상 내용으로 AI 튜터와 자유롭게 회화·발음 교정**을 하고, **오프라인 MDX 사전**과 **내 기록 기반 복습 팟캐스트**를 활용하고 싶다면 Tubitle이 강점을 가집니다. [Trancy 공식 사이트](https://www.trancy.org/) · [Tubitle 요금제](/ko/pricing)
+
+<Table className="min-w-[34rem] text-sm leading-6 whitespace-normal">
+  <TableHeader>
+    <TableRow>
+      <TableHead scope="col" className="h-auto py-3 whitespace-normal">
+        비교 항목
+      </TableHead>
+      <TableHead scope="col" className="h-auto py-3 whitespace-normal">
+        Tubitle
+      </TableHead>
+      <TableHead scope="col" className="h-auto py-3 whitespace-normal">
+        Trancy
+      </TableHead>
+    </TableRow>
+  </TableHeader>
+  <TableBody>
+    <TableRow>
+      <TableHead
+        scope="row"
+        className="h-auto w-[25%] py-3 align-top whitespace-normal"
+      >
+        말하기 & 발음 연습
+      </TableHead>
+      <TableCell className="align-top whitespace-normal">
+        <strong>듀얼 음성 AI 튜터</strong>(표준 4크레딧/분: 한국어·영어 혼용
+        회화 및 문장 만들기 / Live 20크레딧/분: 발음·강세·연음·억양 실시간 교정)
+        + 쉐도잉 자동 일시정지(AP)
+      </TableCell>
+      <TableCell className="align-top whitespace-normal">
+        지원 스트리밍 사이트 시어터·리딩 모드, 유료 플랜 쉐도잉 AI 발음 평가
+      </TableCell>
+    </TableRow>
+    <TableRow>
+      <TableHead
+        scope="row"
+        className="h-auto w-[25%] py-3 align-top whitespace-normal"
+      >
+        자막 번역
+      </TableHead>
+      <TableCell className="align-top whitespace-normal">
+        <strong>영상 전체 맥락 기반 AI 자막 번역</strong>(생성 중에도 기본
+        번역 즉시 사용 가능)
+      </TableCell>
+      <TableCell className="align-top whitespace-normal">
+        다중 AI 번역 엔진, 스마트 문장 분할, 유료 플랜 AI 음성 자막 생성
+      </TableCell>
+    </TableRow>
+    <TableRow>
+      <TableHead
+        scope="row"
+        className="h-auto w-[25%] py-3 align-top whitespace-normal"
+      >
+        단어 검색 & 오프라인 사전
+      </TableHead>
+      <TableCell className="align-top whitespace-normal">
+        <strong>로컬 MDX 사전 및 MDD 발음 파일 무료 불러오기</strong>로
+        오프라인 즉시 검색
+      </TableCell>
+      <TableCell className="align-top whitespace-normal">
+        팝업 사전, 외부 웹 사전 연동, AI 단어 해설
+      </TableCell>
+    </TableRow>
+    <TableRow>
+      <TableHead
+        scope="row"
+        className="h-auto w-[25%] py-3 align-top whitespace-normal"
+      >
+        문법 분석 & 복습 팟캐스트
+      </TableHead>
+      <TableCell className="align-top whitespace-normal">
+        스트리밍 AI 문장 분석 + 여백 주석 PDF + 타임스탬프 라이브러리 +{' '}
+        <strong>내 학습 기록으로 만드는 개인 복습 팟캐스트</strong>
+      </TableCell>
+      <TableCell className="align-top whitespace-normal">
+        유료 플랜 AI 문법 분석, 기존 팟캐스트 이중 자막 학습
+      </TableCell>
+    </TableRow>
+    <TableRow>
+      <TableHead
+        scope="row"
+        className="h-auto w-[25%] py-3 align-top whitespace-normal"
+      >
+        가격 & 무료 체험
+      </TableHead>
+      <TableCell className="align-top whitespace-normal">
+        무료 + <strong>카드 불필요 7일 Pro 체험(300크레딧)</strong>. 얼리버드
+        Pro <strong>월 US$6.90</strong> / <strong>연 US$59</strong> (월
+        1,500크레딧)
+      </TableCell>
+      <TableCell className="align-top whitespace-normal">
+        무료 플랜 있음. 미국 App Store 기준 월 US$3.99, Premium + AI 월 US$8.99
+      </TableCell>
+    </TableRow>
+  </TableBody>
+</Table>
+
+## 따라 읽기 점수를 넘어, 영상 주제로 직접 대화하기
+
+고정된 자막을 따라 읽는 연습도 도움이 되지만, 실제 회화 실력은 방금 배운 표현을 내 문장으로 응용할 때 빠르게 늡니다. Tubitle에서는 유튜브 영상을 멈추고 바로 옆에서 AI 튜터와 자유롭게 대화할 수 있습니다. 표준 모드는 한국어로 질문하고 영어로 답하는 혼용 발화를 지원해 초보자도 부담이 적고, Live 모드는 원음을 직접 듣고 발음·연음·억양을 즉시 교정해 줍니다.
+
+<div className="my-5">
+  <img
+    src="/images/product/voice-pronunciation-demo.jpg"
+    alt="유튜브 영상 옆에서 Tubitle AI 음성 튜터와 발음 교정 및 영어 회화 연습"
+    width={960}
+    height={540}
+    loading="lazy"
+    className="border-border w-full rounded-xl border"
+  />
+</div>
+
+## 자주 묻는 질문
+
+### 카드 등록 없이 AI 음성 회화를 체험해 볼 수 있나요?
+
+네. 무료 계정으로 매일 1회(최대 3분) 표준 AI 회화를 쓸 수 있으며, 카드 등록 없이 **7일 Pro 무료 체험(300크레딧)**을 받아 Live 발음 교정까지 직접 테스트해 볼 수 있습니다.
+
+### 다른 비교 글도 확인해 보세요
+
+[Language Reactor 대안 비교](/ko/blog/language-reactor-alternative) · [Speak vs. Tubitle 비교](/ko/blog/speak-vs-tubitle)
+
+<div className="mt-5">
+  <ChromeInstallButton utm={installUtm} />
+</div>

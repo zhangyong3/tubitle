@@ -10,7 +10,13 @@ import {
   type BlogPost,
 } from '@/content/posts';
 
-const STATIC_PATHS = ['/', '/pricing', '/offline-dictionary', '/blog'];
+const STATIC_PATHS = [
+  '/',
+  '/youtube-ai-speaking',
+  '/pricing',
+  '/offline-dictionary',
+  '/blog',
+];
 
 type Entry = {
   path: string;
@@ -55,7 +61,8 @@ export const Route = createFileRoute('/sitemap.xml')({
           path,
           locales: path === '/offline-dictionary' ? applicationLocales : locales,
           changeFrequency: path === '/blog' ? 'daily' : 'weekly',
-          priority: path === '/' ? 1 : 0.8,
+          priority:
+            path === '/' ? 1 : path === '/youtube-ai-speaking' ? 0.9 : 0.8,
         }));
 
         // Blog posts: db posts merged with local MDX posts.

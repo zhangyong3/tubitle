@@ -50,7 +50,7 @@ import {
   type SidebarHistoryEntry
 } from "./shared/sidebar-history";
 
-import { buildTranscriptNotes, formatCaptionTime } from "./shared/transcript-notes";
+import { buildTranscriptNotes, formatCaptionTime, type TranscriptNoteRow } from "./shared/transcript-notes";
 
 
 
@@ -778,6 +778,21 @@ function TranscriptPage({ snapshot, autoFollow, onAutoFollowChange, onPdfExportE
   const lastFollow = useRef<{ videoId: string; index: number } | undefined>(undefined);
   const activeIndex = snapshot?.activeIndex ?? -1;
   const [exporting, setExporting] = useState(false);
+  const exportDialog = useRef<HTMLDialogElement>(null);
+  const pendingExport = useRef<{ snapshot: TranscriptPanelSnapshot; userId: string; rows: TranscriptNoteRow[] } | undefined>(undefined);
+  const currentSnapshot = useRef<TranscriptPanelSnapshot | undefined>(undefined);
+  currentSnapshot.current = visible ? snapshot : undefined;
+
+  useEffect(() => {
+    exportDialog.current?.close();
+  }, [snapshot?.videoId, visible]);
+
+  async function downloadPdf({ snapshot, userId, rows }: NonNullable<typeof pendingExport.current>) {
+    const { downloadTranscriptPdf } = await import("./shared/transcript-pdf");
+    const requestId = crypto.randomUUID();
+    await downloadTranscriptPdf(snapshot.videoTitle, rows,
+      () => sendMessage({ type: "CHARGE_TRANSCRIPT_PDF", userId, requestId, videoId: snapshot.videoId, videoTitle: snapshot.videoTitle }));
+  }
 
   async function exportPdf() {
     if (!snapshot?.sentences.length || exporting) return;
@@ -785,10 +800,33 @@ function TranscriptPage({ snapshot, autoFollow, onAutoFollowChange, onPdfExportE
     setExporting(true);
     try {
       const userId = await sendMessage<string>({ type: "CHECK_TRANSCRIPT_PDF_ACCESS" });
-      const requestId = crypto.randomUUID();
-      const [{ downloadTranscriptPdf }, history] = await Promise.all([import("./shared/transcript-pdf"), getSidebarHistory(userId)]);
-      await downloadTranscriptPdf(snapshot.videoTitle, buildTranscriptNotes(snapshot, history),
-        () => sendMessage({ type: "CHARGE_TRANSCRIPT_PDF", userId, requestId, videoId: snapshot.videoId, videoTitle: snapshot.videoTitle }));
+      const history = await getSidebarHistory(userId);
+      const dialog = exportDialog.current;
+      const latest = currentSnapshot.current;
+      if (!dialog || !latest || latest.videoId !== snapshot.videoId || latest.loading || latest.error || !latest.sentences.length) return;
+      const { rows, hasMissingTranslations } = buildTranscriptNotes(latest, history);
+      const prepared = { snapshot: latest, userId, rows };
+      if (hasMissingTranslations) {
+        dialog.returnValue = "";
+        dialog.showModal();
+        pendingExport.current = prepared;
+        return;
+      }
+      await downloadPdf(prepared);
+    } catch (error) {
+      onPdfExportError(error instanceof Error ? error.message : String(error));
+    } finally {
+      if (!pendingExport.current) setExporting(false);
+    }
+  }
+
+  async function finishPdfConfirmation(dialog: HTMLDialogElement) {
+    const prepared = pendingExport.current;
+    pendingExport.current = undefined;
+    try {
+      if (prepared && dialog.returnValue === "download" && prepared.snapshot.videoId === currentSnapshot.current?.videoId) {
+        await downloadPdf(prepared);
+      }
     } catch (error) {
       onPdfExportError(error instanceof Error ? error.message : String(error));
     } finally {
@@ -869,6 +907,15 @@ function TranscriptPage({ snapshot, autoFollow, onAutoFollowChange, onPdfExportE
           exporting={exporting} onExport={() => void exportPdf()}
         />
       </header>
+      <dialog className="pdf-export-dialog" ref={exportDialog} aria-labelledby="pdf-export-title"
+        aria-describedby="pdf-export-description" onClose={event => void finishPdfConfirmation(event.currentTarget)}>
+        <h2 id="pdf-export-title">{t("字幕译文不完整")}</h2>
+        <p id="pdf-export-description">{t("部分字幕还未翻译完成，请等待视频播放完毕后再下载。你也可以先用 AI 智能翻译全部字幕，再下载。")}</p>
+        <form method="dialog" className="pdf-export-dialog-actions">
+          <button type="submit" className="collapse-panel" value="cancel" autoFocus>{t("取消")}</button>
+          <button type="submit" className="collapse-panel" value="download">{t("继续下载（1 积分）")}</button>
+        </form>
+      </dialog>
       <div className="transcript-progress" aria-label={t("视频播放进度")}>
         <time>{formatCaptionTime(snapshot?.currentTimeMs ?? 0)}</time>
         <div><span style={{ width: `${progress}%` }} /></div>

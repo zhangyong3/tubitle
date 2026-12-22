@@ -526,11 +526,16 @@ export async function openDeepgramSocket(
         Upgrade: 'websocket',
         Authorization: `Token ${apiKey}`,
       },
-      redirect: 'error',
+      redirect: 'manual',
       signal,
     })) as Response & { webSocket?: WebSocket & { accept(): void } };
     if (!upgraded.webSocket)
-      throw new Error('Deepgram WebSocket upgrade failed');
+      throw new Error(`Deepgram WebSocket upgrade failed (HTTP ${upgraded.status})`);
+    try {
+      upgraded.webSocket.binaryType = 'arraybuffer';
+    } catch {
+      /* ignore */
+    }
     upgraded.webSocket.accept();
     return upgraded.webSocket;
   }

@@ -149,6 +149,16 @@ export default defineConfig({
           ],
         },
         {
+          pattern: '/youtube-ai-speaking',
+          localized: [
+            ['ko', '/ko/youtube-ai-speaking'],
+            ['ja', '/ja/youtube-ai-speaking'],
+            ['zh-TW', '/zh-tw/youtube-ai-speaking'],
+            ['zh', '/zh/youtube-ai-speaking'],
+            ['en', '/youtube-ai-speaking'],
+          ],
+        },
+        {
           pattern: '/blog',
           localized: [
             ['ko', '/ko/blog'],
@@ -159,13 +169,13 @@ export default defineConfig({
           ],
         },
         {
-          pattern: '/blog/language-reactor-alternative',
+          pattern: '/blog/:slug',
           localized: [
-            ['ko', '/ko/blog/language-reactor-alternative'],
-            ['ja', '/ja/blog/language-reactor-alternative'],
-            ['zh-TW', '/zh-tw/blog/language-reactor-alternative'],
-            ['zh', '/zh/blog/language-reactor-alternative'],
-            ['en', '/blog/language-reactor-alternative'],
+            ['ko', '/ko/blog/:slug'],
+            ['ja', '/ja/blog/:slug'],
+            ['zh-TW', '/zh-tw/blog/:slug'],
+            ['zh', '/zh/blog/:slug'],
+            ['en', '/blog/:slug'],
           ],
         },
         ...[

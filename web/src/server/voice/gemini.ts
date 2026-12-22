@@ -127,10 +127,27 @@ export async function openGeminiSocket(
   if ('WebSocketPair' in globalThis) {
     const upgraded = (await fetch('https://' + host + path, {
       headers: { Upgrade: 'websocket', 'x-goog-api-key': key },
-      redirect: 'error',
+      redirect: 'manual',
       signal,
     })) as Response & { webSocket?: WebSocket & { accept(): void } };
-    if (!upgraded.webSocket) throw new Error('Gemini WebSocket upgrade failed');
+    if (!upgraded.webSocket) {
+      const snippet = await upgraded
+        .text()
+        .then((t) => t.replace(/\s+/g, ' ').trim().slice(0, 240))
+        .catch(() => '');
+      const err = new Error(
+        `Gemini WebSocket upgrade failed (HTTP ${upgraded.status})${snippet ? `: ${snippet}` : ''}`
+      ) as Error & { status?: number };
+      err.status = upgraded.status;
+      throw err;
+    }
+    // On Cloudflare Workers (compatibility_date >= 2026-03-17), binaryType must
+    // be set to 'arraybuffer' BEFORE accept(), otherwise binary frames arrive as Blob.
+    try {
+      upgraded.webSocket.binaryType = 'arraybuffer';
+    } catch {
+      /* Fallback Blob decoding is handled in VoiceSocket.receive */
+    }
     upgraded.webSocket.accept();
     return upgraded.webSocket;
   }

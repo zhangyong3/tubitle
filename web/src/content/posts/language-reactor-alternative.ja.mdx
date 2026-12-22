@@ -9,17 +9,18 @@ import {
 } from '../../components/ui/table';
 
 export const meta = {
-  title: 'YouTubeで英語を学ぶなら？Language ReactorとTubitleを比較',
-  seo_title: 'Language Reactorの代替ツール｜YouTubeで英語を学ぶ',
+  title:
+    'YouTubeで英語を話すなら？Language ReactorとTubitleを比較（AI英会話対応）',
+  seo_title: 'Language Reactorの代替ツール｜YouTubeでAI英会話＆二言語字幕学習',
   description:
-    'Language ReactorとTubitleを比較。YouTubeの二言語字幕、手持ちのMDX辞書、AIによる英文解説、元のシーンに戻れる学習履歴を紹介します。Tubitle Proは月額5米ドルです。',
-  created_at: '2026-12-14T12:00:00+08:00',
+    'Language ReactorとTubitleを比較。YouTube動画の横でそのまま話せるAI音声英会話・Live発音指導、手持ちのMDX辞書、AI文解析、元シーンに戻れる復習機能を紹介。カード不要の7日間Pro無料トライアルあり。',
+  created_at: '2026-12-22T09:30:00+08:00',
   image: '/images/product/workspace-bbc-earth-960.webp',
 };
 
 export const installUtm = { source: 'website', medium: 'compare_lr' };
 
-YouTubeを二言語字幕で見ながら、手持ちの辞書で単語を調べ、難しい英文はAIで読み解けます。復習するときは、学習ライブラリからそのセリフを聞いた場面に戻れます。
+YouTubeを「二言語字幕で見るだけ」で終わらせず、気になった表現をその場で声に出して練習しましょう。Tubitleは、YouTubeの文脈に沿ったAI音声英会話・発音指導、手持ちのMDX辞書検索、AI難文解析、元動画タイムスタンプ復習を1つのChrome拡張にまとめています。
 
 <div className="my-4 flex flex-wrap items-center gap-x-4 gap-y-2">
   <ChromeInstallButton utm={installUtm} />
@@ -31,7 +32,7 @@ YouTubeを二言語字幕で見ながら、手持ちの辞書で単語を調べ�
   </a>
 </div>
 
-パソコン版Chromeで、字幕付きのYouTube動画に対応しています。**Proは月額5米ドルで、毎月1,500クレジット**が付きます。
+パソコン版Chromeの字幕付きYouTube動画に対応。ログイン不要で無料スタートでき、**クレジットカード不要の7日間Pro無料トライアル（300クレジット付き）**も利用可能。早割Proは**月額6.90米ドル**または**年額59米ドル（月あたり約4.92米ドル）**で毎月1,500クレジットが付きます。
 
 <h2
   id="tubitle-vs-language-reactor"
@@ -40,7 +41,7 @@ YouTubeを二言語字幕で見ながら、手持ちの辞書で単語を調べ�
   TubitleとLanguage Reactorの機能比較
 </h2>
 
-NetflixとYouTubeを行き来したり、保存した語彙をPhrasePumpで聞き直したりするなら、Language Reactorが便利です。Tubitleは、使い慣れた辞書で調べた単語やAIで分析した文を記録し、字幕付きのYouTube動画で復習するのに向いています。
+NetflixとYouTubeを行き来したり、保存した語彙をPhrasePumpで聞き直したりするならLanguage Reactorが便利です。一方、Tubitleは「好きなYouTube動画を見ながら、そのままAI講師と声で英会話・発音練習まで完結させたい」「手持ちのMDX辞書や復習ポッドキャストで精聴・復習したい」方に向けて設計されています。
 
 <Table className="min-w-[34rem] text-sm leading-6 whitespace-normal">
   <TableHeader>
@@ -62,10 +63,25 @@ NetflixとYouTubeを行き来したり、保存した語彙をPhrasePumpで聞�
         scope="row"
         className="h-auto w-[25%] py-3 align-top whitespace-normal"
       >
-        二言語字幕
+        AI音声英会話・発音指導
       </TableHead>
       <TableCell className="align-top whitespace-normal">
-        YouTubeでの字幕ごとのリプレイ、再生速度の調整、自動一時停止
+        <strong>動画の横で話せる2つのAI音声モード</strong>
+        を搭載。標準モード（4クレジット/分・日本語混じりの質問OK）で毎日の発話練習、Liveモード（20クレジット/分）で発音・アクセント・リンキング・抑揚をリアルタイム指導
+      </TableCell>
+      <TableCell className="align-top whitespace-normal">
+        字幕視聴・読解・PhrasePumpでのリスニング練習が中心で、動画の横でのリアルタイム音声英会話には非対応
+      </TableCell>
+    </TableRow>
+    <TableRow>
+      <TableHead
+        scope="row"
+        className="h-auto w-[25%] py-3 align-top whitespace-normal"
+      >
+        二言語字幕・シャドーイング
+      </TableHead>
+      <TableCell className="align-top whitespace-normal">
+        YouTubeでの1文リピート（S）、前後移動（A/D）、倍速（Q/W/E）、シャドーイング用自動一時停止（AP）
       </TableCell>
       <TableCell className="align-top whitespace-normal">
         YouTubeとNetflixでの二言語字幕、字幕の移動、再生操作
@@ -80,7 +96,7 @@ NetflixとYouTubeを行き来したり、保存した語彙をPhrasePumpで聞�
       </TableHead>
       <TableCell className="align-top whitespace-normal">
         通常の翻訳と<strong>文脈を踏まえたAI翻訳</strong>
-        。動画の字幕全体を手がかりに各行を訳せます。
+        。動画の字幕全体を手がかりに自然な日本語訳を生成
       </TableCell>
       <TableCell className="align-top whitespace-normal">
         配信元やプランに応じた人手翻訳と機械翻訳
@@ -96,7 +112,7 @@ NetflixとYouTubeを行き来したり、保存した語彙をPhrasePumpで聞�
       <TableCell className="align-top whitespace-normal">
         標準の辞書検索に加えて、
         <strong>手持ちのMDX辞書をオフラインで使用</strong>
-        。対応するMDDも読み込めます。
+        。対応するMDD音声も再生可能
       </TableCell>
       <TableCell className="align-top whitespace-normal">
         ポップアップ辞書、用例、Lexa AI
@@ -110,26 +126,11 @@ NetflixとYouTubeを行き来したり、保存した語彙をPhrasePumpで聞�
         難しい文を理解する
       </TableHead>
       <TableCell className="align-top whitespace-normal">
-        <strong>字幕の文をAIで分析</strong>
-        し、節のつながりや語句の意味を文脈に沿って解説します。
+        <strong>字幕の文をAIでストリーミング分析</strong>
+        し、文構造・慣用表現・文化背景を解説。注釈付きPDF出力にも対応
       </TableCell>
       <TableCell className="align-top whitespace-normal">
-        LexaのAI解説。Proではより高性能なモデルを利用できます。
-      </TableCell>
-    </TableRow>
-    <TableRow>
-      <TableHead
-        scope="row"
-        className="h-auto w-[25%] py-3 align-top whitespace-normal"
-      >
-        学習した場面に戻る
-      </TableHead>
-      <TableCell className="align-top whitespace-normal">
-        <strong>同期した単語検索や文の分析結果</strong>
-        を探し、YouTubeの元の再生位置に戻ってメモを追加できます。
-      </TableCell>
-      <TableCell className="align-top whitespace-normal">
-        単語やフレーズの保存、PhrasePumpのリスニング練習、ProでのAnkiへの書き出し
+        LexaのAI解説。Proではより高性能なモデルを利用可能
       </TableCell>
     </TableRow>
     <TableRow>
@@ -137,15 +138,14 @@ NetflixとYouTubeを行き来したり、保存した語彙をPhrasePumpで聞�
         scope="row"
         className="h-auto w-[25%] py-3 align-top whitespace-normal"
       >
-        学習履歴を使って復習する
+        学習履歴・復習
       </TableHead>
       <TableCell className="align-top whitespace-normal">
-        同期した記録を
-        <strong>フラッシュカードと単語・意味の組み合わせ練習</strong>
-        に使えます。
+        <strong>タイムスタンプ付き学習ライブラリ</strong>
+        から元動画の該当シーンへワンクリック移動。フラッシュカード復習とAnki（.tsv）書き出しに対応
       </TableCell>
       <TableCell className="align-top whitespace-normal">
-        PhrasePumpで保存済みの語彙を復習し、新しい用例でリスニングを練習できます。
+        単語やフレーズの保存、PhrasePumpのリスニング練習、ProでのAnki書き出し
       </TableCell>
     </TableRow>
     <TableRow>
@@ -153,14 +153,14 @@ NetflixとYouTubeを行き来したり、保存した語彙をPhrasePumpで聞�
         scope="row"
         className="h-auto w-[25%] py-3 align-top whitespace-normal"
       >
-        ポッドキャストで学ぶ
+        ポッドキャスト復習
       </TableHead>
       <TableCell className="align-top whitespace-normal">
-        ライブラリにある単語や文から<strong>自分用の復習エピソード</strong>
-        を作れます。
+        ライブラリに保存した単語や文から<strong>自分専用の復習ポッドキャスト</strong>
+        を生成（Proでは定期自動生成に対応）
       </TableCell>
       <TableCell className="align-top whitespace-normal">
-        既存のポッドキャストを字幕付きで学習できます。
+        既存のポッドキャストを字幕付きで学習可能
       </TableCell>
     </TableRow>
     <TableRow>
@@ -168,11 +168,12 @@ NetflixとYouTubeを行き来したり、保存した語彙をPhrasePumpで聞�
         scope="row"
         className="h-auto w-[25%] py-3 align-top whitespace-normal"
       >
-        月額料金
+        料金・無料トライアル
       </TableHead>
       <TableCell className="align-top whitespace-normal">
-        無料プランあり。
-        <strong>Proは月額5米ドルで、期間ごとに1,500クレジット</strong>。
+        無料プラン＋<strong>7日間Pro無料トライアル（カード不要・300クレジット）</strong>
+        。早割Proは<strong>月額6.90米ドル</strong>または
+        <strong>年額59米ドル</strong>（毎月1,500クレジット）
       </TableCell>
       <TableCell className="align-top whitespace-normal">
         無料プランあり。米国のPro月額は5.95米ドルと報告されています。
@@ -182,6 +183,25 @@ NetflixとYouTubeを行き来したり、保存した語彙をPhrasePumpで聞�
 </Table>
 
 [Language Reactorの機能](https://www.languagereactor.com/) · [字幕の設定](https://dev.languagereactor.com/help/basic) · [Language Reactor Pro](https://dev.languagereactor.com/pro-mode) · [米国での価格調査（2026年10月30日確認）](https://www.lingosive.com/en/blog/language-reactor-pricing) · [Tubitleの料金](/ja/pricing)
+
+## YouTubeを「見るだけ」から「話して定着させる」学習へ
+
+字幕ツールだけで学んでいると、「聞けば分かるのに、いざ会話になると口から出てこない」状態になりがちです。Tubitleでは、気になる表現が出てきた瞬間に動画を一時停止し、すぐ横のパネルでAI音声チューターと会話できます。今の動画内容と前後の字幕をAIが把握しているため、そのまま英作文や言い換え、ロールプレイに進めます。
+
+- **標準音声モード（4クレジット/分・ログインユーザー全員利用可）**：毎日の気軽なスピーキング練習向け。多言語認識とコードスイッチングに対応しているため、日本語で質問しながら英語で文を作る練習ができます。
+- **リアルタイム音声モード Live（20クレジット/分・Proおよび7日間トライアル）**：あなたの発話音声を直接聞き取り、発音・アクセント・リンキング・イントネーションをその場で指導。会話中の自然な割り込みにも対応します。
+- **初級者にも話しやすいつくり**：考える間の沈黙に余裕を持たせて途中で遮られにくく調整。設定で「スペースキー長押しで話す」モードも選べます。
+
+<div className="my-5">
+  <img
+    src="/images/product/voice-pronunciation-demo.jpg"
+    alt="YouTube動画の横でAI音声チューターと英会話・発音指導を行うTubitleの画面"
+    width={960}
+    height={540}
+    loading="lazy"
+    className="border-border w-full rounded-xl border"
+  />
+</div>
 
 ## 会話の流れに沿って字幕を読む
 
@@ -193,7 +213,7 @@ NetflixとYouTubeを行き来したり、保存した語彙をPhrasePumpで聞�
 
 1. **使い慣れた辞書で “backed out” を引く。** Longman、Oxford、Collinsなど、互換性のあるMDX辞書を読み込めます。辞書検索はオフラインで使えます。対応するMDDに発音音声が含まれていれば再生できます。[MDX/MDDの読み込み方](/offline-dictionary)
 2. **AIで節の関係を確かめる。** “if she hadn't called”は、実際には起きなかった過去の条件です。“I would've backed out”には、その条件が成り立っていたらどうしたかが述べられています。文中での “back out” の意味も確認できます。
-3. **元のシーンを聞き直す。** ログイン中に完了した分析を学習ライブラリで開き、YouTubeの元の再生位置に戻ります。速度を落として “would've” がどう発音されたか確認してみましょう。[学習ライブラリを開く](/learning-library)
+3. **声に出して練習し、元のシーンで復習する。** 動画の横でAI講師と “back out” を使った例文を口頭で練習したあと、学習ライブラリから元の再生位置に戻ってネイティブ音声を聞き直せます。[学習ライブラリを開く](/learning-library)
 
 <div className="my-5 grid items-start gap-4 sm:grid-cols-2">
   <img
@@ -216,11 +236,7 @@ NetflixとYouTubeを行き来したり、保存した語彙をPhrasePumpで聞�
 
 動画の下で気になる表現を見つけたときは、YouTubeコメントの翻訳や文の分析もできます。[ChromeウェブストアでTubitleを見る](https://chromewebstore.google.com/detail/tubitle-youtube-bilingual/njgmilmnklbdmmjnioaealhcolbmhfcn)
 
-## 調べた単語や文を別の場面で聞く
-
-翌日は、学習履歴をもとにフラッシュカードで意味を思い出したり、表現と意味を組み合わせたりして復習できます。“back out”が出てきたら、答えを確認して元の音声を聞き直しましょう。耳で復習したいときは、ライブラリから単語や文を選ぶと、解説と新しい例文が入った自分用のポッドキャストを作れます。[学習ライブラリ](/learning-library) · [Tubitleのプラン](/ja/pricing)
-
-## 無料で使い始める。クレジットがもっと必要なら月額5米ドル
+## 無料で開始・7日間Pro無料体験・早割プラン
 
 <Table className="min-w-[34rem] text-sm leading-6 whitespace-normal">
   <TableHeader>
@@ -232,7 +248,7 @@ NetflixとYouTubeを行き来したり、保存した語彙をPhrasePumpで聞�
         Tubitle無料プラン
       </TableHead>
       <TableHead scope="col" className="h-auto py-3 whitespace-normal">
-        Tubitle Pro
+        Tubitle Pro（早割）
       </TableHead>
     </TableRow>
   </TableHeader>
@@ -244,9 +260,12 @@ NetflixとYouTubeを行き来したり、保存した語彙をPhrasePumpで聞�
       >
         料金
       </TableHead>
-      <TableCell className="align-top whitespace-normal">無料</TableCell>
       <TableCell className="align-top whitespace-normal">
-        <strong>月額5米ドル</strong>
+        無料（カード不要の7日間Pro無料トライアル・300クレジット付き）
+      </TableCell>
+      <TableCell className="align-top whitespace-normal">
+        <strong>月額6.90米ドル</strong>（通常9.90米ドル）または{' '}
+        <strong>年額59米ドル</strong>（月約4.92米ドル・通常79米ドル）
       </TableCell>
     </TableRow>
     <TableRow>
@@ -254,9 +273,25 @@ NetflixとYouTubeを行き来したり、保存した語彙をPhrasePumpで聞�
         scope="row"
         className="h-auto w-[25%] py-3 align-top whitespace-normal"
       >
-        二言語字幕とMDX/MDD辞書のオフライン検索
+        AI音声英会話
       </TableHead>
-      <TableCell className="align-top whitespace-normal">利用可</TableCell>
+      <TableCell className="align-top whitespace-normal">
+        ログインで標準モード1日1回（最大3分）
+      </TableCell>
+      <TableCell className="align-top whitespace-normal">
+        <strong>標準モード（4クレジット/分）＋Live発音指導（20クレジット/分）</strong>
+      </TableCell>
+    </TableRow>
+    <TableRow>
+      <TableHead
+        scope="row"
+        className="h-auto w-[25%] py-3 align-top whitespace-normal"
+      >
+        二言語字幕とMDX/MDD辞書検索
+      </TableHead>
+      <TableCell className="align-top whitespace-normal">
+        利用可（ログイン不要で開始可能）
+      </TableCell>
       <TableCell className="align-top whitespace-normal">利用可</TableCell>
     </TableRow>
     <TableRow>
@@ -264,14 +299,14 @@ NetflixとYouTubeを行き来したり、保存した語彙をPhrasePumpで聞�
         scope="row"
         className="h-auto w-[25%] py-3 align-top whitespace-normal"
       >
-        クレジット
+        クレジットとAI文解析
       </TableHead>
       <TableCell className="align-top whitespace-normal">
-        毎月100クレジット。ログインするとAI文解析は1日3回まで。
+        毎月100クレジット。ログインでAI文解析は1日5回まで（未ログインは1日2回）
       </TableCell>
       <TableCell className="align-top whitespace-normal">
         <strong>毎月1,500クレジット</strong>
-        。残高があれば回数制限なく文を分析できます。
+        。残高がある限り回数制限なしで解析でき、追加クレジットパックも購入可能
       </TableCell>
     </TableRow>
     <TableRow>
@@ -279,33 +314,37 @@ NetflixとYouTubeを行き来したり、保存した語彙をPhrasePumpで聞�
         scope="row"
         className="h-auto w-[25%] py-3 align-top whitespace-normal"
       >
-        学習ライブラリ
+        学習ライブラリ・復習ポッドキャスト
       </TableHead>
       <TableCell className="align-top whitespace-normal">
-        1日5件まで追加、最大100件まで保存
+        1日5件・最大100件保存、ポッドキャスト月1話、Anki書き出し対応
       </TableCell>
       <TableCell className="align-top whitespace-normal">
-        保存件数に上限なし
+        保存件数無制限、ポッドキャスト月15話（定期自動生成対応）、Anki書き出し対応
       </TableCell>
     </TableRow>
   </TableBody>
 </Table>
 
-[プランとクレジットの使い方](/ja/pricing)
+[プランとクレジットの使い方（円参考価格あり）](/ja/pricing)
 
 ## よくある質問
+
+### AI音声英会話はどれくらいクレジットを消費しますか？
+
+標準音声モードは**1分あたり4クレジット**（15秒ごとに1クレジット）、リアルタイム発音指導のLiveモードは**1分あたり20クレジット**（3秒ごとに1クレジット）です。AI文解析（1文1クレジット）、AI字幕翻訳（1,000文字につき2クレジット）、復習ポッドキャスト（1話15クレジット）と同じ月間クレジット残高を共有します。[クレジットの詳細](/ja/pricing)
+
+### 課金前にLive発音指導を試せますか？
+
+はい。条件を満たす無料アカウントは、クレジットカード登録不要で**7日間Pro無料トライアル（300クレジット付き）**を利用できます。期間終了後は自動課金なく無料プランに戻ります。
 
 ### 自分のMDX辞書を無料で使えますか？
 
 はい。TubitleのChrome拡張機能に、対応するMDXと、必要に応じて付属のMDDを読み込みます。無料プランでもオフラインで単語を調べられます。
 
-### 1,500クレジットで何本の動画を学習できますか？
-
-新しい文の分析には1文につき1クレジットを使います。すべて分析に使い、1本につき30文を調べると、1期間で50本分です。AI字幕翻訳は原文1,000文字につき2クレジットで端数は切り上げ、ポッドキャストは1話15クレジットです。注釈付き字幕PDFのダウンロードも同じ残高を使います。[クレジットの詳細](/ja/pricing)
-
 ### 英語以外の言語も学べますか？
 
-はい。学びたい言語の字幕があるYouTube動画を開き、理解できる言語を訳文の言語に設定します。オフラインで単語を引くときは、学習する言語に対応した辞書を読み込んでください。
+はい。学びたい言語の字幕があるYouTube動画を開き、理解できる言語を訳文の言語に設定します。標準音声モードも多言語認識とコードスイッチングに対応しています。
 
 <div className="mt-5">
   <ChromeInstallButton utm={installUtm} />

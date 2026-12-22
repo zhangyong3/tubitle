@@ -85,7 +85,7 @@ test('Microsoft maps languages and region and sanitizes errors', async () => {
       new Headers(init?.headers).get('Ocp-Apim-Subscription-Region'),
       'eastasia'
     );
-    assert.equal(init?.redirect, 'error');
+    assert.equal(init?.redirect, 'manual');
     return Response.json([{ translations: [{ text: '你好。' }] }]);
   };
   const selection = await discoverTranslation(config);

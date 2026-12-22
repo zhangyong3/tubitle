@@ -1291,3 +1291,66 @@ test('isExplicitFarewell detects standalone goodbyes as Live hangup fallback wit
   );
   assert.equal(isExplicitFarewell('I made a revised plan for our picnic.'), false);
 });
+
+test('openGeminiSocket sets binaryType before accept on Cloudflare Workers and surfaces HTTP error details', async () => {
+  const { openGeminiSocket } = await import('../src/server/voice/gemini');
+  const globals = globalThis as any;
+  const prevPair = globals.WebSocketPair;
+  const prevFetch = globals.fetch;
+
+  try {
+    globals.WebSocketPair = class {};
+    const events: string[] = [];
+    const fakeWs = {
+      _binaryType: 'blob',
+      get binaryType() {
+        return this._binaryType;
+      },
+      set binaryType(v: string) {
+        this._binaryType = v;
+        events.push(`binaryType=${v}`);
+      },
+      accept() {
+        events.push('accept');
+      },
+    };
+    globals.fetch = async () => ({ status: 101, webSocket: fakeWs });
+    const ws = await openGeminiSocket('test-key', new AbortController().signal);
+    assert.equal(ws, fakeWs as any);
+    assert.deepEqual(events, ['binaryType=arraybuffer', 'accept']);
+
+    // Failed upgrade (e.g., 400 region unsupported) includes HTTP status and message snippet
+    globals.fetch = async () =>
+      new Response(
+        JSON.stringify({
+          error: { message: 'User location is not supported for the API use.' },
+        }),
+        { status: 400 }
+      );
+    await assert.rejects(
+      openGeminiSocket('test-key', new AbortController().signal),
+      /HTTP 400.*User location is not supported/
+    );
+  } finally {
+    if (prevPair === undefined) delete globals.WebSocketPair;
+    else globals.WebSocketPair = prevPair;
+    globals.fetch = prevFetch;
+  }
+});
+
+test('VoiceSocket decodes Blob binary frames from Cloudflare Workers without failing', async () => {
+  const { VoiceSocket } = await import('../src/server/voice/socket');
+  const sent: any[] = [];
+  const socket = new VoiceSocket(
+    {
+      send: (data) => sent.push(JSON.parse(data)),
+      close: () => {},
+    },
+    'chrome-extension://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+    undefined,
+    'HKG'
+  );
+  await (socket as any).receive(new Blob([JSON.stringify({ setupComplete: {} })]));
+  assert.deepEqual(sent, [{ setupComplete: {} }]);
+  await socket.close();
+});

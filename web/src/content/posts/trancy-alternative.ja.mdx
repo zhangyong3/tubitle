@@ -1,0 +1,179 @@
+import { ChromeInstallButton } from '../../components/chrome-install-button';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '../../components/ui/table';
+
+export const meta = {
+  title:
+    'Trancyの代替ツール比較｜YouTubeでAI英会話＆オフラインMDX辞書が使えるTubitle',
+  seo_title: 'Trancyの代替ツール｜YouTube AI英会話・MDX辞書対応のTubitle',
+  description:
+    'TrancyとTubitleを比較。YouTube動画の横でそのまま話せるAI音声英会話・Live発音指導、手持ちのMDX辞書、個人用復習ポッドキャスト機能を紹介。カード不要の7日間Pro無料体験あり。',
+  created_at: '2026-12-22T09:40:00+08:00',
+  image: '/images/product/workspace-bbc-earth-dictionary.webp',
+};
+
+export const installUtm = { source: 'website', medium: 'compare_trancy_ja' };
+
+YouTubeを二言語字幕で見ながら、気になる表現をその場でAI音声講師と声に出して練習し、手持ちのMDX辞書で調べた語彙を自分専用の復習ポッドキャストにまとめられます。
+
+<div className="my-4 flex flex-wrap items-center gap-x-4 gap-y-2">
+  <ChromeInstallButton utm={installUtm} />
+  <a
+    href="#tubitle-vs-trancy"
+    className="text-primary font-medium underline-offset-4 hover:underline"
+  >
+    機能比較を見る
+  </a>
+</div>
+
+パソコン版Chromeの字幕付きYouTube動画でログイン不要・無料で開始できます。**カード不要の7日間Pro無料トライアル（300クレジット付き）**に加え、早割Proは**月額US$6.90**または**年額US$59（月約US$4.92）**で毎月1,500クレジットが付きます。
+
+<h2
+  id="tubitle-vs-trancy"
+  className="text-foreground mt-6 mb-2 scroll-mt-24 text-lg font-semibold tracking-tight md:text-xl"
+>
+  TubitleとTrancyの比較
+</h2>
+
+複数の動画配信サービスやWebページ翻訳をまとめて使いたい場合や、シャドーイングの自動採点機能を重視する場合はTrancyが便利です。一方TubitleはYouTubeに特化し、**動画の文脈を踏まえたAIとのリアルタイム英会話・Live発音指導**、**手持ちMDX辞書の無料オフライン読み込み**、**学習履歴から自動生成する自分用復習ポッドキャスト**に強みがあります。[Trancy公式サイト](https://www.trancy.org/) · [Tubitleの料金](/ja/pricing)
+
+<Table className="min-w-[34rem] text-sm leading-6 whitespace-normal">
+  <TableHeader>
+    <TableRow>
+      <TableHead scope="col" className="h-auto py-3 whitespace-normal">
+        比較項目
+      </TableHead>
+      <TableHead scope="col" className="h-auto py-3 whitespace-normal">
+        Tubitle
+      </TableHead>
+      <TableHead scope="col" className="h-auto py-3 whitespace-normal">
+        Trancy
+      </TableHead>
+    </TableRow>
+  </TableHeader>
+  <TableBody>
+    <TableRow>
+      <TableHead
+        scope="row"
+        className="h-auto w-[25%] py-3 align-top whitespace-normal"
+      >
+        スピーキング・発音練習
+      </TableHead>
+      <TableCell className="align-top whitespace-normal">
+        <strong>2つのAI音声英会話モード</strong>（標準4クレジット/分：日本語混じりで英作文・ロールプレイ／Live 20クレジット/分：発音・アクセント・リンキング・抑揚をリアルタイム指導）＋自動一時停止（AP）
+      </TableCell>
+      <TableCell className="align-top whitespace-normal">
+        対応動画サイトでのシアター／リーディングモード、有料プランでのシャドーイング発音評価
+      </TableCell>
+    </TableRow>
+    <TableRow>
+      <TableHead
+        scope="row"
+        className="h-auto w-[25%] py-3 align-top whitespace-normal"
+      >
+        字幕翻訳
+      </TableHead>
+      <TableCell className="align-top whitespace-normal">
+        <strong>動画全体の文脈を踏まえたAI翻訳</strong>（処理中も通常翻訳を利用可能）
+      </TableCell>
+      <TableCell className="align-top whitespace-normal">
+        複数のAI翻訳エンジン、スマート文分割、有料プランでのAI文字起こし
+      </TableCell>
+    </TableRow>
+    <TableRow>
+      <TableHead
+        scope="row"
+        className="h-auto w-[25%] py-3 align-top whitespace-normal"
+      >
+        辞書引き・オフライン辞書
+      </TableHead>
+      <TableCell className="align-top whitespace-normal">
+        <strong>ローカルMDX辞書＆MDD音声の無料読み込み</strong>に対応し、オフラインで即検索可能
+      </TableCell>
+      <TableCell className="align-top whitespace-normal">
+        ポップアップ辞書、外部Web辞書連携、AI単語解説
+      </TableCell>
+    </TableRow>
+    <TableRow>
+      <TableHead
+        scope="row"
+        className="h-auto w-[25%] py-3 align-top whitespace-normal"
+      >
+        文法・難文解析
+      </TableHead>
+      <TableCell className="align-top whitespace-normal">
+        ストリーミングAI文解析（文構造・慣用表現・文化背景）＋注釈付きPDF出力＋タイムスタンプ同期
+      </TableCell>
+      <TableCell className="align-top whitespace-normal">
+        有料プランでのAI文法解説・文構造分解
+      </TableCell>
+    </TableRow>
+    <TableRow>
+      <TableHead
+        scope="row"
+        className="h-auto w-[25%] py-3 align-top whitespace-normal"
+      >
+        ポッドキャスト学習
+      </TableHead>
+      <TableCell className="align-top whitespace-normal">
+        保存した単語・文から<strong>自分専用の復習ポッドキャストを自動生成</strong>
+      </TableCell>
+      <TableCell className="align-top whitespace-normal">
+        既存のポッドキャストを二言語字幕付きプレイヤーで学習
+      </TableCell>
+    </TableRow>
+    <TableRow>
+      <TableHead
+        scope="row"
+        className="h-auto w-[25%] py-3 align-top whitespace-normal"
+      >
+        料金・無料体験
+      </TableHead>
+      <TableCell className="align-top whitespace-normal">
+        無料プラン＋<strong>7日間Pro無料体験（カード不要・300クレジット）</strong>。早割Proは<strong>月額US$6.90</strong>／<strong>年額US$59</strong>（月1,500クレジット）
+      </TableCell>
+      <TableCell className="align-top whitespace-normal">
+        無料プランあり。米国App Store表示で月額US$3.99、Premium + AIはUS$8.99
+      </TableCell>
+    </TableRow>
+  </TableBody>
+</Table>
+
+## 「音読スコア」の先へ：動画の内容でAIと自由に話す
+
+決まったセリフを繰り返すシャドーイングだけでは、自分の言葉で話す力はなかなか伸びません。TubitleならYouTube動画を一時停止したその場で、動画と字幕の文脈を理解したAI講師と声でやり取りできます。日本語でニュアンスを聞きながら英語で言い換えたり（標準モード）、Liveモードで発音・リンキングを直接直してもらったりと、目的に合わせて使い分けられます。
+
+<div className="my-5">
+  <img
+    src="/images/product/voice-pronunciation-demo.jpg"
+    alt="YouTube動画の横でAI音声チューターと発音練習を行うTubitle"
+    width={960}
+    height={540}
+    loading="lazy"
+    className="border-border w-full rounded-xl border"
+  />
+</div>
+
+## 手持ちのMDX辞書と自分専用の復習ポッドキャスト
+
+Longman・Oxford・Collinsなど愛用のMDX辞書をそのまま読み込めるため、無料プランでもオフラインで瞬時に語義とMDD音声を確認できます。[MDX辞書の読み込み手順](/offline-dictionary) さらに、調べた単語や解析した文は元動画の再生位置ごと保存され、通勤や散歩中に聞き流せる**パーソナライズ復習ポッドキャスト**にも変換できます。
+
+## よくある質問
+
+### カード登録なしでAI音声英会話を試せますか？
+
+はい。無料アカウントで1日1回（最大3分）の標準モードが使えるほか、クレジットカード不要の**7日間Pro無料トライアル（300クレジット付き）**でLive発音指導も体験できます。期間終了後の自動課金はありません。
+
+### 他のツールとも比較したい場合は？
+
+[Language ReactorとTubitleの比較](/ja/blog/language-reactor-alternative)や[SpeakとTubitleの比較](/ja/blog/speak-vs-tubitle)もあわせてご覧ください。
+
+<div className="mt-5">
+  <ChromeInstallButton utm={installUtm} />
+</div>

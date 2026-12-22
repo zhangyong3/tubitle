@@ -44,6 +44,7 @@ export function VoicePanel({ snapshot, sentenceRequest, onSentenceRequestHandled
   const recordedDraft = useRef<string | undefined>(undefined);
   const [storageStatus, setStorageStatus] = useState("");
   const [endedNotice, setEndedNotice] = useState(false);
+  const [systemNotice, setSystemNotice] = useState("");
   const [saving, setSaving] = useState(false);
   const [recording, setRecording] = useState(false);
   const [recordingFile, setRecordingFile] = useState<SavedVoiceTranscript>();
@@ -313,6 +314,7 @@ export function VoicePanel({ snapshot, sentenceRequest, onSentenceRequestHandled
     setFocusId(sentenceId ?? null);
     setStorageStatus("");
     setEndedNotice(false);
+    setSystemNotice("");
     const sentence = source.sentences.find(({ id }) => id === sentenceId);
     const chat: SavedVoiceTranscript = phase === "error" && draft && recordedDraft.current !== draft.id
       ? { ...draft, lines }
@@ -372,6 +374,12 @@ export function VoicePanel({ snapshot, sentenceRequest, onSentenceRequestHandled
         setSpeaking(false);
         setDeadline(undefined);
         onNotice("connection", message);
+        if (
+          message === "本次语聊已达到时长上限" ||
+          message === "超过 10 秒未检测到回应，已自动结束语聊以节省积分"
+        ) {
+          setSystemNotice(message);
+        }
         setPhase("error");
       },
       ended: stop,
@@ -447,6 +455,11 @@ export function VoicePanel({ snapshot, sentenceRequest, onSentenceRequestHandled
       </section>)}
       <div role="log" aria-label={t("对话转写")}>
         {lines.map((line, index) => <VoiceMessage key={index} line={line} />)}
+        {systemNotice && (
+          <p className="voice-system-notice" role="status">
+            {t(systemNotice)}
+          </p>
+        )}
       </div>
     </div>
     <footer className="voice-controls">

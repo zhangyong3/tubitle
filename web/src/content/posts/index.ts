@@ -1,6 +1,6 @@
 import type { ComponentType } from 'react';
 
-import { baseLocale, locales } from '@/paraglide/runtime.js';
+import { baseLocale, locales, type Locale } from '@/paraglide/runtime.js';
 
 /**
  * Local blog posts written as MDX files in this directory.
@@ -12,6 +12,7 @@ import { baseLocale, locales } from '@/paraglide/runtime.js';
  * local posts via the pure helpers below.
  */
 export const BLOG_POST_SLUGS: readonly string[] = [
+  'speak-vs-tubitle',
   'language-reactor-alternative',
   'trancy-alternative',
 ];
@@ -74,7 +75,7 @@ const postModules = import.meta.glob<PostModule>('/src/content/posts/*.mdx', {
 export function getBlogPostLocales({
   slug,
   source,
-}: Pick<BlogPost, 'slug' | 'source'>) {
+}: Pick<BlogPost, 'slug' | 'source'>): Locale[] {
   if (source === 'db') return [baseLocale];
   return locales.filter((locale) =>
     Boolean(postModules[`/src/content/posts/${slug}.${locale}.mdx`])

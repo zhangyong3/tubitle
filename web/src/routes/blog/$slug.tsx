@@ -13,7 +13,7 @@ import { toast } from 'sonner';
 
 import { Link, useRouter } from '@/core/i18n/navigation';
 import { envConfigs } from '@/config';
-import { localizedPageLinks } from '@/lib/marketing-seo';
+import { buildArticleJsonLd, localizedPageLinks } from '@/lib/marketing-seo';
 import { cn } from '@/lib/utils';
 import { m } from '@/paraglide/messages.js';
 import { baseLocale, getLocale } from '@/paraglide/runtime.js';
@@ -66,10 +66,26 @@ export const Route = createFileRoute('/blog/$slug')({
       locale,
       getBlogPostLocales(post)
     );
+    const title = `${post.seoTitle ?? post.title} | ${envConfigs.app_name}`;
+    const image = new URL(
+      post.image || '/images/product/workspace-bbc-earth.jpg',
+      envConfigs.app_url
+    ).href;
     return {
       meta: [
-        { title: `${post.seoTitle ?? post.title} | ${envConfigs.app_name}` },
+        { title },
         { name: 'description', content: post.description },
+        { property: 'og:type', content: 'article' },
+        { property: 'og:site_name', content: envConfigs.app_name },
+        { property: 'og:title', content: title },
+        { property: 'og:description', content: post.description },
+        { property: 'og:url', content: canonical },
+        { property: 'og:image', content: image },
+        { property: 'article:published_time', content: post.createdAt },
+        { name: 'twitter:card', content: 'summary_large_image' },
+        { name: 'twitter:title', content: title },
+        { name: 'twitter:description', content: post.description },
+        { name: 'twitter:image', content: image },
       ],
       links: [{ rel: 'canonical', href: canonical }, ...alternates],
     };
@@ -216,8 +232,30 @@ function BlogPostPage() {
   const LocalContent =
     post.source === 'local' ? loadLocalPost(post.slug, locale)?.default : null;
 
+  const articleJsonLd = !post.preview
+    ? buildArticleJsonLd({
+        title: post.seoTitle ?? post.title,
+        description: post.description,
+        url: localizedPageLinks(
+          `/blog/${post.slug}`,
+          locale,
+          getBlogPostLocales(post)
+        ).canonical,
+        image: post.image,
+        datePublished: post.createdAt,
+        inLanguage: contentLocale,
+        authorName: post.authorName,
+      })
+    : null;
+
   return (
     <div className="bg-background text-foreground flex min-h-screen flex-col">
+      {articleJsonLd && (
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(articleJsonLd) }}
+        />
+      )}
       <Header />
       <main className="tt-container flex-1 py-12 md:py-16">
         {post.preview && (

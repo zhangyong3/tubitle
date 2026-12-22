@@ -9,17 +9,18 @@ import {
 } from '../../components/ui/table';
 
 export const meta = {
-  title: 'A Trancy alternative for studying YouTube with your own dictionary',
-  seo_title: 'Trancy Alternative for YouTube',
+  title:
+    'A Trancy alternative for YouTube AI speaking practice and offline dictionaries',
+  seo_title: 'Trancy Alternative for YouTube: AI Voice Tutor & MDX Dictionary',
   description:
-    'Compare Tubitle and Trancy for YouTube. Translate subtitles in context, use your own MDX dictionary, and turn study history into a podcast. Pro is $5/month.',
-  created_at: '2026-12-14T12:00:00+08:00',
+    'Compare Tubitle and Trancy for YouTube. Practice real-time AI voice conversation beside the video, import your own MDX dictionary, and generate personal review podcasts. 7-day no-card Pro trial.',
+  created_at: '2026-12-22T09:30:00+08:00',
   image: '/images/product/workspace-bbc-earth-dictionary.webp',
 };
 
 export const installUtm = { source: 'website', medium: 'compare_trancy' };
 
-Watch with bilingual subtitles, look up a word in your own offline dictionary, and use AI to make sense of fast dialogue. The words and sentences you study in Tubitle can become flashcards or a personal review podcast.
+Watch with bilingual subtitles, pause to speak with a context-aware AI English tutor right beside the video, look up words in your own offline MDX dictionary, and turn saved lines into flashcards or a personal review podcast.
 
 <div className="my-4 flex flex-wrap items-center gap-x-4 gap-y-2">
   <ChromeInstallButton utm={installUtm} />
@@ -31,7 +32,7 @@ Watch with bilingual subtitles, look up a word in your own offline dictionary, a
   </a>
 </div>
 
-Start free on desktop Chrome with captioned YouTube videos. **Tubitle Pro is $5/month with 1,500 credits.**
+Start free on desktop Chrome with captioned YouTube videos—no login required. Try Pro free for **7 days (no credit card, 300 credits)**, or lock in Early Bird pricing at **$6.90/month** or **$59/year** with 1,500 credits/month.
 
 <h2
   id="tubitle-vs-trancy"
@@ -40,7 +41,7 @@ Start free on desktop Chrome with captioned YouTube videos. **Tubitle Pro is $5/
   Tubitle vs. Trancy
 </h2>
 
-Trancy is a good fit if you use subtitles across several streaming sites, translate web pages, or want pronunciation scores while you shadow. Both tools offer AI translation and grammar help. Tubitle gives you a YouTube workflow built around the dictionary you bring and the lines you want to practice again. [Trancy features](https://www.trancy.org/) · [Trancy plans](https://www.trancy.org/pricing)
+Trancy is a solid fit if you want bilingual subtitles across several streaming platforms, web-page translation, or pronunciation scores while shadowing. Tubitle focuses specifically on YouTube and goes further on active speaking and personal study tools: a real-time **Dual-Mode AI Voice Tutor** beside the player, **offline MDX/MDD dictionary import**, and **personalized review podcasts** built from your own study history. [Trancy features](https://www.trancy.org/) · [Trancy plans](https://www.trancy.org/pricing)
 
 <Table className="min-w-[34rem] text-sm leading-6 whitespace-normal">
   <TableHeader>
@@ -62,15 +63,18 @@ Trancy is a good fit if you use subtitles across several streaming sites, transl
         scope="row"
         className="h-auto w-[25%] py-3 align-top whitespace-normal"
       >
-        Watch and practice speaking
+        Practice speaking & pronunciation
       </TableHead>
       <TableCell className="align-top whitespace-normal">
-        Bilingual YouTube captions, line replay, playback speed, and auto-pause
-        for shadowing
+        <strong>Dual-Mode AI Voice Tutor</strong> beside YouTube: Standard Mode
+        (4 credits/min, multilingual code-switching) for open conversation and
+        sentence building, plus Live Mode (20 credits/min) for real-time
+        pronunciation, stress, linking, and intonation coaching; plus Auto-Pause
+        (AP) for shadowing
       </TableCell>
       <TableCell className="align-top whitespace-normal">
         Bilingual subtitles across supported services, theater and reading
-        modes, and AI pronunciation feedback on paid plans
+        modes, and AI pronunciation scoring while shadowing on paid plans
       </TableCell>
     </TableRow>
     <TableRow>
@@ -99,7 +103,7 @@ Trancy is a good fit if you use subtitles across several streaming sites, transl
       </TableHead>
       <TableCell className="align-top whitespace-normal">
         <strong>Import a compatible MDX dictionary</strong> and optional MDD
-        files for offline lookup and available pronunciation audio
+        files for free offline lookup and pronunciation audio
       </TableCell>
       <TableCell className="align-top whitespace-normal">
         Word lookup, external web dictionaries, and AI word explanations
@@ -113,8 +117,9 @@ Trancy is a good fit if you use subtitles across several streaming sites, transl
         Understand the grammar
       </TableHead>
       <TableCell className="align-top whitespace-normal">
-        AI breakdown of clauses, vocabulary, and expressions. Completed analyses
-        sync to a <strong>timestamped library</strong> when signed in
+        Streaming AI breakdown of clauses, idioms, slang, and cultural notes,
+        synced to a <strong>timestamped library</strong> with margin-annotated
+        PDF export
       </TableCell>
       <TableCell className="align-top whitespace-normal">
         AI grammar analysis and sentence decomposition on paid plans
@@ -128,8 +133,8 @@ Trancy is a good fit if you use subtitles across several streaming sites, transl
         Review from study history
       </TableHead>
       <TableCell className="align-top whitespace-normal">
-        <strong>Flashcards and word-to-meaning matching</strong> from synced
-        study records, with replay of the original YouTube clip
+        <strong>Flashcards, matching, and Anki (.tsv) export</strong> from
+        synced study records, with one-click replay of the original YouTube clip
       </TableCell>
       <TableCell className="align-top whitespace-normal">
         Learning Center flashcards and spaced repetition for saved words and
@@ -144,8 +149,8 @@ Trancy is a good fit if you use subtitles across several streaming sites, transl
         Learn with podcasts
       </TableHead>
       <TableCell className="align-top whitespace-normal">
-        <strong>Generate a review episode</strong> from words and sentences in
-        your library
+        <strong>Generate a personal review podcast</strong> from words and
+        sentences in your library (with optional auto-generation on Pro)
       </TableCell>
       <TableCell className="align-top whitespace-normal">
         Study existing podcast episodes with bilingual subtitles in Trancy's
@@ -157,11 +162,12 @@ Trancy is a good fit if you use subtitles across several streaming sites, transl
         scope="row"
         className="h-auto w-[25%] py-3 align-top whitespace-normal"
       >
-        Pay month to month
+        Pricing & trial
       </TableHead>
       <TableCell className="align-top whitespace-normal">
-        Free plan available.{' '}
-        <strong>Pro is US$5/month with 1,500 credits per cycle</strong>
+        Free plan + <strong>7-day Pro trial (no card, 300 credits)</strong>.
+        Early Bird Pro is <strong>US$6.90/month</strong> or{' '}
+        <strong>US$59/year</strong> (1,500 credits/month)
       </TableCell>
       <TableCell className="align-top whitespace-normal">
         Free plan available. U.S. App Store lists US$3.99 for a monthly
@@ -172,6 +178,25 @@ Trancy is a good fit if you use subtitles across several streaming sites, transl
 </Table>
 
 [Trancy translation and practice features](https://www.trancy.org/changelog) · [Trancy podcast study](https://www.trancy.org/blog/learn-english-from-podcasts-with-trancy-on-ios-e636c96f3b403cdefb37d0104106441a) · [U.S. App Store prices](https://apps.apple.com/us/app/trancy-ai-language-learning/id6475022743) · [Tubitle plans](/pricing)
+
+## Go beyond shadowing scores: actually talk about the video
+
+Shadowing scores help you repeat a fixed line, but real fluency comes from using an expression in your own sentence. With Tubitle, you can pause any YouTube video and immediately talk with an AI voice tutor that knows the video and subtitle context:
+
+- **Standard Voice Mode (4 credits/min)**: Built for daily speaking reps—sentence building, paraphrasing, and role-play. Supports multilingual speech recognition and code-switching, so you can ask questions in your native language while practicing English.
+- **Live Voice Mode (20 credits/min, Pro & 7-day trial)**: Native audio coaching that listens to your voice to give real-time feedback on pronunciation, stress, linking, and intonation, with natural interruption.
+- **Comfortable pacing**: Extended silence tolerance so you are not cut off mid-sentence, plus optional Push-to-Talk (hold Space to speak).
+
+<div className="my-5">
+  <img
+    src="/images/product/voice-pronunciation-demo.jpg"
+    alt="Tubitle AI voice speaking tutor beside a YouTube video giving real-time pronunciation coaching"
+    width={960}
+    height={540}
+    loading="lazy"
+    className="border-border w-full rounded-xl border"
+  />
+</div>
 
 ## Follow what a short subtitle is referring to
 
@@ -185,7 +210,7 @@ If you were signed in when you studied the interview, you can open a synced look
 
 For listening practice later, select words and sentences from your library to make a **personalized podcast**. The episode explains those expressions and uses them in new examples. Trancy's podcast player is useful when you already have an episode you want to study with bilingual subtitles. [Tubitle plans](/pricing) · [Trancy podcast study](https://www.trancy.org/blog/learn-english-from-podcasts-with-trancy-on-ios-e636c96f3b403cdefb37d0104106441a)
 
-## What $5/month covers
+## Free, 7-day trial, and Early Bird Pro pricing
 
 <Table className="min-w-[34rem] text-sm leading-6 whitespace-normal">
   <TableHeader>
@@ -197,7 +222,7 @@ For listening practice later, select words and sentences from your library to ma
         Tubitle Free
       </TableHead>
       <TableHead scope="col" className="h-auto py-3 whitespace-normal">
-        Tubitle Pro
+        Tubitle Pro (Early Bird)
       </TableHead>
     </TableRow>
   </TableHeader>
@@ -207,11 +232,14 @@ For listening practice later, select words and sentences from your library to ma
         scope="row"
         className="h-auto w-[25%] py-3 align-top whitespace-normal"
       >
-        Monthly price
+        Price
       </TableHead>
-      <TableCell className="align-top whitespace-normal">$0</TableCell>
       <TableCell className="align-top whitespace-normal">
-        <strong>US$5</strong>
+        $0 (plus 7-day Pro trial with 300 credits, no card required)
+      </TableCell>
+      <TableCell className="align-top whitespace-normal">
+        <strong>US$6.90/month</strong> (list $9.90) or{' '}
+        <strong>US$59/year</strong> (~$4.92/mo, list $79)
       </TableCell>
     </TableRow>
     <TableRow>
@@ -219,23 +247,41 @@ For listening practice later, select words and sentences from your library to ma
         scope="row"
         className="h-auto w-[25%] py-3 align-top whitespace-normal"
       >
-        YouTube bilingual subtitles and offline MDX/MDD lookup
+        AI Voice Speaking Tutor
       </TableHead>
+      <TableCell className="align-top whitespace-normal">
+        1 Standard voice session/day (up to 3 min) when signed in
+      </TableCell>
+      <TableCell className="align-top whitespace-normal">
+        <strong>Standard (4 credits/min) + Live pronunciation coaching (20 credits/min)</strong>
+      </TableCell>
+    </TableRow>
+    <TableRow>
+      <TableHead
+        scope="row"
+        className="h-auto w-[25%] py-3 align-top whitespace-normal"
+      >
+        YouTube bilingual subtitles & offline MDX/MDD lookup
+      </TableHead>
+      <TableCell className="align-top whitespace-normal">
+        Included (works without login)
+      </TableCell>
       <TableCell className="align-top whitespace-normal">Included</TableCell>
-      <TableCell className="align-top whitespace-normal">Included</TableCell>
     </TableRow>
     <TableRow>
       <TableHead
         scope="row"
         className="h-auto w-[25%] py-3 align-top whitespace-normal"
       >
-        Included credits
+        Included credits & AI analysis
       </TableHead>
       <TableCell className="align-top whitespace-normal">
-        100 per cycle, with up to 3 AI sentence analyses per day when signed in
+        100/cycle, with up to 5 AI sentence analyses/day when signed in (2/day
+        without login)
       </TableCell>
       <TableCell className="align-top whitespace-normal">
-        <strong>1,500 per cycle</strong>
+        <strong>1,500/cycle</strong>, plus optional 1,000 / 3,000 credit top-up
+        packs (valid 180 days)
       </TableCell>
     </TableRow>
     <TableRow>
@@ -243,21 +289,26 @@ For listening practice later, select words and sentences from your library to ma
         scope="row"
         className="h-auto w-[25%] py-3 align-top whitespace-normal"
       >
-        Personal learning library
+        Personal learning library & podcasts
       </TableHead>
       <TableCell className="align-top whitespace-normal">
-        Add up to 5 records a day and keep up to 100
+        Up to 5 records/day (100 total), 1 podcast/month, Anki export
       </TableCell>
       <TableCell className="align-top whitespace-normal">
-        Unlimited records
+        Unlimited records, up to 15 podcasts/month (auto-generation supported),
+        Anki export
       </TableCell>
     </TableRow>
   </TableBody>
 </Table>
 
-A new sentence analysis costs **1 credit**, AI subtitle translation costs **2 credits per 1,000 source characters** rounded up, and a personalized podcast costs **15 credits per episode**. These features and annotated PDF downloads share the same balance. Trancy's listed prices above are U.S. iOS prices. Web checkout and other regions can show different amounts. [Tubitle credit details](/pricing) · [Trancy U.S. App Store listing](https://apps.apple.com/us/app/trancy-ai-language-learning/id6475022743)
+Standard AI voice costs **4 credits/minute**, Live pronunciation coaching costs **20 credits/minute**, a new sentence analysis costs **1 credit**, AI subtitle translation costs **2 credits per 1,000 source characters** rounded up, and a personalized podcast costs **15 credits per episode**. Trancy's listed prices above are U.S. iOS prices; web checkout and other regions can show different amounts. [Tubitle credit details](/pricing) · [Trancy U.S. App Store listing](https://apps.apple.com/us/app/trancy-ai-language-learning/id6475022743)
 
 ## Frequently asked questions
+
+### Can I try Tubitle's AI voice tutor without entering a credit card?
+
+Yes. Signed-in free accounts get 1 Standard AI voice session per day (up to 3 minutes), and eligible free users can claim a **7-day Pro free trial** with **300 credits**—no credit card required—to try Live pronunciation coaching.
 
 ### Can I import my own dictionary on the Free plan?
 
@@ -265,11 +316,11 @@ Yes. Choose a folder containing a compatible MDX dictionary and any matching MDD
 
 ### Does Tubitle work with long YouTube interviews and podcasts?
 
-Yes, if the YouTube video has captions Tubitle can use. You can translate those subtitles, analyze selected lines, and revisit them from your study history. Trancy also offers AI transcription on paid plans if generating captions from the audio is part of your workflow. [Trancy plan comparison](https://www.trancy.org/pricing)
+Yes, if the YouTube video has captions Tubitle can use. You can translate those subtitles, analyze selected lines, practice speaking about them with the AI voice tutor, and revisit them from your study history. Trancy also offers AI transcription on paid plans if generating captions from the audio is part of your workflow. [Trancy plan comparison](https://www.trancy.org/pricing)
 
 ### What if I use all 1,500 credits?
 
-You can keep using basic bilingual subtitles and offline dictionary lookup, and revisit records already in your library. Your monthly credits refresh at the start of the next cycle. [Tubitle pricing and credit details](/pricing)
+You can keep using basic bilingual subtitles and offline dictionary lookup, revisit records already in your library, or purchase an optional credit top-up pack (1,000 or 3,000 credits, valid 180 days) as a Pro member. Monthly credits refresh at the start of the next cycle. [Tubitle pricing and credit details](/pricing)
 
 <div className="mt-5">
   <ChromeInstallButton utm={installUtm} />

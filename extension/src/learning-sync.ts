@@ -310,7 +310,7 @@ export async function requestVoiceTicket(sessionId?: string): Promise<import("..
   if (payload?.data?.reason === "VOICE_DAILY_LIMIT") throw new Error("今天的免费语聊已用完，请明天再试");
   if (payload?.data?.reason === "PRO_REQUIRED") throw new Error("AI 语聊仅限 Pro 会员");
   if (payload?.data?.reason === "INSUFFICIENT_CREDITS") throw new Error("积分不足，语聊已停止");
-  if (!response.ok || payload?.code !== 0 || !payload.data?.ticket) throw new Error("语聊暂不可用，请稍后重试");
+  if (!response.ok || payload?.code !== 0 || !payload.data?.ticket) throw new Error("AI 语音服务暂不可用，请稍后重试");
   return { ticket: payload.data.ticket, owner: account.userId };
 }
 

@@ -1,0 +1,294 @@
+import { ChromeInstallButton } from '../../components/chrome-install-button';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '../../components/ui/table';
+
+export const meta = {
+  title:
+    '유튜브로 영어 회화까지? Language Reactor 대안 Tubitle 비교 (AI 음성 튜터)',
+  seo_title: 'Language Reactor 대안｜유튜브 이중 자막 · AI 영어 회화 튜터',
+  description:
+    'Language Reactor와 Tubitle을 비교해 보세요. 유튜브 영상 옆에서 바로 말하는 AI 음성 회화·Live 발음 교정, 오프라인 MDX 사전, AI 문장 분석, 타임스탬프 복습까지. 카드 등록 없는 7일 Pro 무료 체험 제공.',
+  created_at: '2026-12-22T09:40:00+08:00',
+  image: '/images/product/workspace-bbc-earth-960.webp',
+};
+
+export const installUtm = { source: 'website', medium: 'compare_lr_ko' };
+
+유튜브를 이중 자막으로 보기만 하지 말고, 마음에 드는 표현이 나오면 그 자리에서 바로 영어로 말해 보세요. Tubitle은 유튜브 이중 자막에 영상 맥락 기반 AI 음성 회화 튜터, 오프라인 MDX 사전, AI 문장 분석, 타임스탬프 복습 라이브러리를 결합한 Chrome 확장 프로그램입니다.
+
+<div className="my-4 flex flex-wrap items-center gap-x-4 gap-y-2">
+  <ChromeInstallButton utm={installUtm} />
+  <a
+    href="#tubitle-vs-language-reactor"
+    className="text-primary font-medium underline-offset-4 hover:underline"
+  >
+    기능 비교 보기
+  </a>
+</div>
+
+데스크톱 Chrome의 자막이 있는 유튜브 영상에서 동작합니다. 로그인 없이 무료로 시작할 수 있으며, **카드 등록 없는 7일 Pro 무료 체험(300크레딧 포함)**을 제공합니다. 얼리버드 Pro는 **월 US$6.90** 또는 **연 US$59(월 약 US$4.92)**이며 매월 1,500크레딧이 지급됩니다.
+
+<h2
+  id="tubitle-vs-language-reactor"
+  className="text-foreground mt-6 mb-2 scroll-mt-24 text-lg font-semibold tracking-tight md:text-xl"
+>
+  Tubitle vs. Language Reactor 비교
+</h2>
+
+넷플릭스와 유튜브를 오가며 학습하거나 PhrasePump로 저장한 단어를 반복 청취한다면 Language Reactor가 잘 맞습니다. 반면 유튜브 영상을 보다가 **곧바로 AI 튜터와 영어로 대화하며 발음까지 교정**하고, 내가 가진 MDX 사전과 맞춤형 복습 팟캐스트로 정밀하게 복습하고 싶다면 Tubitle이 더 적합합니다.
+
+<Table className="min-w-[34rem] text-sm leading-6 whitespace-normal">
+  <TableHeader>
+    <TableRow>
+      <TableHead scope="col" className="h-auto py-3 whitespace-normal">
+        비교 항목
+      </TableHead>
+      <TableHead scope="col" className="h-auto py-3 whitespace-normal">
+        Tubitle
+      </TableHead>
+      <TableHead scope="col" className="h-auto py-3 whitespace-normal">
+        Language Reactor
+      </TableHead>
+    </TableRow>
+  </TableHeader>
+  <TableBody>
+    <TableRow>
+      <TableHead
+        scope="row"
+        className="h-auto w-[25%] py-3 align-top whitespace-normal"
+      >
+        AI 실시간 영어 회화 · 발음 교정
+      </TableHead>
+      <TableCell className="align-top whitespace-normal">
+        <strong>듀얼 음성 모드 AI 튜터 내장</strong>: 표준 모드(분당 4크레딧,
+        한국어 질문 + 영어 답변 혼용 발화 지원)로 매일 가볍게 말하기 연습,
+        Live 모드(분당 20크레딧)로 발음·강세·연음·억양 실시간 교정
+      </TableCell>
+      <TableCell className="align-top whitespace-normal">
+        자막 시청·독해·PhrasePump 듣기 연습 중심이며, 영상 옆 실시간 음성 회화
+        튜터는 미제공
+      </TableCell>
+    </TableRow>
+    <TableRow>
+      <TableHead
+        scope="row"
+        className="h-auto w-[25%] py-3 align-top whitespace-normal"
+      >
+        이중 자막 & 쉐도잉
+      </TableHead>
+      <TableCell className="align-top whitespace-normal">
+        유튜브 전용. 한 문장 반복(S), 이전/다음 문장(A/D), 배속(Q/W/E),
+        쉐도잉용 자동 일시정지(AP) 지원
+      </TableCell>
+      <TableCell className="align-top whitespace-normal">
+        유튜브 및 넷플릭스 이중 자막, 자막 이동 및 재생 단축키 지원
+      </TableCell>
+    </TableRow>
+    <TableRow>
+      <TableHead
+        scope="row"
+        className="h-auto w-[25%] py-3 align-top whitespace-normal"
+      >
+        자막 번역
+      </TableHead>
+      <TableCell className="align-top whitespace-normal">
+        기본 번역 + <strong>영상 전체 맥락 기반 AI 번역</strong>으로 앞뒤
+        대화를 반영한 자연스러운 한국어 번역 제공
+      </TableCell>
+      <TableCell className="align-top whitespace-normal">
+        영상 소스와 요금제에 따라 인간 번역 및 기계 번역 제공
+      </TableCell>
+    </TableRow>
+    <TableRow>
+      <TableHead
+        scope="row"
+        className="h-auto w-[25%] py-3 align-top whitespace-normal"
+      >
+        단어 검색 & 오프라인 사전
+      </TableHead>
+      <TableCell className="align-top whitespace-normal">
+        기본 사전 검색 + <strong>로컬 MDX 사전 무료 불러오기</strong>(MDD 발음
+        음성 포함)
+      </TableCell>
+      <TableCell className="align-top whitespace-normal">
+        팝업 사전, 예문, Lexa AI 단어 설명
+      </TableCell>
+    </TableRow>
+    <TableRow>
+      <TableHead
+        scope="row"
+        className="h-auto w-[25%] py-3 align-top whitespace-normal"
+      >
+        어려운 문장 AI 분석
+      </TableHead>
+      <TableCell className="align-top whitespace-normal">
+        <strong>스트리밍 AI 문장 분석</strong>으로 문장 구조·관용 표현·슬랭·문화
+        배경을 풀이하고 여백 주석 PDF로 내보내기 가능
+      </TableCell>
+      <TableCell className="align-top whitespace-normal">
+        Lexa AI 해설 제공 (Pro 요금제에서 상위 모델 사용)
+      </TableCell>
+    </TableRow>
+    <TableRow>
+      <TableHead
+        scope="row"
+        className="h-auto w-[25%] py-3 align-top whitespace-normal"
+      >
+        복습 라이브러리 & 팟캐스트
+      </TableHead>
+      <TableCell className="align-top whitespace-normal">
+        원영상 타임스탬프 즉시 이동, 플래시카드, Anki(.tsv) 내보내기,{' '}
+        <strong>내 학습 기록으로 만드는 맞춤형 복습 팟캐스트</strong>
+      </TableCell>
+      <TableCell className="align-top whitespace-normal">
+        단어/문장 저장, PhrasePump 듣기 복습, Pro에서 Anki 내보내기, 기존
+        팟캐스트 자막 학습
+      </TableCell>
+    </TableRow>
+    <TableRow>
+      <TableHead
+        scope="row"
+        className="h-auto w-[25%] py-3 align-top whitespace-normal"
+      >
+        가격 & 무료 체험
+      </TableHead>
+      <TableCell className="align-top whitespace-normal">
+        무료 플랜 + <strong>7일 Pro 무료 체험(카드 불필요, 300크레딧)</strong>.
+        얼리버드 Pro <strong>월 US$6.90</strong> / <strong>연 US$59</strong>{' '}
+        (매월 1,500크레딧)
+      </TableCell>
+      <TableCell className="align-top whitespace-normal">
+        무료 플랜 있음. 미국 기준 Pro 월 US$5.95로 안내됨
+      </TableCell>
+    </TableRow>
+  </TableBody>
+</Table>
+
+[Language Reactor 공식 사이트](https://www.languagereactor.com/) · [Tubitle 요금제 및 원화 참고가 보기](/ko/pricing)
+
+## 눈으로만 보던 유튜브를 ‘직접 말하는’ 영어 과외로
+
+자막 확장 프로그램만 쓰다 보면 들릴 때는 이해가 되는데 막상 입 밖으로 영어가 안 나오는 경우가 많습니다. Tubitle은 영상을 잠시 멈추고 바로 옆 패널에서 AI 음성 튜터와 대화할 수 있습니다. AI가 지금 보고 있는 영상과 앞뒤 자막 맥락을 알고 있기 때문에, 방금 들은 표현으로 문장을 만들거나 상황극을 바로 이어갈 수 있습니다.
+
+- **표준 음성 모드(분당 4크레딧, 로그인 사용자 전체 이용 가능)**: 매일 부담 없이 회화량을 늘리기 좋습니다. 다국어 음성 인식과 혼용 발화를 지원해 한국어로 질문하고 영어로 대답할 수 있습니다.
+- **실시간 음성 모드 Live(분당 20크레딧, Pro 및 7일 체험)**: 원음을 직접 이해해 발음·강세·연음·억양을 실시간으로 교정하며, 대화 중 자연스럽게 말을 끊고 다시 말할 수 있습니다.
+- **초보자 친화적 설계**: 생각하는 동안 AI가 말을 끊지 않도록 여유 있는 침묵 시간을 적용했고, 설정에서「스페이스바를 누른 채 말하기」모드도 선택할 수 있습니다.
+
+<div className="my-5">
+  <img
+    src="/images/product/voice-pronunciation-demo.jpg"
+    alt="유튜브 영상 옆에서 AI 음성 튜터와 영어 회화 및 실시간 발음 교정을 진행하는 Tubitle 화면"
+    width={960}
+    height={540}
+    loading="lazy"
+    className="border-border w-full rounded-xl border"
+  />
+</div>
+
+## 문맥을 이해하는 AI 번역과 오프라인 MDX 사전
+
+인터뷰에서 “That's cold”라고 말할 때 날씨 이야기인지, 상대방 태도가 차갑다는 뜻인지는 앞뒤 문맥을 봐야 정확합니다. Tubitle의 AI 자막 번역은 영상 전체 자막을 참고해 관용 표현과 지칭 대상을 자연스럽게 풀어냅니다. 또한 Longman, Oxford, Collins 등 보유 중인 MDX 사전을 불러오면 무료 플랜에서도 오프라인으로 즉시 뜻을 찾고 MDD 발음 음성을 재생할 수 있습니다. [MDX 오프라인 사전 가이드](/offline-dictionary)
+
+## 무료 시작, 카드 없는 7일 Pro 체험, 얼리버드 요금제
+
+<Table className="min-w-[34rem] text-sm leading-6 whitespace-normal">
+  <TableHeader>
+    <TableRow>
+      <TableHead scope="col" className="h-auto py-3 whitespace-normal">
+        항목
+      </TableHead>
+      <TableHead scope="col" className="h-auto py-3 whitespace-normal">
+        Tubitle Free
+      </TableHead>
+      <TableHead scope="col" className="h-auto py-3 whitespace-normal">
+        Tubitle Pro (얼리버드)
+      </TableHead>
+    </TableRow>
+  </TableHeader>
+  <TableBody>
+    <TableRow>
+      <TableHead
+        scope="row"
+        className="h-auto w-[25%] py-3 align-top whitespace-normal"
+      >
+        요금
+      </TableHead>
+      <TableCell className="align-top whitespace-normal">
+        무료 (카드 불필요 7일 Pro 체험 · 300크레딧 제공)
+      </TableCell>
+      <TableCell className="align-top whitespace-normal">
+        <strong>월 US$6.90</strong> (정가 $9.90) 또는{' '}
+        <strong>연 US$59</strong> (월 약 $4.92, 정가 $79)
+      </TableCell>
+    </TableRow>
+    <TableRow>
+      <TableHead
+        scope="row"
+        className="h-auto w-[25%] py-3 align-top whitespace-normal"
+      >
+        AI 음성 회화 튜터
+      </TableHead>
+      <TableCell className="align-top whitespace-normal">
+        로그인 시 표준 모드 하루 1회 (최대 3분)
+      </TableCell>
+      <TableCell className="align-top whitespace-normal">
+        <strong>표준 모드(4크레딧/분) + Live 발음 교정(20크레딧/분)</strong>
+      </TableCell>
+    </TableRow>
+    <TableRow>
+      <TableHead
+        scope="row"
+        className="h-auto w-[25%] py-3 align-top whitespace-normal"
+      >
+        월간 크레딧 & AI 문장 분석
+      </TableHead>
+      <TableCell className="align-top whitespace-normal">
+        월 100크레딧, 로그인 시 하루 5회 AI 분석 (비로그인 하루 2회)
+      </TableCell>
+      <TableCell className="align-top whitespace-normal">
+        <strong>월 1,500크레딧</strong>, 크레딧 한도 내 무제한 분석, 추가 충전팩
+        구매 가능
+      </TableCell>
+    </TableRow>
+    <TableRow>
+      <TableHead
+        scope="row"
+        className="h-auto w-[25%] py-3 align-top whitespace-normal"
+      >
+        학습 라이브러리 & 복습 팟캐스트
+      </TableHead>
+      <TableCell className="align-top whitespace-normal">
+        하루 5건(최대 100건), 팟캐스트 월 1회, Anki 내보내기
+      </TableCell>
+      <TableCell className="align-top whitespace-normal">
+        무제한 저장, 팟캐스트 월 15회(자동 생성 지원), Anki 내보내기
+      </TableCell>
+    </TableRow>
+  </TableBody>
+</Table>
+
+[요금제 및 원화 참고가 자세히 보기](/ko/pricing)
+
+## 자주 묻는 질문
+
+### 7일 Pro 무료 체험이 끝나면 자동으로 결제되나요?
+
+아니요. 7일 Pro 체험은 카드 등록 없이 시작할 수 있으며, 기간이 끝나면 자동 결제 없이 무료 플랜으로 전환됩니다.
+
+### 내 MDX 사전을 무료 플랜에서도 쓸 수 있나요?
+
+네. 호환되는 MDX 파일과 MDD 발음 파일을 불러오면 무료 플랜에서도 오프라인으로 단어를 검색할 수 있습니다.
+
+### 다른 도구도 함께 비교하고 싶다면?
+
+[Tubitle vs. Trancy 비교](/ko/blog/trancy-alternative)와 [Speak vs. Tubitle 비교](/ko/blog/speak-vs-tubitle)도 함께 확인해 보세요.
+
+<div className="mt-5">
+  <ChromeInstallButton utm={installUtm} />
+</div>

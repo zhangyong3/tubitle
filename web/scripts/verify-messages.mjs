@@ -67,6 +67,33 @@ for (const path of [
   }
 }
 
+for (const path of [
+  '/youtube-ai-speaking',
+  '/blog',
+  '/blog/speak-vs-tubitle',
+  '/blog/language-reactor-alternative',
+  '/blog/trancy-alternative',
+]) {
+  const original = new URL(`https://tubitle.com${path}`);
+  for (const [locale, prefix] of [
+    ['en', ''],
+    ['ja', '/ja'],
+    ['ko', '/ko'],
+    ['zh-TW', '/zh-tw'],
+    ['zh', '/zh'],
+  ]) {
+    const localized = localizeUrl(original, { locale });
+    const expected = `${prefix}${path}`;
+    if (
+      localized.pathname !== expected ||
+      extractLocaleFromUrl(localized) !== locale ||
+      deLocalizeUrl(localized).pathname !== path
+    ) {
+      throw new Error(`Incorrect ${locale} blog route: ${localized.href}`);
+    }
+  }
+}
+
 console.log(
   'Verified compiled messages and localized account routes, including Japanese account and homepage messages.'
 );

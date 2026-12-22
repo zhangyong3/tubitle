@@ -81,25 +81,33 @@ export function getBillingFaqItems(locale: string): FaqEntry[] {
   ];
 }
 
-export function FAQ({ billingOnly = false }: { billingOnly?: boolean }) {
-  const locale = getLocale();
+export function getHomeFaqItems(locale: string): FaqEntry[] {
+  const opts = { locale: locale as any };
   const billingItems = getBillingFaqItems(locale);
   const creditQuestion = billingItems[0];
   const voiceQuestion = billingItems[1];
+  return [
+    { q: m['tubitle.faq.4.q']({}, opts), a: m['tubitle.faq.4.a']({}, opts) },
+    voiceQuestion,
+    { q: m['tubitle.faq.5.q']({}, opts), a: m['tubitle.faq.5.a']({}, opts) },
+    { q: m['tubitle.faq.9.q']({}, opts), a: m['tubitle.faq.9.a']({}, opts) },
+    { q: m['tubitle.faq.1.q']({}, opts), a: m['tubitle.faq.1.a']({}, opts) },
+    { q: m['tubitle.faq.2.q']({}, opts), a: m['tubitle.faq.2.a']({}, opts) },
+    { q: m['tubitle.faq.6.q']({}, opts), a: m['tubitle.faq.6.a']({}, opts) },
+    creditQuestion,
+    {
+      q: m['tubitle.faq.subtitle.q']({}, opts),
+      a: m['tubitle.faq.subtitle.a']({}, opts),
+    },
+    { q: m['tubitle.faq.8.q']({}, opts), a: m['tubitle.faq.8.a']({}, opts) },
+  ];
+}
+
+export function FAQ({ billingOnly = false }: { billingOnly?: boolean }) {
+  const locale = getLocale();
   const items = billingOnly
-    ? billingItems
-    : [
-        { q: m['tubitle.faq.4.q'](), a: m['tubitle.faq.4.a']() },
-        voiceQuestion,
-        { q: m['tubitle.faq.5.q'](), a: m['tubitle.faq.5.a']() },
-        { q: m['tubitle.faq.9.q'](), a: m['tubitle.faq.9.a']() },
-        { q: m['tubitle.faq.1.q'](), a: m['tubitle.faq.1.a']() },
-        { q: m['tubitle.faq.2.q'](), a: m['tubitle.faq.2.a']() },
-        { q: m['tubitle.faq.6.q'](), a: m['tubitle.faq.6.a']() },
-        creditQuestion,
-        { q: m['tubitle.faq.subtitle.q'](), a: m['tubitle.faq.subtitle.a']() },
-        { q: m['tubitle.faq.8.q'](), a: m['tubitle.faq.8.a']() },
-      ];
+    ? getBillingFaqItems(locale)
+    : getHomeFaqItems(locale);
   return (
     <section className="tt-section tt-container tt-faq" id="faq">
       <div>

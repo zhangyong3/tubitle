@@ -9,7 +9,12 @@ export function Footer() {
           title: m['tubitle.footer.product'](),
           links: [
             { label: m['tubitle.nav.features'](), href: '/#features' },
+            {
+              label: m['tubitle.showcase.voiceLabel'](),
+              href: '/youtube-ai-speaking',
+            },
             { label: m['tubitle.nav.pricing'](), href: '/pricing' },
+            { label: m['blog.title'](), href: '/blog' },
             {
               label: m['tubitle.dictionaryGuide.nav'](),
               href: '/offline-dictionary',

@@ -156,7 +156,8 @@ export class VoiceSocket {
   constructor(
     private readonly peer: VoicePeer,
     private readonly origin: string,
-    private readonly waitUntil?: (task: Promise<unknown>) => void
+    private readonly waitUntil?: (task: Promise<unknown>) => void,
+    private readonly colo?: string
   ) {}
 
   async message(raw: string) {
@@ -343,12 +344,58 @@ export class VoiceSocket {
           return;
         }
         this.upstream = upstream;
-        upstream.binaryType = 'arraybuffer';
-        upstream.addEventListener('message', ({ data }) => this.receive(data));
-        const upstreamClosed = () =>
-          this.close(
+        try {
+          upstream.binaryType = 'arraybuffer';
+        } catch {
+          /* Already configured before accept() on Cloudflare Workers. */
+        }
+        upstream.addEventListener('message', ({ data }) => {
+          void this.receive(data);
+        });
+        const upstreamClosed = (event: Event) => {
+          const closeEvent = event as Partial<CloseEvent>;
+          const closeCode =
+            typeof closeEvent.code === 'number' ? closeEvent.code : undefined;
+          const closeReason =
+            typeof closeEvent.reason === 'string' && closeEvent.reason
+              ? closeEvent.reason.slice(0, 240)
+              : undefined;
+          if (!this.farewellTimer && !this.closed) {
+            console.error('[voice:live] upstream closed', {
+              type: event?.type || 'close',
+              code: closeCode,
+              reason: closeReason,
+              ready: this.ready,
+              colo: this.colo,
+            });
+            this.track(
+              runWithDbScope(() =>
+                recordSystemError({
+                  source: 'voice',
+                  severity: 'error',
+                  code: closeCode
+                    ? `GEMINI_WS_${closeCode}`
+                    : `GEMINI_WS_${String(event?.type || 'CLOSED').toUpperCase()}`,
+                  title: `Gemini Live 上游断开 (${closeCode ?? event?.type ?? 'close'})`,
+                  message:
+                    closeReason ||
+                    `Upstream WebSocket ${event?.type || 'close'} (ready=${this.ready}, colo=${this.colo ?? 'local'})`,
+                  context: {
+                    mode: this.mode,
+                    ready: this.ready,
+                    closeCode,
+                    closeReason,
+                    eventType: event?.type || 'close',
+                    colo: this.colo ?? 'local',
+                  },
+                })
+              ).catch(() => undefined)
+            );
+          }
+          void this.close(
             this.farewellTimer ? 'USER_REQUESTED_END' : 'VOICE_FAILED'
           );
+        };
         upstream.addEventListener('close', upstreamClosed);
         upstream.addEventListener('error', upstreamClosed);
         const modelSetup = geminiSetup(request.video, {
@@ -465,7 +512,11 @@ export class VoiceSocket {
           code: code || 'VOICE_SESSION_FAILED',
           title: `语音会话异常 (${this.mode})`,
           error,
-          context: { mode: this.mode },
+          context: {
+            mode: this.mode,
+            ready: this.ready,
+            colo: this.colo ?? 'local',
+          },
         });
       }
       this.close(reason);
@@ -583,14 +634,23 @@ export class VoiceSocket {
     } else this.forward(toolReply);
   }
 
-  private receive(raw: unknown) {
+  private async receive(raw: unknown) {
     if (this.closed) return;
     try {
-      const message = JSON.parse(
-        typeof raw === 'string'
-          ? raw
-          : new TextDecoder().decode(raw as ArrayBuffer)
-      );
+      let text: string;
+      if (typeof raw === 'string') {
+        text = raw;
+      } else if (typeof Blob !== 'undefined' && raw instanceof Blob) {
+        text = await raw.text();
+      } else if (raw instanceof ArrayBuffer) {
+        text = new TextDecoder().decode(raw);
+      } else if (ArrayBuffer.isView(raw)) {
+        text = new TextDecoder().decode(raw);
+      } else {
+        throw new TypeError(`Unsupported Gemini WebSocket payload: ${typeof raw}`);
+      }
+      if (this.closed) return;
+      const message = JSON.parse(text);
       this.voiceBudget?.observe(message);
       const endCall = Array.isArray(message.toolCall?.functionCalls)
         ? message.toolCall.functionCalls.find(
@@ -653,8 +713,33 @@ export class VoiceSocket {
           });
         }
       }
-    } catch {
-      this.close('VOICE_FAILED');
+    } catch (error) {
+      console.error('[voice:live] receive failed', {
+        type: error instanceof Error ? error.name : 'unknown',
+        message: error instanceof Error ? error.message : String(error),
+        payloadType: typeof raw,
+        isBlob: typeof Blob !== 'undefined' && raw instanceof Blob,
+        colo: this.colo,
+      });
+      this.track(
+        runWithDbScope(() =>
+          recordSystemError({
+            source: 'voice',
+            severity: 'error',
+            code: 'GEMINI_RECEIVE_ERROR',
+            title: 'Gemini Live 响应解析失败',
+            error,
+            context: {
+              mode: this.mode,
+              ready: this.ready,
+              payloadType: typeof raw,
+              isBlob: typeof Blob !== 'undefined' && raw instanceof Blob,
+              colo: this.colo ?? 'local',
+            },
+          })
+        ).catch(() => undefined)
+      );
+      void this.close('VOICE_FAILED');
     }
   }
 }
@@ -698,9 +783,10 @@ export default defineWebSocketHandler({
           : typeof request.waitUntil === 'function'
             ? request.waitUntil.bind(request)
             : undefined;
+    const colo = (request as Request & { cf?: { colo?: string } }).cf?.colo;
     sessions.set(
       peer,
-      new VoiceSocket(peer, request.headers.get('origin') || '', waitUntil)
+      new VoiceSocket(peer, request.headers.get('origin') || '', waitUntil, colo)
     );
   },
   async message(peer, message) {

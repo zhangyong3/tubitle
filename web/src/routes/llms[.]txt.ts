@@ -1,20 +1,64 @@
 import { createFileRoute } from '@tanstack/react-router';
 
 import { envConfigs } from '@/config';
+import {
+  ANALYSIS_DAILY_LIMITS,
+  MONTHLY_MEMBERSHIP_CREDITS,
+} from '@/config/learning-plans';
+import {
+  getPricingProduct,
+  PRO_MONTHLY_PRODUCT_ID,
+  PRO_YEARLY_PRODUCT_ID,
+} from '@/config/pricing';
 import { baseLocale } from '@/paraglide/runtime.js';
 import { getLocalPosts, mergePosts } from '@/content/posts';
 
+const CHROME_STORE_URL =
+  'https://chromewebstore.google.com/detail/tubitle-youtube-bilingual/njgmilmnklbdmmjnioaealhcolbmhfcn';
+
 const STATIC_PAGES: { path: string; title: string; description: string }[] = [
-  { path: '', title: 'Home', description: 'Landing page' },
-  { path: '/pricing', title: 'Pricing', description: 'Pricing plans' },
-  { path: '/blog', title: 'Blog', description: 'Blog posts and articles' },
+  {
+    path: '',
+    title: 'Home',
+    description:
+      'AI English speaking tutor, bilingual subtitles, AI sentence analysis, offline MDX dictionary, and review podcasts for YouTube.',
+  },
+  {
+    path: '/youtube-ai-speaking',
+    title: 'YouTube AI Speaking Tutor',
+    description:
+      'Dedicated landing page for practicing real-time English speaking and Live pronunciation coaching right beside any captioned YouTube video.',
+  },
+  {
+    path: '/pricing',
+    title: 'Pricing',
+    description:
+      'Free plan, 7-day no-card Pro trial, Early Bird Pro monthly/yearly pricing, credit costs, and top-up packs.',
+  },
+  {
+    path: '/offline-dictionary',
+    title: 'Offline MDX Dictionary Guide',
+    description:
+      'How to import local MDX and MDD dictionaries for offline word lookup and audio playback in YouTube subtitles.',
+  },
+  {
+    path: '/blog',
+    title: 'Blog & Comparisons',
+    description:
+      'In-depth comparisons (Language Reactor, Trancy) and guides for studying English with YouTube.',
+  },
 ];
 
 export const Route = createFileRoute('/llms.txt')({
   server: {
     handlers: {
       GET: async () => {
-        const { app_url, app_name, app_description } = envConfigs;
+        const { app_url, app_name } = envConfigs;
+        const baseUrl = app_url.replace(/\/+$/, '');
+        const monthly = getPricingProduct(PRO_MONTHLY_PRODUCT_ID)!;
+        const yearly = getPricingProduct(PRO_YEARLY_PRODUCT_ID)!;
+        const monthlyUsd = (monthly.priceInCents / 100).toFixed(2);
+        const yearlyUsd = (yearly.priceInCents / 100).toFixed(2);
 
         let posts = getLocalPosts(baseLocale);
         try {
@@ -36,20 +80,35 @@ export const Route = createFileRoute('/llms.txt')({
         const lines: string[] = [
           `# ${app_name}`,
           '',
-          `> ${app_description}`,
+          '> Tubitle is a Chrome extension that turns captioned YouTube videos into a context-aware AI English speaking tutor and deep study workspace.',
           '',
-          '## Pages',
+          '## Core Capabilities',
           '',
+          '- Context-aware AI Voice Speaking Tutor (Dual Mode): Practice speaking right next to any YouTube video. Standard Mode (4 credits/min, supports multilingual code-switching) for daily sentence building and role-play; Live Mode (20 credits/min, Pro & 7-day trial) for real-time pronunciation, stress, linking, and intonation coaching.',
+          '- Real-Time Bilingual Subtitles & Shadowing: Context-aware AI subtitle translation, line replay (S), line navigation (A/D), speed control (Q/W/E), and Auto-Pause (AP).',
+          '- AI Sentence Analysis & Annotated PDF Export: Streaming grammar, vocabulary, idiom, and cultural nuance breakdown, plus margin-annotated PDF transcripts.',
+          '- Instant Lookup & Offline MDX/MDD Dictionaries: Double-click any subtitle or comment word, or import your own local MDX/MDD dictionaries.',
+          '- Timestamped Learning Library & Personalized Review Podcasts: Sync lookups and analyses, jump back to the original YouTube timestamp, review with flashcards or Anki (.tsv), or generate narrated audio review podcasts.',
+          '',
+          '## Plans & Pricing',
+          '',
+          `- Free: Start without login (basic bilingual subtitles, lookup, 2 AI sentence analyses/day). Signed-in Free includes ${MONTHLY_MEMBERSHIP_CREDITS.free} credits/month, 1 Standard AI voice session/day (up to 3 min), and ${ANALYSIS_DAILY_LIMITS.free} AI sentence analyses/day.`,
+          '- 7-Day Pro Free Trial: No credit card required, includes 300 credits and Live pronunciation coaching; returns automatically to Free with no auto-charge.',
+          `- Pro Membership: US$${monthlyUsd}/month or US$${yearlyUsd}/year (Early Bird), includes ${MONTHLY_MEMBERSHIP_CREDITS.pro.toLocaleString('en-US')} credits/month, Live voice mode, unlimited library records, automatic review podcasts, and optional credit top-up packs.`,
+          '',
+          '## Links',
+          '',
+          `- [Chrome Web Store](${CHROME_STORE_URL}): Install Tubitle for desktop Chrome (15 UI languages)`,
           ...STATIC_PAGES.map(
-            (p) => `- [${p.title}](${app_url}${p.path}): ${p.description}`
+            (p) => `- [${p.title}](${baseUrl}${p.path}): ${p.description}`
           ),
         ];
 
         if (posts.length > 0) {
-          lines.push('', '## Blog Posts', '');
+          lines.push('', '## Blog Posts & Comparisons', '');
           for (const post of posts) {
             lines.push(
-              `- [${post.title}](${app_url}/blog/${post.slug}): ${post.description}`
+              `- [${post.title}](${baseUrl}/blog/${post.slug}): ${post.description}`
             );
           }
         }
