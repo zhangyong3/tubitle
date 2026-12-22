@@ -1,3 +1,6 @@
+import { recentClip } from "./coach-audio";
+import { SpeakingCoachPanel, type CoachView } from "./speaking-coach";
+import { resultText } from "../../web/src/lib/coach-protocol";
 import { SignInButton } from "./sign-in-button";
 import { PanelError } from "./panel-errors";
 import { useEffect, useRef, useState } from "react";
@@ -24,7 +27,7 @@ export type VoiceNoticeKind = "connection" | "recording" | "storage";
 
 interface VoicePanelProps {
   snapshot?: TranscriptPanelSnapshot;
-  sentenceRequest?: { videoId: string; id: string };
+  sentenceRequest?: { videoId: string; id: string; retell?: boolean };
   onSentenceRequestHandled: () => void;
   postToHost: (message: TranscriptPanelFrameMessage) => void;
   onResume: () => void;
@@ -32,6 +35,7 @@ interface VoicePanelProps {
 }
 
 export function VoicePanel({ snapshot, sentenceRequest, onSentenceRequestHandled, postToHost, onResume, onNotice }: VoicePanelProps) {
+  const [coach,setCoach] = useState<CoachView>();
   const [phase, setPhase] = useState<Phase>("idle");
   const [deadline, setDeadline] = useState<number>();
   const [remainingSeconds, setRemainingSeconds] = useState(0);
@@ -201,11 +205,11 @@ export function VoicePanel({ snapshot, sentenceRequest, onSentenceRequestHandled
     const sentence = snapshot?.sentences.find(({ id }) => id === sentenceRequest.id);
     onSentenceRequestHandled();
     setFocusId(sentence?.id);
-    if (sentence && liveSession.current) {
+    if (sentence && liveSession.current && !coach) {
       sentenceSync.current?.focus(sentence);
       liveSession.current.focusOn(sentence.text);
     }
-    if (!sessionRef.current) start(sentence?.id);
+    if (!sessionRef.current) start(sentence?.id, sentenceRequest.retell);
   }, [sentenceRequest, videoId]);
 
   useEffect(() => {
@@ -285,7 +289,7 @@ export function VoicePanel({ snapshot, sentenceRequest, onSentenceRequestHandled
           onNotice("connection", "无法暂停当前视频");
           setPhase("error");
         }
-      } else if (message.type === "VOICE_PTT") {
+      } else if (message.type === "VOICE_PTT" && session.pushToTalk) {
         if (message.active) {
           session.interrupt();
           session.setMuted(false);
@@ -307,16 +311,19 @@ export function VoicePanel({ snapshot, sentenceRequest, onSentenceRequestHandled
     };
   }, []);
 
-  function start(sentenceId: string | undefined) {
+  function start(sentenceId: string | undefined, retell=false) {
     if (!snapshot?.videoId || sessionRef.current || recording) return;
     const source = snapshot;
+    const clip=retell?recentClip(source):undefined;
+    if (clip && !clip.recent.length) return;
+    setCoach(undefined);
     const videoId = snapshot.videoId;
     setFocusId(sentenceId ?? null);
     setStorageStatus("");
     setEndedNotice(false);
     setSystemNotice("");
     const sentence = source.sentences.find(({ id }) => id === sentenceId);
-    const chat: SavedVoiceTranscript = phase === "error" && draft && recordedDraft.current !== draft.id
+    const chat: SavedVoiceTranscript = !retell && phase === "error" && draft && recordedDraft.current !== draft.id
       ? { ...draft, lines }
       : { id: crypto.randomUUID(), videoId, videoTitle: snapshot.videoTitle, startedAt: Date.now(), focusSentence: sentence?.text, lines: [] };
     setDraft(chat);
@@ -350,6 +357,21 @@ export function VoicePanel({ snapshot, sentenceRequest, onSentenceRequestHandled
       }
     };
     const session = new GeminiLiveSession({
+      coach: clip ? (state,audio)=>{
+        if(sessionRef.current!==session)return;
+        if (state.retryText) {
+          chat.lines = appendVoiceLine(chat.lines,"user",state.retryText,true);
+          setLines(chat.lines);
+        }
+        setCoach({state,audio,hints:clip.hints,since:performance.now()});
+        if(state.phase==="done" && state.target && owner){
+          const first=clip.recent[0]!;
+          const sentence={...first,text:state.target.text,endMs:clip.recent[clip.recent.length-1]!.endMs};
+          const summary=[state.score===undefined?"":"流利度 "+state.score+"/100",state.target.cue,state.result?resultText[state.result]:""].filter(Boolean).join(" · ");
+          const record=voiceLearningRecord(chat.id,source,sentence,[...chat.lines,{speaker:"assistant",text:summary}]);
+          if(record)void sendMessage({type:"LEARNING_SYNC_ENQUEUE",owner,record}).catch(()=>onNotice("storage","保存失败，请重试"));
+        }
+      }:undefined,
       ready: () => {
         const id = crypto.randomUUID();
         const timer = setTimeout(() => {
@@ -413,7 +435,7 @@ export function VoicePanel({ snapshot, sentenceRequest, onSentenceRequestHandled
     });
     sessionRef.current = session;
     if (phase !== "error" || !voiceSessionId.current) voiceSessionId.current = crypto.randomUUID();
-    void session.connect(voiceReference(snapshot, sentenceId), voiceSessionId.current);
+    void session.connect(clip?.video ?? voiceReference(snapshot, sentenceId), voiceSessionId.current);
   }
 
   async function save() {
@@ -441,6 +463,13 @@ export function VoicePanel({ snapshot, sentenceRequest, onSentenceRequestHandled
     else start(undefined);
   }
 
+  if(coach && (busy||coach.state.phase==="done")) {
+    return <SpeakingCoachPanel view={coach} level={inputLevel} lines={lines}
+      action={action=>sessionRef.current?.coachAction(action)}
+      exit={()=>{stop();setCoach(undefined)}}
+      resume={()=>{setCoach(undefined);onResume()}}/>;
+  }
+  const canRetell = !busy && snapshot && recentClip(snapshot).recent.length>0;
   const clock = `${Math.floor(remainingSeconds / 60)}:${String(remainingSeconds % 60).padStart(2, "0")}`;
   const liveStatus = phase === "connecting" ? t("正在连接…")
     : speaking ? t("AI 正在说")
@@ -462,6 +491,12 @@ export function VoicePanel({ snapshot, sentenceRequest, onSentenceRequestHandled
         )}
       </div>
     </div>
+    {!busy && <div className="coach-entry">
+      <strong>30 秒复述</strong>
+      <span>{canRetell?"讲讲刚才的视频，再跟老师练一句。":"看完一段带字幕的视频后就能练习。"}</span>
+      <button className="voice-primary" disabled={!canRetell || recording} onClick={()=>start(undefined,true)}>开始复述</button>
+      <small>英语 · Pro Live · 20 积分/分钟</small>
+    </div>}
     <footer className="voice-controls">
       {busy ? <div className="voice-row voice-live-controls">
         <div className="voice-row voice-status">

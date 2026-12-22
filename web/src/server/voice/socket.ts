@@ -42,6 +42,7 @@ import {
   openGeminiSocket,
   voiceOpeningTurn,
 } from './gemini';
+import { SpeakingCoach, coachInstruction } from './coach';
 import { VoiceMeter } from './meter';
 import {
   STANDARD_TURN_RESERVE_MICROS,
@@ -59,6 +60,7 @@ const setup = z
   .object({
     ticket: z.string().max(2048),
     mode: z.enum(VOICE_MODES).optional(),
+    scene: z.literal('retell').optional(),
     language: z.union([z.enum(VOICE_LANGUAGES), supportedLanguage]).optional(),
     learningLanguage: supportedLanguage.optional(),
     proficiencyLevel: z.enum(PROFICIENCY_LEVELS).optional(),
@@ -82,6 +84,9 @@ const setup = z
   .strict();
 
 const realtime = z.union([
+  z.object({
+    coachAction: z.enum(['listen', 'submit', 'repeat', 'slow', 'explain', 'again']),
+  }).strict(),
   z.object({ start: z.literal(true) }).strict(),
   z
     .object({
@@ -126,6 +131,7 @@ export function isExplicitFarewell(text: string): boolean {
 export class VoiceSocket {
   private mode: VoiceMode = 'live';
   private upstream?: WebSocket;
+  private coach?: SpeakingCoach;
   private standard?: StandardVoiceSession;
   private lastUserTurnText = '';
   private turnHadAssistantOutput = false;
@@ -187,6 +193,21 @@ export class VoiceSocket {
         this.mode = request.mode ?? 'live';
         if (membership.plan === 'free' && this.mode === 'live')
           return this.close('PRO_REQUIRED');
+        if (request.scene === 'retell') {
+          if (this.mode !== 'live') return this.close('VOICE_FAILED');
+          this.coach = new SpeakingCoach({
+            update: (coach) => {
+              if (this.meter?.paid) this.send({ coach });
+              else this.pendingOutput.push({ coach });
+            },
+            generate: async (message) => {
+              if (this.voiceBudget) await this.voiceBudget.text(message);
+              else this.forwardVoice(message);
+            },
+            audio: (message) => this.forwardVoice(message),
+            fail: () => void this.close('VOICE_FAILED'),
+          });
+        }
         const stdConfig =
           this.mode === 'standard' ? await standardVoiceConfig() : null;
         const key = this.mode === 'live' ? await geminiLiveKey() : '';
@@ -273,7 +294,8 @@ export class VoiceSocket {
                   remainingMs
                 );
                 this.send({ active: { remainingMs } });
-                if (this.standard) {
+                if (this.coach) this.coach.start();
+                else if (this.standard) {
                   this.standard.startOpening(
                     Boolean(request.video.focusSentence)
                   );
@@ -424,6 +446,16 @@ export class VoiceSocket {
           learningLanguage: request.learningLanguage,
           proficiencyLevel: request.proficiencyLevel,
         });
+        if (this.coach) {
+          const level = request.proficiencyLevel ?? 'intermediate';
+          modelSetup.systemInstruction.parts = [{
+            text: coachInstruction + ' Level: ' + level + ' Clip: ' + JSON.stringify(request.video),
+          }];
+          modelSetup.tools = [];
+          Object.assign(modelSetup, {
+            realtimeInputConfig: budgetVoiceSetup.realtimeInputConfig,
+          });
+        }
         this.forward({
           setup: this.voiceBudget
             ? {
@@ -477,6 +509,12 @@ export class VoiceSocket {
         return;
       }
       if (!this.meter?.started) return;
+      if (this.coach) {
+        if ('audio' in message) this.coach.frame(message.audio);
+        if ('coachAction' in message) this.coach.action(message.coachAction);
+        return;
+      }
+      if ('coachAction' in message) return;
       if ('interrupt' in message) {
         this.standard?.interrupt();
         return;
@@ -580,6 +618,7 @@ export class VoiceSocket {
     clearTimeout(this.timeout);
     clearTimeout(this.limitTimer);
     clearTimeout(this.farewellTimer);
+    this.coach?.close();
     this.connecting.abort();
     this.meter?.close();
     this.voiceBudget?.close();
@@ -709,6 +748,13 @@ export class VoiceSocket {
         const data = { serverContent: content };
         if (this.meter.paid) this.send(data);
         else if (this.pendingOutput.length < 15) this.pendingOutput.push(data);
+        if (this.coach) {
+          if (content.inputTranscription?.text) {
+            this.coach.transcriptPart(content.inputTranscription.text);
+          }
+          if (content.turnComplete) await this.coach.complete();
+          return;
+        }
         if (typeof content.inputTranscription?.text === 'string') {
           this.lastUserTurnText += content.inputTranscription.text;
         }

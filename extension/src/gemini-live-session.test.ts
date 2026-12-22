@@ -206,4 +206,31 @@ it("waits before streaming, handles barge-in, and releases recording on disconne
     audio: expect.objectContaining({ deviceId: { exact: "internal" } })
   }));
   first.close();
+
+  // The lesson owns turn boundaries, including long pauses and local playback.
+  getUserMedia.mockResolvedValue(builtInStream);
+  const coach = new GeminiLiveSession({ ...events, coach: vi.fn() });
+  await coach.connect(video);
+  socket.onopen();
+  expect(JSON.parse(socket.send.mock.lastCall![0]).scene).toBe("retell");
+  receive({ setupComplete: {} });
+  coach.startCapture();
+  audioFrame();
+  receive({ active: { remainingMs: 900_000 } });
+  receive({ coach: { phase: "question" } });
+  receive({ serverContent: { turnComplete: true, modelTurn: {
+    parts: [{ inlineData: { data: "AAA=", mimeType: "audio/pcm" } }]
+  } } });
+  expect(builtIn.enabled).toBe(false);
+  playback.onended();
+  expect(JSON.parse(socket.send.mock.lastCall![0])).toEqual({ coachAction: "listen" });
+  receive({ coach: { phase: "retell" } });
+  expect(builtIn.enabled).toBe(true);
+  socket.send.mockClear();
+  for (let i = 0; i < 750; i++) port.onmessage({ data: i < 100 ? speech.buffer : silence.buffer });
+  expect(socket.send.mock.calls).toHaveLength(751);
+  expect(coach.coachAudio.original).toHaveLength(750);
+  expect(JSON.parse(socket.send.mock.lastCall![0])).toEqual({ coachAction: "submit" });
+  expect(builtIn.enabled).toBe(false);
+  coach.close();
 });

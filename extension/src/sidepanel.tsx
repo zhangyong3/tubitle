@@ -79,7 +79,7 @@ function App() {
   const [playing, setPlaying] = useState(false);
   const [historyAudioPlaying, setHistoryAudioPlaying] = useState(false);
   const [voiceNotices, setVoiceNotices] = useState<Partial<Record<VoiceNoticeKind, string>>>({});
-  const [voiceSentence, setVoiceSentence] = useState<{ videoId: string; id: string }>();
+  const [voiceSentence, setVoiceSentence] = useState<{ videoId: string; id: string; retell?: boolean }>();
   const shortcutsRef = useRef(DEFAULT_SETTINGS.shortcuts);
   const [transcript, setTranscript] = useState<TranscriptPanelSnapshot>();
   const [pdfExportError, setPdfExportError] = useState("");
@@ -591,6 +591,10 @@ function App() {
           autoFollow={transcriptAutoFollow}
           onAutoFollowChange={setTranscriptAutoFollow}
           onPdfExportError={setPdfExportError}
+          onRetell={EMBEDDED && transcript ? () => {
+            setVoiceSentence({videoId:transcript.videoId,id:"",retell:true});
+            setActiveTab("voice");
+          } : undefined}
           studyFeedback={!pdfExportError && studyFeedback?.videoId === transcript?.videoId ? studyFeedback : undefined}
           visible
         />
@@ -764,11 +768,12 @@ function SidebarTabs({ activeTab, onSelect }: {
   );
 }
 
-function TranscriptPage({ snapshot, autoFollow, onAutoFollowChange, onPdfExportError, studyFeedback, visible }: {
+function TranscriptPage({ snapshot, onRetell, autoFollow, onAutoFollowChange, onPdfExportError, studyFeedback, visible }: {
   snapshot?: TranscriptPanelSnapshot;
   autoFollow: boolean;
   onAutoFollowChange: (value: boolean) => void;
   onPdfExportError: (message: string) => void;
+  onRetell?: () => void;
   studyFeedback?: { text: string; error?: boolean };
   visible: boolean;
 }) {
@@ -921,6 +926,8 @@ function TranscriptPage({ snapshot, autoFollow, onAutoFollowChange, onPdfExportE
         <div><span style={{ width: `${progress}%` }} /></div>
         <time>{formatCaptionTime(snapshot?.durationMs ?? 0)}</time>
       </div>
+      {visible && onRetell && snapshot && !snapshot.loading && snapshot.sentences.some(s=>s.endMs<=snapshot.currentTimeMs && s.endMs>snapshot.currentTimeMs-90000) &&
+        <button type="button" className="collapse-panel coach-shortcut" onClick={onRetell}>复述刚才这段 · 30 秒　Pro · 20 积分/分钟</button>}
       {visible && studyFeedback && (studyFeedback.error ? <PanelError message={t(studyFeedback.text)} /> :
         <div className="transcript-feedback" role="status">{t(studyFeedback.text)}</div>)}
       {visible && snapshot?.error && <PanelError key={`transcript:${snapshot.videoId}`} message={t(snapshot.error)} />}

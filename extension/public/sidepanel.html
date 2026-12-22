@@ -134,6 +134,25 @@
       }
 
       .side-tabs.with-voice{grid-template-columns:minmax(0,1fr) minmax(0,1.5fr) repeat(2,minmax(0,1fr))}
+      .coach-shortcut{margin:3px 12px 6px;align-self:flex-end;color:var(--panel-accent,#bdaeff)}
+      .coach-entry,.coach section{padding:16px;border:1px solid var(--panel-border,#393c4b);border-radius:14px;background:var(--panel-surface,#151720)}
+      .coach-entry{display:grid;grid-template-columns:1fr auto;align-items:center;gap:6px 10px;font-size:13px}
+      .coach-entry button{grid-area:1/2/3/3}.coach-entry small{grid-column:1/-1}
+      .coach-entry span,.coach-entry small,.coach small,.coach time{color:var(--panel-muted,#9ca0ad);font-size:12px}
+      .coach header,.coach-progress{display:flex;align-items:center;justify-content:space-between;gap:12px}
+      .coach section{flex:1;min-height:0;overflow:auto;padding:24px 16px}
+      .coach-status{font-size:13px;color:var(--panel-accent,#bdaeff);font-weight:650}
+      .coach h2{font-size:23px;line-height:1.45;letter-spacing:-.02em;margin:16px 0;overflow-wrap:anywhere}
+      .coach mark,.coach-hints span{background:var(--panel-accent-surface,#2a2442);color:var(--panel-accent,#bdaeff);border-radius:6px;padding:2px 5px}
+      .coach p,.coach details{font-size:14px;line-height:1.65;margin:14px 0;overflow-wrap:anywhere}
+      .coach summary{cursor:pointer}
+      .coach-actions,.coach-hints,.coach-meter{display:flex;gap:7px;flex-wrap:wrap;margin:12px 0;align-items:center}
+      .coach-meter{justify-content:center;height:40px;gap:4px;margin-top:32px}
+      .coach-meter i{width:4px;background:var(--panel-accent,#bdaeff);border-radius:4px;transition:height .12s}
+      .coach-progress progress{accent-color:#8366e7;flex:1;height:7px;min-width:0}
+      .coach-progress time{font-variant-numeric:tabular-nums}
+      .voice-page.coach .voice-primary{width:100%;padding:12px;font-size:14px}
+      .coach-actions button{flex:1;min-height:34px}
       .voice-page{display:flex;flex:1;min-height:0;flex-direction:column;gap:9px;padding:10px 12px;background:linear-gradient(180deg,var(--panel-surface,#151720),var(--panel-page,#101117))}
       .voice-heading{display:flex;justify-content:space-between;align-items:start;gap:8px}.voice-heading h1{min-width:0;margin:0;font-size:15px;line-height:1.4;overflow-wrap:anywhere}
       .voice-controls p,.voice-saved-date{color:var(--panel-muted,#9ca0ad);font-size:12px;line-height:1.45}.voice-heading button{flex:none}

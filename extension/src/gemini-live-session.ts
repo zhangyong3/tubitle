@@ -1,3 +1,5 @@
+import { CoachAudio } from "./coach-audio";
+import type { CoachAction, CoachUpdate } from "../../web/src/lib/coach-protocol";
 import { knownUiMessage } from "./shared/i18n";
 import { sendMessage } from "./shared/messaging";
 import { TUBITLE_SITE_URL } from "./shared/learning-sync";
@@ -12,6 +14,7 @@ const DEFAULT_USER_IDLE_TIMEOUT_MS = 10_000;
 
 type Speaker = "user" | "assistant";
 type LiveMessage = {
+  coach?: CoachUpdate;
   setupComplete?: object;
   active?: { remainingMs: number };
   ended?: VoiceEnd;
@@ -26,6 +29,7 @@ type LiveMessage = {
 };
 
 interface SessionEvents {
+  coach?: (event: CoachUpdate, audio: CoachAudio) => void;
   ready: () => void;
   active: (remainingMs: number, owner: string) => void;
   disconnected: (error: string) => void;
@@ -38,6 +42,12 @@ interface SessionEvents {
 }
 
 export class GeminiLiveSession {
+  readonly coachAudio = new CoachAudio();
+  private coachState?: CoachUpdate;
+  private coachDrain = false;
+  private coachSubmitAt = 0;
+  private coachBuffer = 0.2;
+  private coachTimer?: ReturnType<typeof setTimeout>;
   private audio?: AudioContext;
   private stream?: MediaStream;
   private capture?: AudioWorkletNode;
@@ -134,9 +144,9 @@ export class GeminiLiveSession {
         getVoicePreferences(),
         getSettings().catch(() => DEFAULT_SETTINGS)
       ]);
-      this.mode = preferences.mode;
-      this.pushToTalkMode = preferences.pushToTalk;
-      this.recordOnConnect = preferences.record;
+      this.mode = this.events.coach ? "live" : preferences.mode;
+      this.pushToTalkMode = !this.events.coach && preferences.pushToTalk;
+      this.recordOnConnect = !this.events.coach && preferences.record;
       if (this.closed) return;
       const stream = await this.openPreferredMicrophone(preferences.microphone);
       if (this.closed) {
@@ -187,6 +197,7 @@ export class GeminiLiveSession {
       socket.onopen = () => this.send({
         ticket,
         mode: this.mode,
+        ...(this.events.coach ? { scene: "retell" } : {}),
         video,
         learningLanguage,
         ...(proficiencyLevel ? { proficiencyLevel } : {}),
@@ -288,6 +299,7 @@ export class GeminiLiveSession {
   close(): void {
     if (this.closed) return;
     this.closed = true;
+    clearTimeout(this.coachTimer);
     clearTimeout(this.timer);
     clearTimeout(this.captureTimer);
     clearTimeout(this.speakingQuietTimer);
@@ -394,6 +406,20 @@ export class GeminiLiveSession {
     if (!this.capturing || this.muted || !data.byteLength) return;
     clearTimeout(this.captureTimer);
 
+    if (this.events.coach) {
+      const phase = this.coachState?.phase;
+      if (phase !== "retell" && phase !== "retry") return;
+      if (!this.socket || this.socket.bufferedAmount > 256000) return this.fail("AI 语音服务连接失败");
+      const frames = phase === "retell" ? this.coachAudio.original : this.coachAudio.retry;
+      frames.push(new Int16Array(data));
+      const gate = this.speechGate.process(data, false);
+      this.setInputLevel(gate.level);
+      this.send({ audio: btoa(String.fromCharCode(...new Uint8Array(data))) });
+      if (frames.length >= (phase === "retell" ? 750 : 250) ||
+          (phase === "retry" && gate.speechEnded && frames.length > 45)) this.coachAction("submit");
+      return;
+    }
+
     // Hands-free mode (both Standard & Live): gate all audio through SpeechGate
     // so ambient room noise and speaker echo are never streamed to ASR / Gemini Live,
     // while 240 ms pre-roll preserves the first syllable when the learner speaks.
@@ -431,6 +457,50 @@ export class GeminiLiveSession {
     this.sentAudio = true;
   }
 
+  coachAction(action: CoachAction) {
+    if (this.closed || !this.events.coach) return;
+    if (action === "submit") this.coachSubmitAt = performance.now();
+    if (this.coachState?.phase === "retry" || this.coachState?.phase === "retell") {
+      if (this.muted) return;
+      this.muted = true;
+      clearTimeout(this.coachTimer);
+      this.disconnectMicrophone();
+      this.setInputLevel(0);
+    }
+    this.send({ coachAction: action });
+  }
+
+  private coachTurnFinished() {
+    if (!this.coachDrain || this.playback.size || this.closed) return;
+    this.coachDrain = false;
+    const state = this.coachState;
+    if (state?.phase === "feedback") {
+      this.coachAction(state.result === "pause" && state.attempt === 1 ? "again" : "submit");
+    } else if (state?.phase === "question" || state?.phase === "demo") {
+      this.coachAction("listen");
+    }
+  }
+
+  private updateCoach(state: CoachUpdate) {
+    this.coachState = state;
+    this.coachDrain = false;
+    const clips = this.coachAudio;
+    if (state.phase === "retell" || state.phase === "retry") {
+      if (state.phase === "retry") clips.retry = [];
+      this.speechGate.reset();
+      this.setMuted(false);
+      this.coachTimer = setTimeout(() => this.coachAction("submit"), state.phase === "retell" ? 30000 : 10000);
+    } else if (state.phase === "demo") {
+      if (!clips.target && state.target?.startMs !== undefined) {
+        clips.target = state.target;
+        this.playPcm(clips.clip("original"), 16000);
+      }
+      clips.demo = [];
+    }
+    this.events.coach?.(state, clips);
+    if (state.phase === "done") this.finishFromModel();
+  }
+
   private receive(message: LiveMessage): void {
     if (this.closed) return;
     if (message.setupComplete && !this.ready) {
@@ -443,10 +513,11 @@ export class GeminiLiveSession {
       // In Live mode, Gemini immediately starts the opening assistant turn on active;
       // keep barge-in gating active right away so room noise never aborts the opening.
       if (this.mode === "live") this.responseActive = true;
-      this.setMuted(this.pushToTalkMode);
+      this.setMuted(Boolean(this.events.coach) || this.pushToTalkMode);
       if (this.recordOnConnect) this.startRecording();
       this.events.active(message.active.remainingMs, this.owner);
     }
+    if (message.coach) this.updateCoach(message.coach);
     if (message.ended === "USER_REQUESTED_END") {
       this.finishing = true;
       this.capturing = false;
@@ -507,7 +578,10 @@ export class GeminiLiveSession {
       this.responseActive = false;
       this.turnAudioStarted = false;
       if (content.turnComplete) this.transcriptOpen = { user: false, assistant: false };
-      this.scheduleIdleTimerIfWaiting();
+      if (this.events.coach && content.turnComplete) {
+        this.coachDrain = true;
+        this.coachTurnFinished();
+      } else if (!this.events.coach) this.scheduleIdleTimerIfWaiting();
     }
   }
 
@@ -515,12 +589,20 @@ export class GeminiLiveSession {
     const audio = this.audio;
     if (!audio) return;
     const bytes = Uint8Array.from(atob(encoded), (character) => character.charCodeAt(0));
-    const length = Math.floor(bytes.length / 2);
+    const pcm = new Int16Array(bytes.buffer, 0, Math.floor(bytes.length / 2));
+    if (this.coachState?.phase === "demo") this.coachAudio.demo.push(pcm);
+    this.playPcm(pcm, 24000);
+  }
+
+  private playPcm(pcm: Int16Array, rate: number): void {
+    const audio = this.audio;
+    if (!audio) return;
+    const length = pcm.length;
     if (!length) return;
-    const pcm = new DataView(bytes.buffer);
-    const buffer = audio.createBuffer(1, length, 24_000);
+
+    const buffer = audio.createBuffer(1, length, rate);
     const samples = buffer.getChannelData(0);
-    for (let index = 0; index < length; index++) samples[index] = pcm.getInt16(index * 2, true) / 32768;
+    for (let index = 0; index < length; index++) samples[index] = pcm[index]! / 32768;
     const source = audio.createBufferSource();
     source.buffer = buffer;
     source.connect(audio.destination);
@@ -531,8 +613,18 @@ export class GeminiLiveSession {
     // inserting a jarring 120 ms silence gap between syllables.
     const isFreshTurn = !this.turnAudioStarted && !this.playback.size;
     this.turnAudioStarted = true;
-    const leadSeconds = isFreshTurn ? 0.2 : 0.02;
+    if (this.events.coach && !isFreshTurn && this.nextPlayback < audio.currentTime) {
+      this.coachBuffer = Math.min(0.45, this.coachBuffer + 0.08);
+    }
+    const leadSeconds = isFreshTurn ? this.coachBuffer : 0.02;
     const start = Math.max(this.nextPlayback, audio.currentTime + leadSeconds);
+    if (this.events.coach && this.coachSubmitAt && rate === 24000) {
+      console.info("[coach] scheduled response", {
+        phase: this.coachState?.phase,
+        delayMs: Math.round(performance.now() - this.coachSubmitAt + (start - audio.currentTime) * 1000)
+      });
+      this.coachSubmitAt = 0;
+    }
     this.nextPlayback = start + buffer.duration;
     clearTimeout(this.speakingQuietTimer);
     this.clearIdleTimer();
@@ -544,6 +636,7 @@ export class GeminiLiveSession {
     source.onended = () => {
       source.disconnect();
       if (this.playback.delete(source) && !this.playback.size && !this.closed) {
+        if (this.events.coach) this.coachTurnFinished();
         if (this.finishing) this.finishFromModel();
         else {
           clearTimeout(this.speakingQuietTimer);
@@ -554,7 +647,7 @@ export class GeminiLiveSession {
               // ensure responseActive cannot stay stuck true and block user speech or idle timeout.
               this.responseActive = false;
               this.events.speaking(false);
-              this.scheduleIdleTimerIfWaiting();
+              if (!this.events.coach) this.scheduleIdleTimerIfWaiting();
             }
           }, 350);
         }
