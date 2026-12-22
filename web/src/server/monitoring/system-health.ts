@@ -1213,7 +1213,7 @@ export async function getSystemHealthReport(options?: {
             ? `最近投递失败: ${webhook.lastError || '未知错误'}`
             : `已启用 (${webhook.resolvedFormat}) · 冷却 ${webhook.cooldownMinutes}m`,
       detail: webhook.lastAt
-        ? `上次投递 ${webhook.lastStatus} · ${new Date(webhook.lastAt).toLocaleTimeString()}`
+        ? `上次投递 ${webhook.lastStatus}`
         : '配置后出现新错误或复发将自动推送',
       errorCount: webhook.lastStatus?.startsWith('failed') ? 1 : 0,
     },

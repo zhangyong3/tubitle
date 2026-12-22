@@ -736,56 +736,60 @@ function AdminHealthPage() {
           const meta = subsystemMeta(sub.status);
           const Icon = subsystemIcon(sub.id);
           const isWebhookCard = sub.id === 'webhook';
-          return (
-            <div
-              key={sub.id}
-              className={cn(
-                'rounded-xl border p-3.5 transition-colors',
-                meta.border,
-                isWebhookCard && 'hover:border-primary/40 cursor-pointer'
-              )}
-              onClick={isWebhookCard ? openWebhookDialog : undefined}
-              role={isWebhookCard ? 'button' : undefined}
-              tabIndex={isWebhookCard ? 0 : undefined}
-              onKeyDown={
-                isWebhookCard
-                  ? (e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        openWebhookDialog();
+            const detailText =
+              isWebhookCard && data?.webhook.lastAt
+                ? `上次投递 ${data.webhook.lastStatus} · ${fmtExactTime(data.webhook.lastAt)}`
+                : sub.detail;
+            return (
+              <div
+                key={sub.id}
+                className={cn(
+                  'rounded-xl border p-3.5 transition-colors',
+                  meta.border,
+                  isWebhookCard && 'hover:border-primary/40 cursor-pointer'
+                )}
+                onClick={isWebhookCard ? openWebhookDialog : undefined}
+                role={isWebhookCard ? 'button' : undefined}
+                tabIndex={isWebhookCard ? 0 : undefined}
+                onKeyDown={
+                  isWebhookCard
+                    ? (e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          openWebhookDialog();
+                        }
                       }
-                    }
-                  : undefined
-              }
-            >
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <Icon
-                    className="text-muted-foreground size-4 shrink-0"
-                    aria-hidden="true"
-                  />
-                  <span className="text-sm font-semibold">{sub.name}</span>
-                </div>
-                <Badge
-                  variant="outline"
-                  className={cn('gap-1 px-2 py-0 text-[11px]', meta.badge)}
-                >
-                  <span
-                    className={cn('size-1.5 rounded-full', meta.dot)}
-                    aria-hidden="true"
-                  />
-                  {meta.label}
-                </Badge>
-              </div>
-              <p className="mt-2 text-xs font-medium">{sub.summary}</p>
-              <p
-                className="text-muted-foreground mt-0.5 truncate text-[11px]"
-                title={sub.detail}
+                    : undefined
+                }
               >
-                {sub.detail}
-              </p>
-            </div>
-          );
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Icon
+                      className="text-muted-foreground size-4 shrink-0"
+                      aria-hidden="true"
+                    />
+                    <span className="text-sm font-semibold">{sub.name}</span>
+                  </div>
+                  <Badge
+                    variant="outline"
+                    className={cn('gap-1 px-2 py-0 text-[11px]', meta.badge)}
+                  >
+                    <span
+                      className={cn('size-1.5 rounded-full', meta.dot)}
+                      aria-hidden="true"
+                    />
+                    {meta.label}
+                  </Badge>
+                </div>
+                <p className="mt-2 text-xs font-medium">{sub.summary}</p>
+                <p
+                  className="text-muted-foreground mt-0.5 truncate text-[11px]"
+                  title={detailText}
+                >
+                  {detailText}
+                </p>
+              </div>
+            );
         })}
       </div>
 
@@ -987,7 +991,13 @@ function AdminHealthPage() {
             {data?.generatedAt && (
               <span className="text-muted-foreground flex items-center gap-1 text-xs tabular-nums">
                 <Clock className="size-3.5" aria-hidden="true" />
-                更新于 {new Date(data.generatedAt).toLocaleTimeString()}
+                更新于{' '}
+                {new Date(data.generatedAt).toLocaleTimeString(undefined, {
+                  hour: '2-digit',
+                  minute: '2-digit',
+                  second: '2-digit',
+                  hour12: false,
+                })}
               </span>
             )}
           </div>
