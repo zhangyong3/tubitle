@@ -4,6 +4,20 @@ import { DEFAULT_SETTINGS, getSettings, updateSettings } from "./settings";
 afterEach(() => vi.unstubAllGlobals());
 
 describe("persisted interface language", () => {
+  it.each([["ja-JP", "ja"], ["zh-Hant-HK", "zh-TW"], ["nl-NL", "en"]])(
+    "persists the first-install interface language for Chrome locale %s",
+    async (browserLanguage, expected) => {
+      const set = vi.fn();
+      vi.stubGlobal("navigator", { language: "zh-CN" });
+      vi.stubGlobal("chrome", {
+        i18n: { getUILanguage: () => browserLanguage },
+        storage: { local: { get: async () => ({}), set } },
+      });
+      expect((await getSettings()).uiLanguage).toBe(expected);
+      expect(set).toHaveBeenCalledWith({ settings: expect.objectContaining({ uiLanguage: expected }) });
+    }
+  );
+
   it("migrates existing settings without changing subtitle language or API keys", async () => {
     const saved = { ...DEFAULT_SETTINGS, settingsVersion: 9, targetLanguage: "de", googleTranslateApiKey: "local-key" };
     delete (saved as Partial<typeof saved>).uiLanguage;

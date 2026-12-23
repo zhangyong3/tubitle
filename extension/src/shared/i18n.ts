@@ -1,8 +1,8 @@
 import { catalogs } from "./locales/catalogs";
 
-import { resolveUiLanguage, type UiLanguage } from "./ui-language";
+import { getBrowserLanguage, resolveUiLanguage, type UiLanguage } from "./ui-language";
 export { UI_LANGUAGES, resolveUiLanguage, type UiLanguage } from "./ui-language";
-let language = resolveUiLanguage(typeof navigator === "undefined" ? "en" : navigator.language);
+let language = resolveUiLanguage(getBrowserLanguage());
 const subscribers = new Set<() => void>();
 export const getUiLanguage = () => language;
 export function setUiLanguage(value: string) {
@@ -29,10 +29,10 @@ export function initializeI18n(updateDocument = false) {
   if (initialized) return;
   initialized = true;
   void chrome.storage?.local?.get("settings").then((result) => {
-    setUiLanguage(result.settings?.uiLanguage || navigator.language);
+    setUiLanguage(result.settings?.uiLanguage || getBrowserLanguage());
   }).catch(() => undefined);
   chrome.storage?.onChanged?.addListener((changes, area) => {
-    if (area === "local" && changes.settings) setUiLanguage(changes.settings.newValue?.uiLanguage || navigator.language);
+    if (area === "local" && changes.settings) setUiLanguage(changes.settings.newValue?.uiLanguage || getBrowserLanguage());
   });
 }
 

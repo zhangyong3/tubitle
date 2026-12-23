@@ -1,7 +1,7 @@
 import { LANGUAGES } from "./languages";
 import { DEFAULT_ONLINE_DICTIONARY, normalizeOnlineDictionaries } from "./online-dictionaries";
 import { normalizeCustomDictionaries } from "./custom-dictionaries";
-import { resolveUiLanguage } from "./ui-language";
+import { getBrowserLanguage, resolveUiLanguage } from "./ui-language";
 declare const __TUBITLE_TRANSLATION_URL__: string | undefined;
 import { DEFAULT_TRANSLATION_PROVIDER, serviceMode, translationProvider, TUBITLE_SUBTITLE_SERVICE_ENABLED } from "./service-mode";
 import { DEFAULT_HISTORY_RETENTION_DAYS, normalizeHistoryDays } from "./history-retention";
@@ -16,7 +16,7 @@ const DICTIONARY_DEFAULT_SETTINGS_VERSION = 16;
 
 export const DEFAULT_SETTINGS: ExtensionSettings = {
   settingsVersion: DICTIONARY_DEFAULT_SETTINGS_VERSION,
-  uiLanguage: resolveUiLanguage(typeof navigator === "undefined" ? "en" : navigator.language),
+  uiLanguage: resolveUiLanguage(getBrowserLanguage()),
   serviceMode: "custom",
   onlineDictionaries: [DEFAULT_ONLINE_DICTIONARY],
   customDictionaries: [],
@@ -96,10 +96,11 @@ export function normalizeAutoReturnSeconds(value: unknown): number {
 export async function getSettings(): Promise<ExtensionSettings> {
   const result = await chrome.storage.local.get(STORAGE_KEY);
   if (!result[STORAGE_KEY]) {
-    const browserLanguage = chrome.i18n?.getUILanguage?.() || (typeof navigator === 'undefined' ? 'en' : navigator.language);
+    const browserLanguage = getBrowserLanguage();
     const targetLanguage = /^zh-(?:tw|hk|hant)/i.test(browserLanguage) ? 'zh-TW' : LANGUAGES.find(([code]) => code === browserLanguage.split('-')[0])?.[0] || DEFAULT_SETTINGS.targetLanguage;
     result[STORAGE_KEY] = {
       ...DEFAULT_SETTINGS,
+      uiLanguage: resolveUiLanguage(browserLanguage),
       targetLanguage: targetLanguage === DEFAULT_SETTINGS.learningLanguage ? DEFAULT_SETTINGS.targetLanguage : targetLanguage,
     };
     await chrome.storage.local.set({ [STORAGE_KEY]: result[STORAGE_KEY] });

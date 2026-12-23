@@ -5,8 +5,13 @@ export const UI_LANGUAGES = [
   ["ar", "العربية"], ["th", "ไทย"], ["vi", "Tiếng Việt"]
 ] as const;
 export type UiLanguage = typeof UI_LANGUAGES[number][0];
+export function getBrowserLanguage(): string {
+  return globalThis.chrome?.i18n?.getUILanguage?.() || globalThis.navigator?.language || "en";
+}
+
 export function resolveUiLanguage(value?: string): UiLanguage {
-  const normalized = typeof value === "string" ? value.replace(/_/g, "-").toLowerCase() : "en";
-  if (normalized.startsWith("zh")) return /(?:tw|hk|mo|hant)/.test(normalized) ? "zh-TW" : "zh-CN";
-  return UI_LANGUAGES.find(([code]) => code === normalized.split("-")[0])?.[0] || "en";
+  const normalized = typeof value === "string" ? value.trim().replace(/_/g, "-").toLowerCase() : "";
+  const [base, ...variants] = normalized.split("-");
+  if (base === "zh") return variants.some(part => ["tw", "hk", "mo", "hant"].includes(part)) ? "zh-TW" : "zh-CN";
+  return UI_LANGUAGES.find(([code]) => code === base)?.[0] || "en";
 }

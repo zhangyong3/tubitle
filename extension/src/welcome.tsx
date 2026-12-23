@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { getUiLanguage, initializeI18n, subscribeUiLanguage, t } from "./shared/i18n";
+import { initializeI18n, t } from "./shared/i18n";
+import { useI18n } from "./shared/use-i18n";
 import { LANGUAGES, languageName } from "./shared/languages";
 import { getSettings, updateSettings } from "./shared/settings";
 import type { ProficiencyLevel } from "./shared/types";
@@ -67,15 +68,13 @@ const LEVEL_SHORT: Record<ProficiencyLevel, string> = {
 };
 
 export function WelcomeApp() {
-  const [uiLanguage, setUiLanguage] = useState(getUiLanguage);
+  const uiLanguage = useI18n();
   const [learningLanguage, setLearningLanguage] = useState("en");
   const [targetLanguage, setTargetLanguage] = useState("zh");
   const [proficiencyLevel, setProficiencyLevel] = useState<ProficiencyLevel>("B");
   const [showLangModal, setShowLangModal] = useState(true);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
-
-  useEffect(() => subscribeUiLanguage(() => setUiLanguage(getUiLanguage())), []);
 
   useEffect(() => {
     void getSettings().then((settings) => {
