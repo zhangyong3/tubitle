@@ -351,11 +351,17 @@ function drawPlans(data) {
       const claim = studyAction(
         "免绑卡领取 7 天 Pro",
         () => {
-          void studySubmit(claim, () => studyJson(membershipPath, "POST", {}), reloadStudy, "试用暂不可领取");
+          void studySubmit(
+            claim,
+            () => studyJson(membershipPath, "POST", {}),
+            reloadStudy,
+            error => error.message === "AI_TRIAL_DAILY_LIMIT"
+              ? "今天的 Pro 试用名额已用完，请明天再来。"
+              : "试用暂不可领取"
+          );
         },
         "primary"
       );
-      claim.disabled = !data.trialOffer.available;
       main.append(
         plan(
           "Pro 7 天免费试用",

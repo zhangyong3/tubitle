@@ -3,7 +3,9 @@
   flex: none;
   align-items: center;
   padding: 2px 7px;
+  border: 0;
   border-radius: 3px;
+  cursor: pointer;
   background: #666;
   color: #fff;
   font-size: 12px;

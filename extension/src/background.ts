@@ -14,6 +14,7 @@ import { getTubitleModel, MicrosoftRateLimitError, translateLocally } from "./lo
 import { SUBTITLE_TRANSLATION_PORT, type SubtitleTranslationRequest } from "./shared/subtitle-translation";
 import { tubitleConnection } from "./shared/tubitle-connection";
 import { MAX_ANALYSIS_TEXT_LENGTH } from "../../web/src/lib/analysis-prompt";
+import { openVoiceSignIn, returnToVoice } from "./voice-sign-in";
 
 const learningTabs = new Set<number>();
 
@@ -287,6 +288,10 @@ chrome.runtime.onMessage.addListener((message: ExtensionMessage, _sender, sendRe
           sendResponse({ ok: true, data: await requestVoiceTicket(message.sessionId) });
           break;
         }
+        case "OPEN_VOICE_SIGN_IN":
+          await openVoiceSignIn(_sender, message.videoId, message.language);
+          sendResponse({ ok: true, data: null });
+          break;
         case "AI_SUBTITLES": sendResponse({ ok: true, data: await requestAccountAiSubtitles(message.request) }); break;
         case "LEARNING_ACTIVITY": {
           if (_sender.tab?.id !== undefined) learningTabs.add(_sender.tab.id);
@@ -300,7 +305,7 @@ chrome.runtime.onMessage.addListener((message: ExtensionMessage, _sender, sendRe
         }
         case "CHECK_TRANSCRIPT_PDF_ACCESS": sendResponse({ ok: true, data: await requireTranscriptPdfAccess() }); break;
         case "CHARGE_TRANSCRIPT_PDF": await chargeTranscriptPdf(message.userId, message.requestId, message.videoId ? { videoId: message.videoId, videoTitle: message.videoTitle || "" } : undefined); sendResponse({ ok: true, data: null }); break;
-        case "GET_LEARNING_OWNER": sendResponse({ ok: true, data: (await refreshAccount())?.userId ?? null }); break;
+        case "GET_LEARNING_OWNER": sendResponse({ ok: true, data: (await refreshAccount(message.fresh))?.userId ?? null }); break;
         case "LEARNING_SYNC_STATUS": sendResponse({ ok: true, data: await syncStatus(message.cached, message.fresh) }); break;
         case "LEARNING_SYNC_ENQUEUE": await enqueueLearning(message.record, message.owner); sendResponse({ ok: true, data: null }); break;
         case "OPEN_TRANSLATION_SETTINGS":
@@ -323,7 +328,7 @@ chrome.runtime.onMessage.addListener((message: ExtensionMessage, _sender, sendRe
         case "OPEN_ANALYSIS": {
           const sentence = message.sentence.trim();
           if (!sentence) throw new Error("当前没有可解析的句子");
-          const owner = (await refreshAccount())?.userId ?? null;
+          const owner = (await refreshAccount(true))?.userId ?? null;
           const { targetLanguage } = await getSettings();
           await chrome.storage.local.set({ [analysisQueryKey(owner)]: { sentence, targetLanguage, requestId: crypto.randomUUID(), createdAt: Date.now() } });
           sendResponse({ ok: true, data: null });
@@ -435,3 +440,8 @@ chrome.alarms.onAlarm.addListener(alarm => {
 // The background can finish uploading after a YouTube tab has closed. Persisted
 // totals also cover a missed pagehide; duplicate triggers are coalesced.
 chrome.tabs?.onRemoved?.addListener(tabId => { if (learningTabs.delete(tabId)) void syncLearningActivity(true).catch(() => undefined); });
+chrome.tabs?.onUpdated?.addListener((tabId, change, tab) => {
+  if (change.status === "complete" && tab.url?.includes("voiceReturn=")) {
+    void returnToVoice(tabId, tab.url).catch(() => undefined);
+  }
+});

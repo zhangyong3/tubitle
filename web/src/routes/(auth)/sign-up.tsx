@@ -50,13 +50,13 @@ function SignUpPage() {
     setCallbackUrl(params.get('callbackUrl'));
   }, []);
 
-  // Already signed in (visited /sign-up directly, or a stale callbackUrl looped
-  // back here) → go home. The auth pages never gate themselves, so this can't loop.
+  // Continue to the requested page if a verification link already signed in.
   useEffect(() => {
     if (sessionPending || navigatingRef.current) return;
     if (session?.user) {
       navigatingRef.current = true;
-      router.push('/');
+      const callback = new URLSearchParams(window.location.search).get('callbackUrl');
+      window.location.replace(localizeHref(safeInternalPath(callback) || '/'));
     }
   }, [sessionPending, session?.user, router]);
 
@@ -66,7 +66,7 @@ function SignUpPage() {
   const afterLoginUrl = resolveAfterAuthUrl({
     redirect: redirectParam,
     callbackUrl,
-    fallback: '/learning-library',
+    fallback: '/settings/membership',
   });
 
   // Carry callbackUrl/redirect across to sign-in so the destination survives the switch.
@@ -163,7 +163,7 @@ function SignUpPage() {
   });
 
   async function handleSocial(provider: 'google' | 'github') {
-    await signIn.social({ provider, callbackURL: afterLoginUrl });
+    await signIn.social({ provider, callbackURL: localizeHref(afterLoginUrl) });
   }
 
   return (

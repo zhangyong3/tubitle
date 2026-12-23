@@ -50,7 +50,7 @@ type Membership = {
   topupCheckoutAvailable?: Record<string, boolean>;
   betaEndsAt: string | null;
   trialEndsAt: string | null;
-  trialOffer: { eligible: boolean; available: boolean } | null;
+  trialOffer: { eligible: boolean } | null;
   subscription: {
     status: string;
     currentPeriodEnd: string;
@@ -131,8 +131,12 @@ function MembershipPage() {
       queryClient.invalidateQueries({ queryKey: ['membership'] });
       queryClient.invalidateQueries({ queryKey: ['user-credits'] });
     },
-    onError: () => {
-      toast.error(m['tubitle.membership.trial_unavailable']());
+    onError: (error: Error) => {
+      toast.error(
+        error.message === 'AI_TRIAL_DAILY_LIMIT'
+          ? m['tubitle.membership.trial_daily_limit']()
+          : m['tubitle.membership.trial_unavailable']()
+      );
       queryClient.invalidateQueries({ queryKey: ['membership'] });
     },
   });
@@ -208,12 +212,10 @@ function MembershipPage() {
                   <div className="space-y-2">
                     <p>{m['tubitle.membership.trial_description']()}</p>
                     <Button
-                      disabled={!member.trialOffer.available || trial.isPending}
+                      disabled={trial.isPending}
                       onClick={() => trial.mutate()}
                     >
-                      {member.trialOffer.available
-                        ? m['tubitle.membership.trial_claim']()
-                        : m['tubitle.membership.trial_unavailable']()}
+                      {m['tubitle.membership.trial_claim']()}
                     </Button>
                   </div>
                 )}

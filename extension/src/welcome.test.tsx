@@ -24,6 +24,10 @@ describe("WelcomeApp", () => {
     expect(html).toContain("welcome-proficiency-level");
     expect(html).toContain("Start speaking English with YouTube in 60 seconds");
     expect(html).toContain('href="options.html"');
+    const sampleLink = 'href="https://www.youtube.com/watch?v=vFj8StShIdg"';
+    expect(html).toContain(sampleLink);
+    expect(html.indexOf(sampleLink)).toBeLessThan(html.indexOf('href="https://www.youtube.com/watch?v=arj7oStGLkU"'));
+    expect(html).not.toContain("eIho2S0ZahI");
     for (const video of STARTER_VIDEOS) {
       expect(html).toContain(`https://www.youtube.com/watch?v=${video.id}`);
       expect(html).toContain(video.title);

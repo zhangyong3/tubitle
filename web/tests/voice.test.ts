@@ -525,39 +525,40 @@ for (const empty of [true, false]) {
   );
 }
 
-test('one completed free call unlocks one trial with 300 points, within the shared claim limit', async () => {
-  const { claimAiTrial } = await import('../src/lib/ai-trial');
-  const { holdFreeVoice, freeVoiceUsed } = await import('../src/server/voice/access');
+test('new accounts can claim 300 trial credits before using free quotas, with one spot available per day', async () => {
+  const { aiTrialOffer, claimAiTrial } = await import('../src/lib/ai-trial');
   const { saveConfigs } = await import('../src/modules/config/service');
   const { quota } = await import('../src/modules/analysis/service');
   const users = ['trial-a', 'trial-b', 'trial-paid'];
-  await db().insert(user).values(users.map((id) => ({ id, name: id, email: id + '@example.test' })));
-  await saveConfigs({ ai_trial_daily_claims: '1', ai_trial_budget: '10' });
-  const now = new Date();
-  const tz = 'Asia/Shanghai';
+  const now = new Date('2026-12-20T15:59:59Z');
+  await db().insert(user).values(users.map((id) => ({ id, name: id, email: id + '@example.test', createdAt: now })));
+  await saveConfigs({ ai_trial_daily_claims: '1', ai_trial_budget: '0' });
+  assert.equal((await aiTrialOffer(users[0], now)).eligible, true);
   assert.equal(await claimAiTrial(users[0], now), null);
-  const abandoned = await holdFreeVoice(users[0], tz, now);
-  await abandoned.release();
-  assert.equal(await freeVoiceUsed(users[0], tz, now), false);
-  for (const id of users) {
-    const hold = await holdFreeVoice(id, tz, now);
-    await hold.confirm();
-  }
+  await saveConfigs({ ai_trial_daily_claims: '1', ai_trial_budget: '10' });
   await db().insert(subscription).values({
     id: 'historical', userId: 'trial-paid', subscriptionNo: 'historical',
     subscriptionId: 'historical', paymentProvider: 'test', productId: 'tubitle-pro-monthly',
     status: 'expired', currentPeriodEnd: new Date(+now - 86_400_000),
   });
   assert.equal(await claimAiTrial('trial-paid', now), null);
-  const results = await Promise.all(users.slice(0, 2).map((id) => claimAiTrial(id, now)));
-  assert.equal(results.filter(Boolean).length, 1);
-  const winner = users[results.findIndex(Boolean)];
+  const results = await Promise.allSettled(users.slice(0, 2).map((id) => claimAiTrial(id, now)));
+  assert.equal(results.filter(result => result.status === 'fulfilled' && result.value).length, 1);
+  const winnerIndex = results.findIndex(result => result.status === 'fulfilled' && result.value);
+  const winner = users[winnerIndex];
+  const waiting = users[1 - winnerIndex];
+  const rejected = results[1 - winnerIndex];
+  assert.equal(rejected.status, 'rejected');
+  assert.equal(rejected.reason.message, 'AI_TRIAL_DAILY_LIMIT');
+  assert.equal((await aiTrialOffer(waiting, now)).eligible, true);
+  await assert.rejects(claimAiTrial(waiting, now), { message: 'AI_TRIAL_DAILY_LIMIT' });
   const member = await getMembershipCredits(winner, now);
   assert.equal(member.plan, 'pro');
   assert.equal(member.balance, 300);
   assert.equal((await quota(winner, now)).limit, null);
   const expiry = new Date(+now + 7 * 86_400_000);
   assert.equal((await claimAiTrial(winner, now))?.endsAt.getTime(), +expiry);
+  assert.ok(await claimAiTrial(waiting, new Date(+now + 1000)));
   assert.equal((await getMembershipCredits(winner, expiry)).balance, 100);
   assert.equal((await getMembershipCredits(winner, expiry)).plan, 'free');
   assert.equal(await claimAiTrial(winner, expiry), null);

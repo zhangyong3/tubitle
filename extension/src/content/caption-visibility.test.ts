@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { DEFAULT_SETTINGS } from "../shared/settings";
 import type { CaptionSentence } from "../shared/types";
 import { cuesToSentences } from "./captions";
+import { CAPTION_GUIDE_COMPLETE } from "./caption-guide";
 
 // Exercise the retained account/quota flows independently of the closed public entry.
 vi.mock('../shared/service-mode', async (importOriginal) => ({
@@ -148,7 +149,7 @@ async function openFixture(url = "https://www.youtube.com/watch?v=test") {
   vi.stubGlobal("requestAnimationFrame", scheduleFrame);
   vi.stubGlobal("MutationObserver", class { observe() {} disconnect() {} });
   vi.stubGlobal("chrome", { runtime, storage: {
-    local: { get: async () => ({ settings: storedSettings }) },
+    local: { get: async () => ({ settings: storedSettings, [CAPTION_GUIDE_COMPLETE]: true }) },
     onChanged: { addListener: (listener: (changes: Record<string, { oldValue?: unknown; newValue?: unknown }>, area: string) => void) => { fixture.storageListeners.push(listener); } }
   } });
   await import("./index");

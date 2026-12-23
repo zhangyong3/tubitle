@@ -73,7 +73,7 @@ export async function handleVoiceTicket(request: Request): Promise<Response> {
         'Today’s free voice session has been used',
         {
           reason:
-            offer.eligible && offer.available
+            offer.eligible
               ? 'VOICE_TRIAL_OFFER'
               : 'VOICE_DAILY_LIMIT',
         },

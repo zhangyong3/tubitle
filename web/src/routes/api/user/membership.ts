@@ -15,7 +15,7 @@ import {
   PRO_YEARLY_PRODUCT_ID,
 } from '@/config/pricing';
 import { getAllConfigs } from '@/modules/config/service';
-import { aiTrialOffer, claimAiTrial } from '@/lib/ai-trial';
+import { AiTrialDailyLimitError, aiTrialOffer, claimAiTrial } from '@/lib/ai-trial';
 import { getMembershipCredits } from '@/lib/membership-credits';
 import { respData, respErr } from '@/lib/resp';
 
@@ -29,12 +29,18 @@ export const Route = createFileRoute('/api/user/membership')({
           headers: request.headers,
         });
         if (!session?.user) return respErr('Unauthorized', { status: 401 });
-        const trial = await claimAiTrial(session.user.id);
-        return trial
-          ? respData(trial, {
-              headers: { 'Cache-Control': 'private, no-store' },
-            })
-          : respErr('AI_TRIAL_UNAVAILABLE', { status: 409 });
+        try {
+          const trial = await claimAiTrial(session.user.id);
+          return trial
+            ? respData(trial, {
+                headers: { 'Cache-Control': 'private, no-store' },
+              })
+            : respErr('AI_TRIAL_UNAVAILABLE', { status: 409 });
+        } catch (error) {
+          if (error instanceof AiTrialDailyLimitError)
+            return respErr(error.message, { status: 409 });
+          throw error;
+        }
       },
       GET: async ({ request }) => {
         const session = await getAuth().api.getSession({

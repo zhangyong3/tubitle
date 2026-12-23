@@ -17,20 +17,20 @@ export interface StarterVideo {
 
 export const STARTER_VIDEOS: readonly StarterVideo[] = [
   {
+    id: "vFj8StShIdg",
+    categoryKey: "日常口语",
+    title: "Learn English While Shopping! 🛒 Real Life Conversations",
+    channel: "Speak English With Vanessa",
+    duration: "31:10",
+    descKey: "跟着真实购物场景，听懂并练习逛店时常用的英文表达。",
+  },
+  {
     id: "arj7oStGLkU",
     categoryKey: "TED 演讲",
     title: "Inside the mind of a master procrastinator",
     channel: "Tim Urban · TED",
     duration: "14:04",
     descKey: "语速适中、故事感强，非常适合练习地道口语表达与复述。",
-  },
-  {
-    id: "eIho2S0ZahI",
-    categoryKey: "日常口语",
-    title: "How to speak so that people want to listen",
-    channel: "Julian Treasure · TED",
-    duration: "09:58",
-    descKey: "实用沟通与发音技巧，高频生活词汇，开口跟练更容易上手。",
   },
   {
     id: "MBRqu0YOH14",
@@ -181,7 +181,7 @@ export function WelcomeApp() {
       <section aria-labelledby="starter-videos-heading">
         <div className="section-head">
           <h2 id="starter-videos-heading">{t("精选优质英文字幕视频（点击直达）")}</h2>
-          <span>{t("官方精准英文字幕 · 打开即自动启用 Tubitle")}</span>
+          <span>{t("提供英文字幕 · 打开即自动启用 Tubitle")}</span>
         </div>
         <div className="videos">
           {STARTER_VIDEOS.map((video) => (

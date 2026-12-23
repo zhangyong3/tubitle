@@ -1,4 +1,5 @@
 import { PlayerNotice } from "./player-notice";
+import { CAPTION_GUIDE_COMPLETE, CaptionGuide } from "./caption-guide";
 import { PlayerVoiceControl } from "./player-voice-control";
 import { AiSubtitleSession, subtitleCredits, subtitleCharacters, MAX_SUBTITLE_CHARACTERS } from "../shared/ai-subtitles";
 import { subtitleDisplayMode, subtitleDisplayPatch, subtitleTranslationEnabled } from "../shared/subtitle-display";
@@ -65,6 +66,7 @@ let positionPending = false;
 const translations = new Map<string, string>();
 const officialTranslations = new Map<string, string>();
 const playerNotice = new PlayerNotice();
+const captionGuide = new CaptionGuide();
 let playerVoice: PlayerVoiceControl | undefined;
 const aiCueIndexes = new Map<string, number>();
 let aiCredits = 0;
@@ -334,6 +336,7 @@ function syncCaptionVideo(): string | null {
   const videoId = watchVideoId();
   if (videoId === captionVideoId) return videoId;
   captionVideoId = videoId;
+  captionGuide.hide();
   if (settings) comments.sync(videoId, settings);
   playbackPosition.reset(location.href);
   positionPending = playbackPosition.pending;
@@ -550,7 +553,7 @@ async function analyzeCurrentSentence(): Promise<void> {
   const sentence = sentences[activeIndex];
   if (!sentence) return;
   try {
-    const owner = await sendMessage<LearningOwner>({ type: "GET_LEARNING_OWNER" });
+    const owner = await sendMessage<LearningOwner>({ type: "GET_LEARNING_OWNER", fresh: true });
     await chrome.storage.local.set({
       [analysisQueryKey(owner)]: {
         sentence: sentence.text,
@@ -717,6 +720,7 @@ function stopIfExtensionDisconnected(error?: unknown): boolean {
   nativeCaptionStyle.remove();
   overlay.destroy();
   playerNotice.destroy();
+  captionGuide.destroy();
   playerVoice?.hide();
   learningPanel.destroy();
   unsubscribeUiLanguage?.();
@@ -822,6 +826,7 @@ function tick(timestamp: number): void {
   if (stopIfExtensionDisconnected()) return;
   syncYouTubeCaptionVisibility();
   const video = videoElement();
+  if (!video) captionGuide.hide();
   const reviewing = isReviewingFinishedVideo(video);
   if (!video?.ended || video !== finishedVideo) finishedVideo = undefined;
   const captionUnavailable = observedCaptionButton?.disabled || observedCaptionButton?.getAttribute("aria-disabled") === "true" ||
@@ -857,6 +862,11 @@ function tick(timestamp: number): void {
     }
   }
   if (video && timestamp - lastLayoutUpdate >= 200) {
+    const guidePlayer = settings.enabled && !settings.hideSubtitles && captionVideoId &&
+      !document.fullscreenElement && !video.ended && (latestTracks.length || sentences.length)
+      ? document.querySelector<HTMLElement>("#movie_player")
+      : null;
+    captionGuide.update(guidePlayer, observedCaptionButton);
     if (panelVisible) {
       const playerHeight = document.querySelector("#movie_player")?.getBoundingClientRect?.().height || video.getBoundingClientRect().height;
       learningPanel.updateLayout(playerHeight);
@@ -909,6 +919,7 @@ window.addEventListener("keydown", handleShortcut, mediaEvents);
 window.addEventListener("keyup", handleShortcutRelease, mediaEvents);
 window.addEventListener("blur", () => { ownsSpacePress = false; }, pageEvents);
 chrome.storage?.onChanged?.addListener((changes, area) => {
+  if (area === "local" && changes[CAPTION_GUIDE_COMPLETE]?.newValue === true) captionGuide.markComplete();
   const ownerChange = changes[LEARNING_OWNER_KEY];
   if (area === "local" && ownerChange && ownerChange.oldValue !== ownerChange.newValue) {
     ownerCheck++;
@@ -990,6 +1001,7 @@ globalThis.speechSynthesis?.getVoices();
 unsubscribeUiLanguage = subscribeUiLanguage(() => {
   overlay.localize();
   playerNotice.localize();
+  captionGuide.localize();
   playerVoice?.localize();
   autoPauseControl?.localize();
   learningPanel.localize();

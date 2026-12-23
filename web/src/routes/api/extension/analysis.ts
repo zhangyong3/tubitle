@@ -229,11 +229,7 @@ export async function handleExtensionAnalysis(request: Request) {
       let reason = error.code;
       if (userId && reason === 'QUOTA_EXHAUSTED') {
         const offer = await aiTrialOffer(userId);
-        if (offer.eligible)
-          reason = offer.available
-            ? 'ANALYSIS_TRIAL_OFFER'
-            : 'ANALYSIS_TRIAL_UNAVAILABLE';
-        else if (offer.firstTrial) reason = 'ANALYSIS_IN_PROGRESS';
+        if (offer.eligible) reason = 'ANALYSIS_TRIAL_OFFER';
       }
       return respJson(
         -1,

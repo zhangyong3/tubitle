@@ -98,7 +98,10 @@ export async function getSettings(): Promise<ExtensionSettings> {
   if (!result[STORAGE_KEY]) {
     const browserLanguage = chrome.i18n?.getUILanguage?.() || (typeof navigator === 'undefined' ? 'en' : navigator.language);
     const targetLanguage = /^zh-(?:tw|hk|hant)/i.test(browserLanguage) ? 'zh-TW' : LANGUAGES.find(([code]) => code === browserLanguage.split('-')[0])?.[0] || DEFAULT_SETTINGS.targetLanguage;
-    result[STORAGE_KEY] = { ...DEFAULT_SETTINGS, targetLanguage };
+    result[STORAGE_KEY] = {
+      ...DEFAULT_SETTINGS,
+      targetLanguage: targetLanguage === DEFAULT_SETTINGS.learningLanguage ? DEFAULT_SETTINGS.targetLanguage : targetLanguage,
+    };
     await chrome.storage.local.set({ [STORAGE_KEY]: result[STORAGE_KEY] });
   }
   const raw = result[STORAGE_KEY] as (Partial<ExtensionSettings> & Record<string, unknown>) | undefined;

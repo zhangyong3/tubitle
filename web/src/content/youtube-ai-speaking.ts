@@ -210,13 +210,13 @@ const en: SpeakingLandingCopy = {
     },
     {
       q: 'How much does the AI speaking feature cost?',
-      a: 'You can start free without logging in for subtitles and lookup. Signed-in Free accounts get 100 credits/month and 1 Standard AI voice session per day (up to 3 minutes). Eligible free users can claim a 7-day Pro free trial (300 credits, no credit card, no auto-charge). Early Bird Pro is US$6.90/month or US$59/year with 1,500 credits/month (Standard: 4 credits/min; Live: 20 credits/min).',
+      a: 'You can start free without logging in for subtitles and lookup. Signed-in Free accounts get 100 credits/month and 1 Standard AI voice session per day (up to 3 minutes). After signing up, you can claim a free 7-day Pro trial (300 credits, no credit card, no auto-charge). Early Bird Pro is US$6.90/month or US$59/year with 1,500 credits/month (Standard: 4 credits/min; Live: 20 credits/min).',
     },
   ],
   finalEyebrow: 'Ready to speak?',
   finalTitle: 'Turn your next YouTube video into a 5-minute speaking session',
   finalSubtitle:
-    'Install Tubitle free on Chrome, open a video you love, and claim your 7-day no-card Pro trial whenever you are ready to try Live pronunciation coaching.',
+    'Install Tubitle free on desktop Chrome, open a video you love, and sign in for your first Standard voice practice.',
   relatedTitle: 'Explore more',
   relatedLinks: [
     { label: 'Pricing & 7-day trial', href: '/pricing' },
@@ -391,7 +391,7 @@ const ja: SpeakingLandingCopy = {
   finalEyebrow: 'さあ、声に出してみよう',
   finalTitle: '次に見るYouTube動画を、5分間のAI英会話レッスンに',
   finalSubtitle:
-    'Chromeに無料で追加し、好きな動画を開いてみてください。Live発音指導はカード不要の7日間Proトライアルで今すぐ試せます。',
+    'デスクトップ版Chromeに無料で追加し、好きな動画を開いてログインすると、標準音声チャットで練習できます。',
   relatedTitle: '関連ページ',
   relatedLinks: [
     { label: '料金プラン・7日間無料体験', href: '/pricing' },
@@ -566,7 +566,7 @@ const ko: SpeakingLandingCopy = {
   finalEyebrow: '지금 바로 말해 보세요',
   finalTitle: '다음에 볼 유튜브 영상을 5분 영어 회화 수업으로',
   finalSubtitle:
-    'Chrome에 무료로 설치하고 좋아하는 영상을 열어 보세요. Live 발음 교정은 카드 없는 7일 Pro 체험으로 부담 없이 시작할 수 있습니다.',
+    '데스크톱 Chrome에 무료로 설치하고 좋아하는 영상을 열어 로그인하면 표준 음성 회화를 연습할 수 있습니다.',
   relatedTitle: '더 알아보기',
   relatedLinks: [
     { label: '요금제 & 7일 무료 체험', href: '/pricing' },
@@ -734,13 +734,13 @@ const zhTW: SpeakingLandingCopy = {
     },
     {
       q: 'AI 語音口說功能怎麼計費？',
-      a: '登入免費帳號每月贈送 100 積分，每天可使用 1 場標準 AI 語音陪練（最長 3 分鐘）。符合資格可免綁卡領取 7 天 Pro 免費試用（含 300 積分，到期不自動扣款）；早鳥 Pro 為 US$6.90/月 或 US$59/年（每月 1,500 積分，標準模式 4 積分/分、Live 模式 20 積分/分）。',
+      a: '登入免費帳號每月贈送 100 積分，每天可使用 1 場標準 AI 語音陪練（最長 3 分鐘）。註冊後可免綁卡領取 7 天 Pro 免費試用（含 300 積分，到期不自動扣款）。早鳥 Pro 為 US$6.90/月 或 US$59/年（每月 1,500 積分，標準模式 4 積分/分、Live 模式 20 積分/分）。',
     },
   ],
   finalEyebrow: '準備好開口了嗎？',
   finalTitle: '把你下一支 YouTube 影片，變成 5 分鐘 AI 英文口說課',
   finalSubtitle:
-    '免費安裝 Chrome 擴充功能，打開喜歡的影片就能開始；免綁卡 7 天 Pro 試用讓你零風險體驗 Live 發音糾錯。',
+    '在桌面版 Chrome 免費安裝擴充功能，打開喜歡的影片，登入就能用標準語音模式練口說。',
   relatedTitle: '延伸閱讀',
   relatedLinks: [
     { label: '方案價格與 7 天試用', href: '/pricing' },
@@ -908,13 +908,13 @@ const zh: SpeakingLandingCopy = {
     },
     {
       q: 'AI 语音口语功能怎么收费？',
-      a: '登录免费账号每月赠送 100 积分，每天可使用 1 场标准 AI 语音陪练（最长 3 分钟）。符合条件可免绑卡领取 7 天 Pro 免费试用（含 300 积分，到期不自动扣费）；早鸟 Pro 为 $6.90/月 或 $59/年（每月 1,500 积分，标准模式 4 积分/分、Live 模式 20 积分/分）。',
+      a: '登录免费账号每月赠送 100 积分，每天可使用 1 场标准 AI 语音陪练（最长 3 分钟）。注册后可免绑卡领取 7 天 Pro 免费试用（含 300 积分，到期不自动扣费）。早鸟 Pro 为 $6.90/月 或 $59/年（每月 1,500 积分，标准模式 4 积分/分、Live 模式 20 积分/分）。',
     },
   ],
   finalEyebrow: '准备好开口了吗？',
   finalTitle: '把你下一支 YouTube 视频，变成 5 分钟 AI 英语口语课',
   finalSubtitle:
-    '免费安装 Chrome 扩展，打开喜欢的视频就能开始；免绑卡 7 天 Pro 试用让你零风险体验 Live 发音纠错。',
+    '在桌面版 Chrome 免费安装扩展，打开喜欢的视频，登录后即可用标准语音模式练口语。',
   relatedTitle: '更多探索',
   relatedLinks: [
     { label: '方案价格与 7 天试用', href: '/pricing' },

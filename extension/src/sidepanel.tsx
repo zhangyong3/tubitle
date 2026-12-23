@@ -1,6 +1,7 @@
 import { SignInButton } from "./sign-in-button";
 import { PanelError, PanelErrorOutlet, PanelErrors } from "./panel-errors";
 import { HistoryPanel } from "./history-panel";
+import { RecordsGuide, RECORDS_GUIDE_TEXT_ID, useRecordsGuide } from "./records-guide";
 import { VoiceErrorNotice, VoicePanel, type VoiceNoticeKind } from "./voice-panel";
 import { startPanelAutoReturn } from "./shared/panel-auto-return";
 import { SubtitleToolbar } from "./subtitle-toolbar";
@@ -15,7 +16,7 @@ import { useI18n } from "./shared/use-i18n";
 import { playbackShortcutFromEvent, shortcutsMatch } from "./content/shortcuts";
 import { historyDateKey } from "./shared/history-retention";
 import { LearningLibraryLink, LearningSyncStatusView } from "./learning-sync-indicator";
-import { LEARNING_OWNER_KEY, TRANSCRIPT_PDF_SIGN_IN_REQUIRED, learningPageUrl, learningPlaybackPosition, type LearningOwner, type SyncStatus } from "./shared/learning-sync";
+import { LEARNING_OWNER_KEY, TRANSCRIPT_PDF_SIGN_IN_REQUIRED, VOICE_SIGN_IN_REQUIRED, learningPageUrl, learningPlaybackPosition, type LearningOwner, type SyncStatus } from "./shared/learning-sync";
 import { sendMessage } from "./shared/messaging";
 import { memo, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -108,9 +109,17 @@ function App() {
   const [studyFeedback, setStudyFeedback] = useState<{ videoId: string; text: string; error?: boolean }>();
   const ownerRef = useRef<LearningOwner | undefined>(undefined);
   const [owner, setOwner] = useState<LearningOwner>();
+  const [newRecordOwner, setNewRecordOwner] = useState<LearningOwner>();
+  const recordsGuide = useRecordsGuide(
+    !LOOKUP_POPUP && owner !== undefined && owner === newRecordOwner &&
+      (activeTab === "dictionary" || activeTab === "analysis")
+      ? (EMBEDDED && owner ? "library" : "history")
+      : undefined
+  );
   const [syncStatus, setSyncStatus] = useState<SyncStatus>();
   const [checkingOwner, setCheckingOwner] = useState(true);
   const [history, setHistory] = useState<SidebarHistoryEntry[]>([]);
+  const [historyStartsWithSentences, setHistoryStartsWithSentences] = useState(false);
   const [historyClock, setHistoryClock] = useState(Date.now());
   useEffect(() => { const timer = window.setInterval(() => setHistoryClock(Date.now()), 60000); return () => window.clearInterval(timer); }, []);
   const [historyRetentionDays, setHistoryRetentionDays] = useState(DEFAULT_HISTORY_RETENTION_DAYS);
@@ -123,10 +132,14 @@ function App() {
     const previous = ownerRef.current;
     ownerRef.current = next;
     setOwner(next);
+    if (next) setVoiceNotices(current => current.connection === VOICE_SIGN_IN_REQUIRED
+      ? { ...current, connection: undefined }
+      : current);
     setHistory([]);
     setLookup(current => current?.owner === next ? current : undefined);
     setSyncStatus(current => current?.owner === next ? current : undefined);
     if (previous === undefined) return;
+    setNewRecordOwner(undefined);
     lookupController.current?.abort();
     stopAnalysisStream();
     upstreamText.current = "";
@@ -334,7 +347,12 @@ function App() {
         analysis: upstreamText.current, videoId: query.videoId || "", videoTitle: query.videoTitle,
         ...learningPlaybackPosition(query.startMs, query.endMs)
       } }).catch(() => undefined);
-      void recordAnalysisHistory({ ...query, targetLanguage: analysisTargetLanguage }, upstreamText.current, historyRetentionDaysRef.current, owner).catch(() => undefined);
+      void recordAnalysisHistory({ ...query, targetLanguage: analysisTargetLanguage }, upstreamText.current, historyRetentionDaysRef.current, owner)
+        .then(entries => {
+          if (analysisController.current === controller && entries.some(entry => entry.type === "analysis" && entry.requestId === query.requestId)) {
+            setNewRecordOwner(owner);
+          }
+        }).catch(() => undefined);
     }).catch((error: unknown) => {
       if (controller.signal.aborted || analysisController.current !== controller) return;
       setAnalysisAction(error instanceof Error ? (error as Error & { reason?: string }).reason : undefined);
@@ -374,6 +392,7 @@ function App() {
       : [];
     if (controller.signal.aborted) return;
     const entry = entries.find(item => item.type === "dictionary" && normalizeDictionaryWord(item.word) === normalizeDictionaryWord(word));
+    if (entry) setNewRecordOwner(owner);
     setLookup({
       word, recordId: entry?.id, owner, sourceLanguage: source.sourceLanguage,
       guestLookupDay: owner === null ? historyDateKey(Date.now()) : undefined,
@@ -530,12 +549,16 @@ function App() {
   const tabs = <div className="panel-top">
     <header className="panel-header">
       {LOOKUP_POPUP ? <strong className="side-tabs popup-dictionary-title">{t("查词")}</strong>
-        : <SidebarTabs activeTab={activeTab} onSelect={(tab) => {
+        : <SidebarTabs activeTab={activeTab} guideHistory={recordsGuide.visibleTarget === "history"} onSelect={(tab) => {
+          if (tab === "history") {
+            setHistoryStartsWithSentences(recordsGuide.visibleTarget === "history" && activeTab === "analysis");
+            recordsGuide.dismiss();
+          }
           if (tab === "voice" && activeTab !== "voice") setVoiceSentence(undefined);
           openTab(tab === "dictionary" ? lookupMode.current : tab);
         }} />}
       {EMBEDDED && <div className="panel-actions">
-        {!LOOKUP_POPUP && <LearningLibraryLink />}
+        {!LOOKUP_POPUP && <LearningLibraryLink onGuidedOpen={recordsGuide.visibleTarget === "library" ? recordsGuide.dismiss : undefined} />}
         <button type="button" className="subtitle-icon" aria-label={t("完整设置")} title={t("完整设置")} onClick={() => void chrome.runtime.openOptionsPage()}>
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M10 3h4l.6 2.4 1.7 1 2.4-.7 2 3.5-1.8 1.7v2.2l1.8 1.7-2 3.5-2.4-.7-1.7 1-.6 2.4h-4l-.6-2.4-1.7-1-2.4.7-2-3.5 1.8-1.7v-2.2L3.3 9.2l2-3.5 2.4.7 1.7-1L10 3Z" />
@@ -548,10 +571,17 @@ function App() {
           </svg>
         </button>
       </div>}
+      {recordsGuide.visibleTarget && <RecordsGuide target={recordsGuide.visibleTarget} onDismiss={recordsGuide.dismiss} />}
     </header>
     <PanelErrorOutlet />
     {activeTab === "voice" && Object.entries(voiceNotices).map(([kind, message]) => message && (
-      <VoiceErrorNotice key={kind} error={message}
+      <VoiceErrorNotice key={kind} error={message} videoId={transcript?.videoId}
+        pauseVideo={() => {
+          if (transcript?.videoId) postToHost({
+            source: "tubitle-panel", type: "PAUSE_FOR_VOICE",
+            videoId: transcript.videoId, requestId: crypto.randomUUID(),
+          });
+        }}
         onDismiss={() => setVoiceNotices(current => ({ ...current, [kind]: undefined }))} />
     ))}
     {activeTab === "analysis" && analysisError && (
@@ -667,6 +697,7 @@ function App() {
           visible={false}
         />
         <HistoryPanel key={sidebarHistoryKey(owner ?? null)} entries={visibleHistory} checkingOwner={checkingOwner}
+          initialCategory={historyStartsWithSentences ? "sentences" : "words"}
           dictionaryConfig={dictionaryConfig}
           onDelete={deleteHistory} onPlayingChange={setHistoryAudioPlaying} />
       </div>
@@ -717,8 +748,9 @@ function LookupEmptyState() {
   </div>;
 }
 
-function SidebarTabs({ activeTab, onSelect }: {
+function SidebarTabs({ activeTab, guideHistory, onSelect }: {
   activeTab: SidebarTab;
+  guideHistory: boolean;
   onSelect: (tab: SidebarTab) => void;
 }) {
   const lookupActive = activeTab === "dictionary" || activeTab === "analysis";
@@ -758,6 +790,8 @@ function SidebarTabs({ activeTab, onSelect }: {
         role="tab"
         aria-selected={activeTab === "history"}
         aria-controls="history-panel"
+        data-records-guide-anchor={guideHistory ? "" : undefined}
+        aria-describedby={guideHistory ? RECORDS_GUIDE_TEXT_ID : undefined}
         onClick={() => onSelect("history")}
       >{t("历史")}</button>
     </nav>

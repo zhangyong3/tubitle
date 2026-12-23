@@ -103,7 +103,7 @@ test('API requires a login or a visitor credential, blocks exhausted accounts, r
     assert.equal(calls, 0);
     const denied = await send(exhausted);
     assert.equal(denied.status, 403);
-    assert.equal((await denied.json()).data.reason, 'ANALYSIS_IN_PROGRESS');
+    assert.equal((await denied.json()).data.reason, 'ANALYSIS_TRIAL_OFFER');
     assert.equal(calls, 0);
     assert.equal((await send(credential, crypto.randomUUID(), { plan: 'pro' })).status, 400);
     assert.equal((await send(credential, crypto.randomUUID(), { targetLanguage: 'invalid language' })).status, 400);
@@ -471,22 +471,44 @@ test('anonymous analysis enforces a shared daily quota and applies it after sign
   try {
     const first = await Promise.all([post(), post(), post()]);
     assert.deepEqual(first.map((r) => r.status).sort(), [200, 200, 429]);
-    for (const response of first) await response.text();
+    for (const response of first) {
+      if (response.ok) {
+        assert.match(await response.text(), /Hello/);
+      } else {
+        const exhausted = await response.json();
+        assert.equal(exhausted.data.reason, 'GUEST_QUOTA_EXHAUSTED');
+        assert.equal(exhausted.data.quota.limit, 2);
+        assert.equal(exhausted.data.quota.remaining, 0);
+        assert.equal(exhausted.message, '今天的免费次数已用尽。登录后可体验更多免费额度。');
+      }
+    }
     assert.equal(calls, 2);
     for (let i = 0; i < 3; i++) assert.match(await (await post(credential)).text(), /Hello/);
     const denied = await post(credential);
     assert.equal(denied.status, 403);
     assert.equal((await denied.json()).data.reason, 'ANALYSIS_TRIAL_OFFER');
     const { aiTrialOffer, claimAiTrial } = await import('../src/lib/ai-trial');
+    const { Route: membershipRoute } = await import('../src/routes/api/user/membership');
+    const { POST: claim } = membershipRoute.options.server!.handlers as {
+      POST: (options: { request: Request }) => Promise<Response>;
+    };
+    const requestClaim = () => claim({ request: new Request('http://localhost:3000/api/user/membership', {
+      method: 'POST',
+      headers: { origin: 'http://localhost:3000', cookie: credential.cookie },
+    }) });
     assert.deepEqual(await aiTrialOffer(credential.userId), { eligible: true, available: true, firstTrial: true });
     await saveConfigs({ ai_trial_daily_claims: '0' });
     const paused = await post(credential);
-    assert.equal((await paused.json()).data.reason, 'ANALYSIS_TRIAL_UNAVAILABLE');
-    assert.equal(await claimAiTrial(credential.userId), null);
+    assert.equal((await paused.json()).data.reason, 'ANALYSIS_TRIAL_OFFER');
+    const soldOut = await requestClaim();
+    assert.equal(soldOut.status, 409);
+    assert.equal((await soldOut.json()).message, 'AI_TRIAL_DAILY_LIMIT');
     await saveConfigs({ ai_trial_daily_claims: '5' });
     assert.equal((await analysis.quota(credential.userId)).creditBalance, 97);
     assert.equal(calls, 5);
-    assert.ok(await claimAiTrial(credential.userId));
+    const claimed = await requestClaim();
+    assert.equal(claimed.status, 200);
+    assert.ok((await claimed.json()).data.endsAt);
     assert.equal((await analysis.quota(credential.userId)).creditBalance, 300);
     assert.equal((await aiTrialOffer(credential.userId)).eligible, false);
     const { aiProTrial } = await import('../src/config/db/schema');

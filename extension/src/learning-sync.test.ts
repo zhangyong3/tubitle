@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { SYNC_STATE_KEY, TUBITLE_SITE_URL } from './shared/learning-sync';
+import { LEARNING_OWNER_KEY, SYNC_STATE_KEY, TUBITLE_SITE_URL } from './shared/learning-sync';
+import { enforceMinIntervalRateLimit } from '../../web/src/lib/rate-limit';
 import { readAnalysisResponse } from './shared/read-analysis';
 let stored: Record<string, unknown>;
 let account: { userId: string; name: string; image?: string } | undefined;
@@ -169,7 +170,7 @@ describe('automatic session sync', () => {
       expect(init?.headers).toMatchObject({ 'X-Tubitle-Analysis-Guest': 'test-visitor' });
       return Response.json({ code: -1, data: { reason: 'GUEST_QUOTA_EXHAUSTED' } }, { status: 429 });
     });
-    await expect(sync.requestAccountAnalysis('Hello.', crypto.randomUUID(), new AbortController().signal)).rejects.toMatchObject({ reason: 'GUEST_QUOTA_EXHAUSTED', message: '今日匿名分析已用完，登录后可继续使用' });
+    await expect(sync.requestAccountAnalysis('Hello.', crypto.randomUUID(), new AbortController().signal)).rejects.toMatchObject({ reason: 'GUEST_QUOTA_EXHAUSTED', message: '今天的免费次数已用尽。登录后可体验更多免费额度。' });
     account = { userId: 'alice', name: 'Alice' };
     request.mockImplementation(async (_url, init) => init?.method === 'GET' ? ok(account) : Response.json({ code: -1, message: '额度已用完', data: { reason: 'QUOTA_EXHAUSTED', quota: { limit: 7 } } }, { status: 403 }));
     await expect(sync.requestAccountAnalysis('Hello.', crypto.randomUUID(), new AbortController().signal)).rejects.toMatchObject({ reason: 'QUOTA_EXHAUSTED', message: '今日免费解析已达 7 次，请明日再试或升级 Pro' });
@@ -227,6 +228,39 @@ describe('account subtitle translation', () => {
 });
 
 describe('account analysis streaming', () => {
+  it('starts guest analysis immediately after verifying sign-out without repeating the rate-limited lookup', async () => {
+    vi.useFakeTimers();
+    globalThis.__minIntervalRateLimitStore?.clear();
+    const limitKey = 'guest-analysis-sign-out-test';
+    const visitor = 'test-visitor';
+    account = { userId: 'alice', name: 'Alice' };
+    stored.tubitleAnalysisGuest = visitor;
+    request.mockImplementation(async (url, init) => {
+      if (String(url).endsWith('/learning')) {
+        const limited = enforceMinIntervalRateLimit(new Request(String(url)), { intervalMs: 20, keyPrefix: limitKey });
+        return limited ?? (account ? ok(account) : new Response('{}', { status: 401 }));
+      }
+      expect(init?.headers).toMatchObject({ 'X-Tubitle-Analysis-Guest': visitor });
+      expect(init?.headers).not.toHaveProperty('X-Tubitle-Account');
+      return new Response('data: {"choices":[{"delta":{"content":"分析结果"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n',
+        { headers: { 'content-type': 'text/event-stream' } });
+    });
+    const sync = await import('./learning-sync');
+    await sync.refreshAccount();
+    account = undefined;
+    vi.advanceTimersByTime(20);
+    expect(await sync.refreshAccount(true)).toBeUndefined();
+    expect(stored[LEARNING_OWNER_KEY]).toBeNull();
+
+    const response = await sync.requestAccountAnalysis('Do you know what this is called?', crypto.randomUUID(),
+      new AbortController().signal, 'zh', undefined, null);
+    expect(request.mock.calls.filter(([url]) => String(url).endsWith('/learning'))).toHaveLength(2);
+    const completed = response.text();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(await completed).toContain('分析结果');
+    expect(request.mock.calls.filter(([url]) => String(url).endsWith('/learning'))).toHaveLength(4);
+    expect(request.mock.calls.filter(([url, init]) => String(url).endsWith('/analysis') && init?.method === 'POST')).toHaveLength(1);
+  });
   it('returns a live body without waiting for generation to finish', async () => {
     account = { userId: 'alice', name: 'Alice' };
     let upstream!: ReadableStreamDefaultController<Uint8Array>;

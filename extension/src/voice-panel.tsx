@@ -1,4 +1,3 @@
-import { SignInButton } from "./sign-in-button";
 import { PanelError } from "./panel-errors";
 import { useEffect, useRef, useState } from "react";
 import { GeminiLiveSession } from "./gemini-live-session";
@@ -7,7 +6,7 @@ import { downloadVoiceRecording, VoiceMessage } from "./voice-history";
 import { loadVoiceTranscripts, saveVoiceTranscript, type SavedVoiceTranscript, type VoiceLine } from "./shared/voice-transcripts";
 import type { TranscriptPanelFrameMessage, TranscriptPanelHostMessage, TranscriptPanelSentence, TranscriptPanelSnapshot } from "./shared/types";
 import { voiceReference } from "./shared/voice-context";
-import { learningPageUrl } from "./shared/learning-sync";
+import { learningPageUrl, VOICE_SIGN_IN_REQUIRED } from "./shared/learning-sync";
 import { appendVoiceLine, voiceLearningRecord } from "./shared/voice-learning";
 import { sendMessage } from "./shared/messaging";
 import {
@@ -583,10 +582,36 @@ export function VoicePanel({ snapshot, sentenceRequest, onSentenceRequestHandled
 }
 
 
-export function VoiceErrorNotice({ error, onDismiss }: { error: string; onDismiss: () => void }) {
+export function VoiceErrorNotice({ error, onDismiss, videoId, pauseVideo }: {
+  error: string;
+  onDismiss: () => void;
+  videoId?: string;
+  pauseVideo: () => void;
+}) {
+  const [opening, setOpening] = useState(false);
+  const [signInFailed, setSignInFailed] = useState(false);
+
+  async function signIn() {
+    if (!videoId || opening) return;
+    setOpening(true);
+    setSignInFailed(false);
+    try {
+      pauseVideo();
+      await sendMessage({ type: "OPEN_VOICE_SIGN_IN", videoId, language: getUiLanguage() });
+    } catch {
+      setSignInFailed(true);
+    } finally {
+      setOpening(false);
+    }
+  }
+
   return <PanelError message={t(error)} onDismiss={onDismiss}>
       {error.includes("麦克风") && <button className="learning-login-link" type="button" onClick={() => void chrome.tabs.create({ url: chrome.runtime.getURL("options.html#services") })}>{t("授权麦克风")}</button>}
-      {error === "请先登录 Tubitle 后使用语聊" && <SignInButton />}
+      {error === VOICE_SIGN_IN_REQUIRED && videoId &&
+        <button className="panel-sign-in" type="button" onClick={() => void signIn()} disabled={opening}>
+          {t("登录后回到视频继续语聊")}
+        </button>}
+      {signInFailed && <span role="alert">{t("无法打开登录页面，请重试")}</span>}
       {error === "今天的免费语聊已用完，可以领取 7 天 Pro 和 300 积分" && <a className="learning-login-link" href={learningPageUrl("settings/membership", getUiLanguage())} target="_blank" rel="noreferrer">{t("领取 7 天 Pro")}</a>}
       {(error === "AI 语聊仅限 Pro 会员" || error === "实时语音模式仅限 Pro 会员") && <a className="learning-login-link" href={learningPageUrl("pricing", getUiLanguage())} target="_blank" rel="noreferrer">{t("查看 / 升级套餐")}</a>}
   </PanelError>;

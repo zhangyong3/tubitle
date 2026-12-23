@@ -194,7 +194,7 @@ export async function reserveGuestAnalysis(
     if (error instanceof AtomicGuardError)
       throw new AnalysisError(
         'GUEST_QUOTA_EXHAUSTED',
-        '今日匿名分析已用完，登录后可继续使用',
+        '今天的免费次数已用尽。登录后可体验更多免费额度。',
         429,
         await guestQuota(guest)
       );

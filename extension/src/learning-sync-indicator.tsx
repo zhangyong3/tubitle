@@ -3,11 +3,14 @@ import { useState, type ReactNode } from 'react';
 import { t, getUiLanguage } from './shared/i18n';
 import { useI18n } from './shared/use-i18n';
 import { learningPageUrl, type SyncStatus } from './shared/learning-sync';
+import { RECORDS_GUIDE_TEXT_ID } from './records-guide';
 
-export function LearningLibraryLink() {
+export function LearningLibraryLink({ onGuidedOpen }: { onGuidedOpen?: () => void } = {}) {
   useI18n();
   const label = t('学习库');
-  return <a className="subtitle-icon" href={learningPageUrl('learning-library', getUiLanguage())} target="_blank" rel="noreferrer" aria-label={label} title={label}>
+  return <a className="subtitle-icon" href={learningPageUrl('learning-library', getUiLanguage())} target="_blank" rel="noreferrer" aria-label={label} title={label}
+    data-records-guide-anchor={onGuidedOpen ? "" : undefined}
+    aria-describedby={onGuidedOpen ? RECORDS_GUIDE_TEXT_ID : undefined} onClick={onGuidedOpen}>
     <svg viewBox="0 0 24 24" aria-hidden="true">
       <path d="M12 6v14M12 6C9 4 6 4 3 5v14c3-1 6-1 9 1 3-2 6-2 9-1V5c-3-1-6-1-9 1Z" />
     </svg>

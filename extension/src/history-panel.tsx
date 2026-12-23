@@ -41,14 +41,15 @@ function SavedEntryDetails({ entry, config }: {
   </section>;
 }
 
-export function HistoryPanel({ entries, checkingOwner, dictionaryConfig, onDelete, onPlayingChange }: {
+export function HistoryPanel({ entries, checkingOwner, dictionaryConfig, onDelete, onPlayingChange, initialCategory = "words" }: {
   entries: SidebarHistoryEntry[];
   checkingOwner: boolean;
   dictionaryConfig: DictionaryLookupConfig;
   onDelete: (ids: string[]) => Promise<unknown>;
   onPlayingChange: (playing: boolean) => void;
+  initialCategory?: Category;
 }) {
-  const [category, setCategory] = useState<Category>("words");
+  const [category, setCategory] = useState(initialCategory);
   const [records, setRecords] = useState<SavedVoiceTranscript[]>();
   const [voiceLoadFailed, setVoiceLoadFailed] = useState(false);
   const [expanded, setExpanded] = useState<string>();

@@ -2,7 +2,7 @@ import { knownUiMessage } from './shared/i18n';
 import { ANALYSIS_DAILY_LIMITS } from '../../web/src/config/learning-plans';
 import type { LearningActivity } from "./shared/learning-activity";
 import { isVoiceLearningRecord } from "../../web/src/lib/voice-learning";
-import { LEARNING_OWNER_KEY, SYNC_STATE_KEY, TRANSCRIPT_PDF_SIGN_IN_REQUIRED, TUBITLE_SITE_URL, syncRecordWithoutOfflineDictionary, type LearningOwner, type SyncRecord, type SyncStatus } from './shared/learning-sync';
+import { LEARNING_OWNER_KEY, SYNC_STATE_KEY, TRANSCRIPT_PDF_SIGN_IN_REQUIRED, TUBITLE_SITE_URL, VOICE_SIGN_IN_REQUIRED, syncRecordWithoutOfflineDictionary, type LearningOwner, type SyncRecord, type SyncStatus } from './shared/learning-sync';
 interface Account {
   userId: string;
   name: string;
@@ -113,7 +113,12 @@ export function refreshAccount(force = false): Promise<Account | undefined> {
         return local.account;
       }
     }
-    const response = await request('learning');
+    let response = await request('learning');
+    const retryAfterMs = response.status === 429 ? parseRetryAfterMs(response) : 0;
+    if (retryAfterMs > 0 && retryAfterMs <= 1000) {
+      await new Promise(resolve => setTimeout(resolve, retryAfterMs));
+      response = await request('learning');
+    }
     if (response.status === 401) {
       accountCache = undefined;
       await mutate(state => switchAccount(state), true);
@@ -297,14 +302,14 @@ async function drain() {
 }
 export async function requestVoiceTicket(sessionId?: string): Promise<import("../../web/src/lib/voice-protocol").VoiceTicket & { owner: string }> {
   const account = await refreshAccount();
-  if (!account) throw new Error("请先登录 Tubitle 后使用语聊");
+  if (!account) throw new Error(VOICE_SIGN_IN_REQUIRED);
   const response = await request("voice", { sessionId }, account.userId);
   const payload = await response.json().catch(() => undefined) as
     | { code: number; data?: import("../../web/src/lib/voice-protocol").VoiceTicket & { reason?: string } }
     | undefined;
   if (response.status === 401) {
     accountCache = undefined;
-    throw new Error("请先登录 Tubitle 后使用语聊");
+    throw new Error(VOICE_SIGN_IN_REQUIRED);
   }
   if (payload?.data?.reason === "VOICE_TRIAL_OFFER") throw new Error("今天的免费语聊已用完，可以领取 7 天 Pro 和 300 积分");
   if (payload?.data?.reason === "VOICE_DAILY_LIMIT") throw new Error("今天的免费语聊已用完，请明天再试");
@@ -387,9 +392,12 @@ async function analysisGuestToken(): Promise<string> {
 }
 export async function requestAccountAnalysis(sentence: string, requestId: string, signal: AbortSignal, targetLanguage?: string, video?: import("../../web/src/lib/credit-video").CreditVideo, owner?: LearningOwner, proficiencyLevel?: import("./shared/types").ProficiencyLevel): Promise<Response> {
   signal.throwIfAborted();
-  // The analysis endpoint checks the current cookie against this owner before
-  // invoking the provider. A known owner doesn't need a separate network lookup.
-  const account = (await read()).account ?? await refreshAccount();
+  // Sentence analysis validates the current cookie before invoking the provider.
+  // Reuse a guest identity already verified when the user selected the sentence.
+  const storedAccount = (await read()).account;
+  const verifiedGuest = owner === null && !storedAccount &&
+    (await chrome.storage.local.get(LEARNING_OWNER_KEY))[LEARNING_OWNER_KEY] === null;
+  const account = storedAccount ?? (verifiedGuest ? undefined : await refreshAccount());
   if (owner !== undefined && owner !== (account?.userId ?? null)) throw new Error('账户已切换，请重新发起解析');
   signal.throwIfAborted();
   const accountId = account?.userId;
@@ -434,7 +442,7 @@ export async function requestAccountAnalysis(sentence: string, requestId: string
     const dailyLimit = typeof limit === 'number' && Number.isSafeInteger(limit) && limit > 0 ? limit : ANALYSIS_DAILY_LIMITS.free;
     const messages: Record<string, string> = {
       LOGIN_REQUIRED: '请先登录 Tubitle 后使用 AI 解析',
-      GUEST_QUOTA_EXHAUSTED: '今日匿名分析已用完，登录后可继续使用',
+      GUEST_QUOTA_EXHAUSTED: '今天的免费次数已用尽。登录后可体验更多免费额度。',
       INSUFFICIENT_CREDITS: '积分不足，无法进行 AI 语句分析',
       ANALYSIS_IN_PROGRESS: '解析正在进行，请稍候',
       QUOTA_EXHAUSTED: `今日免费解析已达 ${dailyLimit} 次，请明日再试或升级 Pro`,

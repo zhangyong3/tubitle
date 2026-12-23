@@ -208,7 +208,10 @@ async function studySubmit(control, request, done, fallback) {
     const result = await request();
     if (owner === account?.userId && control.isConnected) done(result);
   } catch (error) {
-    if (owner === account?.userId && control.isConnected) toast(fallback || localizedError(error.message, "暂时无法完成此操作"));
+    if (owner === account?.userId && control.isConnected) {
+      toast((typeof fallback === "function" ? fallback(error) : fallback) ||
+        localizedError(error.message, "暂时无法完成此操作"));
+    }
   } finally {
     control.disabled = false;
   }

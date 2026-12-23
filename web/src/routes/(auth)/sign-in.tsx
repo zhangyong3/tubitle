@@ -46,13 +46,13 @@ function SignInPage() {
     setCallbackUrl(params.get('callbackUrl'));
   }, []);
 
-  // Already signed in (visited /sign-in directly, or a stale callbackUrl looped
-  // back here) → go home. The auth pages never gate themselves, so this can't loop.
+  // A cached signed-out extension can send an already signed-in user here.
   useEffect(() => {
     if (sessionPending || navigatingRef.current) return;
     if (session?.user) {
       navigatingRef.current = true;
-      router.push('/');
+      const callback = new URLSearchParams(window.location.search).get('callbackUrl');
+      window.location.replace(localizeHref(safeInternalPath(callback) || '/'));
     }
   }, [sessionPending, session?.user, router]);
 
@@ -128,7 +128,7 @@ function SignInPage() {
   });
 
   async function handleSocial(provider: 'google' | 'github') {
-    await signIn.social({ provider, callbackURL: afterLoginUrl });
+    await signIn.social({ provider, callbackURL: localizeHref(afterLoginUrl) });
   }
 
   return (

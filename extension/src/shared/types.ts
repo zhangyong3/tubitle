@@ -163,9 +163,10 @@ export interface SentenceAnalysis {
 export type ExtensionMessage =
   | { type: "START_VOICE_FROM_CAPTION"; panelId: string; sentence: { videoId: string; id: string } }
   | { type: "VOICE_TICKET"; sessionId?: string }
+  | { type: "OPEN_VOICE_SIGN_IN"; videoId: string; language: string }
   | { type: "AI_SUBTITLES"; request: import("./ai-subtitles").AiSubtitleRequest }
   | { type: "LEARNING_ACTIVITY"; owner: string; activity: import("./learning-activity").LearningActivity; synchronize?: boolean }
-  | { type: "GET_LEARNING_OWNER" }
+  | { type: "GET_LEARNING_OWNER"; fresh?: boolean }
   | { type: "LEARNING_SYNC_STATUS"; cached?: boolean; fresh?: boolean }
   | { type: "CHECK_TRANSCRIPT_PDF_ACCESS" }
   | { type: "CHARGE_TRANSCRIPT_PDF"; userId: string; requestId: string; videoId?: string; videoTitle?: string }

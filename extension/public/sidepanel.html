@@ -134,6 +134,11 @@
       }
 
       .side-tabs.with-voice{grid-template-columns:minmax(0,1fr) minmax(0,1.5fr) repeat(2,minmax(0,1fr))}
+      [data-records-guide-anchor]{position:relative;z-index:1;background:var(--panel-accent-surface,#2a2442);color:var(--panel-accent,#d8ceff);box-shadow:0 0 0 2px var(--panel-focus,#a999ff),0 0 0 200vmax #0008}
+      .records-guide{position:absolute;z-index:2;inset-block-start:calc(100% + 9px);inset-inline-end:10px;width:max-content;max-width:min(270px,calc(100% - 20px));padding:10px 12px;border:1px solid var(--panel-control-border,#464a5b);border-radius:10px;background:var(--panel-control,#242735);color:var(--panel-text,#eceef5);box-shadow:0 4px 20px #0006;font-size:13px;line-height:1.45}
+      .records-guide p{margin:0 0 5px}
+      .records-guide button{border:0;border-radius:4px;background:transparent;color:var(--panel-accent,#d8ceff);padding:3px 5px;font:inherit;text-decoration:underline;cursor:pointer}
+      .records-guide button:focus-visible{outline:2px solid var(--panel-focus,#a999ff)}
       .voice-page{display:flex;flex:1;min-height:0;flex-direction:column;gap:9px;padding:10px 12px;background:linear-gradient(180deg,var(--panel-surface,#151720),var(--panel-page,#101117))}
       .voice-heading{display:flex;justify-content:space-between;align-items:start;gap:8px}.voice-heading h1{min-width:0;margin:0;font-size:15px;line-height:1.4;overflow-wrap:anywhere}
       .voice-controls p,.voice-saved-date{color:var(--panel-muted,#9ca0ad);font-size:12px;line-height:1.45}.voice-heading button{flex:none}
