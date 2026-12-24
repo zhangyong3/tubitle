@@ -83,7 +83,7 @@ export class SpeechGate {
     this.preRoll = [];
   }
 
-  process(data: ArrayBuffer, assistantSpeaking = false): SpeechGateResult {
+  process(data: ArrayBuffer, assistantSpeaking = false, shortReply = false): SpeechGateResult {
     const { rms, zcr } = analyzePcmFrame(data);
     const level = rms >= 0.001 ? Math.min(1, Math.ceil(rms * 60) / 10) : 0;
 
@@ -92,10 +92,10 @@ export class SpeechGate {
     const baseThreshold = Math.max(this.minRms, this.noiseFloor * this.noiseMultiplier);
     const onsetThreshold = assistantSpeaking
       ? Math.max(0.032, baseThreshold * 2.4)
-      : baseThreshold;
+      : shortReply ? Math.max(0.008, baseThreshold * 0.8) : baseThreshold;
     const requiredOnsetFrames = assistantSpeaking
       ? this.onsetFrames + 2
-      : this.onsetFrames;
+      : shortReply ? Math.min(2, this.onsetFrames) : this.onsetFrames;
     const sustainThreshold = Math.max(this.minRms * 0.75, this.noiseFloor * 1.8);
 
     // Human speech at 16 kHz has ZCR typically below 0.45; broadband mechanical clicks spike higher.
@@ -139,7 +139,8 @@ export class SpeechGate {
     }
 
     this.silenceCount++;
-    if (this.silenceCount >= this.hangoverFrames) {
+    const silenceLimit = shortReply ? Math.min(20, this.hangoverFrames) : this.hangoverFrames;
+    if (this.silenceCount >= silenceLimit) {
       this.speaking = false;
       this.onsetCount = 0;
       this.silenceCount = 0;

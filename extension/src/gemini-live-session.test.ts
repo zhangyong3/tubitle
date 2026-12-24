@@ -12,7 +12,7 @@ it("waits before streaming, handles barge-in, and releases recording on disconne
   const stream = { getTracks: () => [track], getAudioTracks: () => [track] };
   const alternate = { enabled: true, stop: vi.fn(), addEventListener: vi.fn(), label: "USB microphone", getSettings: () => ({ deviceId: "usb" }) };
   const alternateStream = { getTracks: () => [alternate], getAudioTracks: () => [alternate] };
-  const playback = { connect: vi.fn(), start: vi.fn(), stop: vi.fn(), disconnect: vi.fn(), onended: () => {} };
+  const playback = { connect: vi.fn(), start: vi.fn(), stop: vi.fn(), disconnect: vi.fn(), onended: () => {}, playbackRate: { value: 1 } };
   const recordingTrack = { stop: vi.fn() };
   const recordingDestination = { stream: { getTracks: () => [recordingTrack] } };
   const micConnect = vi.fn();
@@ -65,9 +65,11 @@ it("waits before streaming, handles barge-in, and releases recording on disconne
   let voice: string | undefined;
   let language: string | undefined;
   let learningLanguage = DEFAULT_SETTINGS.learningLanguage;
+  const saveTrace = vi.fn(async (_value: object) => undefined);
   vi.stubGlobal("chrome", {
     runtime: { sendMessage: getToken, getURL: (path: string) => path },
     storage: { local: {
+      set: saveTrace,
       get: vi.fn(async () => ({
         voiceMode: mode, voiceMicrophoneDeviceId: savedDevice, voiceRecordByDefault: record, voiceReplyName: voice, voiceReplyLanguage: language,
         settings: { ...DEFAULT_SETTINGS, learningLanguage }
@@ -76,7 +78,8 @@ it("waits before streaming, handles barge-in, and releases recording on disconne
   });
 
   const events = { ready: vi.fn(), active: vi.fn(), disconnected: vi.fn(), speaking: vi.fn(), transcript: vi.fn(), input: vi.fn(), ended: vi.fn(), recording: vi.fn(), recorded: vi.fn() };
-  const session = new GeminiLiveSession(events);
+  const inputState = vi.fn();
+  const session = new GeminiLiveSession({ ...events, inputState });
   const receive = (message: object) => socket.onmessage({ data: JSON.stringify(message) });
   const audioFrame = () => port.onmessage({ data: new ArrayBuffer(2) });
   const video = { videoId: "abcdefghijk", title: "Example", subtitles: [], partialTranscript: false };
@@ -100,7 +103,7 @@ it("waits before streaming, handles barge-in, and releases recording on disconne
   audioFrame();
   expect(socket.send).toHaveBeenCalledTimes(2);
   expect(audio.createMediaStreamDestination).not.toHaveBeenCalled();
-  receive({ active: { remainingMs: 900_000 } });
+  receive({ active: { remainingMs: 900_000, traceId: "test-id" } });
   expect(events.active).toHaveBeenCalledWith(900_000, "alice");
   expect(events.recording).toHaveBeenCalledWith(true);
   expect(micConnect).toHaveBeenCalledWith(recordingDestination);
@@ -120,6 +123,10 @@ it("waits before streaming, handles barge-in, and releases recording on disconne
   for (let i = 0; i < 36; i++) port.onmessage({ data: silence.buffer });
   const sent = socket.send.mock.calls.map(([raw]) => JSON.parse(raw));
   expect(sent.filter((message) => message.audioStreamEnd)).toHaveLength(1);
+  receive({ voiceInputState: "transcribing" });
+  expect(inputState).toHaveBeenLastCalledWith("transcribing");
+  receive({ voiceInputState: "retry" });
+  expect(inputState).toHaveBeenLastCalledWith("retry");
   // Subsequent silence after utterance end is gated again.
   const countAfterEnd = socket.send.mock.calls.length;
   for (let i = 0; i < 5; i++) port.onmessage({ data: silence.buffer });
@@ -153,6 +160,10 @@ it("waits before streaming, handles barge-in, and releases recording on disconne
   playback.onended();
   vi.useRealTimers();
   expect(events.ended).toHaveBeenCalledOnce();
+  const debugInfo = JSON.stringify(saveTrace.mock.lastCall![0]);
+  expect(debugInfo).toContain("test-id");
+  expect(debugInfo).toContain("speech_end");
+  expect(debugInfo).not.toMatch(/signed-ticket|Hello|AAA=|"audio":/);
   await Promise.resolve();
   await Promise.resolve();
   expect(events.recorded).toHaveBeenCalledWith(expect.objectContaining({ type: "audio/webm;codecs=opus" }));
@@ -167,20 +178,48 @@ it("waits before streaming, handles barge-in, and releases recording on disconne
   learningLanguage = "fr";
   record = false;
   getUserMedia.mockResolvedValueOnce(alternateStream);
-  const next = new GeminiLiveSession(events);
-  await next.connect(video);
+  const guidedVideo = {
+    ...video,
+    subtitles: [{ text: "Hi", timeSeconds: 2, clipId: 9, clipDurationMs: 1000 }]
+  };
+  const replay = vi.fn();
+  const replayClosed = vi.fn();
+  const next = new GeminiLiveSession({ ...events, replay, replayClosed });
+  await next.connect(guidedVideo);
   expect(getUserMedia).toHaveBeenLastCalledWith(expect.objectContaining({
     audio: expect.objectContaining({ deviceId: { exact: "usb" } })
   }));
   socket.onopen();
   expect(JSON.parse(socket.send.mock.lastCall![0])).toEqual({
-    ticket: "signed-ticket", mode: "live", video, voice: "Kore", language: "ja", learningLanguage: "fr", proficiencyLevel: "B"
+    ticket: "signed-ticket", mode: "live", video: guidedVideo, guided: false, voice: "Kore", language: "ja", learningLanguage: "fr", proficiencyLevel: "B"
   });
   receive({ setupComplete: {} });
   next.startCapture();
   audioFrame();
   receive({ active: { remainingMs: 900_000 } });
   expect(audio.createMediaStreamDestination).toHaveBeenCalledOnce();
+  receive({ guidedReplay: { requestId: "unexpected", clipId: 9 } });
+  expect(replay).not.toHaveBeenCalled();
+  expect(JSON.parse(socket.send.mock.lastCall![0])).toEqual({ guidedPlayback: { requestId: "unexpected", status: "skipped" } });
+  next.focusOn(undefined, true);
+  expect(JSON.parse(socket.send.mock.lastCall![0])).toEqual({ focus: null, guided: true });
+  receive({ liveTurnRecovered: true, serverContent: { interrupted: true, turnComplete: true } });
+  receive({ serverContent: { modelTurn: { parts: [{ inlineData: { data: "AAA=", mimeType: "audio/pcm" } }] } } });
+  receive({ guidedReplay: { requestId: "clip-1", clipId: 9 } });
+  expect(replay).not.toHaveBeenCalled();
+  expect(alternate.enabled).toBe(false);
+  playback.onended();
+  expect(replay).toHaveBeenCalledWith(expect.objectContaining({ requestId: "clip-1", clipId: 9 }));
+  next.reportReplay("clip-1", "playing");
+  expect(JSON.parse(socket.send.mock.lastCall![0])).toEqual({ guidedPlayback: { requestId: "clip-1", status: "playing" } });
+  vi.useFakeTimers();
+  receive({ guidedReplayClosed: "clip-1" });
+  expect(replayClosed).toHaveBeenCalledWith("clip-1");
+  expect(alternate.enabled).toBe(true);
+  audioFrame();
+  vi.advanceTimersByTime(46_000);
+  expect(events.disconnected).not.toHaveBeenCalled();
+  vi.useRealTimers();
   next.close();
 
   const builtIn = { ...alternate, stop: vi.fn(), label: "MacBook Microphone", getSettings: () => ({ deviceId: "internal" }) };

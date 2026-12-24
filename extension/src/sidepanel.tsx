@@ -80,7 +80,7 @@ function App() {
   const [playing, setPlaying] = useState(false);
   const [historyAudioPlaying, setHistoryAudioPlaying] = useState(false);
   const [voiceNotices, setVoiceNotices] = useState<Partial<Record<VoiceNoticeKind, string>>>({});
-  const [voiceSentence, setVoiceSentence] = useState<{ videoId: string; id: string }>();
+  const [voiceSentence, setVoiceSentence] = useState<import("./shared/types").VoiceSentenceRequest>();
   const shortcutsRef = useRef(DEFAULT_SETTINGS.shortcuts);
   const [transcript, setTranscript] = useState<TranscriptPanelSnapshot>();
   const [pdfExportError, setPdfExportError] = useState("");
@@ -634,10 +634,7 @@ function App() {
       <VoicePanel key={transcript?.videoId} snapshot={transcript} sentenceRequest={voiceSentence}
         onSentenceRequestHandled={() => setVoiceSentence(undefined)}
         onNotice={(kind, message) => setVoiceNotices(current => ({ ...current, [kind]: message }))}
-        postToHost={postToHost} onResume={() => {
-          if (transcript?.videoId) postToHost({ source: "tubitle-panel", type: "RESUME_AFTER_VOICE", videoId: transcript.videoId });
-          setActiveTab("subtitles");
-        }} />
+        postToHost={postToHost} />
     </div>;
   }
 

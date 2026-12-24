@@ -1,3 +1,7 @@
+## Guided whole-video voice chat
+
+Deploy the updated web service and reload the rebuilt browser extension together. The video chat menu offers a free discussion of the whole topic and a guided discussion of the highlights. Only the guided option replays clips and invites a summary. Single-sentence and whole-topic discussions follow the regular voice conversation. Switching between guided and regular discussion starts a fresh model context within the call. The voice meter excludes active excerpt playback. Player loading and buffering remain part of the session time. No database migration is required.
+
 ## 2026-12-24 — Live voice chat timeouts
 
 Update the web service and reload the rebuilt extension to display a separate message when a Live voice turn times out. The server sends `VOICE_TURN_TIMEOUT` for a timed-out turn. Older clients display their generic voice error for this code.

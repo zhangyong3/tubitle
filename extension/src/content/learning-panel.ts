@@ -1,9 +1,11 @@
 import { t } from "../shared/i18n";
+import type { GuidedPlaybackStatus } from "../../../web/src/lib/voice-protocol";
 import type {
   TranscriptPanelFrameMessage,
   TranscriptPanelHostMessage,
   TranscriptPanelSnapshot,
   TranscriptPanelTab,
+  VoiceSentenceRequest,
   SubtitleLookupSource
 } from "../shared/types";
 
@@ -12,7 +14,11 @@ interface LearningPanelHandlers {
   onHistorySeek: (videoId: string, startMs: number) => void;
   onSeek: (index: number) => void;
   onShortcut: (shortcut: string) => void;
+  onAskCurrentVoice: () => boolean;
   onVoicePlayback: (videoId: string, play: boolean) => boolean;
+  onVoiceClip: (
+    videoId: string, startMs: number, endMs: number, report: (status: GuidedPlaybackStatus) => void
+  ) => () => void;
   onVoiceState: (videoId: string | undefined, input: number) => void;
   onStudy: (videoId: string, sentenceId: string) => void;
   onPrefetch: (indexes: number[]) => void;
@@ -44,6 +50,8 @@ function launcherIcon(pathData: string): SVGSVGElement {
 }
 
 export class PageLearningPanel {
+  private voiceClip?: { requestId: string; cancel: () => void };
+  get replayingVoiceClip(): boolean { return !!this.voiceClip; }
   readonly analysisPanelId = crypto.randomUUID();
   private readonly host = document.createElement("div");
   private readonly frame = document.createElement("iframe");
@@ -145,6 +153,7 @@ export class PageLearningPanel {
     this.host.toggleAttribute("data-visible", visible);
     if (visible) this.updateLayout();
     else {
+      this.voiceClip?.cancel();
       this.setPlaybackActive(false);
       this.handlers.onVoiceState(undefined, 0);
       this.post({ source: "tubitle-host", type: "PANEL_HIDDEN" });
@@ -152,7 +161,7 @@ export class PageLearningPanel {
   }
 
   setPlaybackActive(playing: boolean): void {
-    const active = playing && this.visible && this.host.isConnected && !this.host.hasAttribute("data-collapsed");
+    const active = playing && !this.voiceClip && this.visible && this.host.isConnected && !this.host.hasAttribute("data-collapsed");
     if (active === this.playbackActive) return;
     this.playbackActive = active;
     this.post({ source: "tubitle-host", type: "PANEL_PLAYBACK", playing: active });
@@ -205,7 +214,7 @@ export class PageLearningPanel {
     this.post({ source: "tubitle-host", type: "STUDY_TRANSLATION", ...result });
   }
 
-  openTab(tab: TranscriptPanelTab, sentence?: { videoId: string; id: string }): void {
+  openTab(tab: TranscriptPanelTab, sentence?: VoiceSentenceRequest): void {
     if (tab === "voice" && sentence) this.pauseForVoice(sentence.videoId);
     const message = tab === "voice"
       ? { source: "tubitle-host", type: "OPEN_PANEL_TAB", tab, sentence } as const
@@ -228,6 +237,7 @@ export class PageLearningPanel {
   }
 
   destroy(): void {
+    this.voiceClip?.cancel();
     this.frameReady = false;
     window.removeEventListener("message", this.onMessage);
     this.host.remove();
@@ -265,11 +275,24 @@ export class PageLearningPanel {
       this.handlers.onSeek(message.index);
     } else if (message.type === "PLAYBACK_SHORTCUT" && typeof message.shortcut === "string" && message.shortcut.length > 0) {
       this.handlers.onShortcut(message.shortcut);
+    } else if (message.type === "ASK_CURRENT_CAPTION") {
+      if (!this.handlers.onAskCurrentVoice()) this.post({ source: "tubitle-host", type: "VOICE_NO_CURRENT_CAPTION" });
     } else if (message.type === "PAUSE_FOR_VOICE") {
       const paused = this.pauseForVoice(message.videoId);
       this.post({ source: "tubitle-host", type: "VOICE_PLAYBACK_PAUSED", paused, requestId: message.requestId });
-    } else if (message.type === "RESUME_AFTER_VOICE") {
-      this.handlers.onVoicePlayback(message.videoId, true);
+    } else if (message.type === "PLAY_VOICE_CLIP") {
+      this.voiceClip?.cancel();
+      const { requestId, videoId, startMs, endMs } = message;
+      const clip = { requestId, cancel: () => {} };
+      this.voiceClip = clip;
+      this.setPlaybackActive(false);
+      clip.cancel = this.handlers.onVoiceClip(videoId, startMs, endMs, (status) => {
+        if (this.voiceClip !== clip) return;
+        if (status !== "playing" && status !== "waiting") this.voiceClip = undefined;
+        this.post({ source: "tubitle-host", type: "VOICE_CLIP_STATUS", requestId, status });
+      });
+    } else if (message.type === "STOP_VOICE_CLIP") {
+      if (message.requestId === this.voiceClip?.requestId) this.voiceClip.cancel();
     } else if (message.type === "VOICE_PLAYER_STATE") {
       if (!message.visible) {
         this.voicePttEnabled = false;
@@ -305,6 +328,7 @@ export class PageLearningPanel {
     this.host.toggleAttribute("data-collapsed", collapsed);
     this.launcher.setAttribute("aria-expanded", String(!collapsed));
     if (collapsed) {
+      this.voiceClip?.cancel();
       this.setPlaybackActive(false);
       this.handlers.onVoiceState(undefined, 0);
       this.post({ source: "tubitle-host", type: "PANEL_HIDDEN" });

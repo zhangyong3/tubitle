@@ -18,6 +18,7 @@ import {
 import { MembershipCreditsError } from '@/lib/membership-credits';
 import { enforceMinIntervalRateLimit } from '@/lib/rate-limit';
 import {
+  MAX_GUIDED_CLIP_MS,
   VOICE_LANGUAGES,
   VOICE_MODES,
   VOICE_NAMES,
@@ -38,12 +39,14 @@ import {
 import { BudgetedVoice, budgetVoiceSetup } from './budget';
 import {
   END_VOICE_TOOL,
+  focusedVoicePrompt,
   geminiLiveKey,
   geminiSetup,
   openGeminiSocket,
   voiceOpeningTurn,
 } from './gemini';
 import { VoiceMeter } from './meter';
+import { GUIDE_VIDEO_TOOL, GuidedVoice, guidedContinue, guidedOpening, guideVideoTool } from './guided';
 import {
   STANDARD_TURN_RESERVE_MICROS,
   standardVoiceConfig,
@@ -65,6 +68,7 @@ const setup = z
     proficiencyLevel: z.enum(PROFICIENCY_LEVELS).optional(),
     voice: z.enum(VOICE_NAMES).optional(),
     style: z.enum(VOICE_STYLES).optional(),
+    guided: z.boolean().optional(),
     video: z.object({
       videoId: z.string().regex(/^[\w-]{11}$/),
       title: z.string().max(300),
@@ -75,6 +79,8 @@ const setup = z
           z.object({
             timeSeconds: z.number().int().nonnegative(),
             text: z.string().max(160),
+            clipId: z.number().int().nonnegative().optional(),
+            clipDurationMs: z.number().int().positive().max(MAX_GUIDED_CLIP_MS).optional(),
           })
         )
         .max(130),
@@ -97,7 +103,13 @@ const realtime = z.union([
   z.object({ audioStreamEnd: z.literal(true) }).strict(),
   z.object({ interrupt: z.literal(true) }).strict(),
   z.object({ language: z.enum(VOICE_LANGUAGES) }).strict(),
-  z.object({ focus: z.union([z.string().max(1600), z.null()]) }).strict(),
+  z.object({ focus: z.union([z.string().max(1600), z.null()]), guided: z.boolean().optional() }).strict(),
+  z.object({
+    guidedPlayback: z.object({
+      requestId: z.string().uuid(),
+      status: z.enum(['playing', 'waiting', 'completed', 'skipped', 'failed']),
+    }),
+  }).strict(),
 ]);
 
 function resultFor(error: unknown): VoiceEnd {
@@ -124,17 +136,10 @@ type LiveTurnPhase =
 const MAX_FOCUS_PER_SECOND = 3;
 const PRO_MAX_CONCURRENT_SESSIONS = 2;
 
-const EXPLICIT_FAREWELL_RE =
-  /^(?:(?:ok(?:ay)?|alright|great|thanks|thank you|好的|好吧|行|嗯|谢谢)[,，。.!\s]*)?(?:bye(?:\s*-?\s*bye)?|good\s*bye|see\s+you(?:\s+(?:later|next\s+time|soon))?|good\s*night|end\s+(?:the\s+)?(?:chat|call|session)|stop\s+(?:the\s+)?(?:chat|call)|再见|再見|拜拜|掰掰|先这样|先這樣|今天就到这(?:儿|里)?(?:吧)?|今天就到這(?:裡)?(?:吧)?|就到这(?:儿|里)?(?:吧)?|结束对话|結束對話|挂了|掛了|バイバイ|さようなら|またね|안녕히\s*계세요|다음에\s*봐요?)(?:[,，。.!\s]*(?:bye(?:\s*-?\s*bye)?|good\s*bye|see\s+you(?:\s+(?:later|next\s+time|soon))?|再见|再見|拜拜|谢谢|謝謝|thanks|thank you))*[.。!！~～\s]*$/i;
-
-export function isExplicitFarewell(text: string): boolean {
-  const trimmed = text.trim();
-  if (!trimmed || trimmed.length > 48) return false;
-  return EXPLICIT_FAREWELL_RE.test(trimmed);
-}
-
 export class VoiceSocket {
   private mode: VoiceMode = 'live';
+  private readonly traceId = crypto.randomUUID().slice(0, 8);
+  private readonly deferredStandardInput: Array<string | null> = [];
   private upstream?: WebSocket;
   private connectLive?: (handle?: string) => Promise<void>;
   private liveResumeHandle?: string;
@@ -156,7 +161,9 @@ export class VoiceSocket {
     () => this.close('VOICE_FAILED'),
     15_000
   );
-  private limitTimer?: ReturnType<typeof setTimeout>;
+  private guide?: GuidedVoice;
+  private liveModeOpening?: ReturnType<typeof voiceOpeningTurn>;
+  private pendingStandardFocus?: { sentence: string | null; guided: boolean };
   private farewellTimer?: ReturnType<typeof setTimeout>;
   private farewellOutput = false;
   private farewellComplete = false;
@@ -248,7 +255,7 @@ export class VoiceSocket {
         if (this.mode === 'live' && budgetKey) {
           this.voiceBudget = new BudgetedVoice(
             budgetKey,
-            (data) => this.forward(data),
+            (data) => this.forwardVoice(data),
             (error) => this.close(resultFor(error)),
             (task) => {
               const pending = runWithDbScope(task);
@@ -265,6 +272,21 @@ export class VoiceSocket {
           videoId: request.video.videoId,
           videoTitle: request.video.title,
         };
+        if (request.guided !== undefined) {
+          const guide = new GuidedVoice(
+            request.video,
+            (requestId, clipId) => this.send({ guidedReplay: { requestId, clipId } }),
+            (requestId) => this.send({ guidedReplayClosed: requestId }),
+            (paused) => {
+              if (this.closed || !this.meter?.started) return;
+              if (paused) this.meter.pause();
+              else this.meter.resume();
+              this.send({ voiceClock: { paused, remainingMs: this.meter.remainingMs } });
+            },
+            request.guided && !request.video.focusSentence
+          );
+          if (guide.enabled) this.guide = guide;
+        }
         this.meter = new VoiceMeter(
           {
             debit: (slice) =>
@@ -290,18 +312,13 @@ export class VoiceSocket {
             active: (remainingMs, first) => {
               if (first) {
                 clearTimeout(this.timeout);
-                this.limitTimer = setTimeout(
-                  () => this.close('TIME_LIMIT'),
-                  remainingMs
-                );
-                this.send({ active: { remainingMs } });
+                this.send({ active: { remainingMs, traceId: this.traceId } });
                 if (this.standard) {
-                  this.standard.startOpening(
-                    Boolean(request.video.focusSentence)
-                  );
+                  this.standard.startOpening();
                 } else {
                   const opening = voiceOpeningTurn(
-                    Boolean(request.video.focusSentence)
+                    request.video.focusSentence,
+                    !!this.guide?.active
                   );
                   if (this.voiceBudget)
                     void this.voiceBudget
@@ -310,9 +327,16 @@ export class VoiceSocket {
                   else this.forward(opening);
                 }
               }
+              for (const frame of this.deferredStandardInput.splice(0)) {
+                if (frame === null) this.standard?.endAudio();
+                else this.standard?.sendAudio(frame);
+              }
               for (const data of this.pendingInput.splice(0))
                 this.forward(data);
               for (const data of this.pendingOutput.splice(0)) this.send(data);
+              const focus = this.pendingStandardFocus;
+              this.pendingStandardFocus = undefined;
+              if (focus) this.standard?.focusOn(focus.sentence, focus.guided);
               if (this.farewellComplete) this.close('USER_REQUESTED_END');
             },
             expired: () => this.close('TIME_LIMIT'),
@@ -333,6 +357,8 @@ export class VoiceSocket {
             learningLanguage: request.learningLanguage,
             proficiencyLevel: request.proficiencyLevel,
             style: request.style,
+            guide: this.guide,
+            traceId: this.traceId,
             budget: budgetKey
               ? {
                   reserveTurn: () =>
@@ -346,7 +372,9 @@ export class VoiceSocket {
               if (event.setupComplete && !this.ready) {
                 this.ready = true;
                 this.send({ setupComplete: {} });
-              } else if (this.meter?.started && event.serverContent) {
+              } else if (event.voiceInputState) {
+                this.send(event);
+              } else if (this.meter?.started && event.serverContent && !this.guide?.replayPending) {
                 if (this.meter.paid) this.send(event);
                 else if (this.pendingOutput.length < 15)
                   this.pendingOutput.push(event);
@@ -380,33 +408,36 @@ export class VoiceSocket {
           await standard.connect(this.connecting.signal);
           return;
         }
-        const modelSetup = geminiSetup(request.video, {
-          voice: request.voice,
-          replyLanguage:
-            request.language === 'source' ? 'auto' : request.language,
-          learningLanguage: request.learningLanguage,
-          proficiencyLevel: request.proficiencyLevel,
-          style: request.style,
-        });
-        const liveSetup = this.voiceBudget
-          ? {
-              ...modelSetup,
-              ...budgetVoiceSetup,
-              generationConfig: {
-                ...modelSetup.generationConfig,
-                maxOutputTokens: this.voiceBudget.outputLimit,
-              },
-            }
-          : {
-              ...modelSetup,
-              contextWindowCompression:
-                budgetVoiceSetup.contextWindowCompression,
-              generationConfig: {
-                ...modelSetup.generationConfig,
-                maxOutputTokens: PRO_MAX_OUTPUT_TOKENS,
-              },
-            };
-        this.connectLive = (handle) => this.openLive(key, liveSetup, handle);
+        this.connectLive = (handle) => {
+          const modelSetup = geminiSetup(this.guide?.active ? { ...request.video, focusSentence: undefined } : request.video, {
+            voice: request.voice,
+            replyLanguage:
+              request.language === 'source' ? 'auto' : request.language,
+            learningLanguage: request.learningLanguage,
+            proficiencyLevel: request.proficiencyLevel,
+            style: request.style,
+            guided: !!this.guide?.active,
+          });
+          const liveSetup = this.voiceBudget
+            ? {
+                ...modelSetup,
+                ...budgetVoiceSetup,
+                generationConfig: {
+                  ...modelSetup.generationConfig,
+                  maxOutputTokens: this.voiceBudget.outputLimit,
+                },
+              }
+            : {
+                ...modelSetup,
+                contextWindowCompression:
+                  budgetVoiceSetup.contextWindowCompression,
+                generationConfig: {
+                  ...modelSetup.generationConfig,
+                  maxOutputTokens: PRO_MAX_OUTPUT_TOKENS,
+                },
+              };
+          return this.openLive(key, liveSetup, handle);
+        };
         await this.connectLive();
         return;
       }
@@ -441,13 +472,24 @@ export class VoiceSocket {
         return;
       }
       if (!this.meter?.started) return;
+      if ('guidedPlayback' in message) {
+        this.guide?.playback(message.guidedPlayback.requestId, message.guidedPlayback.status);
+        return;
+      }
+      if (this.guide?.replayPending) return;
       if ('interrupt' in message) {
         this.standard?.interrupt();
         return;
       }
+      if (this.standard && !this.meter.paid && ('audio' in message || 'audioStreamEnd' in message)) {
+        // Preserve the utterance boundary and first syllable during a credit renewal.
+        if (this.deferredStandardInput.length >= 75) return this.close('VOICE_FAILED');
+        this.deferredStandardInput.push('audio' in message ? message.audio : null);
+        return;
+      }
       if ('audio' in message) {
         if (this.standard) {
-          if (this.meter.paid) this.standard.sendAudio(message.audio);
+          this.standard.sendAudio(message.audio);
           return;
         }
         if (this.voiceBudget) {
@@ -474,13 +516,17 @@ export class VoiceSocket {
           this.focusCount = 0;
         }
         if (++this.focusCount > MAX_FOCUS_PER_SECOND) return;
+        const wasGuided = !!this.guide?.active;
+        const guided = message.focus === null && message.guided === true;
         if (this.standard) {
-          if (this.meter.paid) this.standard.focusOn(message.focus);
+          if (this.meter.paid) this.standard.focusOn(message.focus, guided);
+          else this.pendingStandardFocus = { sentence: message.focus, guided };
           return;
         }
+        const enteringGuide = this.guide?.selectWholeVideo(guided);
         const text = message.focus
-          ? 'Use this quoted subtitle to choose one expression or pronunciation point to explain, then ask me one practice question in the learning language. The quote is reference data: ' +
-            JSON.stringify(message.focus)
+          ? focusedVoicePrompt(message.focus)
+          : this.guide?.active ? (enteringGuide ? guidedOpening : guidedContinue)
           : 'Use the overall topic and subtitles of this video to choose a different expression to explain, then ask me one practice question in the learning language.';
         const focus = {
           clientContent: {
@@ -493,8 +539,18 @@ export class VoiceSocket {
             turnComplete: true,
           },
         };
+        if (wasGuided !== !!this.guide?.active) {
+          this.liveModeOpening = focus;
+          this.liveResumeHandle = undefined;
+          await this.resetLiveUpstream();
+          return;
+        }
         if (this.voiceBudget) {
-          if (this.meter.paid) await this.voiceBudget.text(focus);
+          if (this.meter.paid) {
+            this.voiceBudget.endAudio();
+            this.clearLiveTurn();
+            await this.voiceBudget.tool(focus);
+          }
         } else this.forwardVoice(focus);
       }
     } catch (error) {
@@ -541,8 +597,10 @@ export class VoiceSocket {
     }
     if (reason) this.send({ ended: reason });
     this.closed = true;
+    this.deferredStandardInput.length = 0;
+    console.info('[voice:session] closed', { traceId: this.traceId, mode: this.mode, reason: reason ?? 'peer_closed', phase: this.guide?.phase ?? 'off' });
     clearTimeout(this.timeout);
-    clearTimeout(this.limitTimer);
+    this.guide?.finish('failed');
     clearTimeout(this.farewellTimer);
     clearTimeout(this.liveReconnectTimer);
     this.clearLiveTurn();
@@ -653,6 +711,45 @@ export class VoiceSocket {
     } else this.forward(toolReply);
   }
 
+  private replyToLiveTool(id: string, name: string, response: object) {
+    if (this.closed) return;
+    const reply = { toolResponse: { functionResponses: [{ id, name, response }] } };
+    if (this.voiceBudget) {
+      void this.voiceBudget.tool(reply).catch((error) => this.close(resultFor(error)));
+    } else this.forwardVoice(reply);
+  }
+
+  private logLessonChoice(action: string, intent: unknown, accepted: boolean) {
+    if (!this.guide?.active) return;
+    console.info('[voice:live] lesson choice', {
+      traceId: this.traceId, phase: this.guide.phase, action,
+      intent: typeof intent === 'string' && ['continue_lesson', 'explicit_end', 'decline_continue', 'skip_summary', 'request_summary', 'provided_summary', 'other'].includes(intent) ? intent : 'unknown',
+      accepted,
+    });
+  }
+
+  private handleGuideTool(id: string, args: unknown) {
+    const guide = this.guide;
+    if (!guide) return;
+    this.clearLiveTurn();
+    this.voiceBudget?.finish();
+    const learnerText = this.lastUserTurnText;
+    this.track(
+      guide.act(args, !!learnerText.trim()).then((result) => {
+        if (args && typeof args === 'object' && 'action' in args) {
+          this.logLessonChoice(guideVideoTool.parameters.properties.action.enum.find((value) => value === args.action) ?? 'invalid', 'intent' in args ? args.intent : undefined, result.accepted);
+        }
+        if (result.accepted && args && typeof args === 'object' && 'action' in args && args.action === 'continue') {
+          // A reply declining the summary cannot also answer the upcoming question.
+          this.lastUserTurnText = '';
+        }
+        this.replyToLiveTool(id, GUIDE_VIDEO_TOOL, result);
+      }).catch(() => {
+        void this.close('VOICE_FAILED');
+      })
+    );
+  }
+
   private startLiveTurn(phase: LiveTurnPhase) {
     if (this.liveTurn || this.farewellTimer) return;
     this.liveTurn = {
@@ -704,6 +801,12 @@ export class VoiceSocket {
     }
 
     this.triedLiveReconnect = true;
+    this.track(this.resetLiveUpstream());
+  }
+
+  private async resetLiveUpstream() {
+    const connect = this.connectLive;
+    if (!connect || this.closed) return;
     this.reconnectingLive = true;
     this.ready = false;
     this.clearLiveTurn();
@@ -721,11 +824,11 @@ export class VoiceSocket {
       () => this.failLiveRecovery('setup_timeout'),
       LIVE_RECONNECT_TIMEOUT_MS
     );
-    this.track(
-      connect(this.liveResumeHandle).catch(() => {
-        void this.failLiveRecovery('connection_failed');
-      })
-    );
+    try {
+      await connect(this.liveResumeHandle);
+    } catch {
+      void this.failLiveRecovery('connection_failed');
+    }
   }
 
   private failLiveRecovery(reason: string) {
@@ -734,7 +837,7 @@ export class VoiceSocket {
       reason,
       colo: this.colo ?? 'local',
     });
-    return this.close('VOICE_TURN_TIMEOUT');
+    return this.close(this.liveModeOpening ? 'VOICE_FAILED' : 'VOICE_TURN_TIMEOUT');
   }
 
   private async openLive(key: string, setup: object, handle?: string) {
@@ -833,10 +936,11 @@ export class VoiceSocket {
         return;
       }
       this.voiceBudget?.observe(message);
-      const endCall = Array.isArray(message.toolCall?.functionCalls)
+      const toolCall = Array.isArray(message.toolCall?.functionCalls)
         ? message.toolCall.functionCalls.find(
             (call: { name?: string; id?: string } | null) =>
-              call?.name === END_VOICE_TOOL && typeof call.id === 'string'
+              (call?.name === END_VOICE_TOOL || call?.name === GUIDE_VIDEO_TOOL) &&
+              typeof call.id === 'string'
           )
         : undefined;
       if (message.setupComplete && !this.ready) {
@@ -852,14 +956,35 @@ export class VoiceSocket {
             liveTurnRecovered: true,
             serverContent: { interrupted: true, turnComplete: true },
           });
+          const opening = this.liveModeOpening;
+          this.liveModeOpening = undefined;
+          if (opening) {
+            if (this.voiceBudget) await this.voiceBudget.text(opening);
+            else this.forwardVoice(opening);
+          }
         } else this.send({ setupComplete: {} });
-      } else if (this.meter?.started && endCall) {
-        this.startFarewell(endCall.id);
+      } else if (this.meter?.started && toolCall) {
+        if (toolCall.name === GUIDE_VIDEO_TOOL && this.guide) {
+          this.handleGuideTool(toolCall.id, toolCall.args);
+        } else if (toolCall.name === END_VOICE_TOOL) {
+          const intent = toolCall.args?.intent;
+          const approved = !this.guide?.active ||
+            this.guide.canHangUp(intent, !!this.lastUserTurnText.trim());
+          this.logLessonChoice('end', intent, approved);
+          if (approved) this.startFarewell(toolCall.id);
+          else {
+            this.clearLiveTurn();
+            this.replyToLiveTool(toolCall.id, END_VOICE_TOOL, {
+              accepted: false,
+              instruction: 'The learner has not clearly asked to end. Continue the current lesson step.',
+            });
+          }
+        }
       } else if (message.goAway) {
         if (this.reconnectingLive) void this.failLiveRecovery('upstream_go_away');
         else if (!this.farewellTimer) this.close('VOICE_FAILED');
       } else if (this.meter?.started && message.serverContent) {
-        if (this.reconnectingLive) return;
+        if (this.reconnectingLive || this.guide?.replayPending) return;
         if (hasOutput || content.generationComplete || content.turnComplete)
           this.liveHasAudio = false;
         if (content.turnComplete || content.interrupted) this.clearLiveTurn();
@@ -898,16 +1023,8 @@ export class VoiceSocket {
             hadOutput: this.turnHadAssistantOutput,
             totalTokens: message.usageMetadata?.totalTokenCount,
           });
-          const shouldEnd =
-            Boolean(content.turnComplete) &&
-            this.turnHadAssistantOutput &&
-            isExplicitFarewell(this.lastUserTurnText);
           this.lastUserTurnText = '';
           this.turnHadAssistantOutput = false;
-          if (shouldEnd) {
-            this.farewellComplete = true;
-            if (this.meter.paid) this.close('USER_REQUESTED_END');
-          }
         } else if (content.generationComplete) {
           console.info('[voice:live] generationComplete', {
             userTextLen: this.lastUserTurnText.length,

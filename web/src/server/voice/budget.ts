@@ -30,6 +30,7 @@ export class BudgetedVoice {
   private turn?: Turn;
   private openingReserved = false;
   private reserving = false;
+  private settlement?: Promise<void>;
   private recording = false;
   private started = 0;
   private lastSpeech = 0;
@@ -52,6 +53,8 @@ export class BudgetedVoice {
     if (this.closed || this.turn || this.reserving) return false;
     this.reserving = true;
     try {
+      await this.settlement;
+      if (this.closed) return false;
       const settle = await this.run(() =>
         reserveAiBudget(this.key, LIVE_TURN_RESERVE_MICROS)
       );
@@ -198,7 +201,9 @@ export class BudgetedVoice {
             promptTokens * 3 + responseTokens * 12
           )
         : LIVE_TURN_FALLBACK_MICROS;
-    void this.run(() => turn.settle(actual)).catch(this.stop);
+    this.settlement = this.run(() => turn.settle(actual)).catch((error) => {
+      this.stop(error);
+    });
   }
 
   close() {

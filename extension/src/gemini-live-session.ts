@@ -5,7 +5,7 @@ import { DEFAULT_SETTINGS, getSettings } from "./shared/settings";
 import { getVoicePreferences } from "./shared/voice-preferences";
 import { SpeechGate } from "./shared/speech-vad";
 import { VoiceRecording } from "./voice-recording";
-import type { VoiceEnd, VoiceMode, VoiceReference, VoiceStyle, VoiceTicket } from "../../web/src/lib/voice-protocol";
+import type { GuidedPlaybackStatus, GuidedReplay, VoiceEnd, VoiceMode, VoiceReference, VoiceStyle, VoiceTicket } from "../../web/src/lib/voice-protocol";
 
 const BUILT_IN_MICROPHONE = /built[ -]?in|integrated|internal|macbook|内[置建]|內[置建]|内蔵|내장|intégré|integrad[oa]|integriert|встроен/i;
 const DEFAULT_USER_IDLE_TIMEOUT_MS = 10_000;
@@ -13,10 +13,16 @@ const DEFAULT_USER_IDLE_TIMEOUT_MS = 10_000;
 type Speaker = "user" | "assistant";
 type LiveMessage = {
   setupComplete?: object;
-  active?: { remainingMs: number };
+  active?: { remainingMs: number; traceId?: string };
+  voiceInputState?: "transcribing" | "thinking" | "retry";
+  voiceRetryReason?: string;
+  voiceChoicePending?: boolean;
   ended?: VoiceEnd;
   liveTurnPending?: boolean;
   liveTurnRecovered?: boolean;
+  guidedReplay?: GuidedReplay;
+  guidedReplayClosed?: string;
+  voiceClock?: { paused: boolean; remainingMs: number };
   serverContent?: {
     interrupted?: boolean;
     turnComplete?: boolean;
@@ -35,7 +41,11 @@ interface SessionEvents {
   recording?: (active: boolean) => void;
   recorded?: (blob: Blob | undefined) => void;
   speaking: (active: boolean) => void;
+  replay?: (request: GuidedReplay) => void;
+  replayClosed?: (requestId: string) => void;
+  clock?: (clock: { paused: boolean; remainingMs: number }) => void;
   input: (level: number) => void;
+  inputState?: (state: "transcribing" | "thinking" | "retry" | "listening") => void;
   transcript: (speaker: Speaker, text: string, newLine: boolean) => void;
 }
 
@@ -73,11 +83,59 @@ export class GeminiLiveSession {
   private speechFrames = 0;
   private quietFrames = 0;
   private readonly speechGate = new SpeechGate();
+  private choicePending = false;
+  private traceId = "";
+  private framesReceived = 0;
+  private framesSent = 0;
+  private peakLevel = 0;
+  private lastFrameAt = 0;
+  private micWatch?: ReturnType<typeof setInterval>;
+  private readonly diagnostics: { time: number; step: string; detail: object }[] = [];
+
+  private trace(step: string, detail: object = {}) {
+    if (!this.traceId) return;
+    const entry = { time: Date.now(), step, detail };
+    this.diagnostics.push(entry);
+    if (this.diagnostics.length > 80) this.diagnostics.shift();
+    console.info("[voice:input]", this.traceId, entry);
+    if (step === "capture" || step === "close" || step === "retry") {
+      // Keep only bounded session metadata. Never persist audio, text or credentials here.
+      try {
+        void chrome.storage?.local?.set?.({
+          voiceTurnDiagnostics: { traceId: this.traceId, mode: this.mode, entries: this.diagnostics.slice() }
+        }).catch(() => undefined);
+      } catch { /* Diagnostic storage can be unavailable during extension reload. */ }
+    }
+  }
+
+  private monitorCapture() {
+    if (this.closed || !this.capturing || this.muted || this.replay) return;
+    const track = this.stream?.getAudioTracks()[0];
+    const stalled = Date.now() - this.lastFrameAt > 4_000;
+    this.trace("capture", {
+      frames: this.framesReceived, sent: this.framesSent, peak: this.peakLevel,
+      gate: this.speechGate.active, context: this.audio?.state, mic: track?.readyState,
+      enabled: track?.enabled, muted: track?.muted, queued: this.socket?.bufferedAmount,
+      playing: this.playback.size, response: this.responseActive, stalled
+    });
+    this.framesReceived = this.framesSent = this.peakLevel = 0;
+    if (stalled && this.audio && track?.readyState === "live") {
+      this.finishSpeech();
+      void this.audio.resume().then(() => {
+        if (this.closed || this.muted || this.replay || Date.now() - this.lastFrameAt <= 4_000) return;
+        this.disconnectMicrophone();
+        this.setMuted(false);
+      }).catch(() => this.fail("麦克风处理失败"));
+    }
+  }
   private sentAudio = false;
   private level = -1;
   private discardAudio = false;
   private responseActive = false;
   private liveTurnPending = false;
+  private guided = false;
+  private guidedActive = false;
+  private replay?: GuidedReplay & { requested: boolean };
   private nextPlayback = 0;
   private playback = new Set<AudioBufferSourceNode>();
   private transcriptOpen = { user: false, assistant: false };
@@ -97,7 +155,9 @@ export class GeminiLiveSession {
       this.closed ||
       this.finishing ||
       !this.capturing ||
+      this.guidedActive ||
       this.liveTurnPending ||
+      this.replay ||
       this.responseActive ||
       this.speakingActive ||
       this.playback.size > 0 ||
@@ -112,7 +172,9 @@ export class GeminiLiveSession {
         this.closed ||
         this.finishing ||
         !this.capturing ||
+        this.guidedActive ||
         this.liveTurnPending ||
+        this.replay ||
         this.responseActive ||
         this.speakingActive ||
         this.playback.size > 0 ||
@@ -132,7 +194,9 @@ export class GeminiLiveSession {
     return this.pushToTalkMode;
   }
 
-  async connect(video: VoiceReference, sessionId?: string): Promise<void> {
+  async connect(video: VoiceReference, sessionId?: string, guided = false): Promise<void> {
+    this.guided = !!this.events.replay && video.subtitles.some((line) => line.clipId !== undefined);
+    this.guidedActive = this.guided && guided && !video.focusSentence;
     try {
       if (!navigator.mediaDevices?.getUserMedia) throw new Error("当前页面无法访问麦克风");
       const audio = new AudioContext();
@@ -202,6 +266,7 @@ export class GeminiLiveSession {
         ticket,
         mode: this.mode,
         video,
+        ...(this.guided ? { guided: this.guidedActive } : {}),
         learningLanguage,
         ...(proficiencyLevel ? { proficiencyLevel } : {}),
         ...(resolvedLanguage ? { language: resolvedLanguage } : {}),
@@ -246,7 +311,10 @@ export class GeminiLiveSession {
   }
 
   setMuted(muted: boolean): void {
+    if (this.replay && !muted) return;
     this.muted = muted;
+    if (!muted) this.lastFrameAt = Date.now();
+    this.trace("mic", { muted });
     clearTimeout(this.captureTimer);
     if (muted) {
       this.finishSpeech();
@@ -262,23 +330,46 @@ export class GeminiLiveSession {
     }
   }
 
+  reportReplay(requestId: string, status: GuidedPlaybackStatus): void {
+    if (this.replay?.requestId !== requestId) return;
+    this.send({ guidedPlayback: { requestId, status } });
+  }
+
+  private startReplay(): void {
+    const replay = this.replay;
+    if (!replay || replay.requested || this.playback.size || this.closed) return;
+    replay.requested = true;
+    this.events.replay?.(replay);
+  }
+
   finishSpeech(): void {
     this.speechGate.reset();
     if (!this.capturing || !this.sentAudio || this.closed) return;
     this.sentAudio = false;
     this.speechFrames = 0;
     this.quietFrames = 0;
+    this.trace("speech_end", { queued: this.socket?.bufferedAmount });
     this.send({ audioStreamEnd: true });
     this.scheduleIdleTimerIfWaiting();
   }
 
-  focusOn(sentence?: string): void {
+  focusOn(sentence?: string, guided = false): void {
+    if (this.replay) {
+      const { requestId } = this.replay;
+      this.reportReplay(requestId, "skipped");
+      this.replay = undefined;
+      this.events.replayClosed?.(requestId);
+      this.setMuted(this.pushToTalkMode);
+    }
+    this.choicePending = false;
+    this.guidedActive = this.guided && guided && !sentence;
     this.clearIdleTimer();
     this.interrupt();
-    this.send({ focus: sentence?.slice(0, 1600) ?? null });
+    this.send({ focus: sentence?.slice(0, 1600) ?? null, ...(this.guided ? { guided: this.guidedActive } : {}) });
   }
 
   interrupt(): void {
+    if (this.replay) return;
     this.discardAudio = this.responseActive;
     this.stopPlayback();
     if (this.mode === "standard") this.send({ interrupt: true });
@@ -302,6 +393,8 @@ export class GeminiLiveSession {
 
   close(): void {
     if (this.closed) return;
+    this.trace("close", { frames: this.framesReceived, sent: this.framesSent, gate: this.speechGate.active });
+    clearInterval(this.micWatch);
     this.closed = true;
     clearTimeout(this.timer);
     clearTimeout(this.captureTimer);
@@ -408,14 +501,21 @@ export class GeminiLiveSession {
   private sendAudio(data: ArrayBuffer): void {
     if (!this.capturing || this.muted || !data.byteLength) return;
     clearTimeout(this.captureTimer);
+    this.lastFrameAt = Date.now();
+    this.framesReceived++;
 
     // Hands-free mode (both Standard & Live): gate all audio through SpeechGate
     // so ambient room noise and speaker echo are never streamed to ASR / Gemini Live,
     // while 240 ms pre-roll preserves the first syllable when the learner speaks.
     if (!this.pushToTalkMode) {
       const assistantSpeaking = this.playback.size > 0 || this.responseActive;
-      const result = this.speechGate.process(data, assistantSpeaking);
+      const result = this.speechGate.process(data, assistantSpeaking, this.choicePending);
+      this.peakLevel = Math.max(this.peakLevel, result.level);
       this.setInputLevel(result.level);
+      if (result.speechStarted) {
+        this.trace("speech_start", { assistantSpeaking });
+        this.events.inputState?.("listening");
+      }
       if (result.speechStarted || result.speaking) {
         this.clearIdleTimer();
       }
@@ -426,9 +526,12 @@ export class GeminiLiveSession {
       for (const frame of result.framesToSend) {
         if (this.socket.bufferedAmount > 128_000) break;
         this.send({ audio: btoa(String.fromCharCode(...new Uint8Array(frame))) });
+        this.framesSent++;
         this.sentAudio = true;
       }
-      if (result.speechEnded) {
+      if (this.sentAudio && this.mode === "standard") this.speechFrames++;
+      if (result.speechEnded || this.speechFrames >= 600) {
+        if (!result.speechEnded) this.trace("utterance_limit");
         this.finishSpeech();
       }
       return;
@@ -443,11 +546,38 @@ export class GeminiLiveSession {
     this.setInputLevel(rms >= 0.001 ? Math.min(1, Math.ceil(rms * 60) / 10) : 0);
     if (this.socket?.readyState !== WebSocket.OPEN || this.socket.bufferedAmount > 128_000) return;
     this.send({ audio: btoa(String.fromCharCode(...new Uint8Array(data))) });
+    this.framesSent++;
     this.sentAudio = true;
   }
 
   private receive(message: LiveMessage): void {
     if (this.closed) return;
+    if (message.voiceChoicePending !== undefined) {
+      this.choicePending = this.guidedActive && message.voiceChoicePending;
+      this.trace("choice", { pending: this.choicePending });
+    }
+    if (message.voiceInputState) {
+      this.trace(message.voiceInputState, { reason: message.voiceRetryReason });
+      this.events.inputState?.(message.voiceInputState);
+    }
+    if (message.voiceClock) this.events.clock?.(message.voiceClock);
+    if (message.guidedReplay) this.choicePending = false;
+    if (message.guidedReplay && !this.guidedActive) {
+      this.send({ guidedPlayback: { requestId: message.guidedReplay.requestId, status: "skipped" } });
+    } else if (message.guidedReplay && !this.replay) {
+      this.replay = { ...message.guidedReplay, requested: false };
+      this.liveTurnPending = false;
+      this.responseActive = false;
+      this.clearIdleTimer();
+      this.setMuted(true);
+      this.startReplay();
+    }
+    if (this.replay && message.guidedReplayClosed === this.replay.requestId) {
+      this.replay = undefined;
+      this.events.replayClosed?.(message.guidedReplayClosed);
+      this.setMuted(this.pushToTalkMode);
+      this.scheduleIdleTimerIfWaiting();
+    }
     if (message.liveTurnPending) {
       this.liveTurnPending = true;
       this.clearIdleTimer();
@@ -463,6 +593,9 @@ export class GeminiLiveSession {
     if (message.active && !this.capturing) {
       clearTimeout(this.timer);
       this.capturing = true;
+      this.traceId = message.active.traceId ?? "";
+      this.trace("start", { pushToTalk: this.pushToTalkMode, guided: this.guidedActive });
+      if (this.traceId) this.micWatch = setInterval(() => this.monitorCapture(), 10_000);
       // In Live mode, Gemini immediately starts the opening assistant turn on active;
       // keep barge-in gating active right away so room noise never aborts the opening.
       if (this.mode === "live") this.responseActive = true;
@@ -517,6 +650,8 @@ export class GeminiLiveSession {
         this.clearIdleTimer();
         const other = speaker === "user" ? "assistant" : "user";
         this.transcriptOpen[other] = false;
+        if (!this.transcriptOpen[speaker]) this.trace("transcript", { speaker });
+        this.events.inputState?.("listening");
         this.events.transcript(speaker, update.text, !this.transcriptOpen[speaker]);
       }
       if (update) this.transcriptOpen[speaker] = !update.finished;
@@ -570,6 +705,7 @@ export class GeminiLiveSession {
     source.onended = () => {
       source.disconnect();
       if (this.playback.delete(source) && !this.playback.size && !this.closed) {
+        this.startReplay();
         if (this.finishing) this.finishFromModel();
         else {
           clearTimeout(this.speakingQuietTimer);

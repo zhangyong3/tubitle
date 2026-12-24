@@ -79,9 +79,13 @@ export interface VoiceReference {
   title: string;
   subtitleLanguage?: string;
   focusSentence?: string;
-  subtitles: { timeSeconds: number; text: string }[];
+  subtitles: { timeSeconds: number; text: string; clipId?: number; clipDurationMs?: number }[];
   partialTranscript: boolean;
 }
+
+export const MAX_GUIDED_CLIP_MS = 15_000;
+export type GuidedReplay = { requestId: string; clipId: number };
+export type GuidedPlaybackStatus = 'playing' | 'waiting' | 'completed' | 'skipped' | 'failed';
 
 export type VoiceFailure =
   | 'LOGIN_REQUIRED'

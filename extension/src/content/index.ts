@@ -14,6 +14,7 @@ import { captionErrorNotice, CAPTION_NOTICE_DURATION_MS } from "./caption-errors
 import { sourceLanguage, shouldSkipTranslation } from "../shared/languages";
 import { fetchBilingualCaptions } from "./captions";
 import { PageLearningPanel } from "./learning-panel";
+import { playVoiceClip } from "./voice-clip";
 import { SubtitleOverlay } from "./overlay";
 import { prefetchBatchPlan, type PrefetchBatchState } from "./prefetch";
 import { CaptionPlaybackPosition } from "./playback-position";
@@ -244,6 +245,7 @@ const learningPanel = new PageLearningPanel({
     playerVoice ??= new PlayerVoiceControl(() => learningPanel.endVoice());
     playerVoice.show(player, input);
   },
+  onAskCurrentVoice: askVoiceForCurrentSentence,
   onVoicePlayback: (videoId, play) => {
     const video = videoElement();
     if (!videoId || videoId !== watchVideoId() || !video ||
@@ -252,6 +254,20 @@ const learningPanel = new PageLearningPanel({
     if (play) void video.play().catch(() => undefined);
     else video.pause();
     return true;
+  },
+  onVoiceClip: (videoId, startMs, endMs, report) => {
+    const video = videoElement();
+    if (!video) {
+      queueMicrotask(() => report("failed"));
+      return () => {};
+    }
+    pausedByHover = false;
+    autoPause.reset();
+    return playVoiceClip(video, startMs, endMs, () =>
+      watchVideoId() === videoId && videoElement() === video &&
+      !document.querySelector("#movie_player.ad-showing, #movie_player.ad-interrupting"),
+      report
+    );
   },
   onStudy: (videoId, id) => void studySentenceTranslation(videoId, id),
   onAiSubtitles: () => { if (sentences.length && captionVideoId) void aiSubtitles.toggle(aiSubtitleInput()); },
@@ -657,11 +673,15 @@ function handleShortcutRelease(event: KeyboardEvent): void {
   consumeShortcut(event);
 }
 
-function askVoiceForCurrentSentence(): boolean {
+function askVoiceForCurrentSentence(displayed?: CaptionSentence): boolean {
   if (stopIfExtensionDisconnected() || !captionVideoId || captionVideoId !== watchVideoId()) return false;
-  const sentence = sentences[activeIndex];
-  if (!sentence) return false;
-  learningPanel.openTab("voice", { videoId: captionVideoId, id: sentence.id });
+  const video = videoElement();
+  if (!video || video.seeking || video.closest(".ad-showing, .ad-interrupting")) return false;
+  if (!displayed && positionPending) return false;
+  const index = autoPause.heldIndex(video) ?? findSentenceIndex(sentences, video.currentTime * 1000);
+  const sentence = displayed ?? sentences[index];
+  if (!sentence?.text.trim()) return false;
+  learningPanel.openTab("voice", { ...sentence, videoId: captionVideoId });
   return true;
 }
 
@@ -840,7 +860,7 @@ function tick(timestamp: number): void {
       positionPending = !reviewing && !playbackPosition.ready(video, timestamp,
         Boolean(document.querySelector("#movie_player.ad-showing, #movie_player.ad-interrupting")));
       if (captionSession && !reviewing && !positionPending) {
-        activateSentence(autoPause.update(video, sentences));
+        activateSentence(autoPause.update(video, sentences, learningPanel.replayingVoiceClip));
       } else autoPause.reset();
       if (positionPending !== wasPending) publishTranscriptSnapshot();
       if (timestamp - lastLayoutUpdate >= 200) {
@@ -906,10 +926,11 @@ for (const eventName of ["pause", "waiting", "seeking", "ended"]) {
   }, mediaEvents);
 }
 document.addEventListener("timeupdate", (event) => {
-  if (!document.hidden || !autoPause.enabled || !captionSession || positionPending || stopIfExtensionDisconnected()) return;
+  if (!document.hidden || (!autoPause.enabled && !learningPanel.replayingVoiceClip) ||
+      !captionSession || positionPending || stopIfExtensionDisconnected()) return;
   const video = videoElement();
   if (video && event.target === video && !video.seeking && !video.ended && !video.closest(".ad-showing, .ad-interrupting")) {
-    activateSentence(autoPause.update(video, sentences));
+    activateSentence(autoPause.update(video, sentences, learningPanel.replayingVoiceClip));
   }
 }, mediaEvents);
 window.addEventListener("popstate", syncCaptionVideo, pageEvents);

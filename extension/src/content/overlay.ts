@@ -20,7 +20,7 @@ interface OverlayHandlers {
   onCopy: (word: string) => Promise<void>;
   onPositionChange: (position: SubtitlePosition) => void;
   onAnalyze: () => void;
-  onAskVoice: () => void;
+  onAskVoice: (sentence: CaptionSentence) => void;
   onSwitchTranslation: () => void;
 }
 
@@ -121,7 +121,7 @@ export class SubtitleOverlay {
       this.handlers.onAnalyze();
     });
     this.panel.querySelector('[data-action="voice"]')?.addEventListener("click", (event) => {
-      if (event.isTrusted) this.handlers.onAskVoice();
+      if (event.isTrusted && this.sentence) this.handlers.onAskVoice(this.sentence);
     });
     this.localize();
     document.documentElement.append(this.host);

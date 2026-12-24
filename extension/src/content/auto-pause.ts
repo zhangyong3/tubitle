@@ -17,9 +17,14 @@ export class CaptionAutoPause {
     return video.paused && this.held?.time === video.currentTime * 1000 ? this.held.index : undefined;
   }
 
-  update(video: Playback, sentences: CaptionSentence[]): number {
+  update(video: Playback, sentences: CaptionSentence[], replayingVoiceClip = false): number {
     const time = video.currentTime * 1000;
     const current = findSentenceIndex(sentences, time);
+    // The clip controller owns the stop point, but captions must still track the player.
+    if (replayingVoiceClip) {
+      this.reset();
+      return current;
+    }
     if (!this.enabled) return current;
     const held = this.heldIndex(video);
     if (held !== undefined) return held;

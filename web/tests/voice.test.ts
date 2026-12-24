@@ -12,6 +12,7 @@ import {
   voiceCreditMs,
 } from '../src/lib/voice-protocol';
 import { VoiceMeter } from '../src/server/voice/meter';
+import { GuidedVoice, readLessonDecision } from '../src/server/voice/guided';
 
 const dir = await mkdtemp(join(tmpdir(), 'tubitle-voice-'));
 Object.assign(process.env, {
@@ -73,7 +74,8 @@ const { filterPublicConfigs, getAdminConfigs, getAllConfigs, saveConfigs } =
 
 test('each opening prompt starts a complete Gemini turn without microphone audio', () => {
   for (const focused of [false, true]) {
-    const { clientContent } = voiceOpeningTurn(focused);
+    const focus = 'Now guys, I am not saying that you need to build a bunker.';
+    const { clientContent } = voiceOpeningTurn(focused ? focus : undefined);
     assert.equal(clientContent.turnComplete, true);
     assert.equal(clientContent.turns[0].role, 'user');
     assert.match(
@@ -84,6 +86,7 @@ test('each opening prompt starts a complete Gemini turn without microphone audio
       clientContent.turns[0].parts[0].text,
       /practice question in the learning language/
     );
+    if (focused) assert.ok(clientContent.turns[0].parts[0].text.includes(JSON.stringify(focus)));
   }
 });
 
@@ -302,7 +305,7 @@ test('free accounts can spend credits on voice, and concurrent sessions cannot s
   assert.equal((await voiceAccess('pro')).balance, 1);
 });
 
-for (const scenario of ['farewell', 'missing completion', 'reconnect', 'reconnect failure'] as const) {
+for (const scenario of ['farewell', 'missing completion', 'reconnect', 'reconnect failure', 'guided replay', 'guided mode switch'] as const) {
   test('Live relay handles ' + scenario, async (t) => {
     const userId = 'pro-live-' + scenario.replaceAll(' ', '-');
     await db()
@@ -377,16 +380,82 @@ for (const scenario of ['farewell', 'missing completion', 'reconnect', 'reconnec
     await relay.message(
       JSON.stringify({
         ticket: issueVoiceTicket(userId, origin, voiceTicketSecret()),
+        ...(scenario.startsWith('guided ') ? { guided: scenario === 'guided replay' } : {}),
         video: {
           videoId: 'abcdefghijk',
           title: 'Lesson',
-          subtitles: [],
+          ...(scenario === 'guided mode switch' ? { focusSentence: 'Watch this.' } : {}),
+          subtitles: scenario.startsWith('guided ')
+            ? [{ timeSeconds: 5, text: 'Watch this.', clipId: 1, clipDurationMs: 1500 }]
+            : [],
           partialTranscript: false,
         },
       })
     );
     upstream!.receive({ setupComplete: {} });
     await relay.message(JSON.stringify({ start: true }));
+    if (scenario === 'guided mode switch') {
+      const setupPayload = () => upstreamSent.findLast((message) => 'setup' in (message as object));
+      assert.doesNotMatch(JSON.stringify(setupPayload()), /GUIDED VIDEO LESSON|guide_video/);
+      const original = upstream!;
+      await relay.message(JSON.stringify({ focus: null, guided: false }));
+      assert.equal(upstream!, original);
+      assert.match(JSON.stringify(upstreamSent.at(-1)), /overall topic/);
+      await relay.message(JSON.stringify({ focus: null, guided: true }));
+      assert.notEqual(upstream!, original);
+      assert.match(JSON.stringify(setupPayload()), /GUIDED VIDEO LESSON|guide_video/);
+      upstream!.receive({ setupComplete: {} });
+      assert.match(JSON.stringify(upstreamSent.at(-1)), /Start the guided lesson/);
+      const guided = upstream!;
+      await relay.message(JSON.stringify({ focus: 'A new sentence', guided: false }));
+      assert.notEqual(upstream!, guided);
+      assert.doesNotMatch(JSON.stringify(setupPayload()), /GUIDED VIDEO LESSON|guide_video/);
+      upstream!.receive({ setupComplete: {} });
+      assert.match(JSON.stringify(upstreamSent.at(-1)), /A new sentence/);
+      assert.equal(peerSent.filter((message) => 'active' in (message as object)).length, 1);
+      assert.equal(closed, false);
+      return;
+    }
+    if (scenario === 'guided replay') {
+      const requestTool = (id: string, name: string, args?: object) =>
+        upstream!.receive({ toolCall: { functionCalls: [{ id, name, args }] } });
+      const toolResult = () => (upstreamSent.at(-1) as {
+        toolResponse?: { functionResponses: { response: { accepted: boolean } }[] };
+      }).toolResponse?.functionResponses[0]?.response;
+      requestTool('clip-1', 'guide_video', { action: 'replay', clipId: 1 });
+      const offer = (peerSent.at(-1) as { guidedReplay: { requestId: string; clipId: number } }).guidedReplay;
+      assert.equal(offer.clipId, 1);
+      const playback = (status: string) =>
+        relay.message(JSON.stringify({ guidedPlayback: { requestId: offer.requestId, status } }));
+      await playback('playing');
+      assert.equal((peerSent.at(-1) as { voiceClock: { paused: boolean } }).voiceClock.paused, true);
+      const sent = upstreamSent.length;
+      await relay.message(JSON.stringify({ audio: 'AAAA' }));
+      assert.equal(upstreamSent.length, sent);
+      await playback('waiting');
+      assert.equal((peerSent.at(-1) as { voiceClock: { paused: boolean } }).voiceClock.paused, false);
+      await playback('playing');
+      await playback('completed');
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      assert.deepEqual(peerSent.findLast((message) => (message as { guidedReplayClosed?: string }).guidedReplayClosed), {
+        guidedReplayClosed: offer.requestId,
+      });
+      assert.equal(toolResult()?.accepted, true);
+      requestTool('summary-1', 'guide_video', { action: 'summary' });
+      await Promise.resolve();
+      upstream!.receive({ serverContent: { inputTranscription: { text: '不用了' } } });
+      requestTool('too-early', 'end_voice_session', { intent: 'decline_continue' });
+      assert.equal(toolResult()?.accepted, false);
+      assert.equal(closed, false);
+      upstream!.receive({ serverContent: { turnComplete: true } });
+      upstream!.receive({ serverContent: { inputTranscription: { text: '不想总结' } } });
+      requestTool('continue-1', 'guide_video', { action: 'continue' });
+      await Promise.resolve();
+      upstream!.receive({ serverContent: { inputTranscription: { text: '不用了' } } });
+      requestTool('end-1', 'end_voice_session', { intent: 'decline_continue' });
+      assert.equal(toolResult()?.accepted, true);
+      return;
+    }
     if (scenario === 'missing completion') {
       upstream!.receive({ serverContent: { generationComplete: true } });
       t.mock.timers.tick(4_999);
@@ -485,6 +554,97 @@ test('a relay ticket expires and is bound to its extension origin', () => {
     verifyVoiceTicket('x' + ticket, origin, 'test-secret', 101),
     undefined
   );
+});
+
+test('playback time never advances purchased quanta or the active voice limit', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let now = 0;
+  const debit = t.mock.fn(async (_slice: number) => {});
+  const meter = new VoiceMeter({
+    debit,
+    refund: async () => assert.fail('unexpected refund'),
+    active: () => {},
+    expired: () => {},
+    failed: () => assert.fail('unexpected meter failure'),
+  }, () => now, 6_000);
+  await meter.start();
+  now += 2_000;
+  t.mock.timers.tick(2_000);
+  meter.pause();
+  now += 12_000;
+  t.mock.timers.tick(12_000);
+  assert.equal(meter.elapsedMs, 2_000);
+  assert.equal(meter.remainingMs, 4_000);
+  assert.equal(debit.mock.callCount(), 1);
+  meter.resume();
+  assert.equal(meter.paid, true);
+  now += 1_000;
+  t.mock.timers.tick(1_000);
+  await Promise.resolve();
+  assert.equal(meter.elapsedMs, 3_000);
+  assert.equal(debit.mock.callCount(), 2);
+  meter.close();
+});
+
+test('the guided controller only pauses for authorized clips and recovers when playback stalls', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const offer = t.mock.fn((_id: string, _clipId: number) => {});
+  const closed = t.mock.fn();
+  const pause = t.mock.fn((_paused: boolean) => {});
+  const guide = new GuidedVoice({
+    videoId: 'abcdefghijk',
+    title: 'Test lesson',
+    subtitles: [{ text: 'A phrase', timeSeconds: 5, clipId: 7, clipDurationMs: 4_000 }],
+    partialTranscript: false,
+  }, offer, closed, pause, true);
+  assert.equal((await guide.act({ action: 'replay', clipId: 9 })).accepted, false);
+  const result = guide.act({ action: 'replay', clipId: 7 });
+  const [requestId] = offer.mock.calls[0].arguments;
+  guide.playback('incorrect-request', 'playing');
+  assert.equal(pause.mock.callCount(), 0);
+  guide.playback(requestId, 'playing');
+  t.mock.timers.tick(1_500);
+  guide.playback(requestId, 'waiting');
+  t.mock.timers.tick(1_000);
+  guide.playback(requestId, 'playing');
+  t.mock.timers.tick(2_800);
+  assert.equal((await result).accepted, false);
+  assert.deepEqual(pause.mock.calls.map(({ arguments: args }) => args[0]), [true, false, true, false]);
+  assert.equal(closed.mock.callCount(), 1);
+  assert.equal(guide.replayPending, false);
+});
+
+test('replay pausing during a credit authorization does not buy a duplicate slice', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let now = 0;
+  let approve!: () => void;
+  const authorization = new Promise<void>((resolve) => { approve = resolve; });
+  const debit = t.mock.fn(async (slice: number) => {
+    if (slice === 2) await authorization;
+  });
+  const meter = new VoiceMeter({
+    debit,
+    refund: async () => assert.fail('unexpected refund'),
+    active: () => {},
+    expired: () => {},
+    failed: () => assert.fail('unexpected meter failure'),
+  }, () => now);
+  await meter.start();
+  now = 3_000;
+  t.mock.timers.tick(3_000);
+  assert.equal(debit.mock.callCount(), 2);
+  meter.pause();
+  now = 13_000;
+  t.mock.timers.tick(10_000);
+  meter.resume();
+  t.mock.timers.tick(1);
+  approve();
+  await authorization;
+  await Promise.resolve();
+  assert.equal(meter.paid, true);
+  assert.equal(meter.elapsedMs, 3_000);
+  assert.equal(debit.mock.callCount(), 2);
+  meter.close();
 });
 
 test('90 seconds of a connected session costs 30 credits', async (context) => {
@@ -984,6 +1144,93 @@ test('StandardVoiceSession streams ASR -> DeepSeek SSE -> Azure 24kHz PCM and su
   session.close();
 });
 
+test('Standard voice quotes the current subtitle in its opening request', { timeout: 3000 }, async (t) => {
+  const selected = 'You do not need to build a doomsday bunker.';
+  let resolveOpening!: (message: string) => void;
+  const opening = new Promise<string>((resolve) => { resolveOpening = resolve; });
+  const session = new StandardVoiceSession({
+    config: {
+      asrApiKey: 'test', llmBaseUrl: 'https://api.deepseek.com/v1',
+      llmApiKey: 'test', llmModel: 'deepseek-chat', ttsApiKey: 'test', ttsRegion: 'japaneast',
+    },
+    reference: {
+      videoId: 'abcdefghijk', title: 'Example', focusSentence: selected,
+      subtitles: [{ timeSeconds: 26, text: 'Dust off my crystal ball.' }],
+      partialTranscript: true,
+    },
+    fetchImpl: async (_url, init) => {
+      const { messages } = JSON.parse(String(init?.body));
+      resolveOpening(messages.at(-1).content);
+      return new Response('data: [DONE]\n\n');
+    },
+    onEvent: () => {},
+    onClose: (reason) => assert.fail('unexpected close: ' + reason),
+  });
+  t.after(() => session.close());
+  session.startOpening();
+  const prompt = await opening;
+  assert.ok(prompt.includes(JSON.stringify(selected)));
+  assert.doesNotMatch(prompt, /crystal ball/);
+});
+
+test('Standard voice waits for the guided clip before asking the LLM to explain it', { timeout: 3000 }, async (t) => {
+  const reference = {
+    videoId: 'abcdefghijk',
+    subtitles: [
+      { text: "Useful example.", timeSeconds: 1, clipId: 3, clipDurationMs: 2_000 },
+      { text: "Another example.", timeSeconds: 8, clipId: 4, clipDurationMs: 2_000 },
+    ],
+    title: "Test lesson",
+    partialTranscript: false,
+  };
+  let announce!: (requestId: string) => void;
+  const offered = new Promise<string>((resolve) => { announce = resolve; });
+  let finishTurn!: () => void;
+  const completed = new Promise<void>((resolve) => { finishTurn = resolve; });
+  const guide = new GuidedVoice(reference, announce, () => {}, () => {}, true);
+  const requests: { messages: { role: string; content: string }[] }[] = [];
+  const asr = Object.assign(new EventTarget(), { readyState: 1, send() {}, close() {} });
+  const session = new StandardVoiceSession({
+    config: {
+      asrApiKey: 'test', llmBaseUrl: 'https://api.deepseek.com/v1',
+      llmApiKey: 'test', llmModel: 'deepseek-chat', ttsApiKey: 'test', ttsRegion: 'japaneast',
+    },
+    reference,
+    guide,
+    openAsrSocket: async () => asr as unknown as WebSocket,
+    fetchImpl: async (url, init) => {
+      if (!String(url).endsWith('/chat/completions'))
+        return new Response(new Uint8Array(4800));
+      requests.push(JSON.parse(String(init?.body)));
+      const delta = requests.length === 1
+        ? { tool_calls: [{ id: 'clip-1', index: 0, function: {
+          name: 'guide_video', arguments: JSON.stringify({ action: 'replay', clipId: 3 }),
+        } }] }
+        : { content: 'Here is what the speaker means.' };
+      return new Response('data: ' + JSON.stringify({ choices: [{ delta }] }) + '\n\n');
+    },
+    onEvent: (event) => {
+      if ((event.serverContent as { turnComplete?: boolean } | undefined)?.turnComplete) finishTurn();
+    },
+    onClose: (reason) => assert.fail('unexpected close: ' + reason),
+  });
+  t.after(() => { guide.finish('failed'); session.close(); });
+  await session.connect(new AbortController().signal);
+  session.startOpening();
+  const requestId = await offered;
+  assert.equal(requests.length, 1);
+  guide.playback(requestId, 'playing');
+  assert.equal(requests.length, 1);
+  guide.playback(requestId, 'completed');
+  await completed;
+  assert.equal(requests.length, 2);
+  assert.ok(requests.every((request) => (request as { stream?: boolean }).stream === true));
+  assert.doesNotMatch(JSON.stringify(requests), /json_object|For this response replace/);
+  const toolMessage = requests[1].messages.at(-1);
+  assert.equal(toolMessage?.role, 'tool');
+  assert.equal(JSON.parse(toolMessage!.content).accepted, true);
+});
+
 test('StandardVoiceSession uses Azure multi-locale Fast Transcription for zh+en so both languages transcribe accurately', async () => {
   const events: Array<Record<string, unknown>> = [];
   let capturedLocales: string[] | undefined;
@@ -1255,7 +1502,7 @@ test('StandardVoiceSession enforces site-wide budget circuit breaker and settles
 
   await session.prepareOpeningBudget();
   await session.connect(new AbortController().signal);
-  session.startOpening(false);
+  session.startOpening();
 
   for (let i = 0; i < 40; i++) {
     if (
@@ -1344,19 +1591,11 @@ test('buildAzureSsml uses native zh-CN voices for Simplified Chinese and native 
   );
 });
 
-test('isExplicitFarewell detects standalone goodbyes as Live hangup fallback without false positives', async () => {
-  const { isExplicitFarewell } = await import('../src/server/voice/socket');
-  assert.equal(isExplicitFarewell('拜拜'), true);
-  assert.equal(isExplicitFarewell('再见。'), true);
-  assert.equal(isExplicitFarewell('好的，就到这儿吧，再见。'), true);
-  assert.equal(isExplicitFarewell('Bye bye!'), true);
-  assert.equal(isExplicitFarewell('Okay, see you next time.'), true);
-  assert.equal(isExplicitFarewell('バイバイ'), true);
-  assert.equal(
-    isExplicitFarewell('He said goodbye to his old plan and made a revised plan.'),
-    false
-  );
-  assert.equal(isExplicitFarewell('I made a revised plan for our picnic.'), false);
+test('Live uses the provider end tool and a semantic decision for guided lessons', () => {
+  const reference = { videoId: 'abcdefghijk', title: 'Practice', subtitles: [], partialTranscript: false };
+  const tools = geminiSetup(reference, { guided: true }).tools[0].functionDeclarations;
+  assert.deepEqual(tools.find((tool) => tool.name === 'end_voice_session')?.parametersJsonSchema?.properties.intent.enum, ['explicit_end', 'decline_continue']);
+  assert.match(geminiSetup(reference, { guided: true }).systemInstruction.parts[0].text, /any language/);
 });
 
 test('openGeminiSocket sets binaryType before accept on Cloudflare Workers and surfaces HTTP error details', async () => {
@@ -1447,4 +1686,213 @@ test('voice persona style injects guidance into Live/Standard prompts and tunes 
 
   const ssmlSarcastic = buildAzureSsml('不错，试一下 Hello world', 'zh-CN-XiaoxiaoMultilingualNeural', 'zh', 'en', 'sarcastic');
   assert.match(ssmlSarcastic, /<prosody rate="\+3%" pitch="-3%">/);
+});
+
+test('guided actions require validated model decisions and a fresh answer for a continuation decline', async () => {
+  const guide = new GuidedVoice({
+    videoId: 'abcdefghijk', title: 'Lesson',
+    subtitles: [{ timeSeconds: 12, text: 'Example', clipId: 7, clipDurationMs: 2000 }],
+    partialTranscript: false,
+  }, () => {}, () => {}, () => {}, true);
+  assert.equal(guide.canHangUp('decline_continue', true), false);
+  assert.equal(guide.canHangUp('explicit_end', false), false);
+  assert.equal(guide.canHangUp('explicit_end', true), true);
+  assert.equal((await guide.act({ action: 'summary', intent: 'request_summary' }, true)).accepted, true);
+  assert.equal(guide.canHangUp('decline_continue', true), false);
+  assert.equal((await guide.act({ action: 'continue', intent: 'skip_summary' }, true)).accepted, true);
+  assert.equal(guide.phase, 'continue');
+  assert.equal(guide.canHangUp('decline_continue', false), false);
+  assert.equal(guide.canHangUp('decline_continue', true), true);
+  assert.equal(guide.canReplay(7, 'other', true), false);
+  assert.equal(guide.canReplay(7, 'continue_lesson', true), true);
+  assert.equal(guide.canReplay(7, 'continue_lesson', false), false);
+  for (const bad of ['{}', 'invalid', '{"action":"end","intent":"other","text":"bye"}', '{"intent":"skip_summary","action":"end","text":"bye"}']) {
+    assert.equal(readLessonDecision(bad), undefined);
+  }
+});
+
+test('Standard guided voice handles a short reply, next clip and goodbye using structured decisions', { timeout: 3000 }, async (t) => {
+  const reference = {
+    videoId: 'abcdefghijk', title: 'Practice',
+    subtitles: [{ timeSeconds: 20, text: 'An example.', clipId: 9, clipDurationMs: 2000 }],
+    partialTranscript: false,
+  };
+  let request = '';
+  const guide = new GuidedVoice(reference, (id) => { request = id; }, () => {}, () => {}, true);
+  const recognized = ['', '继续。', '好了，不听了，再见。'];
+  t.mock.timers.enable({ apis: ['Date'], now: 10000 });
+  let generations = 0;
+  const statuses: unknown[] = [];
+  const ends: unknown[] = [];
+  const session = new StandardVoiceSession({
+    reference, guide, replyLanguage: 'zh', learningLanguage: 'en',
+    config: {
+      asrApiKey: '', llmBaseUrl: 'https://api.deepseek.com/v1',
+      llmApiKey: 'test', llmModel: 'deepseek-chat', ttsApiKey: 'test', ttsRegion: 'japaneast',
+    },
+    onEvent: (event) => {
+      if (event.voiceInputState) statuses.push(event.voiceInputState);
+    },
+    onClose: (reason) => ends.push(reason),
+    fetchImpl: async (url) => {
+      if (String(url).includes('.stt.speech.microsoft.com/')) {
+        return Response.json({ RecognitionStatus: 'NoMatch' });
+      }
+      if (String(url).includes('/speechtotext/')) {
+        return Response.json({ combinedPhrases: [{ text: recognized.shift() }] });
+      }
+      if (String(url).endsWith('/chat/completions')) {
+        generations++;
+        const decision = [
+          { intent: 'continue_lesson', action: 'replay', text: '听一下这段。', clipId: 9 },
+          { intent: 'other', action: 'discuss', text: '我们练习这句话。' },
+          { intent: 'explicit_end', action: 'end', text: '下次见。' },
+        ][generations - 1];
+        return Response.json({ choices: [{ message: { content: JSON.stringify(decision) } }] });
+      }
+      return new Response(new Uint8Array(2));
+    },
+  });
+  t.after(() => { session.close(); guide.finish('failed'); });
+  const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
+  const say = async () => {
+    session.sendAudio(Buffer.alloc(6400).toString('base64'));
+    session.endAudio();
+    await flush();
+  };
+  await guide.act({ action: 'summary', intent: 'request_summary' }, true);
+  await guide.act({ action: 'continue', intent: 'skip_summary' }, true);
+  await say();
+  assert.deepEqual(statuses, ['transcribing', 'transcribing', 'retry']);
+  await say();
+  assert.ok(request);
+  assert.equal(generations, 1);
+  guide.playback(request, 'completed');
+  await flush();
+  assert.equal(generations, 2);
+  assert.equal(guide.phase, 'clips');
+  t.mock.timers.tick(1500);
+  await say();
+  assert.deepEqual(ends, ['USER_REQUESTED_END']);
+  assert.equal(generations, 3);
+});
+
+test('Standard defers a fast ASR answer instead of silently discarding the turn', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 10000 });
+  const requests: string[] = [];
+  const session = new StandardVoiceSession({
+    config: {
+      asrApiKey: '', llmBaseUrl: 'https://api.deepseek.com/v1',
+      llmApiKey: 'test', llmModel: 'deepseek-chat', ttsApiKey: 'test', ttsRegion: 'japaneast',
+    },
+    reference: { videoId: 'abcdefghijk', title: 'Practice', subtitles: [], partialTranscript: false },
+    replyLanguage: 'zh', learningLanguage: 'en',
+    onEvent: () => {},
+    onClose: (reason) => assert.fail('unexpected close: ' + reason),
+    fetchImpl: async (url, init) => {
+      if (String(url).includes('/speechtotext/'))
+        return Response.json({ combinedPhrases: [{ text: '继续吧。' }] });
+      if (String(url).endsWith('/chat/completions')) {
+        requests.push(JSON.parse(String(init?.body)).messages.at(-1).content);
+        return new Response('data: [DONE]\n\n');
+      }
+      throw new Error('Unexpected provider');
+    },
+  });
+  t.after(() => session.close());
+  session.startOpening();
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  session.sendAudio(Buffer.alloc(6400).toString('base64'));
+  session.endAudio();
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  assert.equal(requests.length, 1);
+  t.mock.timers.tick(1000);
+  assert.equal(requests.at(-1), '继续吧。');
+  assert.equal(requests.length, 2);
+});
+
+for (const status of [422, 200]) {
+  test('Standard retries ASR ' + status + ' with the original WAV and honors the spoken goodbye', { timeout: 3000 }, async (t) => {
+    const reference = {
+      videoId: 'abcdefghijk', title: 'Practice',
+      subtitles: [{ timeSeconds: 20, text: 'An example.', clipId: 9, clipDurationMs: 2000 }],
+      partialTranscript: false,
+    };
+    const guide = new GuidedVoice(reference, () => assert.fail('unexpected clip'), () => {}, () => {}, true);
+    await guide.act({ action: 'summary', intent: 'request_summary' }, true);
+    await guide.act({ action: 'continue', intent: 'skip_summary' }, true);
+    let original: ArrayBuffer | undefined;
+    let retries = 0;
+    let finish!: (reason?: string) => void;
+    const done = new Promise<string | undefined>((resolve) => { finish = resolve; });
+    const session = new StandardVoiceSession({
+      reference, guide, replyLanguage: 'zh', learningLanguage: 'en',
+      config: {
+        asrApiKey: '', llmBaseUrl: 'https://api.deepseek.com/v1',
+        llmApiKey: 'test', llmModel: 'deepseek-chat', ttsApiKey: 'test', ttsRegion: 'japaneast',
+      },
+      onEvent: () => {},
+      onClose: finish,
+      fetchImpl: async (url, init) => {
+        if (String(url).includes('/speechtotext/')) {
+          original = await ((init?.body as FormData).get('audio') as Blob).arrayBuffer();
+          return status === 422
+            ? Response.json({ error: { code: 'InvalidRequest' } }, { status })
+            : Response.json({ combinedPhrases: [] });
+        }
+        if (String(url).endsWith('/chat/completions')) {
+          return Response.json({ choices: [{ message: { content: JSON.stringify({
+            intent: 'decline_continue', action: 'end', text: '再见。'
+          }) } }] });
+        }
+        if (String(url).includes('.tts.speech.microsoft.com')) return new Response(new Uint8Array(2));
+        assert.match(String(url), /japaneast\.stt\.speech\.microsoft\.com\/speech\/recognition\/conversation\/cognitiveservices\/v1\?language=zh-CN/);
+        assert.ok(original);
+        assert.deepEqual(init?.body, original);
+        retries++;
+        return Response.json({ RecognitionStatus: 'Success', DisplayText: '好了，不听了，再见。' });
+      },
+    });
+    t.after(() => session.close());
+    session.sendAudio(Buffer.alloc(6400).toString('base64'));
+    session.endAudio();
+    assert.equal(await done, 'USER_REQUESTED_END');
+    assert.equal(retries, 1);
+  });
+}
+
+test('Standard filters fragmented DSML before both captions and speech synthesis', { timeout: 3000 }, async (t) => {
+  const spoken: string[] = [];
+  let transcript = '';
+  let finish!: () => void;
+  const done = new Promise<void>((resolve) => { finish = resolve; });
+  const session = new StandardVoiceSession({
+    config: {
+      asrApiKey: '', llmBaseUrl: 'https://api.deepseek.com/v1', llmApiKey: 'test',
+      llmModel: 'deepseek-chat', ttsApiKey: 'test', ttsRegion: 'japaneast',
+    },
+    reference: { videoId: 'abcdefghijk', title: 'Lesson', subtitles: [], partialTranscript: false },
+    onEvent: (event) => {
+      const content = event.serverContent as { turnComplete?: boolean; outputTranscription?: { text: string } } | undefined;
+      transcript += content?.outputTranscription?.text ?? '';
+      if (content?.turnComplete) finish();
+    },
+    onClose: (reason) => assert.fail('unexpected close: ' + reason),
+    fetchImpl: async (url, init) => {
+      if (String(url).endsWith('/chat/completions')) {
+        const parts = ['听下一段。', ' <', '｜', 'DS', 'ML', '｜invoke name="guide_video">', 'clipId=126', '</｜DSML｜invoke>'];
+        return new Response(parts.map((content) =>
+          'data: ' + JSON.stringify({ choices: [{ delta: { content } }] }) + '\n\n'
+        ).join(''));
+      }
+      spoken.push(String(init?.body));
+      return new Response(new Uint8Array(2));
+    },
+  });
+  t.after(() => session.close());
+  session.startOpening();
+  await done;
+  assert.equal(transcript, '听下一段。');
+  assert.match(spoken.join(''), /听下一段/);
+  assert.doesNotMatch(spoken.join(''), /DSML|guide_video|clipId/);
 });

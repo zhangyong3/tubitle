@@ -4,8 +4,8 @@ import { GeminiLiveSession } from "./gemini-live-session";
 import { getUiLanguage, t } from "./shared/i18n";
 import { downloadVoiceRecording, VoiceMessage } from "./voice-history";
 import { loadVoiceTranscripts, saveVoiceTranscript, type SavedVoiceTranscript, type VoiceLine } from "./shared/voice-transcripts";
-import type { TranscriptPanelFrameMessage, TranscriptPanelHostMessage, TranscriptPanelSentence, TranscriptPanelSnapshot } from "./shared/types";
-import { voiceReference } from "./shared/voice-context";
+import type { CaptionSentence, VoiceSentenceRequest, TranscriptPanelFrameMessage, TranscriptPanelHostMessage, TranscriptPanelSnapshot } from "./shared/types";
+import { guidedClipBounds, voiceReference } from "./shared/voice-context";
 import { learningPageUrl, VOICE_SIGN_IN_REQUIRED } from "./shared/learning-sync";
 import { appendVoiceLine, voiceLearningRecord } from "./shared/voice-learning";
 import { sendMessage } from "./shared/messaging";
@@ -24,20 +24,17 @@ export type VoiceNoticeKind = "connection" | "recording" | "storage";
 
 interface VoicePanelProps {
   snapshot?: TranscriptPanelSnapshot;
-  sentenceRequest?: { videoId: string; id: string };
+  sentenceRequest?: VoiceSentenceRequest;
   onSentenceRequestHandled: () => void;
   postToHost: (message: TranscriptPanelFrameMessage) => void;
-  onResume: () => void;
   onNotice: (kind: VoiceNoticeKind, message: string) => void;
 }
 
-export function VoicePanel({ snapshot, sentenceRequest, onSentenceRequestHandled, postToHost, onResume, onNotice }: VoicePanelProps) {
+export function VoicePanel({ snapshot, sentenceRequest, onSentenceRequestHandled, postToHost, onNotice }: VoicePanelProps) {
   const [phase, setPhase] = useState<Phase>("idle");
   const [deadline, setDeadline] = useState<number>();
   const [remainingSeconds, setRemainingSeconds] = useState(0);
-  const [focusId, setFocusId] = useState<string | null | undefined>(
-    sentenceRequest?.videoId === snapshot?.videoId ? sentenceRequest?.id : undefined
-  );
+  const pendingSentence = useRef<CaptionSentence | undefined>(undefined);
   const [lines, setLines] = useState<VoiceLine[]>([]);
   const [saved, setSaved] = useState<SavedVoiceTranscript[]>([]);
   const [draft, setDraft] = useState<SavedVoiceTranscript>();
@@ -48,22 +45,27 @@ export function VoicePanel({ snapshot, sentenceRequest, onSentenceRequestHandled
   const [saving, setSaving] = useState(false);
   const [recording, setRecording] = useState(false);
   const [recordingFile, setRecordingFile] = useState<SavedVoiceTranscript>();
-  const [paused, setPaused] = useState(false);
+  const [videoMenuOpen, setVideoMenuOpen] = useState(false);
+  const videoMenu = useRef<HTMLDivElement>(null);
+  const videoMenuButton = useRef<HTMLButtonElement>(null);
   const [speaking, setSpeaking] = useState(false);
   const [holdingTalk, setHoldingTalk] = useState(false);
   const [pushToTalk, setPushToTalk] = useState(false);
   const [voiceMode, setVoiceMode] = useState<VoiceMode>(DEFAULT_VOICE_PREFERENCES.mode);
   const [voiceStyle, setVoiceStyle] = useState<VoiceStyle>(DEFAULT_VOICE_PREFERENCES.style);
+  const [replaying, setReplaying] = useState(false);
+  const replayRequest = useRef<string | undefined>(undefined);
   const [microphone, setMicrophone] = useState(DEFAULT_VOICE_PREFERENCES.microphone);
   const [microphones, setMicrophones] = useState<MediaDeviceInfo[]>([]);
   const [confirmLiveMode, setConfirmLiveMode] = useState(DEFAULT_VOICE_PREFERENCES.confirmLiveMode);
   const [liveModalOpen, setLiveModalOpen] = useState(false);
   const [dontAskLiveAgain, setDontAskLiveAgain] = useState(false);
   const [inputLevel, setInputLevel] = useState(0);
+  const [inputState, setInputState] = useState<"transcribing" | "thinking" | "retry" | "listening">("listening");
   const voiceSessionId = useRef<string | undefined>(undefined);
   const sessionRef = useRef<GeminiLiveSession | undefined>(undefined);
   const liveSession = useRef<GeminiLiveSession | undefined>(undefined);
-  const sentenceSync = useRef<{ focus: (sentence?: TranscriptPanelSentence) => void; finish: () => void } | undefined>(undefined);
+  const sentenceSync = useRef<{ focus: (sentence?: CaptionSentence) => void; finish: () => void } | undefined>(undefined);
   const pauseRequest = useRef<{ id: string; timer: ReturnType<typeof setTimeout> } | undefined>(undefined);
   const log = useRef<HTMLDivElement>(null);
   const busy = phase === "connecting" || phase === "live";
@@ -213,14 +215,19 @@ export function VoicePanel({ snapshot, sentenceRequest, onSentenceRequestHandled
 
   useEffect(() => {
     if (!sentenceRequest || sentenceRequest.videoId !== videoId) return;
-    const sentence = snapshot?.sentences.find(({ id }) => id === sentenceRequest.id);
     onSentenceRequestHandled();
-    setFocusId(sentence?.id);
-    if (sentence && liveSession.current) {
-      sentenceSync.current?.focus(sentence);
-      liveSession.current.focusOn(sentence.text);
+    if (!sentenceRequest.text?.trim()) {
+      onNotice("connection", "当前播放位置没有可聊的字幕");
+      return;
     }
-    if (!sessionRef.current) start(sentence?.id);
+    if (liveSession.current) {
+      sentenceSync.current?.focus(sentenceRequest);
+      liveSession.current.focusOn(sentenceRequest.text);
+    } else if (sessionRef.current) {
+      pendingSentence.current = sentenceRequest;
+    } else {
+      start(sentenceRequest);
+    }
   }, [sentenceRequest, videoId]);
 
   useEffect(() => {
@@ -228,6 +235,13 @@ export function VoicePanel({ snapshot, sentenceRequest, onSentenceRequestHandled
   }, [lines, saved]);
 
   function release() {
+    setVideoMenuOpen(false);
+    pendingSentence.current = undefined;
+    if (replayRequest.current) {
+      postToHost({ source: "tubitle-panel", type: "STOP_VOICE_CLIP", requestId: replayRequest.current });
+      replayRequest.current = undefined;
+    }
+    setReplaying(false);
     clearTimeout(pauseRequest.current?.timer);
     pauseRequest.current = undefined;
     const session = sessionRef.current;
@@ -253,16 +267,16 @@ export function VoicePanel({ snapshot, sentenceRequest, onSentenceRequestHandled
   useEffect(() => {
     if (phase !== "live" || !pushToTalk) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.code !== "Space" || event.repeat) return;
+      if (event.code !== "Space" || event.repeat || replayRequest.current) return;
       const target = event.target as HTMLElement | null;
-      if (target && ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)) return;
+      if (target && (["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName) || target.closest(".voice-scope"))) return;
       event.preventDefault();
       sessionRef.current?.interrupt();
       sessionRef.current?.setMuted(false);
       setHoldingTalk(true);
     };
     const onKeyUp = (event: KeyboardEvent) => {
-      if (event.code !== "Space") return;
+      if (event.code !== "Space" || (event.target instanceof Element && event.target.closest(".voice-scope"))) return;
       event.preventDefault();
       sessionRef.current?.setMuted(true);
       setHoldingTalk(false);
@@ -286,14 +300,18 @@ export function VoicePanel({ snapshot, sentenceRequest, onSentenceRequestHandled
       if (event.source !== window.parent || event.origin !== "https://www.youtube.com" || event.data?.source !== "tubitle-host") return;
       const message = event.data;
       const session = sessionRef.current;
-      if (message.type === "PANEL_PLAYBACK" && message.playing) setPaused(false);
+      if (message.type === "VOICE_NO_CURRENT_CAPTION") {
+        onNotice("connection", "当前播放位置没有可聊的字幕");
+        return;
+      }
       if (!session) return;
-      if (message.type === "VOICE_PLAYBACK_PAUSED" && message.requestId === pauseRequest.current?.id) {
+      if (message.type === "VOICE_CLIP_STATUS") {
+        if (message.requestId === replayRequest.current) session.reportReplay(message.requestId, message.status);
+      } else if (message.type === "VOICE_PLAYBACK_PAUSED" && message.requestId === pauseRequest.current?.id) {
         clearTimeout(pauseRequest.current?.timer);
         pauseRequest.current = undefined;
         if (message.paused) {
           liveSession.current = session;
-          setPaused(true);
           session.startCapture();
         } else {
           release();
@@ -301,6 +319,7 @@ export function VoicePanel({ snapshot, sentenceRequest, onSentenceRequestHandled
           setPhase("error");
         }
       } else if (message.type === "VOICE_PTT") {
+        if (replayRequest.current) return;
         if (message.active) {
           session.interrupt();
           session.setMuted(false);
@@ -309,7 +328,7 @@ export function VoicePanel({ snapshot, sentenceRequest, onSentenceRequestHandled
           session.setMuted(true);
           setHoldingTalk(false);
         }
-      } else if (message.type === "END_VOICE" || message.type === "PANEL_HIDDEN" || (message.type === "PANEL_PLAYBACK" && message.playing && liveSession.current === session)) {
+      } else if (message.type === "END_VOICE" || message.type === "PANEL_HIDDEN" || (message.type === "PANEL_PLAYBACK" && message.playing && !replayRequest.current && liveSession.current === session)) {
         stop();
       }
     }
@@ -322,29 +341,30 @@ export function VoicePanel({ snapshot, sentenceRequest, onSentenceRequestHandled
     };
   }, []);
 
-  function start(sentenceId: string | undefined) {
+  function start(sentence: CaptionSentence | undefined, guided = false) {
     if (!snapshot?.videoId || sessionRef.current || recording) return;
     const source = snapshot;
     const videoId = snapshot.videoId;
-    setFocusId(sentenceId ?? null);
     setStorageStatus("");
     setEndedNotice(false);
     setSystemNotice("");
-    const sentence = source.sentences.find(({ id }) => id === sentenceId);
-    const chat: SavedVoiceTranscript = phase === "error" && draft && recordedDraft.current !== draft.id
+    const chat: SavedVoiceTranscript = phase === "error" && draft && draft.focusSentence === sentence?.text && recordedDraft.current !== draft.id
       ? { ...draft, lines }
       : { id: crypto.randomUUID(), videoId, videoTitle: snapshot.videoTitle, startedAt: Date.now(), focusSentence: sentence?.text, lines: [] };
     setDraft(chat);
     setLines(chat.lines);
     setSpeaking(false);
     setInputLevel(0);
+    setInputState("listening");
     setPhase("connecting");
-    type SentenceConversation = { id: string; sentence: TranscriptPanelSentence; lines: VoiceLine[] };
+    type SentenceConversation = { id: string; sentence: CaptionSentence; lines: VoiceLine[] };
     const conversations: SentenceConversation[] = [];
     let focused: SentenceConversation | undefined;
     let owner = "";
     let callStartedAt: number | undefined;
-    const focus = (sentence?: TranscriptPanelSentence) => {
+    let replayStartedAt: number | undefined;
+    let replayMs = 0;
+    const focus = (sentence?: CaptionSentence) => {
       if (sentence?.id === focused?.sentence.id) return;
       focused = sentence ? { id: crypto.randomUUID(), sentence, lines: [] } : undefined;
       if (focused) conversations.push(focused);
@@ -354,7 +374,9 @@ export function VoicePanel({ snapshot, sentenceRequest, onSentenceRequestHandled
       focus,
       finish: () => {
         if (callStartedAt !== undefined) {
-          chat.durationSeconds = Math.ceil((performance.now() - callStartedAt) / 1000);
+          const now = performance.now();
+          const pausedMs = replayMs + (replayStartedAt === undefined ? 0 : now - replayStartedAt);
+          chat.durationSeconds = Math.ceil(Math.max(0, now - callStartedAt - pausedMs) / 1000);
         }
         if (!owner) return;
         for (const { id, sentence, lines } of conversations) {
@@ -383,6 +405,40 @@ export function VoicePanel({ snapshot, sentenceRequest, onSentenceRequestHandled
         setRemainingSeconds(Math.ceil(remainingMs / 1000));
         setDeadline(performance.now() + remainingMs);
         setPhase("live");
+        const next = pendingSentence.current;
+        pendingSentence.current = undefined;
+        if (next && next.id !== sentence?.id) {
+          focus(next);
+          session.focusOn(next.text);
+        }
+      },
+      clock: ({ paused: billingPaused, remainingMs }) => {
+        const now = performance.now();
+        if (billingPaused) replayStartedAt ??= now;
+        else if (replayStartedAt !== undefined) {
+          replayMs += now - replayStartedAt;
+          replayStartedAt = undefined;
+        }
+        setRemainingSeconds(Math.ceil(remainingMs / 1000));
+        setDeadline(billingPaused ? undefined : now + remainingMs);
+      },
+      replay: ({ requestId, clipId }) => {
+        const bounds = guidedClipBounds(source, clipId);
+        if (!bounds) {
+          session.reportReplay(requestId, "failed");
+          return;
+        }
+        replayRequest.current = requestId;
+        setVideoMenuOpen(false);
+        setReplaying(true);
+        setHoldingTalk(false);
+        postToHost({ source: "tubitle-panel", type: "PLAY_VOICE_CLIP", requestId, videoId, ...bounds });
+      },
+      replayClosed: (requestId) => {
+        if (replayRequest.current !== requestId) return;
+        postToHost({ source: "tubitle-panel", type: "STOP_VOICE_CLIP", requestId });
+        replayRequest.current = undefined;
+        setReplaying(false);
       },
       disconnected: (message) => {
         release();
@@ -420,6 +476,7 @@ export function VoicePanel({ snapshot, sentenceRequest, onSentenceRequestHandled
       },
       speaking: setSpeaking,
       input: setInputLevel,
+      inputState: setInputState,
       transcript: (speaker, text, newLine) => {
         chat.lines = appendVoiceLine(chat.lines, speaker, text, newLine);
         if (focused) focused.lines = appendVoiceLine(focused.lines, speaker, text, newLine);
@@ -428,7 +485,7 @@ export function VoicePanel({ snapshot, sentenceRequest, onSentenceRequestHandled
     });
     sessionRef.current = session;
     if (phase !== "error" || !voiceSessionId.current) voiceSessionId.current = crypto.randomUUID();
-    void session.connect(voiceReference(snapshot, sentenceId), voiceSessionId.current);
+    void session.connect(voiceReference(snapshot, sentence), voiceSessionId.current, guided);
   }
 
   async function save() {
@@ -447,19 +504,58 @@ export function VoicePanel({ snapshot, sentenceRequest, onSentenceRequestHandled
     }
   }
 
-  function discussVideo() {
-    setFocusId(null);
+  function discussVideo(guided: boolean) {
+    setVideoMenuOpen(false);
     if (liveSession.current) {
       sentenceSync.current?.focus();
-      liveSession.current.focusOn();
+      liveSession.current.focusOn(undefined, guided);
     }
-    else start(undefined);
+    else start(undefined, guided);
   }
+
+  useEffect(() => {
+    if (!videoMenuOpen) return;
+    videoMenu.current?.querySelector<HTMLButtonElement>("[data-voice-scope-option]")?.focus();
+    const closeOutside = (event: PointerEvent) => {
+      if (event.target instanceof Node && !videoMenu.current?.contains(event.target)) setVideoMenuOpen(false);
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      setVideoMenuOpen(false);
+      videoMenuButton.current?.focus();
+    };
+    document.addEventListener("pointerdown", closeOutside);
+    document.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.removeEventListener("pointerdown", closeOutside);
+      document.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [videoMenuOpen]);
+
+  const videoScopePicker = <div className="voice-scope" ref={videoMenu}>
+    <button ref={videoMenuButton} className="voice-icon-btn" type="button"
+      disabled={!videoId || phase === "connecting" || replaying || (!busy && recording)}
+      aria-expanded={videoMenuOpen} aria-controls={videoMenuOpen ? "voice-scope-options" : undefined}
+      title={t("选择视频语聊方式")} aria-label={t("选择视频语聊方式")}
+      onClick={() => setVideoMenuOpen((open) => !open)}>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="5" width="14" height="14" rx="2" /><path d="m8 9 5 3-5 3zM18.5 10.5l2 2 2-2" /></svg>
+    </button>
+    {videoMenuOpen && <div id="voice-scope-options" className="voice-scope-options" role="group" aria-label={t("选择视频语聊方式")}>
+      <button data-voice-scope-option type="button" onClick={() => discussVideo(false)}>{t("聊整个主题")}</button>
+      <button data-voice-scope-option type="button"
+        disabled={!snapshot || !voiceReference(snapshot).subtitles.some((line) => line.clipId !== undefined)}
+        onClick={() => discussVideo(true)}>{t("带我聊重点")}</button>
+    </div>}
+  </div>;
 
   const clock = `${Math.floor(remainingSeconds / 60)}:${String(remainingSeconds % 60).padStart(2, "0")}`;
   const liveStatus = phase === "connecting" ? t("正在连接…")
+    : replaying ? t("正在回放片段")
     : speaking ? t("AI 正在说")
     : pushToTalk && !holdingTalk ? t("按住空格说话")
+    : inputState === "thinking" ? t("正在准备回复…")
+    : inputState === "transcribing" ? t("正在识别语音…")
+    : inputState === "retry" ? t("没听清，请再说一次")
     : inputLevel > 0 ? t("本机检测到声音") : t("正在听");
   const actionLabel = phase === "error" ? t("重新连接") : phase === "ended" ? t("再聊一次") : t("开始语音对话");
   return <main className="voice-page" id="voice-panel" role="tabpanel" aria-labelledby="voice-tab">
@@ -485,10 +581,12 @@ export function VoicePanel({ snapshot, sentenceRequest, onSentenceRequestHandled
           <span className="voice-state" role="status" data-live={phase === "live"} data-speaking={speaking} title={liveStatus}>{liveStatus}</span>
         </div>
         <div className="voice-row voice-live-actions">
-          <button className="voice-icon-btn" type="button" disabled={!videoId || phase === "connecting"} title={t("聊整个视频")} aria-label={t("聊整个视频")} onClick={discussVideo}>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" /><polygon points="10 9 15 12 10 15 10 9" /></svg>
-          </button>
-          {pushToTalk ? (
+          {videoScopePicker}
+          {replaying ? (
+            <button type="button" onClick={() => {
+              if (replayRequest.current) postToHost({ source: "tubitle-panel", type: "STOP_VOICE_CLIP", requestId: replayRequest.current });
+            }}>{t("跳过片段")}</button>
+          ) : pushToTalk ? (
             <button
               type="button"
               disabled={phase !== "live"}
@@ -520,13 +618,8 @@ export function VoicePanel({ snapshot, sentenceRequest, onSentenceRequestHandled
         </div>
       </div> : <div className="voice-row voice-idle-controls">
         <div className="voice-row voice-idle-left">
-          {paused && <button className="voice-icon-btn" type="button" title={t("继续播放")} aria-label={t("继续播放")} onClick={onResume}>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4" /></svg>
-          </button>}
-          <button className="voice-primary" type="button" disabled={!snapshot?.videoId || recording} onClick={() => start(focusId === undefined ? snapshot?.sentences[snapshot.activeIndex]?.id : focusId ?? undefined)}>{actionLabel}</button>
-          <button className="voice-icon-btn" type="button" disabled={!videoId || recording} title={t("聊整个视频")} aria-label={t("聊整个视频")} onClick={discussVideo}>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" /><polygon points="10 9 15 12 10 15 10 9" /></svg>
-          </button>
+          <button className="voice-primary" type="button" disabled={!snapshot?.videoId || recording} onClick={() => postToHost({ source: "tubitle-panel", type: "ASK_CURRENT_CAPTION" })}>{actionLabel}</button>
+          {videoScopePicker}
           {lines.length > 0 && <button className="voice-icon-btn" type="button" disabled={!canSave || saving} title={t("保存对话")} aria-label={t("保存对话")} onClick={() => void save()}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" /><polyline points="17 21 17 13 7 13 7 21" /><polyline points="7 3 7 8 15 8" /></svg>
           </button>}

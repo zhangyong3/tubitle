@@ -82,3 +82,15 @@ describe("SpeechGate", () => {
     expect(onset.framesToSend.length).toBeGreaterThanOrEqual(3);
   });
 });
+
+it("accepts a brief answer after a question while keeping the echo guard during playback", () => {
+  const gate = new SpeechGate();
+  const speech = () => toneFrame(1200);
+  for (let i = 0; i < 6; i++) {
+    expect(gate.process(speech(), true, true).speechStarted).toBe(false);
+  }
+  expect(gate.process(speech(), false, true).speechStarted).toBe(false);
+  expect(gate.process(speech(), false, true).speechStarted).toBe(true);
+  for (let i = 0; i < 19; i++) expect(gate.process(silenceFrame(), false, true).speechEnded).toBe(false);
+  expect(gate.process(silenceFrame(), false, true).speechEnded).toBe(true);
+});

@@ -1,4 +1,13 @@
 {
+  "正在准备回复…": "Preparando una respuesta…",
+  "正在识别语音…": "Transcribiendo…",
+  "没听清，请再说一次": "No te he oído bien. Repítelo, por favor.",
+  "当前播放位置没有可聊的字幕": "No hay subtítulos para comentar en la posición de reproducción actual.",
+  "选择视频语聊方式": "Elegir cómo hablar del vídeo",
+  "聊整个主题": "Hablar de todo el tema",
+  "带我聊重点": "Guíame por los momentos clave",
+  "正在回放片段": "Reproduciendo fragmento",
+  "跳过片段": "Omitir fragmento",
   "实时语聊本轮响应超时，请重新发起语聊": "Se agotó el tiempo de espera de la respuesta en el chat de voz en directo. Inicia un nuevo chat.",
   "今日免费解析已达 {0} 次。": "Has usado los {0} análisis gratuitos de hoy.",
   "今日免费解析已达 {0} 次，请明日再试或升级 Pro": "Has usado los {0} análisis gratuitos de hoy. Inténtalo mañana o cambia a Pro.",

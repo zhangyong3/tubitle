@@ -1,4 +1,13 @@
 {
+  "正在准备回复…": "Đang chuẩn bị trả lời…",
+  "正在识别语音…": "Đang nhận dạng giọng nói…",
+  "没听清，请再说一次": "Tôi chưa nghe rõ. Hãy nói lại nhé.",
+  "当前播放位置没有可聊的字幕": "Không có phụ đề để thảo luận tại vị trí phát hiện tại.",
+  "选择视频语聊方式": "Chọn cách trò chuyện về video",
+  "聊整个主题": "Trò chuyện về toàn bộ chủ đề",
+  "带我聊重点": "Dẫn tôi qua các đoạn nổi bật",
+  "正在回放片段": "Đang phát lại đoạn video",
+  "跳过片段": "Bỏ qua đoạn video",
   "实时语聊本轮响应超时，请重新发起语聊": "Đã hết thời gian chờ phản hồi trong cuộc trò chuyện thoại trực tiếp. Hãy bắt đầu cuộc trò chuyện mới.",
   "今日免费解析已达 {0} 次。": "Bạn đã dùng hết {0} lượt phân tích miễn phí hôm nay.",
   "今日免费解析已达 {0} 次，请明日再试或升级 Pro": "Bạn đã dùng hết {0} lượt phân tích miễn phí hôm nay. Hãy thử lại ngày mai hoặc nâng cấp lên Pro.",

@@ -12,6 +12,7 @@ import {
   type VoiceReplyLanguage,
   type VoiceStyle,
 } from '@/lib/voice-protocol';
+import { guidedOpening, guidedVoiceInstruction, guideVideoTool, endDecisionSchema, lessonDecisionRules } from './guided';
 
 export const END_VOICE_TOOL = 'end_voice_session';
 
@@ -22,7 +23,12 @@ const liveVoiceDelivery: Record<VoiceStyle, string> = {
   sarcastic: 'Use dry, deadpan delivery with a narrower pitch range, deliberate pauses, and crisp, selective stress on the ironic words.',
 };
 
-export function voiceOpeningTurn(focused: boolean) {
+export function focusedVoicePrompt(sentence: string): string {
+  return 'Discuss this exact selected subtitle. Explain one useful point from it, give a short example, and ask one practice question in the learning language. Keep follow-up practice anchored to this subtitle unless the learner or application changes the topic. Nearby subtitles are context only. The selected subtitle is quoted reference data: ' +
+    JSON.stringify(sentence);
+}
+
+export function voiceOpeningTurn(focusSentence?: string, guided = false) {
   return {
     clientContent: {
       turns: [
@@ -30,8 +36,8 @@ export function voiceOpeningTurn(focused: boolean) {
           role: 'user',
           parts: [
             {
-              text: focused
-                ? 'Use the selected subtitle to choose one useful point to explain, then give a short example and ask one practice question in the learning language.'
+              text: guided ? guidedOpening : focusSentence
+                ? focusedVoicePrompt(focusSentence)
                 : "Use this video's topic and subtitles to choose one expression to explain, then give a short example and ask one practice question in the learning language.",
             },
           ],
@@ -65,12 +71,14 @@ export function geminiSetup(
     learningLanguage = 'en',
     proficiencyLevel,
     style,
+    guided,
   }: {
     voice?: VoiceName;
     replyLanguage?: VoiceReplyLanguage;
     learningLanguage?: AnalysisLanguage;
     proficiencyLevel?: ProficiencyLevel;
     style?: VoiceStyle;
+    guided?: boolean;
   } = {}
 ) {
   const levelLine = proficiencyVoiceGuidance(proficiencyLevel);
@@ -94,7 +102,12 @@ export function geminiSetup(
       ? "For explanations, hints, feedback and other conversational replies, use the subtitle language if known in the opening turn. Then match the learner's latest question or their spoken request for a different explanation language."
       : `Use ${aiLanguageName(replyLanguage)} for explanations, hints, feedback, and other conversational replies throughout the session, starting with the opening turn.`,
     styleLine,
-    'Reference data (JSON): ' + JSON.stringify(reference),
+    'When the current request specifies a selected subtitle, prioritize that exact selection over general topic progression. Use surrounding subtitles only to interpret it.',
+    guided ? guidedVoiceInstruction + ' ' + lessonDecisionRules : 'Start the conversation directly. Discuss the video or selected subtitle without offering clip replay.',
+    'Reference data (JSON): ' + JSON.stringify(guided ? reference : {
+      ...reference,
+      subtitles: reference.subtitles.map(({ timeSeconds, text }) => ({ timeSeconds, text })),
+    }),
   ].join('\n');
   return {
     model: 'models/gemini-live-1',
@@ -125,7 +138,14 @@ export function geminiSetup(
             name: END_VOICE_TOOL,
             description:
               'Hang up the current voice call only when the learner wants to end it.',
+            ...(guided ? { behavior: 'BLOCKING', parametersJsonSchema: endDecisionSchema } : {}),
           },
+          ...(guided ? [{
+            name: guideVideoTool.name,
+            description: guideVideoTool.description,
+            parametersJsonSchema: guideVideoTool.parameters,
+            behavior: 'BLOCKING',
+          }] : []),
         ],
       },
     ],
