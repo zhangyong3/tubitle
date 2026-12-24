@@ -672,4 +672,35 @@ describe('refreshAccount TTL caching and 429 handling', () => {
     await sync.flushTargetLanguage();
     expect(request).not.toHaveBeenCalled();
   });
+
+  it('queues proficiencyLevel selected before sign-in and uploads it once the user signs in', async () => {
+    const sync = await import('./learning-sync');
+    // User picks level C on the welcome page before signing in.
+    await sync.syncProficiencyLevel('C');
+    expect(request).not.toHaveBeenCalled();
+    expect((stored[SYNC_STATE_KEY] as { pendingProficiencyLevel?: string }).pendingProficiencyLevel).toBe('C');
+
+    // User registers / signs in; refreshAccount detects the account and flushes the queued level.
+    account = { userId: 'new-user', name: 'New User' };
+    request.mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.endsWith('/api/extension/learning') && init?.method === 'GET') {
+        return Response.json({ code: 0, data: account });
+      }
+      if (url.endsWith('/api/extension/preferences') && init?.method === 'POST') {
+        return Response.json({ code: 0, data: JSON.parse(String(init.body)) });
+      }
+      return Response.json({ code: 0, data: {} });
+    });
+
+    await sync.refreshAccount(true);
+    await sync.flushProficiencyLevel();
+
+    const prefCall = request.mock.calls.find(
+      ([url, init]) => String(url).endsWith('/api/extension/preferences') && init?.method === 'POST'
+    );
+    expect(prefCall).toBeTruthy();
+    expect(JSON.parse(String(prefCall![1]!.body))).toEqual({ proficiencyLevel: 'C' });
+    expect((stored[SYNC_STATE_KEY] as { pendingProficiencyLevel?: string }).pendingProficiencyLevel).toBeUndefined();
+  });
 });

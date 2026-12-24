@@ -144,7 +144,7 @@ export function SiteFooter({
             <a
               href={featured.href}
               target="_blank"
-              rel="noopener noreferrer"
+              rel="nofollow noopener"
               className="inline-flex w-fit items-center gap-1.5 text-sm text-neutral-400 transition-colors hover:text-neutral-100"
             >
               <span>{featured.label}</span>

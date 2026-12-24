@@ -1,4 +1,4 @@
-import { refreshAccount, flushTargetLanguage, queueTargetLanguage, syncProficiencyLevel, requestAccountAiSubtitles, requestVoiceTicket } from "./learning-sync";
+import { refreshAccount, flushTargetLanguage, queueTargetLanguage, syncProficiencyLevel, flushProficiencyLevel, requestAccountAiSubtitles, requestVoiceTicket } from "./learning-sync";
 import { readAnalysisResponse } from "./shared/read-analysis";
 import { handleInstallStatus } from "./shared/install-status";
 import { requestSentenceAnalysis } from "./analysis-provider";
@@ -404,12 +404,14 @@ async function scheduleLearningSync(resumeActivity = false) {
   await cleanHistory();
   await flushLearning();
   await flushTargetLanguage();
+  await flushProficiencyLevel();
   if (resumeActivity) await syncLearningActivity();
 }
 chrome.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name !== SYNC_ALARM) return;
   void flushLearning().catch(() => undefined);
   void flushTargetLanguage().catch(() => undefined);
+  void flushProficiencyLevel().catch(() => undefined);
 });
 chrome.runtime.onStartup.addListener(() => { void scheduleLearningSync(true).catch(() => undefined); });
 chrome.runtime.onInstalled.addListener(({ reason }) => {

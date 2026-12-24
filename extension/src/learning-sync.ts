@@ -1,4 +1,5 @@
 import { knownUiMessage } from './shared/i18n';
+import type { ProficiencyLevel } from './shared/types';
 import { ANALYSIS_DAILY_LIMITS } from '../../web/src/config/learning-plans';
 import type { LearningActivity } from "./shared/learning-activity";
 import { isVoiceLearningRecord } from "../../web/src/lib/voice-learning";
@@ -26,6 +27,7 @@ interface State extends AccountData {
   accountCheckedAt?: number;
   account?: Account;
   inactive?: Record<string, AccountData>;
+  pendingProficiencyLevel?: ProficiencyLevel;
 }
 let writes = Promise.resolve();
 let flushing: Promise<void> | undefined;
@@ -35,6 +37,8 @@ let refreshing: Promise<Account | undefined> | undefined;
 let accountCache: { account: Account; checkedAt: number } | undefined;
 let targetLanguageWrite = Promise.resolve();
 let targetLanguageUpload: Promise<void> | undefined;
+let proficiencyWrite = Promise.resolve();
+let proficiencyUpload: Promise<void> | undefined;
 async function read(): Promise<State> {
   // Discard retired manual credentials/queues; local query history is separate.
   await chrome.storage.local.remove?.('learningSyncState');
@@ -132,25 +136,60 @@ export function refreshAccount(force = false): Promise<Account | undefined> {
       });
     }
     const account = payload.data;
+    let hasPendingProficiency = false;
     await mutate(state => {
       switchAccount(state, account);
       if (!state.queue.length) state.error = undefined;
+      hasPendingProficiency = !!state.pendingProficiencyLevel;
     }, true);
     accountCache = { account, checkedAt: Date.now() };
+    if (hasPendingProficiency) void flushProficiencyLevel().catch(() => undefined);
     return account;
   })().finally(() => { refreshing = undefined; });
   return refreshing;
 }
 
-export async function syncProficiencyLevel(proficiencyLevel: import("./shared/types").ProficiencyLevel): Promise<void> {
-  const cachedOwner = (await read()).account;
-  const owner = await refreshAccount().catch(() => cachedOwner);
-  if (!owner) return;
-  try {
-    await request('preferences', { proficiencyLevel }, owner.userId);
-  } catch {
-    // Non-fatal: will retry on next preference update.
-  }
+export async function syncProficiencyLevel(proficiencyLevel: ProficiencyLevel): Promise<void> {
+  const pending = proficiencyWrite.then(async () => {
+    await writes;
+    await mutate(state => {
+      state.pendingProficiencyLevel = proficiencyLevel;
+    });
+  });
+  proficiencyWrite = pending.catch(() => undefined);
+  await pending;
+  await flushProficiencyLevel();
+}
+
+export function flushProficiencyLevel(): Promise<void> {
+  if (proficiencyUpload) return proficiencyUpload;
+  proficiencyUpload = (async () => {
+    for (;;) {
+      await writes;
+      const { account, pendingProficiencyLevel } = await read();
+      if (!account || !pendingProficiencyLevel) return;
+      try {
+        const response = await request('preferences', { proficiencyLevel: pendingProficiencyLevel }, account.userId);
+        if (response.status === 401) {
+          await refreshAccount(true);
+          return;
+        }
+        if (isPermanentClientError(response.status)) {
+          await mutate(s => {
+            if (s.pendingProficiencyLevel === pendingProficiencyLevel) s.pendingProficiencyLevel = undefined;
+          });
+          return;
+        }
+        if (!response.ok || (await response.json()).code !== 0) return;
+        await mutate(s => {
+          if (s.pendingProficiencyLevel === pendingProficiencyLevel) s.pendingProficiencyLevel = undefined;
+        });
+      } catch {
+        return; // Retries on next sync alarm or sign-in refresh.
+      }
+    }
+  })().finally(() => { proficiencyUpload = undefined; });
+  return proficiencyUpload;
 }
 
 export async function queueTargetLanguage(targetLanguage: string): Promise<void> {

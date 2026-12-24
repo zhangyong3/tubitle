@@ -408,7 +408,7 @@ async function loadTracks(tracks: CaptionTrack[], pageUrl = location.href): Prom
   } catch (error) {
     if (!isCurrentCaptionLoad(version)) return;
     const detail = errorMessage(error);
-    console.warn("[Tubetitle] 字幕加载失败", { videoUrl: pageUrl, detail, error });
+    console.debug(`[Tubitle] 字幕加载失败: ${detail}`, pageUrl);
     const notice = captionErrorNotice(detail);
     transcriptLoading = false;
     transcriptError = notice;

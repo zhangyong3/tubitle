@@ -15,6 +15,7 @@ vi.mock("./learning-sync", () => ({
   refreshAccount: platform.refreshAccount, recordLearningActivity: platform.activity, syncLearningActivity: platform.syncActivity,
   syncStatus: async () => ({ connected: false, pending: 0 }), flushLearning: async () => undefined,
   flushTargetLanguage: async () => undefined, queueTargetLanguage: platform.queueTargetLanguage,
+  flushProficiencyLevel: async () => undefined, syncProficiencyLevel: async () => undefined,
   enqueueLearning: async () => undefined, requestAccountAnalysis: vi.fn(), AnalysisAccessError: class extends Error {},
 }));
 
