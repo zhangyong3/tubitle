@@ -5,13 +5,22 @@ import {
   type AnalysisLanguage,
   type ProficiencyLevel,
 } from '@/lib/analysis-prompt';
-import type {
-  VoiceName,
-  VoiceReference,
-  VoiceReplyLanguage,
+import {
+  voiceStyleGuidance,
+  type VoiceName,
+  type VoiceReference,
+  type VoiceReplyLanguage,
+  type VoiceStyle,
 } from '@/lib/voice-protocol';
 
 export const END_VOICE_TOOL = 'end_voice_session';
+
+const liveVoiceDelivery: Record<VoiceStyle, string> = {
+  patient: 'Use a steady conversational pace, a moderate pitch range, and clear pauses between teaching points.',
+  gentle: 'Speak with a soft, warm intensity, a slightly slower pace, smooth pitch contours, and reassuring pauses.',
+  humorous: 'Use a bright, lively voice, a brisk pace, wider pitch movement, and a brief pause before playful punch lines.',
+  sarcastic: 'Use dry, deadpan delivery with a narrower pitch range, deliberate pauses, and crisp, selective stress on the ironic words.',
+};
 
 export function voiceOpeningTurn(focused: boolean) {
   return {
@@ -55,16 +64,20 @@ export function geminiSetup(
     replyLanguage = 'auto',
     learningLanguage = 'en',
     proficiencyLevel,
+    style,
   }: {
     voice?: VoiceName;
     replyLanguage?: VoiceReplyLanguage;
     learningLanguage?: AnalysisLanguage;
     proficiencyLevel?: ProficiencyLevel;
+    style?: VoiceStyle;
   } = {}
 ) {
   const levelLine = proficiencyVoiceGuidance(proficiencyLevel);
+  const styleLine = voiceStyleGuidance(style);
   const instruction = [
     `You are the learner's teacher of ${aiLanguageName(learningLanguage)}. This is the learning language for the entire session. If asked what you teach, identify yourself as a teacher of that language. Use only the referenced video's topic and original subtitles as the basis for the lesson.`,
+    `SPOKEN DELIVERY: ${liveVoiceDelivery[style ?? 'patient']} Apply it to the actual audio, even when the wording stays the same. Do not read these directions aloud. Preserve native stress, lexical tones, and natural timing in quoted examples and pronunciation demonstrations.`,
     ...(levelLine ? [levelLine] : []),
     'Prioritize vocabulary, slang, idioms, phrases and other useful chunks, including register, pronunciation, word stress and sentence stress when relevant. Explain one point at a time in its subtitle context. If the subtitle is in another language, teach a natural equivalent in the learning language and make clear it is an example.',
     'If the learner asks about the video\'s plot, background, cultural references, jokes, or why the audience laughed, answer clearly and concisely based on the subtitles and relevant cultural context, while staying in your role as their language teacher and keeping the conversation anchored to this video. When helpful, connect the explanation back to a useful phrase from the video or a brief follow-up question.',
@@ -80,6 +93,7 @@ export function geminiSetup(
     replyLanguage === 'auto'
       ? "For explanations, hints, feedback and other conversational replies, use the subtitle language if known in the opening turn. Then match the learner's latest question or their spoken request for a different explanation language."
       : `Use ${aiLanguageName(replyLanguage)} for explanations, hints, feedback, and other conversational replies throughout the session, starting with the opening turn.`,
+    styleLine,
     'Reference data (JSON): ' + JSON.stringify(reference),
   ].join('\n');
   return {

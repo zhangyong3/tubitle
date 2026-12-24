@@ -91,6 +91,7 @@ const END_MESSAGES: Record<string, string> = {
   VOICE_DAILY_LIMIT: "今日免费语音次数已用完，升级 Pro 解锁更多时长。",
   VOICE_TRIAL_OFFER: "今日免费语音次数已用完，可免绑卡领取 7 天 Pro 试用继续聊。",
   VOICE_BUDGET_EXHAUSTED: "今日语音体验额度已达上限，请明天再试或升级 Pro。",
+  VOICE_TURN_TIMEOUT: "实时语聊本轮响应超时，请重新发起语聊。",
   VOICE_UNAVAILABLE: "AI 语音服务暂不可用，请稍后重试。",
   TIME_LIMIT: "本次语聊时长已到，欢迎随时发起新对话。",
   USER_REQUESTED_END: "本次语聊已结束。",

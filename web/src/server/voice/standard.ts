@@ -5,11 +5,13 @@ import {
   type AnalysisLanguage,
   type ProficiencyLevel,
 } from '@/lib/analysis-prompt';
-import type {
-  VoiceEnd,
-  VoiceName,
-  VoiceReference,
-  VoiceReplyLanguage,
+import {
+  voiceStyleGuidance,
+  type VoiceEnd,
+  type VoiceName,
+  type VoiceReference,
+  type VoiceReplyLanguage,
+  type VoiceStyle,
 } from '@/lib/voice-protocol';
 import { getDbConfigs } from '@/modules/config/service';
 
@@ -244,13 +246,16 @@ export function standardVoiceSystemPrompt(
     replyLanguage = 'auto',
     learningLanguage = 'en',
     proficiencyLevel,
+    style,
   }: {
     replyLanguage?: VoiceReplyLanguage;
     learningLanguage?: AnalysisLanguage;
     proficiencyLevel?: ProficiencyLevel;
+    style?: VoiceStyle;
   } = {}
 ): string {
   const levelLine = proficiencyVoiceGuidance(proficiencyLevel);
+  const styleLine = voiceStyleGuidance(style);
   return [
     `You are the learner's spoken teacher of ${aiLanguageName(learningLanguage)}. This is the learning language for the entire session. Use only the referenced video's topic and original subtitles as the basis for the lesson.`,
     ...(levelLine ? [levelLine] : []),
@@ -265,6 +270,7 @@ export function standardVoiceSystemPrompt(
     replyLanguage === 'auto'
       ? "For explanations, hints, and feedback, match the learner's latest message or requested explanation language immediately. If the learner asks to speak in another language (such as Chinese, Japanese, or Korean), switch to that language for explanations right away."
       : `Use ${aiLanguageName(replyLanguage)} for explanations, hints, feedback, and conversational replies throughout the session, starting with the opening turn. If the learner explicitly asks to switch to a different explanation language, switch immediately.`,
+    styleLine,
     'Reference data (JSON): ' + JSON.stringify(reference),
   ].join('\n');
 }
@@ -334,11 +340,25 @@ function nativeVoiceForLocale(slot: VoiceName, locale: string): string | null {
  * - Simplified Chinese (zh-CN) uses native zh-CN-*MultilingualNeural with explicit <lang>
  *   tags per run for pure Putonghua + natural embedded English.
  */
+function wrapVoiceProsody(innerXml: string, style?: VoiceStyle): string {
+  if (style === 'gentle') {
+    return `<prosody rate="-5%" pitch="-2%">${innerXml}</prosody>`;
+  }
+  if (style === 'humorous') {
+    return `<prosody rate="+5%" pitch="+4%">${innerXml}</prosody>`;
+  }
+  if (style === 'sarcastic') {
+    return `<prosody rate="+3%" pitch="-3%">${innerXml}</prosody>`;
+  }
+  return innerXml;
+}
+
 export function buildAzureSsml(
   text: string,
   voiceName: string,
   replyLanguage?: VoiceReplyLanguage,
-  learningLanguage?: AnalysisLanguage
+  learningLanguage?: AnalysisLanguage,
+  style?: VoiceStyle
 ): string {
   const learnLocale = resolveLocale(learningLanguage) ?? 'en-US';
   const replyLocale = resolveLocale(replyLanguage);
@@ -357,7 +377,11 @@ export function buildAzureSsml(
 
   // Case 1: Pure Latin-script text (e.g. "See you next time!", English examples, etc.)
   if (!hasNonLatin) {
-    return `<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="${latinLocale}"><voice name="${escapeXml(enVoice)}"><lang xml:lang="${latinLocale}">${escapeXml(text)}</lang></voice></speak>`;
+    const inner = wrapVoiceProsody(
+      `<lang xml:lang="${latinLocale}">${escapeXml(text)}</lang>`,
+      style
+    );
+    return `<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="${latinLocale}"><voice name="${escapeXml(enVoice)}">${inner}</voice></speak>`;
   }
 
   const nonLatinLocale = detectNonLatinLocale(text, replyLocale, learnLocale);
@@ -366,7 +390,11 @@ export function buildAzureSsml(
   // Case 2: Pure non-Latin text (no embedded Latin words)
   if (!hasLatin) {
     const voice = nativeNonLatinVoice ?? enVoice;
-    return `<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="${nonLatinLocale}"><voice name="${escapeXml(voice)}"><lang xml:lang="${nonLatinLocale}">${escapeXml(text)}</lang></voice></speak>`;
+    const inner = wrapVoiceProsody(
+      `<lang xml:lang="${nonLatinLocale}">${escapeXml(text)}</lang>`,
+      style
+    );
+    return `<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="${nonLatinLocale}"><voice name="${escapeXml(voice)}">${inner}</voice></speak>`;
   }
 
   // Case 3: Mixed non-Latin + Latin text.
@@ -385,13 +413,13 @@ export function buildAzureSsml(
       const before = text.slice(cursor, start).trim();
       if (before) {
         segments.push(
-          `<voice name="${escapeXml(nativeNonLatinVoice)}">${escapeXml(before)}</voice>`
+          `<voice name="${escapeXml(nativeNonLatinVoice)}">${wrapVoiceProsody(escapeXml(before), style)}</voice>`
         );
       }
       const latin = match[0].trim();
       if (latin) {
         segments.push(
-          `<voice name="${escapeXml(enVoice)}"><lang xml:lang="${latinLocale}">${escapeXml(latin)}</lang></voice>`
+          `<voice name="${escapeXml(enVoice)}">${wrapVoiceProsody(`<lang xml:lang="${latinLocale}">${escapeXml(latin)}</lang>`, style)}</voice>`
         );
       }
       cursor = start + match[0].length;
@@ -399,7 +427,7 @@ export function buildAzureSsml(
     const tail = text.slice(cursor).trim();
     if (tail) {
       segments.push(
-        `<voice name="${escapeXml(nativeNonLatinVoice)}">${escapeXml(tail)}</voice>`
+        `<voice name="${escapeXml(nativeNonLatinVoice)}">${wrapVoiceProsody(escapeXml(tail), style)}</voice>`
       );
     }
     return `<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="${nonLatinLocale}">${segments.join(' ')}</speak>`;
@@ -427,7 +455,8 @@ export function buildAzureSsml(
   if (tail) {
     parts.push(`<lang xml:lang="${nonLatinLocale}">${escapeXml(tail)}</lang>`);
   }
-  return `<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="${nonLatinLocale}"><voice name="${escapeXml(effectiveVoice)}">${parts.join(' ')}</voice></speak>`;
+  const inner = wrapVoiceProsody(parts.join(' '), style);
+  return `<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="${nonLatinLocale}"><voice name="${escapeXml(effectiveVoice)}">${inner}</voice></speak>`;
 }
 
 const CJK_CHAR = /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/;
@@ -617,6 +646,7 @@ export interface StandardVoiceSessionOptions {
   replyLanguage?: VoiceReplyLanguage;
   learningLanguage?: AnalysisLanguage;
   proficiencyLevel?: ProficiencyLevel;
+  style?: VoiceStyle;
   budget?: StandardVoiceBudget;
   onEvent: (event: Record<string, unknown>) => void;
   onError?: (error: unknown) => void;
@@ -668,6 +698,7 @@ export class StandardVoiceSession {
           replyLanguage: options.replyLanguage,
           learningLanguage: options.learningLanguage,
           proficiencyLevel: options.proficiencyLevel,
+          style: options.style,
         }),
       },
     ];
@@ -1106,7 +1137,11 @@ export class StandardVoiceSession {
       body: JSON.stringify({
         model: llmModel,
         stream: true,
-        temperature: 0.6,
+        temperature:
+          this.options.style === 'sarcastic' ||
+          this.options.style === 'humorous'
+            ? 0.85
+            : 0.6,
         max_tokens: 320,
         ...(isDeepSeek ? { thinking: { type: 'disabled' } } : {}),
         ...(allowTools ? { tools: [END_VOICE_TOOL_DEF] } : {}),
@@ -1239,7 +1274,8 @@ export class StandardVoiceSession {
         text,
         this.voiceName,
         this.options.replyLanguage,
-        this.options.learningLanguage
+        this.options.learningLanguage,
+        this.options.style
       ),
     });
 

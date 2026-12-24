@@ -21,6 +21,7 @@ import {
   VOICE_LANGUAGES,
   VOICE_MODES,
   VOICE_NAMES,
+  VOICE_STYLES,
   voiceCreditMs,
   type VoiceEnd,
   type VoiceMode,
@@ -63,6 +64,7 @@ const setup = z
     learningLanguage: supportedLanguage.optional(),
     proficiencyLevel: z.enum(PROFICIENCY_LEVELS).optional(),
     voice: z.enum(VOICE_NAMES).optional(),
+    style: z.enum(VOICE_STYLES).optional(),
     video: z.object({
       videoId: z.string().regex(/^[\w-]{11}$/),
       title: z.string().max(300),
@@ -111,6 +113,14 @@ interface VoicePeer {
 }
 
 const PRO_MAX_OUTPUT_TOKENS = 4096;
+const LIVE_TURN_TIMEOUT_MS = 40_000;
+const LIVE_TURN_COMPLETE_GRACE_MS = 5_000;
+const LIVE_RECONNECT_TIMEOUT_MS = 10_000;
+type LiveTurnPhase =
+  | 'listening'
+  | 'waiting_for_output'
+  | 'generating'
+  | 'waiting_for_turn_complete';
 const MAX_FOCUS_PER_SECOND = 3;
 const PRO_MAX_CONCURRENT_SESSIONS = 2;
 
@@ -126,6 +136,18 @@ export function isExplicitFarewell(text: string): boolean {
 export class VoiceSocket {
   private mode: VoiceMode = 'live';
   private upstream?: WebSocket;
+  private connectLive?: (handle?: string) => Promise<void>;
+  private liveResumeHandle?: string;
+  private reconnectingLive = false;
+  private triedLiveReconnect = false;
+  private liveReconnectTimer?: ReturnType<typeof setTimeout>;
+  private liveTurn?: {
+    started: number;
+    phase: LiveTurnPhase;
+    timer: ReturnType<typeof setTimeout>;
+  };
+  private lateLiveCompletion = false;
+  private liveHasAudio = false;
   private standard?: StandardVoiceSession;
   private lastUserTurnText = '';
   private turnHadAssistantOutput = false;
@@ -310,6 +332,7 @@ export class VoiceSocket {
               request.language === 'source' ? 'auto' : request.language,
             learningLanguage: request.learningLanguage,
             proficiencyLevel: request.proficiencyLevel,
+            style: request.style,
             budget: budgetKey
               ? {
                   reserveTurn: () =>
@@ -357,93 +380,34 @@ export class VoiceSocket {
           await standard.connect(this.connecting.signal);
           return;
         }
-        const upstream = await openGeminiSocket(key, this.connecting.signal);
-        if (this.closed) {
-          upstream.close();
-          return;
-        }
-        this.upstream = upstream;
-        try {
-          upstream.binaryType = 'arraybuffer';
-        } catch {
-          /* Already configured before accept() on Cloudflare Workers. */
-        }
-        upstream.addEventListener('message', ({ data }) => {
-          void this.receive(data);
-        });
-        const upstreamClosed = (event: Event) => {
-          const closeEvent = event as Partial<CloseEvent>;
-          const closeCode =
-            typeof closeEvent.code === 'number' ? closeEvent.code : undefined;
-          const closeReason =
-            typeof closeEvent.reason === 'string' && closeEvent.reason
-              ? closeEvent.reason.slice(0, 240)
-              : undefined;
-          if (!this.farewellTimer && !this.closed) {
-            console.error('[voice:live] upstream closed', {
-              type: event?.type || 'close',
-              code: closeCode,
-              reason: closeReason,
-              ready: this.ready,
-              colo: this.colo,
-            });
-            this.track(
-              runWithDbScope(() =>
-                recordSystemError({
-                  source: 'voice',
-                  severity: 'error',
-                  code: closeCode
-                    ? `GEMINI_WS_${closeCode}`
-                    : `GEMINI_WS_${String(event?.type || 'CLOSED').toUpperCase()}`,
-                  title: `Gemini Live 上游断开 (${closeCode ?? event?.type ?? 'close'})`,
-                  message:
-                    closeReason ||
-                    `Upstream WebSocket ${event?.type || 'close'} (ready=${this.ready}, colo=${this.colo ?? 'local'})`,
-                  context: {
-                    mode: this.mode,
-                    ready: this.ready,
-                    closeCode,
-                    closeReason,
-                    eventType: event?.type || 'close',
-                    colo: this.colo ?? 'local',
-                  },
-                })
-              ).catch(() => undefined)
-            );
-          }
-          void this.close(
-            this.farewellTimer ? 'USER_REQUESTED_END' : 'VOICE_FAILED'
-          );
-        };
-        upstream.addEventListener('close', upstreamClosed);
-        upstream.addEventListener('error', upstreamClosed);
         const modelSetup = geminiSetup(request.video, {
           voice: request.voice,
           replyLanguage:
             request.language === 'source' ? 'auto' : request.language,
           learningLanguage: request.learningLanguage,
           proficiencyLevel: request.proficiencyLevel,
+          style: request.style,
         });
-        this.forward({
-          setup: this.voiceBudget
-            ? {
-                ...modelSetup,
-                ...budgetVoiceSetup,
-                generationConfig: {
-                  ...modelSetup.generationConfig,
-                  maxOutputTokens: this.voiceBudget.outputLimit,
-                },
-              }
-            : {
-                ...modelSetup,
-                contextWindowCompression:
-                  budgetVoiceSetup.contextWindowCompression,
-                generationConfig: {
-                  ...modelSetup.generationConfig,
-                  maxOutputTokens: PRO_MAX_OUTPUT_TOKENS,
-                },
+        const liveSetup = this.voiceBudget
+          ? {
+              ...modelSetup,
+              ...budgetVoiceSetup,
+              generationConfig: {
+                ...modelSetup.generationConfig,
+                maxOutputTokens: this.voiceBudget.outputLimit,
               },
-        });
+            }
+          : {
+              ...modelSetup,
+              contextWindowCompression:
+                budgetVoiceSetup.contextWindowCompression,
+              generationConfig: {
+                ...modelSetup.generationConfig,
+                maxOutputTokens: PRO_MAX_OUTPUT_TOKENS,
+              },
+            };
+        this.connectLive = (handle) => this.openLive(key, liveSetup, handle);
+        await this.connectLive();
         return;
       }
       if (!this.ready || this.farewellTimer || raw.length > 12_000) return;
@@ -580,6 +544,8 @@ export class VoiceSocket {
     clearTimeout(this.timeout);
     clearTimeout(this.limitTimer);
     clearTimeout(this.farewellTimer);
+    clearTimeout(this.liveReconnectTimer);
+    this.clearLiveTurn();
     this.connecting.abort();
     this.meter?.close();
     this.voiceBudget?.close();
@@ -639,6 +605,19 @@ export class VoiceSocket {
       if (this.upstream.bufferedAmount > 128_000)
         return this.close('VOICE_FAILED');
       this.upstream.send(JSON.stringify(data));
+      if ('clientContent' in data || 'toolResponse' in data) {
+        this.startLiveTurn('waiting_for_output');
+      } else if ('realtimeInput' in data) {
+        const input = data.realtimeInput as Record<string, unknown>;
+        if (input.activityStart) this.startLiveTurn('listening');
+        if (input.audio) this.liveHasAudio = true;
+        if (input.activityEnd || (input.audioStreamEnd && this.liveHasAudio)) {
+          this.liveHasAudio = false;
+          if (!this.liveTurn) this.startLiveTurn('waiting_for_output');
+          else if (this.liveTurn.phase === 'listening')
+            this.liveTurn.phase = 'waiting_for_output';
+        }
+      }
     }
   }
 
@@ -649,6 +628,7 @@ export class VoiceSocket {
 
   private startFarewell(id: string) {
     if (this.farewellTimer) return;
+    this.clearLiveTurn();
     // A tool call pauses model generation until it receives a response.
     this.farewellTimer = setTimeout(
       () => this.close('USER_REQUESTED_END'),
@@ -673,7 +653,157 @@ export class VoiceSocket {
     } else this.forward(toolReply);
   }
 
-  private async receive(raw: unknown) {
+  private startLiveTurn(phase: LiveTurnPhase) {
+    if (this.liveTurn || this.farewellTimer) return;
+    this.liveTurn = {
+      started: Date.now(),
+      phase,
+      timer: setTimeout(() => this.recoverLiveTurn(), LIVE_TURN_TIMEOUT_MS),
+    };
+    this.send({ liveTurnPending: true });
+  }
+
+  private clearLiveTurn() {
+    clearTimeout(this.liveTurn?.timer);
+    this.liveTurn = undefined;
+  }
+
+  private completeLiveTurnAfterGrace() {
+    const turn = this.liveTurn;
+    if (!turn || turn.phase === 'waiting_for_turn_complete') return;
+    clearTimeout(turn.timer);
+    turn.phase = 'waiting_for_turn_complete';
+    turn.timer = setTimeout(() => {
+      console.warn('[voice:live] missing turnComplete', {
+        phase: turn.phase,
+        elapsedMs: Date.now() - turn.started,
+        colo: this.colo ?? 'local',
+      });
+      void this.receive(JSON.stringify({ serverContent: { turnComplete: true } }));
+      this.lateLiveCompletion = true;
+      this.send({ serverContent: { turnComplete: true } });
+    }, LIVE_TURN_COMPLETE_GRACE_MS);
+  }
+
+  private recoverLiveTurn() {
+    const turn = this.liveTurn;
+    const connect = this.connectLive;
+    if (!turn || this.closed) return;
+    if (this.farewellTimer) return;
+    const retry = Boolean(connect) && !this.triedLiveReconnect;
+    console.warn('[voice:live] turn timed out', {
+      phase: turn.phase,
+      elapsedMs: Date.now() - turn.started,
+      recovery: retry ? 'reconnect' : 'close',
+      resumable: Boolean(this.liveResumeHandle),
+      colo: this.colo ?? 'local',
+    });
+    if (!connect || !retry) {
+      void this.close('VOICE_TURN_TIMEOUT');
+      return;
+    }
+
+    this.triedLiveReconnect = true;
+    this.reconnectingLive = true;
+    this.ready = false;
+    this.clearLiveTurn();
+    this.voiceBudget?.finish();
+    this.liveHasAudio = false;
+    this.lateLiveCompletion = false;
+    this.lastUserTurnText = '';
+    this.turnHadAssistantOutput = false;
+    this.pendingInput = [];
+    this.pendingOutput = [];
+    const upstream = this.upstream;
+    this.upstream = undefined;
+    upstream?.close();
+    this.liveReconnectTimer = setTimeout(
+      () => this.failLiveRecovery('setup_timeout'),
+      LIVE_RECONNECT_TIMEOUT_MS
+    );
+    this.track(
+      connect(this.liveResumeHandle).catch(() => {
+        void this.failLiveRecovery('connection_failed');
+      })
+    );
+  }
+
+  private failLiveRecovery(reason: string) {
+    if (this.closed) return;
+    console.warn('[voice:live] recovery failed', {
+      reason,
+      colo: this.colo ?? 'local',
+    });
+    return this.close('VOICE_TURN_TIMEOUT');
+  }
+
+  private async openLive(key: string, setup: object, handle?: string) {
+    const upstream = await openGeminiSocket(key, this.connecting.signal);
+    if (this.closed) {
+      upstream.close();
+      return;
+    }
+    this.upstream = upstream;
+    try {
+      upstream.binaryType = 'arraybuffer';
+    } catch {
+      /* Already configured before accept() on Cloudflare Workers. */
+    }
+    upstream.addEventListener('message', ({ data }) => {
+      void this.receive(data, upstream);
+    });
+    const upstreamClosed = (event: Event) => {
+      if (this.upstream !== upstream || this.closed) return;
+      const closeEvent = event as Partial<CloseEvent>;
+      const closeCode =
+        typeof closeEvent.code === 'number' ? closeEvent.code : undefined;
+      const closeReason =
+        typeof closeEvent.reason === 'string' && closeEvent.reason
+          ? closeEvent.reason.slice(0, 240)
+          : undefined;
+      if (!this.farewellTimer && !this.closed) {
+        console.error('[voice:live] upstream closed', {
+          type: event?.type || 'close',
+          code: closeCode,
+          reason: closeReason,
+          ready: this.ready,
+          colo: this.colo,
+        });
+        this.track(
+          runWithDbScope(() =>
+            recordSystemError({
+              source: 'voice',
+              severity: 'error',
+              code: closeCode
+                ? `GEMINI_WS_${closeCode}`
+                : `GEMINI_WS_${String(event?.type || 'CLOSED').toUpperCase()}`,
+              title: `Gemini Live 上游断开 (${closeCode ?? event?.type ?? 'close'})`,
+              message:
+                closeReason ||
+                `Upstream WebSocket ${event?.type || 'close'} (ready=${this.ready}, colo=${this.colo ?? 'local'})`,
+              context: {
+                mode: this.mode,
+                ready: this.ready,
+                closeCode,
+                closeReason,
+                eventType: event?.type || 'close',
+                colo: this.colo ?? 'local',
+              },
+            })
+          ).catch(() => undefined)
+        );
+      }
+      if (this.reconnectingLive) void this.failLiveRecovery('upstream_closed');
+      else void this.close(this.farewellTimer ? 'USER_REQUESTED_END' : 'VOICE_FAILED');
+    };
+    upstream.addEventListener('close', upstreamClosed);
+    upstream.addEventListener('error', upstreamClosed);
+    this.forward({
+      setup: { ...setup, sessionResumption: handle ? { handle } : {} },
+    });
+  }
+
+  private async receive(raw: unknown, upstream = this.upstream) {
     if (this.closed) return;
     try {
       let text: string;
@@ -688,8 +818,20 @@ export class VoiceSocket {
       } else {
         throw new TypeError(`Unsupported Gemini WebSocket payload: ${typeof raw}`);
       }
-      if (this.closed) return;
+      if (this.closed || upstream !== this.upstream) return;
       const message = JSON.parse(text);
+      const resume = message.sessionResumptionUpdate;
+      if (resume?.resumable && typeof resume.newHandle === 'string' && resume.newHandle) {
+        this.liveResumeHandle = resume.newHandle;
+      }
+      const content = message.serverContent;
+      const hasOutput = Boolean(content?.modelTurn || content?.outputTranscription);
+      if (hasOutput || content?.generationComplete) this.lateLiveCompletion = false;
+      if (this.lateLiveCompletion && content?.turnComplete && !content.interrupted) {
+        this.lateLiveCompletion = false;
+        // The upstream can still send its original marker after local completion.
+        return;
+      }
       this.voiceBudget?.observe(message);
       const endCall = Array.isArray(message.toolCall?.functionCalls)
         ? message.toolCall.functionCalls.find(
@@ -699,13 +841,34 @@ export class VoiceSocket {
         : undefined;
       if (message.setupComplete && !this.ready) {
         this.ready = true;
-        this.send({ setupComplete: {} });
+        if (this.reconnectingLive) {
+          clearTimeout(this.liveReconnectTimer);
+          this.reconnectingLive = false;
+          console.info('[voice:live] recovery complete', {
+            requestedResumption: Boolean(this.liveResumeHandle),
+            colo: this.colo ?? 'local',
+          });
+          this.send({
+            liveTurnRecovered: true,
+            serverContent: { interrupted: true, turnComplete: true },
+          });
+        } else this.send({ setupComplete: {} });
       } else if (this.meter?.started && endCall) {
         this.startFarewell(endCall.id);
       } else if (message.goAway) {
-        if (!this.farewellTimer) this.close('VOICE_FAILED');
+        if (this.reconnectingLive) void this.failLiveRecovery('upstream_go_away');
+        else if (!this.farewellTimer) this.close('VOICE_FAILED');
       } else if (this.meter?.started && message.serverContent) {
-        const content = message.serverContent;
+        if (this.reconnectingLive) return;
+        if (hasOutput || content.generationComplete || content.turnComplete)
+          this.liveHasAudio = false;
+        if (content.turnComplete || content.interrupted) this.clearLiveTurn();
+        else if (hasOutput || content.generationComplete) {
+          this.startLiveTurn('generating');
+          if (content.generationComplete) this.completeLiveTurnAfterGrace();
+          else if (this.liveTurn?.phase !== 'waiting_for_turn_complete' && this.liveTurn)
+            this.liveTurn.phase = 'generating';
+        }
         const data = { serverContent: content };
         if (this.meter.paid) this.send(data);
         else if (this.pendingOutput.length < 15) this.pendingOutput.push(data);
@@ -753,6 +916,7 @@ export class VoiceSocket {
         }
       }
     } catch (error) {
+      if (this.closed || upstream !== this.upstream) return;
       console.error('[voice:live] receive failed', {
         type: error instanceof Error ? error.name : 'unknown',
         message: error instanceof Error ? error.message : String(error),
@@ -778,7 +942,8 @@ export class VoiceSocket {
           })
         ).catch(() => undefined)
       );
-      void this.close('VOICE_FAILED');
+      if (this.reconnectingLive) void this.failLiveRecovery('invalid_response');
+      else void this.close('VOICE_FAILED');
     }
   }
 }

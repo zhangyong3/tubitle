@@ -1,5 +1,5 @@
 import type { AiBudgetKey } from '@/config/ai-allowances';
-import { AiBudgetError, reserveAiBudget } from '@/lib/ai-budget';
+import { reserveAiBudget } from '@/lib/ai-budget';
 
 const audioTurnMs = 20_000;
 const maxOutputTokens = 2048;
@@ -18,9 +18,6 @@ export const budgetVoiceSetup = {
 
 type Turn = {
   settle: (cost?: number) => Promise<void>;
-  hasOutput: boolean;
-  endAudioAt?: number;
-  generationDoneAt?: number;
   usage?: {
     promptTokenCount?: number;
     responseTokenCount?: number;
@@ -37,7 +34,6 @@ export class BudgetedVoice {
   private started = 0;
   private lastSpeech = 0;
   private closed = false;
-  private timer?: ReturnType<typeof setTimeout>;
   private pendingAudio: string[] = [];
   private pendingEndAudio = false;
 
@@ -63,11 +59,7 @@ export class BudgetedVoice {
         await this.run(() => settle(0));
         return false;
       }
-      this.turn = { settle, hasOutput: false };
-      this.timer = setTimeout(
-        () => this.stop(new AiBudgetError()),
-        audioTurnMs + 20_000
-      );
+      this.turn = { settle };
       return true;
     } finally {
       this.reserving = false;
@@ -86,7 +78,7 @@ export class BudgetedVoice {
   }
 
   async tool(message: object) {
-    this.finish(true);
+    this.finish();
     await this.text(message);
   }
 
@@ -109,19 +101,7 @@ export class BudgetedVoice {
     }
     const now = Date.now();
     if (!this.recording) {
-      if (!audible) return;
-      // Recover automatically if:
-      // 1) Gemini sent generationComplete >= 500ms ago without turnComplete, OR
-      // 2) A previous user turn sent activityEnd >= 2.5s ago with no model output.
-      if (
-        this.turn &&
-        ((this.turn.generationDoneAt && now - this.turn.generationDoneAt >= 500) ||
-          (!this.turn.hasOutput &&
-            this.turn.endAudioAt &&
-            now - this.turn.endAudioAt >= 2500))
-      ) {
-        this.finish(Boolean(!this.turn.generationDoneAt));
-      }
+      if (!audible || this.turn) return;
       this.pendingAudio = [encoded];
       this.pendingEndAudio = false;
       if (!(await this.start())) {
@@ -129,7 +109,6 @@ export class BudgetedVoice {
           closed: this.closed,
           hasTurn: Boolean(this.turn),
           reserving: this.reserving,
-          hasOutput: this.turn?.hasOutput,
         });
         this.pendingAudio = [];
         this.pendingEndAudio = false;
@@ -173,7 +152,6 @@ export class BudgetedVoice {
     }
     if (!this.recording) return;
     this.recording = false;
-    if (this.turn) this.turn.endAudioAt = Date.now();
     console.info('[voice:live] activityEnd');
     this.send({ realtimeInput: { activityEnd: {} } });
   }
@@ -182,33 +160,20 @@ export class BudgetedVoice {
     usageMetadata?: Turn['usage'];
     serverContent?: {
       turnComplete?: boolean;
-      generationComplete?: boolean;
       interrupted?: boolean;
-      modelTurn?: unknown;
-      outputTranscription?: unknown;
     };
   }) {
     if (!this.turn) return;
     if (message.usageMetadata) this.turn.usage = message.usageMetadata;
     if (
-      message.serverContent?.modelTurn ||
-      message.serverContent?.outputTranscription
-    ) {
-      this.turn.hasOutput = true;
-    }
-    if (message.serverContent?.generationComplete) {
-      this.turn.generationDoneAt = Date.now();
-    }
-    if (
       message.serverContent?.turnComplete ||
       message.serverContent?.interrupted
     ) {
-      this.finish(Boolean(message.serverContent?.interrupted));
+      this.finish();
     }
   }
 
-  private finish(interrupted: boolean) {
-    clearTimeout(this.timer);
+  finish() {
     const turn = this.turn;
     this.turn = undefined;
     this.recording = false;
@@ -232,9 +197,7 @@ export class BudgetedVoice {
             LIVE_TURN_RESERVE_MICROS,
             promptTokens * 3 + responseTokens * 12
           )
-        : interrupted
-          ? LIVE_TURN_FALLBACK_MICROS
-          : LIVE_TURN_FALLBACK_MICROS;
+        : LIVE_TURN_FALLBACK_MICROS;
     void this.run(() => turn.settle(actual)).catch(this.stop);
   }
 
@@ -245,6 +208,6 @@ export class BudgetedVoice {
       this.turn = undefined;
       void this.run(() => settle(0)).catch(this.stop);
     }
-    this.finish(true);
+    this.finish();
   }
 }

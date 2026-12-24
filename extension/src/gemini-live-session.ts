@@ -5,7 +5,7 @@ import { DEFAULT_SETTINGS, getSettings } from "./shared/settings";
 import { getVoicePreferences } from "./shared/voice-preferences";
 import { SpeechGate } from "./shared/speech-vad";
 import { VoiceRecording } from "./voice-recording";
-import type { VoiceEnd, VoiceMode, VoiceReference, VoiceTicket } from "../../web/src/lib/voice-protocol";
+import type { VoiceEnd, VoiceMode, VoiceReference, VoiceStyle, VoiceTicket } from "../../web/src/lib/voice-protocol";
 
 const BUILT_IN_MICROPHONE = /built[ -]?in|integrated|internal|macbook|内[置建]|內[置建]|内蔵|내장|intégré|integrad[oa]|integriert|встроен/i;
 const DEFAULT_USER_IDLE_TIMEOUT_MS = 10_000;
@@ -15,6 +15,8 @@ type LiveMessage = {
   setupComplete?: object;
   active?: { remainingMs: number };
   ended?: VoiceEnd;
+  liveTurnPending?: boolean;
+  liveTurnRecovered?: boolean;
   serverContent?: {
     interrupted?: boolean;
     turnComplete?: boolean;
@@ -37,6 +39,13 @@ interface SessionEvents {
   transcript: (speaker: Speaker, text: string, newLine: boolean) => void;
 }
 
+const LIVE_PLAYBACK_RATES: Record<VoiceStyle, number> = {
+  patient: 1,
+  gentle: 0.94,
+  humorous: 1.05,
+  sarcastic: 0.98
+};
+
 export class GeminiLiveSession {
   private audio?: AudioContext;
   private stream?: MediaStream;
@@ -52,6 +61,7 @@ export class GeminiLiveSession {
   private closed = false;
   private finishing = false;
   private mode: VoiceMode = "standard";
+  private playbackRate = 1;
   private pushToTalkMode = false;
   private recordOnConnect = false;
   private recording?: VoiceRecording;
@@ -67,6 +77,7 @@ export class GeminiLiveSession {
   private level = -1;
   private discardAudio = false;
   private responseActive = false;
+  private liveTurnPending = false;
   private nextPlayback = 0;
   private playback = new Set<AudioBufferSourceNode>();
   private transcriptOpen = { user: false, assistant: false };
@@ -86,6 +97,7 @@ export class GeminiLiveSession {
       this.closed ||
       this.finishing ||
       !this.capturing ||
+      this.liveTurnPending ||
       this.responseActive ||
       this.speakingActive ||
       this.playback.size > 0 ||
@@ -100,6 +112,7 @@ export class GeminiLiveSession {
         this.closed ||
         this.finishing ||
         !this.capturing ||
+        this.liveTurnPending ||
         this.responseActive ||
         this.speakingActive ||
         this.playback.size > 0 ||
@@ -135,6 +148,7 @@ export class GeminiLiveSession {
         getSettings().catch(() => DEFAULT_SETTINGS)
       ]);
       this.mode = preferences.mode;
+      this.playbackRate = this.mode === "live" ? LIVE_PLAYBACK_RATES[preferences.style] : 1;
       this.pushToTalkMode = preferences.pushToTalk;
       this.recordOnConnect = preferences.record;
       if (this.closed) return;
@@ -191,7 +205,8 @@ export class GeminiLiveSession {
         learningLanguage,
         ...(proficiencyLevel ? { proficiencyLevel } : {}),
         ...(resolvedLanguage ? { language: resolvedLanguage } : {}),
-        ...(preferences.voice ? { voice: preferences.voice } : {})
+        ...(preferences.voice ? { voice: preferences.voice } : {}),
+        ...(preferences.style && preferences.style !== "patient" ? { style: preferences.style } : {})
       });
       socket.onmessage = ({ data }: MessageEvent<string | ArrayBuffer>) => {
         try {
@@ -433,6 +448,14 @@ export class GeminiLiveSession {
 
   private receive(message: LiveMessage): void {
     if (this.closed) return;
+    if (message.liveTurnPending) {
+      this.liveTurnPending = true;
+      this.clearIdleTimer();
+    }
+    if (message.liveTurnRecovered) {
+      this.speechGate.reset();
+      this.sentAudio = false;
+    }
     if (message.setupComplete && !this.ready) {
       this.ready = true;
       this.events.ready();
@@ -469,6 +492,7 @@ export class GeminiLiveSession {
         INSUFFICIENT_CREDITS: "积分不足，语聊已停止",
         VOICE_DAILY_LIMIT: "今天的免费语聊已用完，请明天再试",
         VOICE_BUDGET_EXHAUSTED: "今日语聊体验额度已用完，请稍后再试",
+        VOICE_TURN_TIMEOUT: "实时语聊本轮响应超时，请重新发起语聊",
         VOICE_UNAVAILABLE: "AI 语音服务暂不可用，请稍后重试",
         VOICE_FAILED: "AI 语音服务已断开",
         TIME_LIMIT: "本次语聊已达到时长上限"
@@ -503,6 +527,7 @@ export class GeminiLiveSession {
       }
     }
     if (content.turnComplete || content.generationComplete || content.interrupted) {
+      if (content.turnComplete || content.interrupted) this.liveTurnPending = false;
       this.discardAudio = false;
       this.responseActive = false;
       this.turnAudioStarted = false;
@@ -523,6 +548,7 @@ export class GeminiLiveSession {
     for (let index = 0; index < length; index++) samples[index] = pcm.getInt16(index * 2, true) / 32768;
     const source = audio.createBufferSource();
     source.buffer = buffer;
+    source.playbackRate.value = this.playbackRate;
     source.connect(audio.destination);
     this.recording?.add(source);
     // Build a 200 ms jitter cushion on the first chunk of a fresh assistant turn
@@ -533,7 +559,7 @@ export class GeminiLiveSession {
     this.turnAudioStarted = true;
     const leadSeconds = isFreshTurn ? 0.2 : 0.02;
     const start = Math.max(this.nextPlayback, audio.currentTime + leadSeconds);
-    this.nextPlayback = start + buffer.duration;
+    this.nextPlayback = start + buffer.duration / this.playbackRate;
     clearTimeout(this.speakingQuietTimer);
     this.clearIdleTimer();
     if (!this.speakingActive) {

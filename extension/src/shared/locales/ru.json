@@ -1,4 +1,5 @@
 {
+  "实时语聊本轮响应超时，请重新发起语聊": "Время ожидания ответа в голосовом чате истекло. Начните новый чат.",
   "今日免费解析已达 {0} 次。": "Все бесплатные анализы на сегодня израсходованы ({0}).",
   "今日免费解析已达 {0} 次，请明日再试或升级 Pro": "Все бесплатные анализы на сегодня израсходованы ({0}). Попробуйте завтра или перейдите на Pro.",
   "积分不足，无法进行 AI 语句分析": "Недостаточно кредитов для анализа предложения с ИИ.",
@@ -558,5 +559,18 @@
   "初级 A": "Level A",
   "中级 B": "Level B",
   "高级 C": "Level C",
-  "AI 语句分析与语音陪聊将根据你的水平调整词汇难度、讲解深度与提问方式。": "AI sentence analysis, voice chat, and learning podcasts adapt vocabulary, explanations, and questions to your level."
+  "AI 语句分析与语音陪聊将根据你的水平调整词汇难度、讲解深度与提问方式。": "AI sentence analysis, voice chat, and learning podcasts adapt vocabulary, explanations, and questions to your level.",
+  "AI 语气风格": "AI tutor style",
+  "耐心（默认）": "Patient (Default)",
+  "温柔鼓励": "Gentle & encouraging",
+  "幽默风趣": "Humorous & witty",
+  "毒舌吐槽": "Sarcastic roast coach",
+  "耐心": "Patient",
+  "温柔": "Gentle",
+  "幽默": "Humorous",
+  "毒舌": "Sarcastic",
+  "清晰稳重、循序渐进，适合所有阶段的学习者。": "Calm, steady, and step-by-step — great for learners at every level.",
+  "语气温和、多鼓励，降低开口压力，适合怕犯错的学习者。": "Warm and reassuring with plenty of encouragement to ease speaking anxiety.",
+  "轻松俏皮、爱用生活化比喻，像有趣的朋友陪你练口语。": "Playful and witty with fun analogies, like practicing with a funny friend.",
+  "嘴硬心软的毒舌教练，只吐槽中式表达并立刻给地道改法。": "Tough-love roast coach: playfully teases awkward phrasing and gives the natural fix right away."
 }

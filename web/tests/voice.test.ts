@@ -302,114 +302,172 @@ test('free accounts can spend credits on voice, and concurrent sessions cannot s
   assert.equal((await voiceAccess('pro')).balance, 1);
 });
 
-test('the relay acknowledges hangup and sends the complete farewell before closing', async (t) => {
-  const userId = 'pro-farewell';
-  await db()
-    .insert(user)
-    .values({ id: userId, name: 'Farewell', email: 'farewell@example.test' });
-  await db()
-    .insert(subscription)
-    .values({
-      id: userId,
-      userId,
-      subscriptionNo: userId,
-      subscriptionId: userId,
-      paymentProvider: 'test',
-      status: 'active',
-      productId: 'tubitle-pro-monthly',
-      currentPeriodEnd: new Date(Date.now() + 86_400_000),
+for (const scenario of ['farewell', 'missing completion', 'reconnect', 'reconnect failure'] as const) {
+  test('Live relay handles ' + scenario, async (t) => {
+    const userId = 'pro-live-' + scenario.replaceAll(' ', '-');
+    await db()
+      .insert(user)
+      .values({ id: userId, name: 'Live relay', email: userId + '@example.test' });
+    if (scenario === 'missing completion') {
+      const { claimAiTrial } = await import('../src/lib/ai-trial');
+      assert.ok(await claimAiTrial(userId));
+    } else {
+      await db().insert(subscription).values({
+        id: userId,
+        userId,
+        subscriptionNo: userId,
+        subscriptionId: userId,
+        paymentProvider: 'test',
+        status: 'active',
+        productId: 'tubitle-pro-monthly',
+        currentPeriodEnd: new Date(Date.now() + 86_400_000),
+      });
+    }
+    await db().delete(config).where(eq(config.name, 'gemini_live_api_key'));
+    const previousKey = process.env.GEMINI_LIVE_API_KEY;
+    const originalWebSocket = globalThis.WebSocket;
+    process.env.GEMINI_LIVE_API_KEY = 'test-farewell-key';
+    const upstreamSent: unknown[] = [];
+    let upstream: FakeWebSocket;
+    class FakeWebSocket extends EventTarget {
+      static readonly OPEN = 1;
+      readonly readyState = 1;
+      readonly bufferedAmount = 0;
+      constructor() {
+        super();
+        upstream = this;
+        queueMicrotask(() => this.dispatchEvent(new Event('open')));
+      }
+      send(data: string) {
+        upstreamSent.push(JSON.parse(data));
+      }
+      close() {
+        this.dispatchEvent(new Event('close'));
+      }
+      receive(data: object) {
+        this.dispatchEvent(
+          new MessageEvent('message', { data: JSON.stringify(data) })
+        );
+      }
+    }
+    globalThis.WebSocket = FakeWebSocket as unknown as typeof WebSocket;
+    if (scenario !== 'farewell') t.mock.timers.enable({ apis: ['setTimeout'] });
+    const origin = 'chrome-extension://' + 'a'.repeat(32);
+    const peerSent: unknown[] = [];
+    let closed = false;
+    const settlements: Promise<unknown>[] = [];
+    const relay = new VoiceSocket(
+      {
+        send: (data) => peerSent.push(JSON.parse(data)),
+        close: () => {
+          closed = true;
+        },
+      },
+      origin,
+      (task) => settlements.push(task)
+    );
+    t.after(async () => {
+      relay.close();
+      globalThis.WebSocket = originalWebSocket;
+      if (previousKey === undefined) delete process.env.GEMINI_LIVE_API_KEY;
+      else process.env.GEMINI_LIVE_API_KEY = previousKey;
+      await Promise.all(settlements);
     });
-  await db().delete(config).where(eq(config.name, 'gemini_live_api_key'));
-  const previousKey = process.env.GEMINI_LIVE_API_KEY;
-  const originalWebSocket = globalThis.WebSocket;
-  process.env.GEMINI_LIVE_API_KEY = 'test-farewell-key';
-  const upstreamSent: unknown[] = [];
-  let upstream: FakeWebSocket;
-  class FakeWebSocket extends EventTarget {
-    static readonly OPEN = 1;
-    readonly readyState = 1;
-    readonly bufferedAmount = 0;
-    constructor() {
-      super();
-      upstream = this;
-      queueMicrotask(() => this.dispatchEvent(new Event('open')));
+
+    await relay.message(
+      JSON.stringify({
+        ticket: issueVoiceTicket(userId, origin, voiceTicketSecret()),
+        video: {
+          videoId: 'abcdefghijk',
+          title: 'Lesson',
+          subtitles: [],
+          partialTranscript: false,
+        },
+      })
+    );
+    upstream!.receive({ setupComplete: {} });
+    await relay.message(JSON.stringify({ start: true }));
+    if (scenario === 'missing completion') {
+      upstream!.receive({ serverContent: { generationComplete: true } });
+      t.mock.timers.tick(4_999);
+      assert.deepEqual(peerSent.at(-1), { serverContent: { generationComplete: true } });
+      t.mock.timers.tick(1);
+      assert.deepEqual(peerSent.at(-1), { serverContent: { turnComplete: true } });
+      const sent = peerSent.length;
+      upstream!.receive({ serverContent: { turnComplete: true } });
+      assert.equal(peerSent.length, sent);
+      t.mock.timers.tick(40_000);
+      assert.equal(closed, false);
+      await relay.message(JSON.stringify({ focus: 'A new subtitle' }));
+      assert.deepEqual(peerSent.at(-1), { liveTurnPending: true });
+      upstream!.receive({ serverContent: { turnComplete: true } });
+      assert.deepEqual(peerSent.at(-1), { serverContent: { turnComplete: true } });
+      return;
     }
-    send(data: string) {
-      upstreamSent.push(JSON.parse(data));
-    }
-    close() {
-      this.dispatchEvent(new Event('close'));
-    }
-    receive(data: object) {
-      this.dispatchEvent(
-        new MessageEvent('message', { data: JSON.stringify(data) })
+    if (scenario === 'reconnect' || scenario === 'reconnect failure') {
+      const oldUpstream = upstream!;
+      oldUpstream.receive({
+        sessionResumptionUpdate: { resumable: true, newHandle: 'test-resume-handle' },
+      });
+      t.mock.timers.tick(40_000);
+      assert.equal(closed, false);
+      assert.notEqual(upstream!, oldUpstream);
+      // Flush the fake WebSocket's open event and the setup continuation.
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      assert.equal(
+        (upstreamSent.at(-1) as { setup?: { sessionResumption?: { handle?: string } } })
+          .setup?.sessionResumption?.handle,
+        'test-resume-handle'
       );
+      if (scenario === 'reconnect failure') {
+        t.mock.timers.tick(10_000);
+        assert.deepEqual(peerSent.at(-1), { ended: 'VOICE_TURN_TIMEOUT' });
+        assert.equal(closed, true);
+        return;
+      }
+      upstream!.receive({ setupComplete: {} });
+      assert.deepEqual(peerSent.at(-1), {
+        liveTurnRecovered: true,
+        serverContent: { interrupted: true, turnComplete: true },
+      });
+      oldUpstream.receive({ serverContent: { generationComplete: true } });
+      assert.equal(closed, false);
+      await relay.message(JSON.stringify({ focus: 'A new subtitle' }));
+      assert.deepEqual(peerSent.at(-1), { liveTurnPending: true });
+      t.mock.timers.tick(40_000);
+      assert.deepEqual(peerSent.at(-1), { ended: 'VOICE_TURN_TIMEOUT' });
+      assert.equal(closed, true);
+      return;
     }
-  }
-  globalThis.WebSocket = FakeWebSocket as unknown as typeof WebSocket;
-  const origin = 'chrome-extension://' + 'a'.repeat(32);
-  const peerSent: unknown[] = [];
-  let closed = false;
-  const settlements: Promise<unknown>[] = [];
-  const relay = new VoiceSocket(
-    {
-      send: (data) => peerSent.push(JSON.parse(data)),
-      close: () => {
-        closed = true;
+    const tool = { id: 'end-1', name: 'end_voice_session' };
+    upstream!.receive({ toolCall: { functionCalls: [tool] } });
+    assert.deepEqual(upstreamSent.at(-1), {
+      toolResponse: {
+        functionResponses: [{ ...tool, response: { accepted: true } }],
       },
-    },
-    origin,
-    (task) => settlements.push(task)
-  );
-  t.after(async () => {
-    relay.close();
-    globalThis.WebSocket = originalWebSocket;
-    if (previousKey === undefined) delete process.env.GEMINI_LIVE_API_KEY;
-    else process.env.GEMINI_LIVE_API_KEY = previousKey;
-    await Promise.all(settlements);
-  });
+    });
+    upstream!.receive({ serverContent: { turnComplete: true } });
+    assert.equal(closed, false);
 
-  await relay.message(
-    JSON.stringify({
-      ticket: issueVoiceTicket(userId, origin, voiceTicketSecret()),
-      video: {
-        videoId: 'abcdefghijk',
-        title: 'Lesson',
-        subtitles: [],
-        partialTranscript: false,
+    const audio = {
+      modelTurn: {
+        parts: [{ inlineData: { data: 'AAA=', mimeType: 'audio/pcm' } }],
       },
-    })
-  );
-  upstream!.receive({ setupComplete: {} });
-  await relay.message(JSON.stringify({ start: true }));
-  const tool = { id: 'end-1', name: 'end_voice_session' };
-  upstream!.receive({ toolCall: { functionCalls: [tool] } });
-  assert.deepEqual(upstreamSent.at(-1), {
-    toolResponse: {
-      functionResponses: [{ ...tool, response: { accepted: true } }],
-    },
+    };
+    const transcript = { outputTranscription: { text: 'See you next time.' } };
+    upstream!.receive({ serverContent: audio });
+    upstream!.receive({ serverContent: transcript });
+    assert.equal(closed, false);
+    upstream!.receive({ serverContent: { generationComplete: true } });
+    assert.equal(closed, true);
+    assert.deepEqual(peerSent.slice(-4), [
+      { serverContent: audio },
+      { serverContent: transcript },
+      { serverContent: { generationComplete: true } },
+      { ended: 'USER_REQUESTED_END' },
+    ]);
   });
-  upstream!.receive({ serverContent: { turnComplete: true } });
-  assert.equal(closed, false);
-
-  const audio = {
-    modelTurn: {
-      parts: [{ inlineData: { data: 'AAA=', mimeType: 'audio/pcm' } }],
-    },
-  };
-  const transcript = { outputTranscription: { text: 'See you next time.' } };
-  upstream!.receive({ serverContent: audio });
-  upstream!.receive({ serverContent: transcript });
-  assert.equal(closed, false);
-  upstream!.receive({ serverContent: { generationComplete: true } });
-  assert.equal(closed, true);
-  assert.deepEqual(peerSent.slice(-4), [
-    { serverContent: audio },
-    { serverContent: transcript },
-    { serverContent: { generationComplete: true } },
-    { ended: 'USER_REQUESTED_END' },
-  ]);
-});
+}
 
 test('a relay ticket expires and is bound to its extension origin', () => {
   const origin = 'chrome-extension://' + 'a'.repeat(32);
@@ -590,11 +648,12 @@ test('short voice reconnects keep the original deadline and cannot open a second
 
 test('metered voice refuses to send an opening turn when the daily budget cannot reserve it', async () => {
   const { BudgetedVoice } = await import('../src/server/voice/budget');
+  const { AiBudgetError } = await import('../src/lib/ai-budget');
   const { saveConfigs } = await import('../src/modules/config/service');
   await saveConfigs({ ai_free_voice_budget: '0' });
   const send = () => assert.fail('Do not send chargeable audio or text without a budget');
   const gate = new BudgetedVoice('ai_free_voice_budget', send, send, (task) => task());
-  await assert.rejects(gate.prepareOpening(), /AI_BUDGET_EXHAUSTED/);
+  await assert.rejects(gate.prepareOpening(), AiBudgetError);
   gate.close();
   await saveConfigs({ ai_free_voice_budget: '5' });
 });
@@ -1361,4 +1420,31 @@ test('VoiceSocket decodes Blob binary frames from Cloudflare Workers without fai
   await (socket as any).receive(new Blob([JSON.stringify({ setupComplete: {} })]));
   assert.deepEqual(sent, [{ setupComplete: {} }]);
   await socket.close();
+});
+
+test('voice persona style injects guidance into Live/Standard prompts and tunes Azure SSML prosody', () => {
+  const ref = {
+    videoId: 'abcdefghijk',
+    title: 'Style test',
+    subtitles: [{ timeSeconds: 1, text: 'He has an infectious laugh.' }],
+    partialTranscript: false,
+  };
+  const liveSarcastic = geminiSetup(ref, { style: 'sarcastic' }).systemInstruction.parts[0].text;
+  assert.match(liveSarcastic, /ROAST COACH/i);
+  assert.match(liveSarcastic, /narrower pitch range/);
+  assert.match(geminiSetup(ref, { style: 'gentle' }).systemInstruction.parts[0].text, /slightly slower pace/);
+  assert.match(geminiSetup(ref, { style: 'humorous' }).systemInstruction.parts[0].text, /wider pitch movement/);
+  assert.match(liveSarcastic, /NEVER insult the learner personally/i);
+
+  const stdHumorous = standardVoiceSystemPrompt(ref, { style: 'humorous' });
+  assert.match(stdHumorous, /HUMOROUS/i);
+
+  const ssmlPatient = buildAzureSsml('Hello world', 'en-US-AvaMultilingualNeural', 'en', 'en', 'patient');
+  assert.doesNotMatch(ssmlPatient, /<prosody/);
+
+  const ssmlGentle = buildAzureSsml('Hello world', 'en-US-AvaMultilingualNeural', 'en', 'en', 'gentle');
+  assert.match(ssmlGentle, /<prosody rate="-5%" pitch="-2%">/);
+
+  const ssmlSarcastic = buildAzureSsml('不错，试一下 Hello world', 'zh-CN-XiaoxiaoMultilingualNeural', 'zh', 'en', 'sarcastic');
+  assert.match(ssmlSarcastic, /<prosody rate="\+3%" pitch="-3%">/);
 });

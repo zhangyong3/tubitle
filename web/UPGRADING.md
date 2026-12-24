@@ -1,3 +1,9 @@
+## 2026-12-24 — Live voice chat timeouts
+
+Update the web service and reload the rebuilt extension to display a separate message when a Live voice turn times out. The server sends `VOICE_TURN_TIMEOUT` for a timed-out turn. Older clients display their generic voice error for this code.
+
+Live voice now completes turns locally when Gemini has finished generating and its final turn marker is delayed. A stalled turn triggers one upstream reconnection attempt per call. If Gemini provides a resumption handle, the reconnect uses it. The extension also applies the selected Live style to audio playback for new calls.
+
 ## 2026-12-18 — Voice chat reply language
 
 Deploy the updated web service before distributing the extension with the voice language settings. Each new session uses the extension's learning language for examples, pronunciation, and practice. The local reply language setting defaults to Auto and controls explanations and feedback. Older extensions that omit the learning language use English for practice.

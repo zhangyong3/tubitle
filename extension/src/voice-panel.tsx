@@ -13,9 +13,10 @@ import {
   DEFAULT_VOICE_PREFERENCES,
   getVoicePreferences,
   normalizeVoiceMode,
+  normalizeVoiceStyle,
   VOICE_PREFERENCE_KEYS
 } from "./shared/voice-preferences";
-import type { VoiceMode } from "../../web/src/lib/voice-protocol";
+import type { VoiceMode, VoiceStyle } from "../../web/src/lib/voice-protocol";
 
 type Phase = "idle" | "connecting" | "live" | "ended" | "error";
 
@@ -52,6 +53,7 @@ export function VoicePanel({ snapshot, sentenceRequest, onSentenceRequestHandled
   const [holdingTalk, setHoldingTalk] = useState(false);
   const [pushToTalk, setPushToTalk] = useState(false);
   const [voiceMode, setVoiceMode] = useState<VoiceMode>(DEFAULT_VOICE_PREFERENCES.mode);
+  const [voiceStyle, setVoiceStyle] = useState<VoiceStyle>(DEFAULT_VOICE_PREFERENCES.style);
   const [microphone, setMicrophone] = useState(DEFAULT_VOICE_PREFERENCES.microphone);
   const [microphones, setMicrophones] = useState<MediaDeviceInfo[]>([]);
   const [confirmLiveMode, setConfirmLiveMode] = useState(DEFAULT_VOICE_PREFERENCES.confirmLiveMode);
@@ -81,6 +83,7 @@ export function VoicePanel({ snapshot, sentenceRequest, onSentenceRequestHandled
     void getVoicePreferences().then((saved) => {
       if (!mounted) return;
       setVoiceMode(saved.mode);
+      setVoiceStyle(saved.style);
       setMicrophone(saved.microphone);
       setConfirmLiveMode(saved.confirmLiveMode);
     });
@@ -90,6 +93,9 @@ export function VoicePanel({ snapshot, sentenceRequest, onSentenceRequestHandled
       if (area !== "local") return;
       if (VOICE_PREFERENCE_KEYS.mode in changes) {
         setVoiceMode(normalizeVoiceMode(changes[VOICE_PREFERENCE_KEYS.mode]?.newValue));
+      }
+      if (VOICE_PREFERENCE_KEYS.style in changes) {
+        setVoiceStyle(normalizeVoiceStyle(changes[VOICE_PREFERENCE_KEYS.style]?.newValue));
       }
       if (VOICE_PREFERENCE_KEYS.microphone in changes) {
         const value = changes[VOICE_PREFERENCE_KEYS.microphone]?.newValue;
@@ -120,6 +126,16 @@ export function VoicePanel({ snapshot, sentenceRequest, onSentenceRequestHandled
     setMicrophone(deviceId);
     try {
       await chrome.storage.local.set({ [VOICE_PREFERENCE_KEYS.microphone]: deviceId });
+    } catch {
+      onNotice("storage", "保存失败，请重试");
+    }
+  }
+
+  async function selectStyle(next: VoiceStyle) {
+    if (busy || recording || next === voiceStyle) return;
+    setVoiceStyle(next);
+    try {
+      await chrome.storage.local.set({ [VOICE_PREFERENCE_KEYS.style]: next });
     } catch {
       onNotice("storage", "保存失败，请重试");
     }
@@ -534,6 +550,19 @@ export function VoicePanel({ snapshot, sentenceRequest, onSentenceRequestHandled
               <option value={microphone}>{t("已选麦克风不可用")}</option>}
             {microphones.map(({ deviceId, label }, index) =>
               <option key={deviceId} value={deviceId}>{label || t("麦克风 {0}", index + 1)}</option>)}
+          </select>
+          <select
+            className="voice-mic-select"
+            aria-label={t("AI 语气风格")}
+            title={t("AI 语气风格")}
+            value={voiceStyle}
+            disabled={recording}
+            onChange={(event) => void selectStyle(normalizeVoiceStyle(event.target.value))}
+          >
+            <option value="patient">{t("耐心")}</option>
+            <option value="gentle">{t("温柔")}</option>
+            <option value="humorous">{t("幽默")}</option>
+            <option value="sarcastic">{t("毒舌")}</option>
           </select>
           <div className="voice-mode-switch" role="group" aria-label={t("语聊模式")}>
             <button

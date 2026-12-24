@@ -7,6 +7,7 @@ import {
   getVoicePreferences,
   normalizeVoiceMode,
   normalizeVoiceReplyLanguage,
+  normalizeVoiceStyle,
   VOICE_PREFERENCE_KEYS,
   type VoicePreferences
 } from "./shared/voice-preferences";
@@ -227,6 +228,25 @@ export function VoiceSettings({ active }: { active: boolean }) {
       </div>
       <p id="voice-preview-hint" className="hint">{t("音色同时适用于标准模式与实时语音模式，选择后可免费试听参考风格。")}</p>
       {previewFailed && <p className="hint field-error" role="status">{t("无法播放样音，请重试。")}</p>}
+    </div>
+    <div className="field">
+      <label htmlFor="voice-style">{t("AI 语气风格")}</label>
+      <select id="voice-style" value={preferences.style} disabled={!loaded} onChange={(event) =>
+        void save("style", normalizeVoiceStyle(event.target.value))}>
+        <option value="patient">{t("耐心（默认）")}</option>
+        <option value="gentle">{t("温柔鼓励")}</option>
+        <option value="humorous">{t("幽默风趣")}</option>
+        <option value="sarcastic">{t("毒舌吐槽")}</option>
+      </select>
+      <p className="hint">
+        {preferences.style === "gentle"
+          ? t("语气温和、多鼓励，降低开口压力，适合怕犯错的学习者。")
+          : preferences.style === "humorous"
+            ? t("轻松俏皮、爱用生活化比喻，像有趣的朋友陪你练口语。")
+            : preferences.style === "sarcastic"
+              ? t("嘴硬心软的毒舌教练，只吐槽中式表达并立刻给地道改法。")
+              : t("清晰稳重、循序渐进，适合所有阶段的学习者。")}
+      </p>
     </div>
     <div className="field">
       <label htmlFor="voice-reply-language">{t("回复语言")}</label>
