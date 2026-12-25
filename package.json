@@ -10,10 +10,15 @@
     "build:extension": "npm run build -w @tubetitle/extension",
     "package": "npm run package:extension",
     "package:extension": "npm run build:extension && node scripts/package-extension.mjs",
-    "package:chrome": "node scripts/package-extension.mjs --release",
+    "package:chrome": "node scripts/package-extension.mjs --release chrome",
     "dev:extension": "npm run dev -w @tubetitle/extension",
     "typecheck": "npm run typecheck --workspaces --if-present",
-    "test": "npm run test --workspaces --if-present"
+    "test": "npm run test --workspaces --if-present",
+    "package:edge": "node scripts/package-extension.mjs --release edge",
+    "package:firefox": "node scripts/package-extension.mjs --release firefox",
+    "package:safari": "node scripts/package-extension.mjs --release safari",
+    "package:all": "npm run package:chrome && npm run package:edge && npm run package:firefox && npm run package:safari",
+    "safari:project": "node scripts/package-extension.mjs --release safari --xcode"
   },
   "devDependencies": {
     "@types/chrome": "^0.0.326",

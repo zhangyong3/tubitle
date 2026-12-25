@@ -22,7 +22,7 @@ function serviceUrl(variable, fallback, release) {
   return url;
 }
 
-export async function buildExtension({ outdir = localDist, watch = false, release = false } = {}) {
+export async function buildExtension({ outdir = localDist, watch = false, release = false, browser = "chrome" } = {}) {
   if (release && outdir === localDist) throw new Error("Chrome release builds require a separate directory");
   const site = serviceUrl('TUBITLE_SITE_URL', 'http://127.0.0.1:3100', release);
   const translation = serviceUrl('TUBITLE_TRANSLATION_URL', 'http://127.0.0.1:18081', release);
@@ -42,6 +42,36 @@ export async function buildExtension({ outdir = localDist, watch = false, releas
     const reviewLibrary = manifest.content_scripts.find(entry => entry.js.includes("review-library.js"));
     reviewLibrary.matches = manifest.externally_connectable.matches;
   }
+  if (browser === "firefox" || browser === "safari") {
+    delete manifest.minimum_chrome_version;
+    manifest.background = { scripts: ["background.js"] };
+    if (browser === "safari") {
+      manifest.background = { service_worker: "background.js" };
+      const bridge = manifest.content_scripts.find(entry => entry.js.includes("page-bridge.js"));
+      delete bridge.world;
+      bridge.js = ["inject-bridge.js"];
+      manifest.web_accessible_resources.push({ resources: ["page-bridge.js"], matches: bridge.matches });
+      await writeFile(resolve(outdir, "inject-bridge.js"), `
+        const bridge = document.createElement("script");
+        bridge.src = chrome.runtime.getURL("page-bridge.js");
+        bridge.async = false;
+        bridge.onload = bridge.onerror = () => bridge.remove();
+        (document.head || document.documentElement).appendChild(bridge);
+      `);
+    }
+    if (browser === "firefox") {
+      delete manifest.externally_connectable;
+      manifest.browser_specific_settings = {
+        gecko: {
+          id: "extension@tubitle.com",
+          strict_min_version: "140.0",
+          data_collection_permissions: {
+            required: ["personallyIdentifyingInfo", "authenticationInfo", "browsingActivity", "websiteContent", "websiteActivity"]
+          }
+        }
+      };
+    }
+  }
   await writeFile(manifestPath, JSON.stringify(manifest, null, 2) + '\n');
 
   await copyPdfFontAssets(app, resolve(outdir, "pdf-fonts"));
@@ -51,7 +81,7 @@ export async function buildExtension({ outdir = localDist, watch = false, releas
     outdir,
     entryNames: "[name]",
     jsx: "automatic",
-    target: "chrome120",
+    target: { chrome: "chrome120", edge: "edge120", firefox: "firefox140", safari: "safari18.4" }[browser],
     sourcemap: watch,
     minify: !watch,
     define: { __TUBITLE_TRANSLATION_URL__: JSON.stringify(translation.origin), __TUBITLE_SITE_URL__: JSON.stringify(site.origin), "process.env.NODE_ENV": JSON.stringify(watch ? "development" : "production") }

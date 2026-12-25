@@ -34,16 +34,7 @@ npm run build
 
 体验自建翻译：按 [本地服务说明](translation-service/README.md) 准备模型，从项目根目录执行 `bash translation-service/service.sh start q4`。启动 Web，在后台「设置 → 字幕翻译」选择自建服务，地址填写 `http://127.0.0.1:18081`，本机服务访问密钥可留空，测试后保存。登录网站后，插件选择 Tubitle 模式观看带 CC 的视频。本机地址适用于 Web 与推理运行在同一电脑的开发环境；Cloudflare 部署须改为可访问的 HTTPS 推理地址。
 
-生成可分发的 ZIP 安装包：
-
-```bash
-npm run package         # 本地调试 ZIP
-npm run package:chrome  # Chrome 应用商店 ZIP
-```
-
 - 本地调试用 `npm run package`，生成 `extension/tubitle-v<版本号>-local.zip`。网站和独立翻译服务默认分别使用 `http://127.0.0.1:3100` 和 `http://127.0.0.1:18081`。可用 `TUBITLE_SITE_URL` 和 `TUBITLE_TRANSLATION_URL` 指定其他开发服务地址。解压后在 `chrome://extensions` 开启开发者模式，选择「加载已解压的扩展程序」。
-- 发布到 Chrome 应用商店用 `npm run package:chrome`，生成 `extension/tubitle-v<版本号>.zip`。Tubitle 服务固定使用 `https://tubitle.com`，本地环境变量不会覆盖它。发布构建在临时目录生成，`extension/dist` 继续用于本地调试。ZIP 根目录包含 `manifest.json`，可以直接上传。
-
 日常开发可用 `npm run dev:extension` 监听源码变化，并加载 `extension/dist`。
 
 自定义 Microsoft Endpoint 与大模型 Base URL 会在保存时由浏览器请求对应的可选主机权限。
@@ -57,6 +48,30 @@ AI 字幕翻译和播客生成共用一个后台进程。以下命令在 `web/` 
 - **停止脱离终端运行的实例**：先用 `ps -ax -o pid,ppid,command` 确认属于本项目的进程。若由 `npm run dev` 启动，对 `scripts/dev-with-background.mjs` 的 PID 执行 `kill -TERM <PID>`，它会停止网页和后台。若是独立 worker，则对 `scripts/background-worker.ts` 的 PID 发送该信号。退出后按原启动方式重新执行。
 
 后台启动后会输出 `Tubitle background worker started (subtitles + podcasts)`。联合启动时已经包含后台，无需再运行独立 worker。更多配置见[共享后台 Worker 说明](docs/background-worker.md)。
+
+## 浏览器扩展打包
+
+首次构建需安装 Node.js 20.9 或更高版本和 `zip` 命令。在仓库根目录安装依赖并生成全部四个发布包：
+
+```bash
+npm ci
+npm run package:all
+```
+
+也可以按浏览器单独打包。每条命令都会自动构建扩展，版本号取自 [manifest.json](extension/public/manifest.json)。
+
+| 浏览器 | 构建命令 | 发布包 |
+| --- | --- | --- |
+| Chrome | `npm run package:chrome` | `extension/tubitle-v<版本号>.zip` |
+| Edge | `npm run package:edge` | `extension/tubitle-edge-v<版本号>.zip` |
+| Firefox | `npm run package:firefox` | `extension/tubitle-firefox-v<版本号>.zip` |
+| Safari | `npm run package:safari` | `extension/tubitle-safari-v<版本号>.zip` |
+
+四个发布包均连接 `https://tubitle.com`，忽略本地开发服务地址。发布构建使用独立临时目录，保留 `extension/dist` 供本地调试。
+
+**Safari 上架**需要在安装完整版 Xcode 的 Mac 上运行 `npm run safari:project`。该命令会重新打包 Safari 扩展，并在 `extension/dist-safari-<随机后缀>/` 下生成独立的 Xcode 工程。打开终端输出目录中的 `.xcodeproj`，配置签名后归档并上传到 App Store Connect。
+
+各浏览器的本地安装、审核材料和商店提交步骤见[扩展发布指南](docs/extension-store-release.md)。
 
 ## 部署网站和后台到 Cloudflare
 
@@ -113,7 +128,7 @@ npm run build
 
 同步直接使用网站登录会话，没有连接码、手动连接或补传功能。退出登录或会话过期停止上传；切换账户时清除旧账户待上传队列。本地历史不受影响。上传失败保留已登录账户的队列，每分钟重试（最多 1000 条）。日字幕额度的服务端执行仍待接入。
 
-本地网站：`cd web && pnpm dev`，打开 `http://127.0.0.1:3100/zh`。商店包通过 `npm run package:chrome` 构建，固定连接 `https://tubitle.com`。扩展和登录网站须使用同一 Chrome 配置文件。完整接口和隐私边界见 `web/docs/learning-api.md`。
+本地网站：`cd web && pnpm dev`，打开 `http://127.0.0.1:3100/zh`。Chrome 商店包通过 `npm run package:chrome` 构建，固定连接 `https://tubitle.com`。扩展和登录网站须使用同一 Chrome 配置文件。完整接口和隐私边界见 `web/docs/learning-api.md`。
 
 ### 插件历史记录
 

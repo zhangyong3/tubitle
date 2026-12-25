@@ -33,3 +33,6 @@ xcuserdata/
 
 # Local credentials for iOS packaging
 /ios/Secrets.local.xcconfig
+
+/extension/dist-safari-*/
+/extension/tubitle-*.zip

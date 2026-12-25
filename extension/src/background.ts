@@ -18,7 +18,7 @@ import { openVoiceSignIn, returnToVoice } from "./voice-sign-in";
 
 const learningTabs = new Set<number>();
 
-chrome.runtime.onMessageExternal.addListener(handleInstallStatus);
+chrome.runtime.onMessageExternal?.addListener(handleInstallStatus);
 void chrome.storage.local.remove("geminiLiveApiKey").catch(() => undefined);
 
 interface TranslationJob {
