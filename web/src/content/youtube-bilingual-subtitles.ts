@@ -13,14 +13,17 @@ export interface BilingualLandingCopy {
   previewTitle: string;
   previewSubtitle: string;
   previewModes: {
-    id: 'bilingual' | 'source' | 'blur';
+    id: 'bilingual' | 'source' | 'off';
     label: string;
     hint: string;
   }[];
+  previewOffTitle: string;
+  previewOffHint: string;
+  lookupBadge: string;
   previewCues: {
     time: string;
     en: string;
-    zh: string;
+    translation: string;
     highlightWord: string;
     definition: string;
   }[];
@@ -61,13 +64,14 @@ export interface BilingualLandingCopy {
 }
 
 const en: BilingualLandingCopy = {
-  metaTitle: 'YouTube Bilingual Subtitles Chrome Extension — Dual Subtitles & Dictionary',
+  metaTitle:
+    'YouTube Bilingual Subtitles Chrome Extension — Dual Subtitles & Dictionary',
   metaDescription:
-    'Watch any YouTube video with clean bilingual dual subtitles, instant hover dictionary lookup (including offline MDX), AI sentence analysis, and 1-click Anki export. Free Chrome extension.',
+    'Watch YouTube videos with clean bilingual dual subtitles, instant hover dictionary lookup (including offline MDX), AI sentence analysis, and 1-click Anki export. Free Chrome extension.',
   eyebrow: 'YouTube Bilingual Subtitles · Chrome Extension',
   h1: 'Watch YouTube with Bilingual Subtitles — Without Breaking Your Flow.',
   subtitle:
-    'Add clean dual subtitles to any YouTube video, hover any word for instant definitions (even offline MDX dictionaries), and turn lines you love into AI breakdowns, speaking drills, and Anki cards.',
+    'Add clean dual subtitles to YouTube videos, hover any word for instant definitions (even offline MDX dictionaries), and turn lines you love into AI breakdowns, speaking drills, and Anki cards.',
   primaryCta: 'Add to Chrome — Free',
   secondaryCta: 'Explore AI Speaking Tutor',
   trustNote:
@@ -75,43 +79,51 @@ const en: BilingualLandingCopy = {
   previewEyebrow: 'Built for real comprehension',
   previewTitle: 'Switch subtitle modes as your listening improves',
   previewSubtitle:
-    'Start with full bilingual subtitles, hide translations with one key when you want to test yourself, or go source-only with hover lookup ready whenever you need it.',
+    'Start with dual subtitles, switch to original-only when you want pure reading immersion, or turn subtitles completely off for blind listening practice.',
   previewModes: [
     {
       id: 'bilingual',
       label: 'Dual Subtitles',
-      hint: 'Original English + natural native translation side by side in the sidebar and video overlay.',
-    },
-    {
-      id: 'blur',
-      label: 'Blur Translation',
-      hint: 'Keep translations blurred until you hover — train your ears first without losing your safety net.',
+      hint: 'Original English + natural translation side by side in the video overlay and transcript sidebar.',
     },
     {
       id: 'source',
-      label: 'English Only',
-      hint: 'Immersion mode with instant hover dictionary and 1-click AI sentence analysis.',
+      label: 'Original Only',
+      hint: 'Show only the original caption track with instant hover dictionary and 1-click AI analysis.',
+    },
+    {
+      id: 'off',
+      label: 'Subtitles Off',
+      hint: 'Hide video subtitles completely for pure blind listening — switch back anytime in one click.',
     },
   ],
+  previewOffTitle: 'Video subtitles hidden for blind listening',
+  previewOffHint:
+    'Train your ears first with zero caption distractions. Switch back to Original Only or Dual Subtitles whenever you want to check a line.',
+  lookupBadge: 'Example · Instant Lookup',
   previewCues: [
     {
       time: '02:14',
       en: 'Most learners hit a plateau because they only recognize words passively.',
-      zh: '大多数学习者遇到瓶颈，是因为他们只是被动地认识单词。',
+      translation:
+        'La mayoría de los estudiantes se estancan porque solo reconocen palabras de forma pasiva.',
       highlightWord: 'plateau',
-      definition: 'n. a period of little or no progress after a time of improvement',
+      definition:
+        'n. a period of little or no progress after a time of improvement',
     },
     {
       time: '02:21',
       en: 'When you hear a phrase in real context, it sticks ten times faster.',
-      zh: '当你在真实语境中听到一个短语时，记住它的速度会快十倍。',
+      translation:
+        'Cuando escuchas una frase en contexto real, se queda diez veces más rápido.',
       highlightWord: 'sticks',
       definition: 'v. (informal) stays in your memory easily',
     },
     {
       time: '02:28',
       en: 'Tap any line to break down the grammar or practice speaking it out loud.',
-      zh: '点击任意一句字幕，就能拆解语法结构或直接开口练口语。',
+      translation:
+        'Toca cualquier línea para analizar la gramática o practicar hablándola en voz alta.',
       highlightWord: 'break down',
       definition: 'phrasal v. analyze something into smaller, clearer parts',
     },
@@ -137,7 +149,7 @@ const en: BilingualLandingCopy = {
   steps: [
     {
       label: '01 · Install',
-      title: 'Open any YouTube video you actually enjoy',
+      title: 'Open a YouTube video you actually enjoy',
       description:
         'Install the free Chrome extension and open podcasts, TED talks, vlogs, or tech reviews. Dual subtitles appear automatically alongside a synchronized transcript panel.',
     },
@@ -194,11 +206,11 @@ const en: BilingualLandingCopy = {
       a: 'Tubitle works with YouTube captions across English, Japanese, Korean, Chinese (Simplified & Traditional), Spanish, French, German, and 100+ caption languages supported by YouTube.',
     },
     {
-      q: 'Can I hide or blur the translation to practice listening?',
-      a: 'Yes. You can switch between Dual Subtitles, English/Source Only, or Blur Translation mode so you listen first and only reveal the translation when needed.',
+      q: 'Can I switch to original-only or turn subtitles off for listening practice?',
+      a: 'Yes. You can switch in one click between Dual Subtitles, Original Only, and Subtitles Off so you can train pure blind listening and turn captions back on whenever you need to check a line.',
     },
   ],
-  finalTitle: 'Upgrade every YouTube video into a bilingual classroom',
+  finalTitle: 'Turn YouTube videos into a bilingual classroom',
   finalSubtitle:
     'Start free in 10 seconds. Keep your favorite channels, add clean dual subtitles, and actually remember what you watch.',
   relatedLabel: 'Explore more Tubitle tools & guides',
@@ -213,36 +225,66 @@ const en: BilingualLandingCopy = {
 const zh: BilingualLandingCopy = {
   metaTitle: 'YouTube 双语字幕 Chrome 插件 — 实时双语字幕、悬停查词与 Anki 导出',
   metaDescription:
-    '给任意 YouTube 视频加上清爽的双语字幕、悬停秒查词（免费支持本地离线 MDX 词典）、AI 逐句精解与一键 Anki 导出，还能直接围绕视频练 AI 口语。免费安装 Chrome 插件。',
+    '为 YouTube 视频加上清爽的双语字幕、悬停秒查词（免费支持本地离线 MDX 词典）、AI 逐句精解与一键 Anki 导出，还能直接围绕视频练 AI 口语。免费安装 Chrome 插件。',
   eyebrow: 'YouTube 双语字幕 · Chrome 插件',
-  h1: '给任意 YouTube 视频加上双语字幕，沉浸看懂、不再频繁暂停',
+  h1: '为 YouTube 视频加上双语字幕，沉浸看懂、不再频繁暂停',
   subtitle:
     '视频内叠加与侧边栏同步双语字幕自由切换，悬停单词即刻查词（支持导入离线 MDX 词典），还能一键 AI 拆解难句、导出 Anki 卡片或直接开启 AI 语音陪练。',
   primaryCta: '免费安装 Chrome 插件',
   secondaryCta: '了解 AI 语音陪练',
-  trustNote: '基础双语字幕与离线词典免费 · 支持 100+ 语种字幕 · 7 天 Pro 免绑卡试用',
+  trustNote:
+    '基础双语字幕与离线词典免费 · 支持 100+ 语种字幕 · 7 天 Pro 免绑卡试用',
   previewEyebrow: '专为真实听力进阶设计',
   previewTitle: '按你的听力阶段，随时切换三种字幕模式',
   previewSubtitle:
-    '前期开双语快速看懂，进阶时一键模糊译文练盲听，听不懂再悬停偷看或查词，告别“只看中文不练听力”。',
+    '前期开双语快速看懂，进阶时切「仅原文」摆脱中文依赖，或一键「关闭字幕」专注盲听，随时切回核对。',
   previewModes: [
     {
       id: 'bilingual',
-      label: '双语对照',
+      label: '双语字幕',
       hint: '视频下方与右侧时间轴同步展示原文 + 自然中文译文，一眼看懂整句逻辑。',
     },
     {
-      id: 'blur',
-      label: '译文模糊盲听',
-      hint: '默认模糊中文译文，先靠耳朵听懂，遇到卡壳再悬停显示译文，保护盲听节奏。',
-    },
-    {
       id: 'source',
-      label: '纯原文沉浸',
+      label: '仅原文',
       hint: '只保留外语原文，随时悬停查词或点击魔棒做 AI 逐句语法/俚语拆解。',
     },
+    {
+      id: 'off',
+      label: '关闭字幕',
+      hint: '完全隐藏视频字幕，专注盲听练习；遇到没听清的句子随时一键切回查看。',
+    },
   ],
-  previewCues: en.previewCues,
+  previewOffTitle: '已关闭视频字幕，进入盲听模式',
+  previewOffHint:
+    '无字幕干扰，先靠耳朵捕捉语流与重音；需要核对时一键切回「仅原文」或「双语字幕」。',
+  lookupBadge: '示例 · 悬停秒查词',
+  previewCues: [
+    {
+      time: '02:14',
+      en: 'Most learners hit a plateau because they only recognize words passively.',
+      translation:
+        '大多数学习者遇到瓶颈，是因为他们只是被动地认识单词。',
+      highlightWord: 'plateau',
+      definition: 'n. 停滞期、平台期（在一段进步后几乎没有提升的阶段）',
+    },
+    {
+      time: '02:21',
+      en: 'When you hear a phrase in real context, it sticks ten times faster.',
+      translation:
+        '当你在真实语境中听到一个短语时，记住它的速度会快十倍。',
+      highlightWord: 'sticks',
+      definition: 'v.（口语）牢牢记住、挥之不去',
+    },
+    {
+      time: '02:28',
+      en: 'Tap any line to break down the grammar or practice speaking it out loud.',
+      translation:
+        '点击任意一句字幕，就能拆解语法结构或直接开口练口语。',
+      highlightWord: 'break down',
+      definition: '短语动词：拆解、分解（把复杂内容拆成更清晰的部分）',
+    },
+  ],
   compareEyebrow: '为什么学习者从传统字幕插件换到 Tubitle',
   compareTitle: '不只是把两行字幕叠在视频上',
   compareOldTitle: '普通双语字幕插件',
@@ -321,13 +363,14 @@ const zh: BilingualLandingCopy = {
       a: '支持英语、日语、韩语、简体/繁体中文、西班牙语、法语、德语等 YouTube 支持的 100+ 语种字幕。',
     },
     {
-      q: '可以隐藏或模糊中文译文来练盲听吗？',
-      a: '可以。支持一键切换“双语对照 / 译文模糊 / 纯原文”模式，先练听力，听不懂再悬停显示译文。',
+      q: '可以切换成纯原文或关闭字幕练盲听吗？',
+      a: '可以。插件支持一键在「双语字幕 / 仅原文 / 关闭字幕」三种模式间切换，先盲听训练听力，听不清再随时切回查看。',
     },
   ],
-  finalTitle: '把每一条 YouTube 视频，变成你的专属双语课堂',
-  finalSubtitle: '10 秒免费装好，保留你的兴趣片单，真正看懂并记住每一句地道表达。',
-  relatedLabel: '探索更多 Tubitle 功能与免费工具',
+  finalTitle: '把 YouTube 视频变成你的专属双语课堂',
+  finalSubtitle:
+    '10 秒免费装好，保留你的兴趣片单，真正看懂并记住每一句地道表达。',
+  relatedLabel: '探索更多 Tubitle 功能与指南',
   relatedLinks: {
     speaking: 'YouTube AI 语音口语陪练',
     learn: '用 YouTube 学英语完整指南',
@@ -340,15 +383,67 @@ const zhTW: BilingualLandingCopy = {
   ...zh,
   metaTitle: 'YouTube 雙語字幕 Chrome 外掛 — 即時雙語字幕、懸停查字與 Anki 匯出',
   metaDescription:
-    '為任意 YouTube 影片加上清爽的雙語字幕、懸停秒查字（免費支援離線 MDX 詞典）、AI 逐句精解與一鍵 Anki 匯出，還能直接圍繞影片練 AI 口說。免費安裝 Chrome 外掛。',
+    '為 YouTube 影片加上清爽的雙語字幕、懸停秒查字（免費支援離線 MDX 詞典）、AI 逐句精解與一鍵 Anki 匯出，還能直接圍繞影片練 AI 口說。免費安裝 Chrome 外掛。',
   eyebrow: 'YouTube 雙語字幕 · Chrome 外掛',
-  h1: '為任意 YouTube 影片加上雙語字幕，沉浸看懂、不再頻繁暫停',
+  h1: '為 YouTube 影片加上雙語字幕，沉浸看懂、不再頻繁暫停',
   subtitle:
     '影片內疊加與側邊欄同步雙語字幕自由切換，懸停單字即刻查釋義（支援匯入離線 MDX 詞典），還能一鍵 AI 拆解難句、匯出 Anki 卡片或直接開啟 AI 語音陪練。',
   primaryCta: '免費安裝 Chrome 外掛',
   secondaryCta: '了解 AI 語音陪練',
-  trustNote: '基礎雙語字幕與離線詞典免費 · 支援 100+ 語種字幕 · 7 天 Pro 免綁卡試用',
-  relatedLabel: '探索更多 Tubitle 功能與免費工具',
+  trustNote:
+    '基礎雙語字幕與離線詞典免費 · 支援 100+ 語種字幕 · 7 天 Pro 免綁卡試用',
+  previewEyebrow: '專為真實聽力進階設計',
+  previewTitle: '依你的聽力階段，隨時切換三種字幕模式',
+  previewSubtitle:
+    '前期開雙語快速看懂，進階時切「僅原文」擺脫中文依賴，或一鍵「關閉字幕」專注盲聽，隨時切回核對。',
+  previewModes: [
+    {
+      id: 'bilingual',
+      label: '雙語字幕',
+      hint: '影片下方與右側時間軸同步顯示原文 + 自然繁體中文譯文，一眼看懂整句邏輯。',
+    },
+    {
+      id: 'source',
+      label: '僅原文',
+      hint: '只保留外語原文，隨時懸停查字或點擊魔棒做 AI 逐句文法/俚語拆解。',
+    },
+    {
+      id: 'off',
+      label: '關閉字幕',
+      hint: '完全隱藏影片字幕，專注盲聽練習；遇到沒聽清的句子隨時一鍵切回查看。',
+    },
+  ],
+  previewOffTitle: '已關閉影片字幕，進入盲聽模式',
+  previewOffHint:
+    '無字幕干擾，先靠耳朵捕捉語流與重音；需要核對時一鍵切回「僅原文」或「雙語字幕」。',
+  lookupBadge: '範例 · 懸停秒查字',
+  previewCues: [
+    {
+      time: '02:14',
+      en: 'Most learners hit a plateau because they only recognize words passively.',
+      translation:
+        '大多數學習者遇到瓶頸，是因為他們只是被動地認識單字。',
+      highlightWord: 'plateau',
+      definition: 'n. 停滯期、瓶頸期（在一段進步後幾乎沒有提升的階段）',
+    },
+    {
+      time: '02:21',
+      en: 'When you hear a phrase in real context, it sticks ten times faster.',
+      translation:
+        '當你在真實語境中聽到一個片語時，記住它的速度會快十倍。',
+      highlightWord: 'sticks',
+      definition: 'v.（口語）牢牢記住、揮之不去',
+    },
+    {
+      time: '02:28',
+      en: 'Tap any line to break down the grammar or practice speaking it out loud.',
+      translation:
+        '點擊任意一句字幕，就能拆解文法結構或直接開口練口說。',
+      highlightWord: 'break down',
+      definition: '片語動詞：拆解、分解（把複雜內容拆成更清晰的部分）',
+    },
+  ],
+  relatedLabel: '探索更多 Tubitle 功能與指南',
   relatedLinks: {
     speaking: 'YouTube AI 語音口說陪練',
     learn: '用 YouTube 學英文完整指南',
@@ -368,7 +463,59 @@ const ja: BilingualLandingCopy = {
     '動画内オーバーレイと同期トランスクリプトで二重字幕を表示。単語ホバー辞書（ローカル MDX 対応）や AI 文解説、AI スピーキング練習までシームレスにつながります。',
   primaryCta: 'Chrome に無料で追加',
   secondaryCta: 'AI 英会話チューターを見る',
-  trustNote: '基本バイリンガル字幕＆オフライン辞書は無料 · 100以上の言語に対応 · クレカ不要で7日間 Pro 体験',
+  trustNote:
+    '基本バイリンガル字幕＆オフライン辞書は無料 · 100以上の言語に対応 · クレカ不要で7日間 Pro 体験',
+  previewEyebrow: 'リスニング段階に合わせて切替',
+  previewTitle: '3 つの字幕モードをワンクリックで切り替え',
+  previewSubtitle:
+    '最初は「二重字幕」で理解し、慣れたら「原文のみ」、仕上げに「字幕オフ」でリスニング力を鍛えられます。',
+  previewModes: [
+    {
+      id: 'bilingual',
+      label: '二重字幕',
+      hint: '英語の原文と自然な日本語訳を並べて表示。意味を逃さず視聴できます。',
+    },
+    {
+      id: 'source',
+      label: '原文のみ',
+      hint: '英語字幕のみを表示。わからない単語だけホバー辞書や AI 解説で確認できます。',
+    },
+    {
+      id: 'off',
+      label: '字幕オフ',
+      hint: '動画上の字幕を完全にオフにして純粋なリスニング練習に集中できます。',
+    },
+  ],
+  previewOffTitle: '字幕オフ（リスニング集中モード）',
+  previewOffHint:
+    '文字に頼らず耳だけで音声をキャッチ。確認したいときはワンクリックで原文・二重字幕に戻せます。',
+  lookupBadge: 'サンプル · 即時辞書ルックアップ',
+  previewCues: [
+    {
+      time: '02:14',
+      en: 'Most learners hit a plateau because they only recognize words passively.',
+      translation:
+        '多くの学習者が伸び悩むのは、単語を受動的に知っているだけだからです。',
+      highlightWord: 'plateau',
+      definition: 'n. 停滞期、伸び悩み（一定の上達後に進歩が止まる期間）',
+    },
+    {
+      time: '02:21',
+      en: 'When you hear a phrase in real context, it sticks ten times faster.',
+      translation:
+        '実際の文脈でフレーズを聞くと、10倍速く記憶に定着します。',
+      highlightWord: 'sticks',
+      definition: 'v.（口語）記憶に残る、定着する',
+    },
+    {
+      time: '02:28',
+      en: 'Tap any line to break down the grammar or practice speaking it out loud.',
+      translation:
+        '気になるセリフをクリックすれば、文法解説や声出し練習がすぐ始められます。',
+      highlightWord: 'break down',
+      definition: '句動詞：分解する、わかりやすく分析する',
+    },
+  ],
   relatedLabel: '関連ツール・ガイド',
   relatedLinks: {
     speaking: 'YouTube AI 英会話チューター',
@@ -382,15 +529,67 @@ const ko: BilingualLandingCopy = {
   ...en,
   metaTitle: '유튜브 이중 자막 크롬 확장 프로그램 — 한영 자막·사전·Anki 내보내기',
   metaDescription:
-    '모든 유튜브 영상에 깔끔한 이중 자막, 마우스 오버 즉시 사전(오프라인 MDX 무료 지원), AI 문장 분석, Anki 내보내기, AI 영어 회화까지 한 번에 연결하세요.',
+    '유튜브 영상에 깔끔한 이중 자막, 마우스 오버 즉시 사전(오프라인 MDX 무료 지원), AI 문장 분석, Anki 내보내기, AI 영어 회화까지 한 번에 연결하세요.',
   eyebrow: 'YouTube 이중 자막 · Chrome 확장 프로그램',
   h1: '흐름을 끊지 않는 유튜브 이중 자막으로 영어를 자연스럽게',
   subtitle:
     '영상 위 이중 자막과 우측 동기화 스크립트를 동시에 제공하며, 단어 호버 사전(오프라인 MDX 지원), AI 문장 해설, 실시간 AI 스피킹 연습까지 이어집니다.',
   primaryCta: 'Chrome에 무료로 추가',
   secondaryCta: 'AI 스피킹 튜터 보기',
-  trustNote: '기본 이중 자막 & 오프라인 사전 무료 · 100+ 자막 언어 지원 · 카드 없이 7일 Pro 체험',
-  relatedLabel: '더 많은 Tubitle 기능 & 도구',
+  trustNote:
+    '기본 이중 자막 & 오프라인 사전 무료 · 100+ 자막 언어 지원 · 카드 없이 7일 Pro 체험',
+  previewEyebrow: '리스닝 수준에 맞춘 자막 전환',
+  previewTitle: '실력에 맞춰 3가지 자막 모드를 자유롭게 전환하세요',
+  previewSubtitle:
+    '처음엔 이중 자막으로 흐름을 잡고, 익숙해지면 원문 전용으로, 마지막엔 자막 끄기로 순수 리스닝에 집중할 수 있습니다.',
+  previewModes: [
+    {
+      id: 'bilingual',
+      label: '이중 자막',
+      hint: '영어 원문과 자연스러운 한국어 번역을 함께 보며 맥락을 빠르게 이해합니다.',
+    },
+    {
+      id: 'source',
+      label: '원문만 보기',
+      hint: '영어 원문 자막만 표시하고, 모르는 단어만 호버 사전과 AI 분석으로 확인합니다.',
+    },
+    {
+      id: 'off',
+      label: '자막 끄기',
+      hint: '영상 자막을 완전히 숨겨 순수 리스닝에 집중하고, 필요할 때 한 번에 다시 켭니다.',
+    },
+  ],
+  previewOffTitle: '자막 꺼짐 · 순수 리스닝 모드',
+  previewOffHint:
+    '자막 없이 소리와 억양에 먼저 집중해 보세요. 확인하고 싶은 문장이 나오면 언제든 원문 또는 이중 자막으로 돌아갈 수 있습니다.',
+  lookupBadge: '예시 · 즉시 사전 검색',
+  previewCues: [
+    {
+      time: '02:14',
+      en: 'Most learners hit a plateau because they only recognize words passively.',
+      translation:
+        '대부분의 학습자가 정체기를 겪는 이유는 단어를 수동적으로만 알고 있기 때문입니다.',
+      highlightWord: 'plateau',
+      definition: 'n. 정체기 (일정 수준 향상 후 진전이 멈춘 시기)',
+    },
+    {
+      time: '02:21',
+      en: 'When you hear a phrase in real context, it sticks ten times faster.',
+      translation:
+        '실제 맥락 속에서 표현을 들으면 열 배는 더 빠르게 기억에 남습니다.',
+      highlightWord: 'sticks',
+      definition: 'v. (구어) 기억에 오래 남다, 머리에 쏙 박히다',
+    },
+    {
+      time: '02:28',
+      en: 'Tap any line to break down the grammar or practice speaking it out loud.',
+      translation:
+        '원하는 문장을 클릭해 문법을 분석하거나 바로 소리 내어 말해 보세요.',
+      highlightWord: 'break down',
+      definition: '구동사: (복잡한 내용을) 알기 쉽게 분해·분석하다',
+    },
+  ],
+  relatedLabel: '더 많은 Tubitle 기능 & 가이드',
   relatedLinks: {
     speaking: 'YouTube AI 스피킹 튜터',
     learn: '유튜브 영어 공부 가이드',

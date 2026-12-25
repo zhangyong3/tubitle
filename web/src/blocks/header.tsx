@@ -12,11 +12,11 @@ export function Header() {
     <SiteHeader
       hasSessionHint={rootData?.hasSessionCookie}
       navLinks={[
+        { href: '/youtube-ai-speaking', label: m['tubitle.nav.aiSpeaking']() },
         {
           href: '/youtube-bilingual-subtitles',
           label: m['tubitle.nav.bilingualSubtitles'](),
         },
-        { href: '/youtube-ai-speaking', label: m['tubitle.nav.aiSpeaking']() },
         { href: '/pricing', label: m['tubitle.nav.pricing']() },
         { href: '/blog', label: m['blog.title']() },
       ]}

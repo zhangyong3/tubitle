@@ -64,7 +64,7 @@ const en: LearnYouTubeLandingCopy = {
   primaryCta: 'Add Tubitle to Chrome — Free',
   secondaryCta: 'Explore Bilingual Subtitles',
   trustNote:
-    'Works with any YouTube channel · Free dual subtitles, offline MDX dictionary & Anki export · 7-day Pro trial',
+    'Free dual subtitles, offline MDX dictionary & Anki export · Works right on YouTube · 7-day Pro trial',
   loopEyebrow: 'The Input → Output → Retention Method',
   loopTitle: 'Why watching alone fails — and how to close the loop',
   loopSubtitle:
@@ -74,7 +74,7 @@ const en: LearnYouTubeLandingCopy = {
       badge: 'Stage 01 · Input',
       title: 'Understand real native speed without pausing every 5 seconds',
       description:
-        'Use clean bilingual subtitles, blur-to-reveal translations, and instant hover lookup (including local offline MDX dictionaries) so you stay immersed in the video.',
+        'Use clean bilingual subtitles, switch to original-only or turn captions off for blind listening, and hover any word for instant definitions (including local offline MDX dictionaries).',
       bullets: [
         'Dual subtitles in both video overlay and synchronized transcript',
         'AI sentence breakdown for slang, phrasal verbs, and nuance',
@@ -124,7 +124,7 @@ const en: LearnYouTubeLandingCopy = {
       duration: '20 min / day',
       goal: 'Break the passive-understanding plateau',
       steps: [
-        'Watch a 10-minute podcast or tech review with Blur Translation mode enabled.',
+        'Watch a 10-minute podcast or tech review in Original Only mode (or turn captions off for a blind-listening pass).',
         'Use AI sentence analysis on 3 natural idioms or phrasal verbs you want to reuse.',
         'Spend 5 minutes debating the video with your AI tutor, then export saved lines to Anki.',
       ],
@@ -206,7 +206,7 @@ const zh: LearnYouTubeLandingCopy = {
     '绝大多数人看 YouTube 学英语只停留在被动输入。Tubitle 把双语字幕、离线词典、AI 逐句精解、实时 AI 语音陪练和 Anki / 播客复习串成一个每天 15 分钟的高效闭环。',
   primaryCta: '免费安装 Chrome 插件',
   secondaryCta: '了解 YouTube 双语字幕',
-  trustNote: '支持任意 YouTube 频道 · 基础双语字幕/离线词典/Anki 导出免费 · 7 天 Pro 免绑卡试用',
+  trustNote: '直接在 YouTube 页面使用 · 基础双语字幕/离线词典/Anki 导出免费 · 7 天 Pro 免绑卡试用',
   loopEyebrow: '输入 → 输出 → 留存三步法',
   loopTitle: '为什么“只看不说”进步慢？用闭环彻底解决',
   loopSubtitle:
@@ -216,7 +216,7 @@ const zh: LearnYouTubeLandingCopy = {
       badge: '第一步 · 高效输入',
       title: '不打断观看节奏，真正听懂母语者原速表达',
       description:
-        '使用清爽双语字幕、模糊译文盲听模式与悬停秒查词（免费支持本地 MDX 离线词典），告别频繁暂停和切标签页。',
+        '使用清爽双语字幕、一键切换「仅原文」或「关闭字幕」练盲听，并配合悬停秒查词（免费支持本地 MDX 离线词典），告别频繁暂停和切标签页。',
       bullets: [
         '视频内悬浮字幕 + 侧边栏同步时间轴，点哪句跳哪句',
         '一键 AI 拆解俚语、动词短语与语气潜台词',
@@ -265,7 +265,7 @@ const zh: LearnYouTubeLandingCopy = {
       duration: '20 分钟 / 天',
       goal: '突破“听个大概但说不出来”的平台期',
       steps: [
-        '选一条 10 分钟播客或科技评测，开启「译文模糊」练盲听。',
+        '选一条 10 分钟播客或科技评测，切换到「仅原文」或先「关闭字幕」练一轮盲听。',
         '挑 3 句最想学会的地道短语做 AI 逐句精解。',
         '用 AI 语聊花 5 分钟围绕视频观点辩论或造句，最后导出收藏到 Anki。',
       ],
