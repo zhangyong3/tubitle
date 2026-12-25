@@ -177,7 +177,7 @@ const en: LearnYouTubeLandingCopy = {
     },
     {
       q: 'How much does Tubitle cost?',
-      a: 'Core features — basic bilingual subtitles, offline MDX dictionary lookup, and Anki export — are free. Pro starts at $6.90/month (Early Bird) or $59/year (with a 7-day no-card free trial) and includes AI sentence analysis, AI voice speaking modes, and review podcasts.',
+      a: 'Core features — basic bilingual subtitles, offline MDX dictionary lookup, and Anki export — are free. Signed-in Free accounts can also use Standard voice mode within its limits. Early Bird Pro costs US$6.90/month or US$59/year and includes credits for AI features; Live voice mode is available with Pro or the trial. After signing up, eligible users can claim a 7-day Pro free trial without a credit card.',
     },
     {
       q: 'Does Tubitle work for Japanese, Korean, or other languages too?',
@@ -317,7 +317,7 @@ const zh: LearnYouTubeLandingCopy = {
     },
     {
       q: 'Tubitle 的收费模式是什么？',
-      a: '基础双语字幕、本地离线 MDX 词典、同步文稿与 Anki 导出均可免费使用；Pro 会员早鸟价 $6.90/月（年付 $59/年），包含 AI 精翻、AI 精解、AI 语音陪练与复习播客，新用户支持 7 天免绑卡试用。',
+      a: '基础双语字幕、本地离线 MDX 词典、同步文稿与 Anki 导出均可免费使用。登录免费账号后可在额度内使用标准语音模式。Pro 会员早鸟价 US$6.90/月或 US$59/年，可使用积分体验 AI 功能；Live 模式面向 Pro 与试用会员。注册后符合条件的新用户可领取 7 天免绑卡 Pro 免费试用。',
     },
     {
       q: '除了英语，还支持用 YouTube 学日语、韩语等其他语种吗？',
@@ -336,14 +336,129 @@ const zh: LearnYouTubeLandingCopy = {
 };
 
 const zhTW: LearnYouTubeLandingCopy = {
-  ...zh,
   metaTitle: '如何用 YouTube 影片高效學英文 — 雙語字幕、AI 口說與 Anki 複習閉環',
-  metaDescription:
-    '告別「看了幾百小時 YouTube 還是開不了口」。用 Tubitle 的輸入 → 輸出 → 留存三步閉環：雙語字幕看懂、AI 語聊立刻開口、Anki 與複習播客長期記住。',
+  metaDescription: '告別「看了幾百小時 YouTube 還是開不了口」。用 Tubitle 的輸入 → 輸出 → 留存三步閉環：雙語字幕看懂、AI 語聊立刻開口、Anki 與複習播客長期記住。',
   eyebrow: 'YouTube 英文學習系統 · Chrome 外掛',
   h1: '用你真正愛看的 YouTube 影片，把英文從「聽得懂」練到「說得出」',
+  subtitle: '許多學習者看了數百小時 YouTube，真正開口時卻說不出來。Tubitle 將雙語字幕、離線詞典、AI 逐句解析、AI 語音陪練、Anki 與複習 Podcast 串成每日學習循環。',
   primaryCta: '免費安裝 Chrome 外掛',
   secondaryCta: '了解 YouTube 雙語字幕',
+  trustNote: '直接在 YouTube 上使用 · 基礎雙語字幕／離線詞典／Anki 匯出免費 · 7 天 Pro 免綁卡試用',
+  loopEyebrow: '輸入 → 輸出 → 長期記憶',
+  loopTitle: '為什麼只看不說，英文進步有限？',
+  loopSubtitle: '可理解的輸入只是第一步。看懂後立即在真實語境中開口練習，再透過間隔複習，才能將被動理解轉化為實際語言能力。',
+  loopStages: [
+    {
+      badge: '第一步 · 有效輸入',
+      title: '不頻繁暫停，也能逐漸聽懂母語人士的自然語速',
+      description: '使用清爽的雙語字幕，切換「僅原文」或「關閉字幕」練習盲聽，並透過雙擊單字即時查字（免費支援本機離線 MDX 詞典），不必不斷切換分頁。',
+      bullets: [
+        '影片內疊加字幕與側邊欄同步逐字稿',
+        '一鍵 AI 解析俚語、片語動詞與語氣含義',
+        '無須切換分頁，雙擊即可查閱詞典釋義',
+      ],
+    },
+    {
+      badge: '第二步 · 語境輸出',
+      title: '跟讀影片台詞，直接與 AI 討論影片內容',
+      description: '看完片段後，在側邊欄開啟語音陪練，說出自己的想法。AI 可參考同一份字幕，依影片主題引導你開口。',
+      bullets: [
+        '標準語音模式（每分鐘 4 點）：日常造句與口說練習',
+        'Pro 與試用版 Live 模式（每分鐘 20 點）：即時練習發音、重音與連音',
+        '可以專注於單句，也可以討論整部影片',
+      ],
+    },
+    {
+      badge: '第三步 · 長期記憶',
+      title: '將收藏的句子變成 Anki 卡片與複習 Podcast',
+      description: '不讓好用的表達隨著關閉分頁而消失：將收藏的句子轉為間隔複習卡片，或製作通勤時能收聽的個人複習 Podcast。',
+      bullets: [
+        '一鍵匯出 Anki (.tsv)，保留原句語境與影片時間戳記',
+        '根據個人學習庫生成專屬複習 Podcast',
+        '內建選擇題、聽力、填空與單字卡等練習模式',
+      ],
+    },
+  ],
+  routineEyebrow: '每天 15 至 20 分鐘的學習計畫',
+  routineTitle: '依照你的 CEFR 程度選擇 YouTube 英文學習習慣',
+  routineSubtitle: '不必每天讀兩小時的教科書。選擇自己真正喜愛的影片，每天專注練習 15 至 20 分鐘。',
+  routines: [
+    {
+      level: '初級 (A1–A2)',
+      duration: '每天 15 分鐘',
+      goal: '建立核心字彙與聽力信心',
+      steps: [
+        '挑選一部約 5 分鐘、發音清楚的生活 Vlog 或知識解說影片，開啟雙語字幕。',
+        '雙擊查閱 5 至 8 個新單字，並收藏完整句子，而非單獨背單字。',
+        '使用標準 AI 語音模式花 3 分鐘，以簡單句子轉述影片內容。',
+      ],
+    },
+    {
+      level: '中級 (B1–B2)',
+      duration: '每天 20 分鐘',
+      goal: '突破聽得懂卻說不出的瓶頸',
+      steps: [
+        '觀看約 10 分鐘的 Podcast 或科技評測影片，切換到「僅原文」或關閉字幕先盲聽一次。',
+        '挑選 3 個想再次使用的道地慣用語或片語動詞，進行 AI 句子解析。',
+        '花 5 分鐘與 AI 討論影片觀點，最後將收藏的句子匯出至 Anki。',
+      ],
+    },
+    {
+      level: '進階 (C1–C2)',
+      duration: '每天 20 分鐘',
+      goal: '精進發音、語氣與自然表達',
+      steps: [
+        '使用僅原文字幕觀看訪談、紀錄片或喜劇片段。',
+        '針對重點片段進行 Shadowing 跟讀，使用 Pro Live 模式練習重音、連音與語調。',
+        '每週將收藏的進階表達生成個人複習 Podcast。',
+      ],
+    },
+  ],
+  channelsEyebrow: '推薦觀看內容',
+  channelsTitle: '適合學習真實英文的三類 YouTube 影片',
+  channelsSubtitle: '不必侷限於教科書對話，將你原本就訂閱的頻道變成英文課堂。',
+  channels: [
+    {
+      category: '訪談與聊天 Podcast',
+      level: 'B1–C1',
+      examples: '人物訪談、故事分享、日常對話',
+      tip: '適合學習真實對話中的填充詞、自然節奏與話題轉換。',
+    },
+    {
+      category: '紀錄片與知識解說',
+      level: 'A2–B2',
+      examples: 'BBC Earth、TED-Ed、Kurzgesagt、科學與歷史',
+      tip: '發音清晰、字彙有系統，非常適合跟讀練習。',
+    },
+    {
+      category: '生活 Vlog 與科技評測',
+      level: 'A2–C1',
+      examples: '日常生活、料理、程式設計、設計與產品評測',
+      tip: '學習實際聊天時能立即使用的高頻生活表達。',
+    },
+  ],
+  faqEyebrow: '常見問題',
+  faqTitle: '關於用 YouTube 學英文的常見問題',
+  faqs: [
+    {
+      q: '用 YouTube 學英文真的可以說得更流利嗎？',
+      a: '可以，關鍵是將輸入、輸出與複習結合。觀看影片有助於提升聽力理解，再透過 AI 逐句解析、口說練習及間隔複習，將被動字彙轉化成能自然使用的表達。',
+    },
+    {
+      q: '如何將 YouTube 字幕與單字匯出到 Anki？',
+      a: '使用 Tubitle Chrome 外掛觀看影片時收藏字幕，即可一鍵匯出 Anki 專用的 .tsv 檔案，並保留原句語境與 YouTube 影片時間戳記。',
+    },
+    {
+      q: 'Tubitle 如何收費？',
+      a: '基礎雙語字幕、本機離線 MDX 詞典與 Anki 匯出均免費。登入免費帳號即可在額度內使用標準 AI 語音模式。Pro 早鳥價為每月 US$6.90 或每年 US$59，可使用點數體驗 AI 功能；Live 模式提供給 Pro 與試用會員。註冊後可領取 7 天 Pro 免綁卡免費試用。',
+    },
+    {
+      q: '除了英文，也支援日文、韓文等其他語言嗎？',
+      a: '是的。除了英文，Tubitle 也支援 YouTube 提供的 100 多種字幕語言，包括日文、韓文、中文、西班牙文、法文及德文。',
+    },
+  ],
+  finalTitle: '從下一部 YouTube 影片開始，真正用英文開口表達',
+  finalSubtitle: '免費快速安裝，保留你喜愛的頻道，讓聽懂英文與說出英文連成完整的學習循環。',
   relatedLabel: '繼續探索 Tubitle',
   relatedLinks: {
     subtitles: 'YouTube 雙語字幕外掛',
@@ -354,14 +469,129 @@ const zhTW: LearnYouTubeLandingCopy = {
 };
 
 const ja: LearnYouTubeLandingCopy = {
-  ...en,
   metaTitle: 'YouTube 動画で英語を効率よく学ぶ方法 — 字幕・AI 英会話・Anki 復習ループ',
-  metaDescription:
-    '「見るだけ」で終わらせない YouTube 英語学習。バイリンガル字幕・AI 英会話チューター・オフライン辞書・Anki 出力で、インプットからアウトプットまで完結。',
+  metaDescription: '「見るだけ」で終わらせない YouTube 英語学習。バイリンガル字幕・AI 英会話チューター・オフライン辞書・Anki 出力で、インプットからアウトプットまで完結。',
   eyebrow: 'YouTube 英語学習システム · Chrome 拡張機能',
   h1: '好きな YouTube 動画で、「わかる英語」を「話せる英語」へ。',
+  subtitle: 'YouTube を何百時間見ても、いざ話すと言葉が出てこない。Tubitle はバイリンガル字幕、AI 英会話、Anki 出力、復習ポッドキャストを毎日の学習サイクルにつなげます。',
   primaryCta: 'Chrome に無料で追加',
   secondaryCta: 'YouTube バイリンガル字幕を見る',
+  trustNote: '基本バイリンガル字幕・オフライン MDX 辞書・Anki 出力は無料 · YouTube 上で使える · 7 日間の Pro 体験',
+  loopEyebrow: 'インプット → アウトプット → 定着',
+  loopTitle: '見るだけでは伸びにくい理由と、学習を定着させる方法',
+  loopSubtitle: '理解できるインプットは最初の一歩です。自然に理解し、その場で話し、重要な表現を復習することで、使える英語が身につきます。',
+  loopStages: [
+    {
+      badge: 'ステップ 01 · インプット',
+      title: '何度も一時停止せず、ネイティブの自然なスピードに慣れる',
+      description: '見やすいバイリンガル字幕を使い、原文のみや字幕オフに切り替えてリスニング練習。単語をダブルクリックすると、ローカルのオフライン MDX 辞書も含め、すぐに意味を調べられます。',
+      bullets: [
+        '動画内と同期トランスクリプトの両方で二重字幕を表示',
+        'スラング・句動詞・ニュアンスを AI が文ごとに解説',
+        '別のタブを開かずに辞書検索',
+      ],
+    },
+    {
+      badge: 'ステップ 02 · アウトプット',
+      title: 'セリフをシャドーイングし、動画について AI と話す',
+      description: '動画を見た直後にサイドパネルを開き、内容について声に出して話しましょう。AI は同じ字幕を参照しているため、話題に困りません。',
+      bullets: [
+        '標準音声モード（4 クレジット/分）で日常表現を練習',
+        'Pro・体験版の Live モード（20 クレジット/分）で発音や強勢をリアルタイムに練習',
+        '難しい一文に集中することも、動画全体について話すことも可能',
+      ],
+    },
+    {
+      badge: 'ステップ 03 · 定着',
+      title: '保存した文を Anki カードや復習ポッドキャストに',
+      description: 'タブを閉じても覚えたい表現を忘れないように、保存した文を間隔反復用のカードにしたり、通勤中に聴ける自分専用のポッドキャストにしたりできます。',
+      bullets: [
+        '文脈と再生時刻付きで Anki (.tsv) にワンクリック出力',
+        '学習ライブラリから自分専用の復習ポッドキャストを生成',
+        '選択問題・リスニング・穴埋め・フラッシュカードで練習',
+      ],
+    },
+  ],
+  routineEyebrow: '毎日 15〜20 分の学習プラン',
+  routineTitle: 'CEFR レベル別の YouTube 英語学習ルーティン',
+  routineSubtitle: '毎日 2 時間も必要ありません。自分の好きな動画で 15〜20 分の学習を習慣にしましょう。',
+  routines: [
+    {
+      level: '初級 (A1–A2)',
+      duration: '1 日 15 分',
+      goal: '基本語彙を増やし、リスニングに自信をつける',
+      steps: [
+        '発音が明瞭な 5 分程度の Vlog や解説動画を選び、二重字幕をオンにする。',
+        '新しい単語を 5〜8 個ダブルクリックし、単語だけでなく文ごと保存する。',
+        '標準 AI 音声モードで 3 分間、動画の内容を簡単な英文で説明する。',
+      ],
+    },
+    {
+      level: '中級 (B1–B2)',
+      duration: '1 日 20 分',
+      goal: '聞いてわかるのに話せない状態を抜け出す',
+      steps: [
+        '10 分程度のポッドキャストや製品レビューを原文のみ、または字幕オフで視聴する。',
+        '使ってみたい自然なイディオムや句動詞を 3 つ、AI 文解説で確認する。',
+        'AI と 5 分間動画について話し、保存した文を Anki に出力する。',
+      ],
+    },
+    {
+      level: '上級 (C1–C2)',
+      duration: '1 日 20 分',
+      goal: '発音、ニュアンス、自然な話し方を磨く',
+      steps: [
+        'インタビュー、ドキュメンタリー、お笑い動画を英語字幕のみで見る。',
+        '重要な箇所をシャドーイングし、Pro Live モードで強勢・連結・イントネーションを練習する。',
+        '保存した表現から週ごとの復習ポッドキャストを作る。',
+      ],
+    },
+  ],
+  channelsEyebrow: 'おすすめの動画',
+  channelsTitle: '自然な英語を学ぶのにおすすめの YouTube 動画',
+  channelsSubtitle: '教科書の会話より、普段から登録している好きなチャンネルで学びましょう。',
+  channels: [
+    {
+      category: '会話形式のポッドキャスト',
+      level: 'B1–C1',
+      examples: 'インタビュー、エピソード、日常会話',
+      tip: 'つなぎ言葉や自然な間、話題の移り変わりを学ぶのに最適。',
+    },
+    {
+      category: 'ドキュメンタリー・解説動画',
+      level: 'A2–B2',
+      examples: 'BBC Earth、TED-Ed、Kurzgesagt、科学・歴史',
+      tip: '明瞭な発音と体系的な語彙が豊富で、シャドーイングにぴったり。',
+    },
+    {
+      category: '日常 Vlog・製品レビュー',
+      level: 'A2–C1',
+      examples: '暮らし、料理、プログラミング、デザイン、製品レビュー',
+      tip: '実際の会話ですぐに使える頻出表現を学べます。',
+    },
+  ],
+  faqEyebrow: 'よくある質問',
+  faqTitle: 'YouTube で英語を学ぶ際のよくある質問',
+  faqs: [
+    {
+      q: 'YouTube で学ぶだけで英語を話せるようになりますか？',
+      a: 'インプットにアウトプットと復習を組み合わせることが大切です。動画視聴で聞き取れる表現を増やし、AI の文解説・英会話練習・間隔反復で実際に使える語彙へと変えていきましょう。',
+    },
+    {
+      q: 'YouTube の字幕や単語を Anki に出力するには？',
+      a: 'Tubitle の Chrome 拡張機能で視聴中に字幕を保存し、原文の文脈と YouTube の再生時刻を含む Anki 用 .tsv ファイルをワンクリックで出力できます。',
+    },
+    {
+      q: 'Tubitle の料金はいくらですか？',
+      a: '基本バイリンガル字幕、オフライン MDX 辞書、Anki 出力は無料です。ログインした無料アカウントでも標準音声モードを制限付きで利用できます。Pro の早期割引価格は月額 US$6.90 または年額 US$59。クレジットで AI 機能を利用でき、Live モードは Pro または体験版で利用できます。登録後、カード不要で 7 日間の Pro 無料体験を申し込めます。',
+    },
+    {
+      q: '日本語や韓国語など、英語以外の学習にも使えますか？',
+      a: 'はい。英語に限らず、日本語、韓国語、中国語、スペイン語、フランス語、ドイツ語など、YouTube の 100 以上の字幕言語に対応しています。',
+    },
+  ],
+  finalTitle: '次の YouTube 動画から、本当に使える英語を身につけよう',
+  finalSubtitle: '無料で簡単にインストール。好きな動画をそのまま使い、聞くだけの学習から話せる英語へ。',
   relatedLabel: '関連ガイド・ツール',
   relatedLinks: {
     subtitles: 'YouTube バイリンガル字幕',
@@ -372,14 +602,129 @@ const ja: LearnYouTubeLandingCopy = {
 };
 
 const ko: LearnYouTubeLandingCopy = {
-  ...en,
   metaTitle: '유튜브 영상으로 영어 공부하는 법 — 이중 자막·AI 회화·Anki 복습 루프',
-  metaDescription:
-    '유튜브를 수백 시간 봐도 말이 안 트인다면? 이중 자막, 오프라인 사전, AI 스피킹 튜터, Anki 내보내기로 입력·출력·복습 루프를 완성하세요.',
+  metaDescription: '유튜브를 수백 시간 봐도 말이 안 트인다면? 이중 자막, 오프라인 사전, AI 스피킹 튜터, Anki 내보내기로 입력·출력·복습 루프를 완성하세요.',
   eyebrow: 'YouTube 영어 학습 시스템 · Chrome 확장 프로그램',
   h1: '좋아하는 유튜브 영상으로 듣기부터 말하기까지 한 번에.',
+  subtitle: '유튜브를 수백 시간 시청해도 막상 영어로 말하려면 막히는 경우가 많습니다. Tubitle은 이중 자막, AI 스피킹, Anki 내보내기, 복습 팟캐스트를 매일의 학습 루프로 연결합니다.',
   primaryCta: 'Chrome에 무료로 추가',
   secondaryCta: '유튜브 이중 자막 보기',
+  trustNote: '기본 이중 자막·오프라인 MDX 사전·Anki 내보내기 무료 · 유튜브에서 바로 사용 · 7일 Pro 체험',
+  loopEyebrow: '입력 → 출력 → 기억',
+  loopTitle: '보기만 해서는 늘기 어려운 이유와 학습 루프 완성법',
+  loopSubtitle: '이해할 수 있는 입력은 첫 단계입니다. 자연스러운 표현을 이해하고 맥락 속에서 직접 말한 뒤 복습해야 실제로 쓸 수 있는 영어가 됩니다.',
+  loopStages: [
+    {
+      badge: '1단계 · 입력',
+      title: '자꾸 멈추지 않고 원어민의 자연스러운 속도에 익숙해지기',
+      description: '깔끔한 이중 자막을 사용하거나 원문만 보기·자막 끄기로 듣기를 연습하세요. 단어를 더블클릭하면 로컬 오프라인 MDX 사전까지 바로 조회할 수 있습니다.',
+      bullets: [
+        '영상과 동기화된 스크립트 모두에 이중 자막 표시',
+        '속어·구동사·뉘앙스를 AI 문장 분석으로 이해',
+        '탭을 바꾸지 않고 사전 검색',
+      ],
+    },
+    {
+      badge: '2단계 · 출력',
+      title: '문장을 섀도잉하고 영상에 대해 AI 튜터와 말하기',
+      description: '영상을 본 직후 사이드 패널을 열어 내용을 소리 내어 이야기해 보세요. AI도 같은 자막을 참고하므로 대화 주제를 찾을 필요가 없습니다.',
+      bullets: [
+        '표준 음성 모드(분당 4크레딧)로 일상 표현 연습',
+        'Pro 및 체험판 Live 모드(분당 20크레딧)로 발음과 강세를 실시간 연습',
+        '어려운 한 문장에 집중하거나 영상 전체 주제에 대해 대화',
+      ],
+    },
+    {
+      badge: '3단계 · 기억',
+      title: '저장한 문장으로 Anki 카드와 복습 팟캐스트 만들기',
+      description: '탭을 닫아도 좋은 표현을 잊지 않도록 저장한 문장을 간격 반복 학습용 카드나 출퇴근길에 들을 개인 팟캐스트로 만드세요.',
+      bullets: [
+        '맥락과 재생 시각이 포함된 Anki(.tsv) 원클릭 내보내기',
+        '학습 라이브러리에서 나만의 복습 팟캐스트 생성',
+        '객관식·듣기·빈칸 채우기·플래시카드 연습',
+      ],
+    },
+  ],
+  routineEyebrow: '하루 15~20분 학습 계획',
+  routineTitle: 'CEFR 수준에 맞는 유튜브 영어 학습 루틴',
+  routineSubtitle: '하루 두 시간씩 공부할 필요는 없습니다. 좋아하는 영상을 골라 매일 15~20분씩 집중해 보세요.',
+  routines: [
+    {
+      level: '초급 (A1–A2)',
+      duration: '하루 15분',
+      goal: '기초 어휘와 듣기 자신감 쌓기',
+      steps: [
+        '발음이 명확한 5분 내외의 브이로그나 설명 영상을 골라 이중 자막을 켭니다.',
+        '새 단어 5~8개를 더블클릭하고, 단어만이 아닌 문장 전체를 저장합니다.',
+        '표준 AI 음성 모드로 3분 동안 영상 내용을 간단한 문장으로 다시 말해 봅니다.',
+      ],
+    },
+    {
+      level: '중급 (B1–B2)',
+      duration: '하루 20분',
+      goal: '듣고 이해하지만 말하기 어려운 정체기 극복',
+      steps: [
+        '10분 정도의 팟캐스트나 제품 리뷰를 원문 자막만 보거나 자막 없이 듣습니다.',
+        '다시 쓰고 싶은 자연스러운 관용구나 구동사 3개를 AI 문장 분석으로 확인합니다.',
+        'AI 튜터와 5분 동안 영상에 대해 이야기한 뒤 저장한 문장을 Anki로 내보냅니다.',
+      ],
+    },
+    {
+      level: '고급 (C1–C2)',
+      duration: '하루 20분',
+      goal: '발음·뉘앙스·자연스러운 말하기 다듬기',
+      steps: [
+        '인터뷰, 다큐멘터리, 코미디 영상을 영어 자막만으로 시청합니다.',
+        '핵심 구간을 섀도잉하고 Pro Live 모드로 강세, 연음, 억양을 연습합니다.',
+        '모은 표현으로 매주 개인 복습 팟캐스트를 생성합니다.',
+      ],
+    },
+  ],
+  channelsEyebrow: '추천 시청 콘텐츠',
+  channelsTitle: '실제 영어를 배우기 좋은 유튜브 영상 유형',
+  channelsSubtitle: '교과서 속 대화 대신 이미 구독하는 좋아하는 채널을 학습에 활용하세요.',
+  channels: [
+    {
+      category: '대화형 팟캐스트',
+      level: 'B1–C1',
+      examples: '인터뷰, 이야기, 일상 대화',
+      tip: '연결 표현과 자연스러운 말의 속도, 화제 전환을 배우기 좋습니다.',
+    },
+    {
+      category: '다큐멘터리 및 설명 영상',
+      level: 'A2–B2',
+      examples: 'BBC Earth, TED-Ed, Kurzgesagt, 과학·역사',
+      tip: '발음이 명확하고 체계적인 어휘가 많아 섀도잉에 적합합니다.',
+    },
+    {
+      category: '일상 브이로그 및 제품 리뷰',
+      level: 'A2–C1',
+      examples: '일상, 요리, 코딩, 디자인, 제품 리뷰',
+      tip: '실제 대화에서 바로 활용할 수 있는 자주 쓰는 표현을 배울 수 있습니다.',
+    },
+  ],
+  faqEyebrow: '자주 묻는 질문',
+  faqTitle: '유튜브로 영어 공부할 때 자주 묻는 질문',
+  faqs: [
+    {
+      q: '유튜브로 공부해서 정말 영어를 유창하게 할 수 있나요?',
+      a: '입력과 출력, 복습을 연결하면 가능합니다. 영상 시청으로 듣기 이해력을 쌓고, AI 문장 분석과 말하기 연습, 간격 반복으로 이해한 표현을 실제로 쓰는 어휘로 바꿔 보세요.',
+    },
+    {
+      q: '유튜브 자막과 단어를 Anki로 내보내려면 어떻게 하나요?',
+      a: 'Tubitle Chrome 확장 프로그램에서 시청 중 자막을 저장하고 원문 맥락과 유튜브 재생 시각이 포함된 Anki용 .tsv 파일을 한 번에 내보낼 수 있습니다.',
+    },
+    {
+      q: 'Tubitle의 요금은 얼마인가요?',
+      a: '기본 이중 자막, 오프라인 MDX 사전, Anki 내보내기는 무료입니다. 로그인한 무료 계정도 표준 음성 모드를 제한적으로 이용할 수 있습니다. Pro 얼리버드 요금은 월 US$6.90 또는 연 US$59이며, 크레딧으로 AI 기능을 이용할 수 있습니다. Live 모드는 Pro 또는 체험판에서 이용 가능합니다. 가입 후 카드 등록 없이 7일 Pro 무료 체험을 신청할 수 있습니다.',
+    },
+    {
+      q: '영어 외에 일본어, 한국어 등도 학습할 수 있나요?',
+      a: '네. 영어뿐 아니라 일본어, 한국어, 중국어, 스페인어, 프랑스어, 독일어 등 유튜브가 지원하는 100개 이상의 자막 언어와 호환됩니다.',
+    },
+  ],
+  finalTitle: '다음 유튜브 영상부터 실제로 쓸 수 있는 영어를 만들어 보세요',
+  finalSubtitle: '무료로 간편하게 설치하고 좋아하는 채널을 그대로 즐기며, 듣기에서 말하기로 나아가세요.',
   relatedLabel: '관련 기능 & 가이드',
   relatedLinks: {
     subtitles: '유튜브 이중 자막',

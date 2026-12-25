@@ -182,7 +182,7 @@ const en: BilingualLandingCopy = {
     {
       title: 'Smart AI Translation & Sentence Analysis',
       description:
-        'Use free basic translation anytime, or unlock context-aware AI subtitle translation and deep sentence breakdowns with Pro (Early Bird $6.90/mo or $59/yr).',
+        'Basic translation is free. Early Bird Pro costs US$6.90/month or US$59/year and includes credits for context-aware AI subtitle translation, detailed sentence analysis, and other AI features.',
     },
     {
       title: 'Built-in Anki Export, Voice Tutor & Podcasts',
@@ -339,7 +339,7 @@ const zh: BilingualLandingCopy = {
     {
       title: '免费基础翻译 + AI 语境精翻',
       description:
-        '免费版即可使用基础双语字幕与离线查词；升级 Pro（早鸟价 $6.90/月 或 $59/年）解锁 AI 语境精翻、AI 语聊与复习播客。',
+        '免费版即可使用基础双语字幕与离线查词。Pro 早鸟价 US$6.90/月或 US$59/年，可使用积分体验 AI 语境精翻、句子解析等功能。',
     },
     {
       title: 'Anki 导出、AI 语聊与复习播客一站打通',
@@ -380,22 +380,17 @@ const zh: BilingualLandingCopy = {
 };
 
 const zhTW: BilingualLandingCopy = {
-  ...zh,
   metaTitle: 'YouTube 雙語字幕 Chrome 外掛 — 即時雙語字幕、雙擊查字與 Anki 匯出',
-  metaDescription:
-    '為 YouTube 影片加上清爽的雙語字幕、雙擊秒查字（免費支援離線 MDX 詞典）、AI 逐句精解與一鍵 Anki 匯出，還能直接圍繞影片練 AI 口說。免費安裝 Chrome 外掛。',
+  metaDescription: '為 YouTube 影片加上清爽的雙語字幕、雙擊秒查字（免費支援離線 MDX 詞典）、AI 逐句精解與一鍵 Anki 匯出，還能直接圍繞影片練 AI 口說。免費安裝 Chrome 外掛。',
   eyebrow: 'YouTube 雙語字幕 · Chrome 外掛',
   h1: '為 YouTube 影片加上雙語字幕，沉浸看懂、不再頻繁暫停',
-  subtitle:
-    '影片內疊加與側邊欄同步雙語字幕自由切換，雙擊單字即刻查釋義（支援匯入離線 MDX 詞典），還能一鍵 AI 拆解難句、匯出 Anki 卡片或直接開啟 AI 語音陪練。',
+  subtitle: '影片內疊加與側邊欄同步雙語字幕自由切換，雙擊單字即刻查釋義（支援匯入離線 MDX 詞典），還能一鍵 AI 拆解難句、匯出 Anki 卡片或直接開啟 AI 語音陪練。',
   primaryCta: '免費安裝 Chrome 外掛',
   secondaryCta: '了解 AI 語音陪練',
-  trustNote:
-    '基礎雙語字幕與離線詞典免費 · 支援 100+ 語種字幕 · 7 天 Pro 免綁卡試用',
+  trustNote: '基礎雙語字幕與離線詞典免費 · 支援 100+ 語種字幕 · 7 天 Pro 免綁卡試用',
   previewEyebrow: '專為真實聽力進階設計',
   previewTitle: '依你的聽力階段，隨時切換三種字幕模式',
-  previewSubtitle:
-    '前期開雙語快速看懂，進階時切「僅原文」擺脫中文依賴，或一鍵「關閉字幕」專注盲聽，隨時切回核對。',
+  previewSubtitle: '前期開雙語快速看懂，進階時切「僅原文」擺脫中文依賴，或一鍵「關閉字幕」專注盲聽，隨時切回核對。',
   previewModes: [
     {
       id: 'bilingual',
@@ -414,35 +409,108 @@ const zhTW: BilingualLandingCopy = {
     },
   ],
   previewOffTitle: '已關閉影片字幕，進入盲聽模式',
-  previewOffHint:
-    '無字幕干擾，先靠耳朵捕捉語流與重音；需要核對時一鍵切回「僅原文」或「雙語字幕」。',
+  previewOffHint: '無字幕干擾，先靠耳朵捕捉語流與重音；需要核對時一鍵切回「僅原文」或「雙語字幕」。',
   lookupBadge: '範例 · 雙擊秒查字',
   previewCues: [
     {
       time: '02:14',
       en: 'Most learners hit a plateau because they only recognize words passively.',
-      translation:
-        '大多數學習者遇到瓶頸，是因為他們只是被動地認識單字。',
+      translation: '大多數學習者遇到瓶頸，是因為他們只是被動地認識單字。',
       highlightWord: 'plateau',
       definition: 'n. 停滯期、瓶頸期（在一段進步後幾乎沒有提升的階段）',
     },
     {
       time: '02:21',
       en: 'When you hear a phrase in real context, it sticks ten times faster.',
-      translation:
-        '當你在真實語境中聽到一個片語時，記住它的速度會快十倍。',
+      translation: '當你在真實語境中聽到一個片語時，記住它的速度會快十倍。',
       highlightWord: 'sticks',
       definition: 'v.（口語）牢牢記住、揮之不去',
     },
     {
       time: '02:28',
       en: 'Tap any line to break down the grammar or practice speaking it out loud.',
-      translation:
-        '點擊任意一句字幕，就能拆解文法結構或直接開口練口說。',
+      translation: '點擊任意一句字幕，就能拆解文法結構或直接開口練口說。',
       highlightWord: 'break down',
       definition: '片語動詞：拆解、分解（把複雜內容拆成更清晰的部分）',
     },
   ],
+  compareEyebrow: '為什麼學習者選擇使用 Tubitle',
+  compareTitle: '不只是把兩行字幕疊在 YouTube 影片上',
+  compareOldTitle: '一般雙語字幕外掛',
+  compareOldItems: [
+    '生硬的機器直譯，難以呈現俚語、慣用語和長難句的含義',
+    '介面雜亂，字幕遮住大半影片畫面',
+    '查字時必須切換分頁，或額外付費才能使用詞典',
+    '只有被動觀看，缺少口說練習與間隔複習循環',
+  ],
+  compareNewTitle: 'Tubitle 雙語字幕學習工作台',
+  compareNewItems: [
+    '影片內疊加字幕與側邊欄同步逐字稿，雙視圖自由切換',
+    '雙擊單字即可查字，免費支援匯入本機離線 MDX 詞典',
+    '一鍵 AI 解析難句、道地搭配、文法與語境含義',
+    '完整學習循環：AI 語音陪練、Anki (.tsv) 匯出與個人複習 Podcast',
+  ],
+  stepsEyebrow: '三步驟輕鬆上手',
+  stepsTitle: '把觀看 YouTube 變成有效的語言課程',
+  steps: [
+    {
+      label: '01 · 安裝並開啟影片',
+      title: '繼續觀看你真正喜愛的 YouTube 頻道',
+      description: '免費安裝 Chrome 擴充功能，開啟 Podcast、Vlog、TED 或科技評測影片，雙語字幕與側邊欄同步逐字稿即可使用。',
+    },
+    {
+      label: '02 · 雙擊深入理解',
+      title: '雙擊查閱生字，一鍵 AI 解析難句',
+      description: '無須離開影片，雙擊任意單字即可查看詞典釋義；遇到慣用語、片語或複雜文法時，可一鍵使用 AI 語境解析。',
+    },
+    {
+      label: '03 · 記憶與開口',
+      title: '匯出 Anki 複習，或直接和 AI 討論影片',
+      description: '將收藏的實用句子一鍵匯出為附時間戳記的 Anki (.tsv) 卡片，生成通勤複習 Podcast，或開啟 AI 語音陪練，立即練習新表達。',
+    },
+  ],
+  featuresEyebrow: '為字幕學習打造的核心功能',
+  featuresTitle: '專為每天用 YouTube 學語言的人設計',
+  features: [
+    {
+      title: '影片內疊加字幕與側邊欄同步逐字稿',
+      description: '可在影片內閱讀雙語字幕，並於側邊欄查看完整的時間軸。點擊任意句子即可跳轉至對應時間，反覆跟讀。',
+    },
+    {
+      title: '免費支援本機離線 MDX 詞典',
+      description: '可匯入自己擁有的牛津、朗文、柯林斯或日文、韓文 MDX 詞典，快速查字，無須額外支付詞典訂閱費。',
+    },
+    {
+      title: '免費基礎翻譯與 AI 語境精譯',
+      description: '免費版即可使用基礎雙語字幕與離線查字。Pro 早鳥價為每月 US$6.90 或每年 US$59，可使用點數體驗 AI 語境翻譯、句子解析等功能。',
+    },
+    {
+      title: 'Anki 匯出、AI 語音陪練與複習 Podcast',
+      description: '將字幕、查字、AI 解析、口說陪練與間隔複習整合於同一側邊欄，不必安裝多個可能互相衝突的外掛。',
+    },
+  ],
+  faqEyebrow: '常見問題',
+  faqTitle: '關於 YouTube 雙語字幕的常見問題',
+  faqs: [
+    {
+      q: 'Tubitle 的 YouTube 雙語字幕功能免費嗎？',
+      a: '是的。基礎雙語字幕、側邊欄時間軸、雙擊查字、本機離線 MDX 詞典，以及 Anki (.tsv) 匯出均可在免費版使用。註冊後即可免綁卡領取 7 天 Pro 免費試用。',
+    },
+    {
+      q: '與 Language Reactor 或 Trancy 相比，有什麼不同？',
+      a: 'Tubitle 提供清爽的 YouTube 介面及免費的本機離線 MDX 詞典，還能結合影片語境進行 AI 語音陪練，並將收藏的句子生成個人複習 Podcast，完整連結輸入、輸出與複習。',
+    },
+    {
+      q: '支援哪些 YouTube 雙語字幕語言？',
+      a: '支援 YouTube 提供的 100 多種字幕語言，包括英文、日文、韓文、簡體與繁體中文、西班牙文、法文及德文。',
+    },
+    {
+      q: '可以切換成僅原文或關閉字幕練習盲聽嗎？',
+      a: '可以。外掛支援一鍵切換「雙語字幕／僅原文／關閉字幕」三種模式，先專注於聽力練習，必要時隨時切回字幕核對。',
+    },
+  ],
+  finalTitle: '把 YouTube 影片變成你的專屬雙語課堂',
+  finalSubtitle: '免費快速安裝，保留你喜愛的頻道，在流暢觀看中真正理解並記住實用表達。',
   relatedLabel: '探索更多 Tubitle 功能與指南',
   relatedLinks: {
     speaking: 'YouTube AI 語音口說陪練',
@@ -453,22 +521,17 @@ const zhTW: BilingualLandingCopy = {
 };
 
 const ja: BilingualLandingCopy = {
-  ...en,
   metaTitle: 'YouTube バイリンガル字幕 Chrome 拡張機能 — 二重字幕・辞書・Anki 出力',
-  metaDescription:
-    'YouTube 動画に自然なバイリンガル二重字幕を追加。単語ダブルクリック辞書（オフライン MDX 無料対応）、AI 文解説、Anki (.tsv) 出力、AI 英会話までこれ一つで完結。',
+  metaDescription: 'YouTube 動画に自然なバイリンガル二重字幕を追加。単語ダブルクリック辞書（オフライン MDX 無料対応）、AI 文解説、Anki (.tsv) 出力、AI 英会話までこれ一つで完結。',
   eyebrow: 'YouTube バイリンガル字幕 · Chrome 拡張機能',
   h1: 'YouTube に自然なバイリンガル字幕を。視聴を止めずに英語を習得。',
-  subtitle:
-    '動画内オーバーレイと同期トランスクリプトで二重字幕を表示。単語のダブルクリック辞書（ローカル MDX 対応）や AI 文解説、AI スピーキング練習までシームレスにつながります。',
+  subtitle: '動画内オーバーレイと同期トランスクリプトで二重字幕を表示。単語のダブルクリック辞書（ローカル MDX 対応）や AI 文解説、AI スピーキング練習までシームレスにつながります。',
   primaryCta: 'Chrome に無料で追加',
   secondaryCta: 'AI 英会話チューターを見る',
-  trustNote:
-    '基本バイリンガル字幕＆オフライン辞書は無料 · 100以上の言語に対応 · クレカ不要で7日間 Pro 体験',
+  trustNote: '基本バイリンガル字幕＆オフライン辞書は無料 · 100以上の言語に対応 · クレカ不要で7日間 Pro 体験',
   previewEyebrow: 'リスニング段階に合わせて切替',
   previewTitle: '3 つの字幕モードをワンクリックで切り替え',
-  previewSubtitle:
-    '最初は「二重字幕」で理解し、慣れたら「原文のみ」、仕上げに「字幕オフ」でリスニング力を鍛えられます。',
+  previewSubtitle: '最初は「二重字幕」で理解し、慣れたら「原文のみ」、仕上げに「字幕オフ」でリスニング力を鍛えられます。',
   previewModes: [
     {
       id: 'bilingual',
@@ -487,35 +550,108 @@ const ja: BilingualLandingCopy = {
     },
   ],
   previewOffTitle: '字幕オフ（リスニング集中モード）',
-  previewOffHint:
-    '文字に頼らず耳だけで音声をキャッチ。確認したいときはワンクリックで原文・二重字幕に戻せます。',
+  previewOffHint: '文字に頼らず耳だけで音声をキャッチ。確認したいときはワンクリックで原文・二重字幕に戻せます。',
   lookupBadge: 'サンプル · 即時辞書ルックアップ',
   previewCues: [
     {
       time: '02:14',
       en: 'Most learners hit a plateau because they only recognize words passively.',
-      translation:
-        '多くの学習者が伸び悩むのは、単語を受動的に知っているだけだからです。',
+      translation: '多くの学習者が伸び悩むのは、単語を受動的に知っているだけだからです。',
       highlightWord: 'plateau',
       definition: 'n. 停滞期、伸び悩み（一定の上達後に進歩が止まる期間）',
     },
     {
       time: '02:21',
       en: 'When you hear a phrase in real context, it sticks ten times faster.',
-      translation:
-        '実際の文脈でフレーズを聞くと、10倍速く記憶に定着します。',
+      translation: '実際の文脈でフレーズを聞くと、10倍速く記憶に定着します。',
       highlightWord: 'sticks',
       definition: 'v.（口語）記憶に残る、定着する',
     },
     {
       time: '02:28',
       en: 'Tap any line to break down the grammar or practice speaking it out loud.',
-      translation:
-        '気になるセリフをクリックすれば、文法解説や声出し練習がすぐ始められます。',
+      translation: '気になるセリフをクリックすれば、文法解説や声出し練習がすぐ始められます。',
       highlightWord: 'break down',
       definition: '句動詞：分解する、わかりやすく分析する',
     },
   ],
+  compareEyebrow: 'Tubitle が選ばれる理由',
+  compareTitle: 'YouTube に字幕を二段表示するだけではない',
+  compareOldTitle: '一般的な二重字幕拡張機能',
+  compareOldItems: [
+    '直訳調の機械翻訳で、イディオムやニュアンスが伝わりにくい',
+    'ごちゃごちゃした字幕が動画を大きく覆ってしまう',
+    '辞書検索のたびにタブを切り替えたり、別料金を払ったりする必要がある',
+    '視聴だけで終わり、会話練習や間隔反復による復習がない',
+  ],
+  compareNewTitle: 'Tubitle バイリンガル字幕',
+  compareNewItems: [
+    '動画内オーバーレイと同期トランスクリプトの両方で見やすい二重字幕',
+    'ダブルクリックで即座に辞書検索、ローカルのオフライン MDX 辞書にも対応',
+    'ワンクリックの AI 文解説でイディオム、文法、自然な用法を理解',
+    'AI 英会話、Anki (.tsv) 出力、復習ポッドキャストで学習を定着',
+  ],
+  stepsEyebrow: '使い方',
+  stepsTitle: 'YouTube 字幕を使った英語学習を 3 ステップで',
+  steps: [
+    {
+      label: '01 · インストール',
+      title: '好きな YouTube 動画を開く',
+      description: '無料の Chrome 拡張機能をインストールし、ポッドキャスト、TED、Vlog、製品レビューなどを開くだけ。二重字幕と同期トランスクリプトが表示されます。',
+    },
+    {
+      label: '02 · 理解する',
+      title: '単語をダブルクリックして難しい文も読み解く',
+      description: 'オンライン辞書やオフライン MDX 辞書をダブルクリックですぐに検索できます。イディオム、表現、口調を詳しく理解したいときは AI 文解説を使いましょう。',
+    },
+    {
+      label: '03 · 定着・会話',
+      title: '保存した文で Anki カードや会話練習を',
+      description: '役立つ表現を保存したら、Anki (.tsv) に出力したり、復習ポッドキャストを作ったり、動画について AI と話したりできます。',
+    },
+  ],
+  featuresEyebrow: '字幕を中心にした学習機能',
+  featuresTitle: '毎日 YouTube で言語を学ぶ人のために',
+  features: [
+    {
+      title: '動画上の字幕と同期トランスクリプト',
+      description: '動画上で二重字幕を読むことも、横に表示された再生時刻付きの字幕一覧から文を選んでその箇所へジャンプすることもできます。',
+    },
+    {
+      title: '無料のオフライン MDX 辞書対応',
+      description: 'Oxford、Longman、Collins、日本語・韓国語など、お持ちの MDX 辞書をローカルに取り込めます。辞書検索に追加のサブスクリプションは不要です。',
+    },
+    {
+      title: '基本翻訳は無料、AI で文脈まで理解',
+      description: '基本翻訳と字幕は無料です。Pro の早期割引価格は月額 US$6.90 または年額 US$59。クレジットで AI 字幕翻訳や詳しい文解説などを利用できます。',
+    },
+    {
+      title: 'Anki 出力・AI 英会話・復習ポッドキャスト',
+      description: '見た内容を忘れないように、再生時刻付きで Anki (.tsv) に出力し、AI と話す練習や移動中のポッドキャスト復習に活用できます。',
+    },
+  ],
+  faqEyebrow: 'よくある質問',
+  faqTitle: 'YouTube バイリンガル字幕についてのよくある質問',
+  faqs: [
+    {
+      q: 'Tubitle の YouTube バイリンガル字幕は無料ですか？',
+      a: 'はい。基本二重字幕、同期トランスクリプト、ダブルクリック辞書、オフライン MDX 辞書、Anki (.tsv) 出力は無料です。登録後、カード不要で 7 日間の Pro 無料体験を利用できます。',
+    },
+    {
+      q: 'Language Reactor や Trancy とは何が違いますか？',
+      a: 'Tubitle は見やすく軽快な YouTube 画面と無料のローカル MDX 辞書に加え、動画内容を踏まえた AI 英会話や個人用復習ポッドキャストまで、アウトプットと復習を一つにつなげます。',
+    },
+    {
+      q: 'どの言語の二重字幕に対応していますか？',
+      a: '英語、日本語、韓国語、中国語（簡体字・繁体字）、スペイン語、フランス語、ドイツ語など、YouTube が提供する 100 以上の字幕言語に対応しています。',
+    },
+    {
+      q: 'リスニング練習のために原文のみ、または字幕オフにできますか？',
+      a: 'はい。二重字幕、原文のみ、字幕オフの 3 モードをワンクリックで切り替えられます。字幕なしで聞き取りを練習し、必要なときにすぐ表示を戻せます。',
+    },
+  ],
+  finalTitle: 'YouTube 動画を自分だけのバイリンガル教室に',
+  finalSubtitle: '無料で簡単にインストール。好きなチャンネルの動画を二重字幕で楽しみ、学んだ表現を定着させましょう。',
   relatedLabel: '関連ツール・ガイド',
   relatedLinks: {
     speaking: 'YouTube AI 英会話チューター',
@@ -526,22 +662,17 @@ const ja: BilingualLandingCopy = {
 };
 
 const ko: BilingualLandingCopy = {
-  ...en,
   metaTitle: '유튜브 이중 자막 크롬 확장 프로그램 — 한영 자막·사전·Anki 내보내기',
-  metaDescription:
-    '유튜브 영상에 깔끔한 이중 자막, 단어 더블클릭 즉시 사전(오프라인 MDX 무료 지원), AI 문장 분석, Anki 내보내기, AI 영어 회화까지 한 번에 연결하세요.',
+  metaDescription: '유튜브 영상에 깔끔한 이중 자막, 단어 더블클릭 즉시 사전(오프라인 MDX 무료 지원), AI 문장 분석, Anki 내보내기, AI 영어 회화까지 한 번에 연결하세요.',
   eyebrow: 'YouTube 이중 자막 · Chrome 확장 프로그램',
   h1: '흐름을 끊지 않는 유튜브 이중 자막으로 영어를 자연스럽게',
-  subtitle:
-    '영상 위 이중 자막과 우측 동기화 스크립트를 동시에 제공하며, 단어 더블클릭 사전(오프라인 MDX 지원), AI 문장 해설, 실시간 AI 스피킹 연습까지 이어집니다.',
+  subtitle: '영상 위 이중 자막과 우측 동기화 스크립트를 동시에 제공하며, 단어 더블클릭 사전(오프라인 MDX 지원), AI 문장 해설, 실시간 AI 스피킹 연습까지 이어집니다.',
   primaryCta: 'Chrome에 무료로 추가',
   secondaryCta: 'AI 스피킹 튜터 보기',
-  trustNote:
-    '기본 이중 자막 & 오프라인 사전 무료 · 100+ 자막 언어 지원 · 카드 없이 7일 Pro 체험',
+  trustNote: '기본 이중 자막 & 오프라인 사전 무료 · 100+ 자막 언어 지원 · 카드 없이 7일 Pro 체험',
   previewEyebrow: '리스닝 수준에 맞춘 자막 전환',
   previewTitle: '실력에 맞춰 3가지 자막 모드를 자유롭게 전환하세요',
-  previewSubtitle:
-    '처음엔 이중 자막으로 흐름을 잡고, 익숙해지면 원문 전용으로, 마지막엔 자막 끄기로 순수 리스닝에 집중할 수 있습니다.',
+  previewSubtitle: '처음엔 이중 자막으로 흐름을 잡고, 익숙해지면 원문 전용으로, 마지막엔 자막 끄기로 순수 리스닝에 집중할 수 있습니다.',
   previewModes: [
     {
       id: 'bilingual',
@@ -560,35 +691,108 @@ const ko: BilingualLandingCopy = {
     },
   ],
   previewOffTitle: '자막 꺼짐 · 순수 리스닝 모드',
-  previewOffHint:
-    '자막 없이 소리와 억양에 먼저 집중해 보세요. 확인하고 싶은 문장이 나오면 언제든 원문 또는 이중 자막으로 돌아갈 수 있습니다.',
+  previewOffHint: '자막 없이 소리와 억양에 먼저 집중해 보세요. 확인하고 싶은 문장이 나오면 언제든 원문 또는 이중 자막으로 돌아갈 수 있습니다.',
   lookupBadge: '예시 · 즉시 사전 검색',
   previewCues: [
     {
       time: '02:14',
       en: 'Most learners hit a plateau because they only recognize words passively.',
-      translation:
-        '대부분의 학습자가 정체기를 겪는 이유는 단어를 수동적으로만 알고 있기 때문입니다.',
+      translation: '대부분의 학습자가 정체기를 겪는 이유는 단어를 수동적으로만 알고 있기 때문입니다.',
       highlightWord: 'plateau',
       definition: 'n. 정체기 (일정 수준 향상 후 진전이 멈춘 시기)',
     },
     {
       time: '02:21',
       en: 'When you hear a phrase in real context, it sticks ten times faster.',
-      translation:
-        '실제 맥락 속에서 표현을 들으면 열 배는 더 빠르게 기억에 남습니다.',
+      translation: '실제 맥락 속에서 표현을 들으면 열 배는 더 빠르게 기억에 남습니다.',
       highlightWord: 'sticks',
       definition: 'v. (구어) 기억에 오래 남다, 머리에 쏙 박히다',
     },
     {
       time: '02:28',
       en: 'Tap any line to break down the grammar or practice speaking it out loud.',
-      translation:
-        '원하는 문장을 클릭해 문법을 분석하거나 바로 소리 내어 말해 보세요.',
+      translation: '원하는 문장을 클릭해 문법을 분석하거나 바로 소리 내어 말해 보세요.',
       highlightWord: 'break down',
       definition: '구동사: (복잡한 내용을) 알기 쉽게 분해·분석하다',
     },
   ],
+  compareEyebrow: '학습자들이 Tubitle을 선택하는 이유',
+  compareTitle: '유튜브 자막 두 줄 표시 그 이상',
+  compareOldTitle: '일반 이중 자막 확장 프로그램',
+  compareOldItems: [
+    '부자연스러운 직역으로 관용구와 뉘앙스가 사라짐',
+    '복잡한 자막이 영상 화면을 크게 가림',
+    '사전 검색을 할 때 탭을 바꾸거나 기본 사전에 추가 요금을 지불해야 함',
+    '수동적인 시청만 가능하고 말하기 연습과 간격 반복 복습이 없음',
+  ],
+  compareNewTitle: 'Tubitle 이중 자막',
+  compareNewItems: [
+    '영상 위와 동기화된 스크립트 사이드바에 깔끔한 이중 자막 표시',
+    '더블클릭으로 즉시 사전 검색, 로컬 오프라인 MDX 사전 지원',
+    '원클릭 AI 문장 분석으로 관용구, 문법, 자연스러운 용법 이해',
+    'AI 스피킹, Anki(.tsv) 내보내기, 복습 팟캐스트까지 학습 루프 완성',
+  ],
+  stepsEyebrow: '이용 방법',
+  stepsTitle: '유튜브 자막으로 영어를 배우는 3단계',
+  steps: [
+    {
+      label: '01 · 설치',
+      title: '정말 좋아하는 유튜브 영상 열기',
+      description: '무료 Chrome 확장 프로그램을 설치하고 팟캐스트, TED 강연, 브이로그, 제품 리뷰를 열면 이중 자막과 동기화된 스크립트 패널이 나타납니다.',
+    },
+    {
+      label: '02 · 이해',
+      title: '단어를 더블클릭하고 어려운 문장 분석하기',
+      description: '온라인 또는 오프라인 MDX 사전으로 단어를 바로 검색하세요. 관용구, 표현, 말투 등 더 깊은 맥락이 필요할 때는 AI 문장 분석을 이용할 수 있습니다.',
+    },
+    {
+      label: '03 · 기억 및 말하기',
+      title: '저장한 문장으로 Anki 카드와 말하기 연습',
+      description: '유용한 표현을 저장하고 Anki(.tsv)로 내보내거나 복습 팟캐스트를 생성하거나 영상에 대해 AI와 직접 대화하세요.',
+    },
+  ],
+  featuresEyebrow: '자막 중심으로 설계된 기능',
+  featuresTitle: '매일 유튜브로 언어를 배우는 사람들을 위해',
+  features: [
+    {
+      title: '영상 자막과 동기화된 스크립트 사이드바',
+      description: '영상에서 이중 자막을 읽거나 옆의 시간 표시가 있는 전체 스크립트를 탐색하세요. 원하는 문장을 클릭하면 해당 재생 시점으로 이동합니다.',
+    },
+    {
+      title: '무료 오프라인 MDX 사전 지원',
+      description: '보유한 Oxford, Longman, Collins 또는 일본어·한국어 MDX 사전을 로컬로 가져와 추가 구독료 없이 빠르게 단어를 검색하세요.',
+    },
+    {
+      title: '무료 기본 번역과 문맥을 이해하는 AI',
+      description: '기본 번역은 무료입니다. Pro 얼리버드 요금은 월 US$6.90 또는 연 US$59이며, 크레딧으로 문맥 기반 AI 자막 번역과 상세 문장 분석 등을 이용할 수 있습니다.',
+    },
+    {
+      title: 'Anki 내보내기·AI 스피킹·복습 팟캐스트',
+      description: '영상 재생 시각이 포함된 단어와 문장을 Anki(.tsv)로 내보내고, AI와 말하기를 연습하거나 이동 중 복습 팟캐스트를 들을 수 있습니다.',
+    },
+  ],
+  faqEyebrow: '자주 묻는 질문',
+  faqTitle: '유튜브 이중 자막에 대한 자주 묻는 질문',
+  faqs: [
+    {
+      q: 'Tubitle의 유튜브 이중 자막 기능은 무료인가요?',
+      a: '네. 기본 이중 자막, 동기화된 스크립트, 더블클릭 사전 검색, 오프라인 MDX 사전 지원, Anki(.tsv) 내보내기는 무료입니다. 가입 후 카드 등록 없이 7일 Pro 무료 체험을 신청할 수 있습니다.',
+    },
+    {
+      q: 'Language Reactor나 Trancy와 어떤 차이가 있나요?',
+      a: 'Tubitle은 깔끔하고 빠른 유튜브 화면, 무료 로컬 MDX 사전뿐 아니라 영상 맥락에 맞춘 AI 스피킹과 개인 복습 팟캐스트로 출력과 복습까지 연결합니다.',
+    },
+    {
+      q: '어떤 자막 언어로 이중 자막을 사용할 수 있나요?',
+      a: '영어, 일본어, 한국어, 중국어(간체·번체), 스페인어, 프랑스어, 독일어 등 유튜브가 지원하는 100개 이상의 자막 언어와 호환됩니다.',
+    },
+    {
+      q: '듣기 연습을 위해 원문만 보거나 자막을 끌 수 있나요?',
+      a: '네. 이중 자막, 원문만 보기, 자막 끄기 세 가지 모드를 한 번에 전환할 수 있습니다. 자막 없이 듣고 필요할 때 다시 켜서 문장을 확인하세요.',
+    },
+  ],
+  finalTitle: '유튜브 영상을 나만의 이중 언어 교실로',
+  finalSubtitle: '무료로 간편하게 설치하세요. 좋아하는 채널의 영상에 깔끔한 이중 자막을 추가하고 학습한 표현을 기억해 보세요.',
   relatedLabel: '더 많은 Tubitle 기능 & 가이드',
   relatedLinks: {
     speaking: 'YouTube AI 스피킹 튜터',
