@@ -1,7 +1,4 @@
-import { and, eq, isNull, type SQL } from 'drizzle-orm';
-
-import { db } from '@/core/db';
-import { learningRecord } from '@/config/db/schema';
+import type { SQL } from 'drizzle-orm';
 
 /**
  * Plug your own tables into the admin user timeline. Use this when the event
@@ -52,34 +49,4 @@ export interface TimelineSource {
   load: (ctx: TimelineSourceContext) => Promise<TimelineSourceRow[]>;
 }
 
-export const customTimelineSources: TimelineSource[] = [
-  {
-    kind: 'learning_saved',
-    load: async ({ userId, from, by, limit }) => {
-      const rows = await db()
-        .select({
-          id: learningRecord.id,
-          at: learningRecord.createdAt,
-          kind: learningRecord.kind,
-          videoId: learningRecord.videoId,
-        })
-        .from(learningRecord)
-        .where(
-          and(
-            eq(learningRecord.userId, userId),
-            isNull(learningRecord.deletedAt),
-            from(learningRecord.createdAt)
-          )
-        )
-        .orderBy(by(learningRecord.createdAt))
-        .limit(limit);
-      return rows.map(
-        (row: { id: string; at: Date; kind: string; videoId: string }) => ({
-          id: row.id,
-          at: row.at,
-          detail: { kind: row.kind, videoId: row.videoId },
-        })
-      );
-    },
-  },
-];
+export const customTimelineSources: TimelineSource[] = [];

@@ -332,6 +332,15 @@ export interface PaymentProvider {
     subscriptionId: string;
   }): Promise<PaymentSession>;
 
+  // resume a pending_cancel subscription
+  resumeSubscription?({
+    subscriptionId,
+    buyerEmail,
+  }: {
+    subscriptionId: string;
+    buyerEmail?: string;
+  }): Promise<PaymentSession>;
+
   // refund a paid order in full
   refundPayment?(request: PaymentRefundRequest): Promise<PaymentRefund>;
 }

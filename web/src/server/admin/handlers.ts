@@ -38,6 +38,7 @@ export const handlers: Record<
   users_get: users_id.GET,
   users_usage: users_learning.usage,
   users_podcasts: users_learning.podcasts,
+  users_learning: users_learning.learning,
   users_sources: users_sources.GET,
   users_timeline: users_timeline.GET,
   users_set_password: users_password.POST,

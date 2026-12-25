@@ -623,4 +623,27 @@ export class WaffoProvider implements PaymentProvider {
     await this.client.orders.cancelSubscription({ orderId: subscriptionId });
     return this.session(await this.snapshot(subscriptionId, subscriptionId));
   }
+  async resumeSubscription({
+    subscriptionId,
+    buyerEmail,
+  }: {
+    subscriptionId: string;
+    buyerEmail?: string;
+  }) {
+    const current = await this.snapshot(subscriptionId, subscriptionId);
+    const buyerIdentity = (current.buyerEmail || buyerEmail || '').trim();
+    if (!buyerIdentity) {
+      throw new Error(
+        'Buyer email is required to reactivate Waffo subscription'
+      );
+    }
+    const { token } = await this.client.auth.issueSessionToken({
+      storeId: this.configs.waffo_store_id,
+      buyerIdentity,
+    });
+    await this.client.customer(token).reactivateSubscription({
+      orderId: subscriptionId,
+    });
+    return this.session(await this.snapshot(subscriptionId, subscriptionId));
+  }
 }

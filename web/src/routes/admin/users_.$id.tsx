@@ -9,6 +9,7 @@ import { apiGet, type PageResult } from '@/lib/api-client';
 import { formatDateTime } from '@/lib/time';
 import { cn } from '@/lib/utils';
 import { m } from '@/paraglide/messages.js';
+import { getLocale } from '@/paraglide/runtime.js';
 import { AdminLearningUsage } from '@/blocks/admin-learning-usage';
 import { DataTable, type Column } from '@/components/data-table';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
@@ -51,6 +52,13 @@ interface UserDetail {
     locale: string;
   };
   roles: { roleId: string; roleName: string; roleTitle: string }[];
+  subscription: {
+    planName: string;
+    interval: string | null;
+    intervalCount: number | null;
+    status: string;
+    expiresAt: string | null;
+  } | null;
   stats: {
     creditBalance: number;
     creditsGranted: number;
@@ -88,6 +96,18 @@ interface Credit {
   createdAt: string;
 }
 
+interface LearningRecordItem {
+  id: string;
+  kind: string;
+  text: string;
+  translation: string;
+  videoId: string;
+  videoTitle: string;
+  startSeconds: number;
+  status: string;
+  createdAt: string;
+}
+
 const PAGE_SIZE = 10;
 const CREDIT_TYPES = ['grant', 'consume'] as const;
 const CREDIT_STATUSES = ['active', 'expired', 'deleted'] as const;
@@ -119,6 +139,47 @@ const orderStatusVariant = (s: string) => {
   if (s === 'failed') return 'destructive';
   return 'secondary';
 };
+
+const SUBSCRIPTION_STATUS_KEYS = [
+  'active',
+  'trialing',
+  'paused',
+  'expired',
+  'pending_cancel',
+  'canceled',
+] as const;
+
+function subscriptionStatusVariant(
+  status?: string | null
+): 'default' | 'secondary' | 'destructive' | 'outline' {
+  const s = (status || '').toLowerCase();
+  if (s === 'active' || s === 'trialing') return 'default';
+  if (s === 'canceled' || s === 'expired') return 'destructive';
+  return 'secondary';
+}
+
+function subscriptionStatusLabel(status: string) {
+  return (SUBSCRIPTION_STATUS_KEYS as readonly string[]).includes(status)
+    ? tDynamic(`settings.billing.tab_${status}`)
+    : status;
+}
+
+function formatSubscriptionType(
+  sub: NonNullable<UserDetail['subscription']>
+): string {
+  if (
+    sub.interval &&
+    ['day', 'week', 'month', 'year'].includes(sub.interval)
+  ) {
+    const unit = new Intl.NumberFormat(getLocale(), {
+      style: 'unit',
+      unit: sub.interval,
+      unitDisplay: 'long',
+    }).format(sub.intervalCount || 1);
+    return `${sub.planName} / ${unit}`;
+  }
+  return sub.planName;
+}
 
 function Empty() {
   return <span className="text-muted-foreground">—</span>;
@@ -187,7 +248,7 @@ function UserDetailPage() {
     );
   }
 
-  const { user, roles, stats } = detailQuery.data;
+  const { user, roles, subscription, stats } = detailQuery.data;
   const utmFields = [
     ['utm_source', user.utmSource],
     ['utm_medium', user.utmMedium],
@@ -221,6 +282,26 @@ function UserDetailPage() {
                 date: formatDateTime(user.createdAt),
               })}
             </span>
+            <span className="text-border">·</span>
+            {subscription ? (
+              <>
+                <Badge variant="outline">
+                  {formatSubscriptionType(subscription)}
+                </Badge>
+                <Badge variant={subscriptionStatusVariant(subscription.status)}>
+                  {subscriptionStatusLabel(subscription.status)}
+                </Badge>
+                {subscription.expiresAt && (
+                  <span>
+                    {m['admin.user_detail.subscription_expires']({
+                      date: formatDateTime(subscription.expiresAt),
+                    })}
+                  </span>
+                )}
+              </>
+            ) : (
+              <Badge variant="secondary">{m['tubitle.pricing.free']()}</Badge>
+            )}
           </div>
         </div>
         <Button
@@ -339,6 +420,7 @@ function UserDetailPage() {
       </Card>
 
       <AdminLearningUsage userId={user.id} />
+      <UserLearningRecords userId={user.id} />
       <UserTimeline userId={user.id} />
       <UserOrders userId={user.id} />
       <UserCredits userId={user.id} />
@@ -355,6 +437,117 @@ function BackLink() {
       <ArrowLeft className="size-4" />
       {m['admin.user_detail.back']()}
     </Link>
+  );
+}
+
+function UserLearningRecords({ userId }: { userId: string }) {
+  const [page, setPage] = useState(1);
+
+  const query = useQuery({
+    queryKey: ['admin-user-learning', userId, page],
+    queryFn: () => {
+      const params = new URLSearchParams({
+        userId,
+        page: String(page),
+        pageSize: String(PAGE_SIZE),
+      });
+      return apiGet<PageResult<LearningRecordItem>>(
+        `/api/admin/users/learning?${params}`
+      );
+    },
+    placeholderData: keepPreviousData,
+  });
+
+  const total = query.data?.total ?? 0;
+
+  const columns: Column<LearningRecordItem>[] = [
+    {
+      header: m['admin.user_detail.learning_kind'](),
+      cell: (r) => (
+        <Badge variant="outline">
+          {r.kind === 'word'
+            ? m['admin.user_detail.learning_kind_word']()
+            : r.kind === 'sentence'
+              ? m['admin.user_detail.learning_kind_sentence']()
+              : r.kind}
+        </Badge>
+      ),
+    },
+    {
+      header: m['admin.user_detail.learning_content'](),
+      cell: (r) => (
+        <div className="max-w-md space-y-0.5">
+          <p className="line-clamp-2 text-sm font-medium">{r.text}</p>
+          {r.translation && (
+            <p className="text-muted-foreground line-clamp-1 text-xs">
+              {r.translation}
+            </p>
+          )}
+        </div>
+      ),
+    },
+    {
+      header: m['admin.user_detail.learning_video'](),
+      cell: (r) => {
+        const href = `https://www.youtube.com/watch?v=${encodeURIComponent(r.videoId)}&t=${Math.max(0, Math.floor(r.startSeconds || 0))}s`;
+        return (
+          <a
+            href={href}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-primary block max-w-xs truncate text-xs underline-offset-4 hover:underline"
+            title={r.videoTitle || r.videoId}
+          >
+            {r.videoTitle || r.videoId}
+          </a>
+        );
+      },
+    },
+    {
+      header: m['admin.user_detail.learning_status'](),
+      cell: (r) => (
+        <Badge variant={r.status === 'mastered' ? 'default' : 'secondary'}>
+          {r.status === 'mastered'
+            ? m['admin.user_detail.learning_status_mastered']()
+            : m['admin.user_detail.learning_status_learning']()}
+        </Badge>
+      ),
+    },
+    {
+      header: m['admin.user_detail.learning_saved_at'](),
+      cell: (r) => (
+        <span className="text-muted-foreground text-xs whitespace-nowrap">
+          {formatDateTime(r.createdAt)}
+        </span>
+      ),
+    },
+  ];
+
+  return (
+    <Card>
+      <CardHeader className="flex flex-row items-center justify-between">
+        <div className="flex items-center gap-2">
+          <CardTitle>{m['admin.user_detail.learning_title']()}</CardTitle>
+          <Badge variant="secondary" className="tabular-nums">
+            {m['admin.user_detail.learning_total']({ total })}
+          </Badge>
+        </div>
+      </CardHeader>
+      <CardContent>
+        <DataTable
+          columns={columns}
+          data={query.data?.items ?? []}
+          total={total}
+          page={page}
+          pageSize={PAGE_SIZE}
+          onPageChange={setPage}
+          rowKey={(r) => r.id}
+          emptyText={m['admin.user_detail.learning_empty']()}
+          onRefresh={() => query.refetch()}
+          loading={query.isFetching || query.isPending}
+        />
+      </CardContent>
+    </Card>
   );
 }
 

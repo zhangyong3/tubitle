@@ -6,7 +6,7 @@ import {
   useQueryClient,
 } from '@tanstack/react-query';
 import { createFileRoute } from '@tanstack/react-router';
-import { Eye, MoreHorizontal, Pencil, XCircle } from 'lucide-react';
+import { Eye, MoreHorizontal, Pencil, RotateCcw, XCircle } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { tDynamic } from '@/core/i18n/dynamic';
@@ -107,6 +107,10 @@ function isCancellable(status?: string | null) {
   return s === 'active' || s === 'trialing';
 }
 
+function isResumable(status?: string | null) {
+  return (status || '').toLowerCase() === 'pending_cancel';
+}
+
 function BillingPage() {
   const queryClient = useQueryClient();
   const [tab, setTab] = useState<Tab>('all');
@@ -169,6 +173,24 @@ function BillingPage() {
     },
   });
   const submitting = cancelMutation.isPending;
+
+  const resumeMutation = useMutation({
+    mutationFn: (subscriptionNo: string) =>
+      apiPost('/api/user/subscriptions/resume', { subscriptionNo }),
+    onSuccess: () => {
+      toast.success(m['settings.billing.resume_success']());
+      queryClient.invalidateQueries({ queryKey: ['billing'] });
+      queryClient.invalidateQueries({ queryKey: ['user-info'] });
+    },
+    onError: (err) => {
+      toast.error(
+        getLocale() !== 'ja' && err instanceof ApiError
+          ? err.message || m['settings.billing.resume_failed']()
+          : m['settings.billing.resume_failed']()
+      );
+    },
+  });
+  const resuming = resumeMutation.isPending;
 
   function confirmCancel() {
     if (!canceling) return;
@@ -261,13 +283,25 @@ function BillingPage() {
               <Eye className="size-4" />
               {m['settings.billing.view']()}
             </DropdownMenuItem>
-            <DropdownMenuItem
-              onClick={() => isCancellable(r.status) && setCanceling(r)}
-              disabled={!isCancellable(r.status)}
-            >
-              <XCircle className="size-4" />
-              {m['settings.billing.cancel']()}
-            </DropdownMenuItem>
+            {isResumable(r.status) ? (
+              <DropdownMenuItem
+                onClick={() => resumeMutation.mutate(r.subscriptionNo)}
+                disabled={resuming}
+              >
+                <RotateCcw className="size-4" />
+                {resuming
+                  ? m['settings.billing.resuming']()
+                  : m['settings.billing.resume']()}
+              </DropdownMenuItem>
+            ) : (
+              <DropdownMenuItem
+                onClick={() => isCancellable(r.status) && setCanceling(r)}
+                disabled={!isCancellable(r.status)}
+              >
+                <XCircle className="size-4" />
+                {m['settings.billing.cancel']()}
+              </DropdownMenuItem>
+            )}
           </DropdownMenuContent>
         </DropdownMenu>
       ),
@@ -290,18 +324,34 @@ function BillingPage() {
         <CardHeader>
           <div className="flex items-center justify-between">
             <CardTitle>{m['settings.billing.subscription']()}</CardTitle>
-            <Link
-              href="/pricing"
-              className={cn(
-                buttonVariants({ variant: 'outline', size: 'sm' }),
-                'gap-2'
-              )}
-            >
-              <Pencil className="size-4" />
-              {current
-                ? m['settings.billing.adjust']()
-                : m['settings.billing.subscribe']()}
-            </Link>
+            {current && isResumable(current.status) ? (
+              <Button
+                type="button"
+                variant="default"
+                size="sm"
+                className="gap-2"
+                disabled={resuming}
+                onClick={() => resumeMutation.mutate(current.subscriptionNo)}
+              >
+                <RotateCcw className="size-4" />
+                {resuming
+                  ? m['settings.billing.resuming']()
+                  : m['settings.billing.resume']()}
+              </Button>
+            ) : (
+              <Link
+                href="/pricing"
+                className={cn(
+                  buttonVariants({ variant: 'outline', size: 'sm' }),
+                  'gap-2'
+                )}
+              >
+                <Pencil className="size-4" />
+                {current
+                  ? m['settings.billing.adjust']()
+                  : m['settings.billing.subscribe']()}
+              </Link>
+            )}
           </div>
         </CardHeader>
         <CardContent>
