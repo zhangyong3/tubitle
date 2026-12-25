@@ -177,6 +177,8 @@ export type ExtensionMessage =
   | { type: "CHECK_TRANSCRIPT_PDF_ACCESS" }
   | { type: "CHARGE_TRANSCRIPT_PDF"; userId: string; requestId: string; videoId?: string; videoTitle?: string }
   | { type: "LEARNING_SYNC_ENQUEUE"; owner: string; record: import("./learning-sync").SyncRecord }
+  | { type: "CHECK_DICTIONARY_ACCESS"; origins: string[] }
+  | { type: "OPEN_SETTINGS" }
   | { type: "OPEN_TRANSLATION_SETTINGS" }
   | { type: "OPEN_LANGUAGE_SETTINGS" }
   | { type: "GET_SETTINGS" }

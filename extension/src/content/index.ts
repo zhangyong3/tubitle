@@ -1,3 +1,4 @@
+import { pageEvent } from "./page-event";
 import { PlayerNotice } from "./player-notice";
 import { CAPTION_GUIDE_COMPLETE, CaptionGuide } from "./caption-guide";
 import { PlayerVoiceControl } from "./player-voice-control";
@@ -285,7 +286,7 @@ function applySettings(): void {
   if (!positionPending && settings.showChinese && activeIndex >= 0) void translateSentence(sentences[activeIndex]!);
 }
 
-function requestTranscript(videoId: string, languageCode?: string): Promise<TranscriptCue[]> {
+function requestTranscript(videoId: string, languageCode?: string): Promise<{ cues: TranscriptCue[]; languageCode?: string }> {
   const requestId = crypto.randomUUID();
   return new Promise((resolve, reject) => {
     pageSession.signal.throwIfAborted();
@@ -307,18 +308,17 @@ function requestTranscript(videoId: string, languageCode?: string): Promise<Tran
         requestId?: string;
         videoId?: string;
         cues?: TranscriptCue[];
+        languageCode?: string;
         error?: string;
       }>).detail;
       if (detail?.requestId !== requestId || detail.videoId !== videoId) return;
       cleanup();
       if (detail.error) reject(new Error(detail.error));
-      else resolve(detail.cues ?? []);
+      else resolve({ cues: detail.cues ?? [], languageCode: typeof detail.languageCode === "string" ? detail.languageCode : undefined });
     };
     document.addEventListener("tubitle:transcript", onResponse);
     pageSession.signal.addEventListener("abort", onAbort, { once: true });
-    document.dispatchEvent(new CustomEvent("tubitle:request-transcript", {
-      detail: { requestId, videoId, languageCode }
-    }));
+    document.dispatchEvent(pageEvent("tubitle:request-transcript", { requestId, videoId, languageCode }));
   });
 }
 
@@ -373,6 +373,16 @@ function isCurrentCaptionLoad(version: number): boolean {
   return !stopIfExtensionDisconnected() && version === loadVersion && captionVideoId === watchVideoId();
 }
 
+// A native transcript can arrive before YouTube exposes its track list.
+// Require multiple distinct English function words before enabling translation.
+export function inferTranscriptLanguage(rows: CaptionSentence[]): string {
+  const text = rows.slice(0, 30).map(row => row.text).join(" ");
+  const script = sourceLanguage(text);
+  if (script) return script;
+  const words = text.toLowerCase().match(/\b(?:the|you|your|we|they|this|that|are|is|have|with|and|for|here|going|what|can|to)\b/g);
+  return new Set(words).size >= 4 ? "en" : "";
+}
+
 async function loadTracks(tracks: CaptionTrack[], pageUrl = location.href): Promise<void> {
   const videoId = syncCaptionVideo();
   if (!settings || !videoId || watchVideoId(pageUrl) !== videoId) return;
@@ -385,14 +395,14 @@ async function loadTracks(tracks: CaptionTrack[], pageUrl = location.href): Prom
   try {
     let loaded;
     try {
-      loaded = await fetchBilingualCaptions(tracks, settings, (languageCode) => requestTranscript(videoId, languageCode));
+      loaded = await fetchBilingualCaptions(tracks, settings, async (languageCode) => (await requestTranscript(videoId, languageCode)).cues);
     } catch (captionError) {
       if (!isCurrentCaptionLoad(version)) return;
       try {
         const transcript = await requestTranscript(videoId);
-        const fallbackSentences = cuesToSentences(transcript);
+        const fallbackSentences = cuesToSentences(transcript.cues);
         if (fallbackSentences.length === 0) throw new Error("YouTube 文字稿为空");
-        loaded = { sentences: fallbackSentences, officialTranslations: new Map<string, string>(), sourceLanguage: "" };
+        loaded = { sentences: fallbackSentences, officialTranslations: new Map<string, string>(), sourceLanguage: transcript.languageCode || inferTranscriptLanguage(fallbackSentences) };
       } catch (transcriptError) {
         const primary = errorMessage(captionError);
         const fallback = errorMessage(transcriptError);

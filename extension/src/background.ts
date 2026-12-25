@@ -269,6 +269,9 @@ function drainTranslationQueue(): void {
   }
 }
 
+// Firefox does not reliably deliver content-script broadcasts to an embedded extension page.
+const voicePanels = new Map<string, chrome.runtime.Port>();
+
 chrome.runtime.onMessage.addListener((message: ExtensionMessage, _sender, sendResponse: (response: MessageResponse) => void) => {
   void (async () => {
     try {
@@ -278,9 +281,16 @@ chrome.runtime.onMessage.addListener((message: ExtensionMessage, _sender, sendRe
 
       }
       switch (message.type) {
-        case "START_VOICE_FROM_CAPTION":
+        case "START_VOICE_FROM_CAPTION": {
+          const panel = voicePanels.get(message.panelId);
+          if (_sender.id === chrome.runtime.id && _sender.frameId === 0 &&
+              _sender.url?.startsWith("https://www.youtube.com/") &&
+              _sender.tab?.id !== undefined && panel?.sender?.tab?.id === _sender.tab.id) {
+            panel.postMessage(message.sentence);
+          }
           sendResponse({ ok: true, data: null });
           break;
+        }
         case "VOICE_TICKET": {
           if (_sender.id !== chrome.runtime.id || _sender.url?.split("?")[0] !== chrome.runtime.getURL("sidepanel.html")) {
             throw new Error("仅允许学习面板启动语聊");
@@ -308,6 +318,18 @@ chrome.runtime.onMessage.addListener((message: ExtensionMessage, _sender, sendRe
         case "GET_LEARNING_OWNER": sendResponse({ ok: true, data: (await refreshAccount(message.fresh))?.userId ?? null }); break;
         case "LEARNING_SYNC_STATUS": sendResponse({ ok: true, data: await syncStatus(message.cached, message.fresh) }); break;
         case "LEARNING_SYNC_ENQUEUE": await enqueueLearning(message.record, message.owner); sendResponse({ ok: true, data: null }); break;
+        case "CHECK_DICTIONARY_ACCESS": {
+          if (_sender.id !== chrome.runtime.id || !_sender.url?.startsWith(chrome.runtime.getURL(""))) {
+            throw new Error("仅允许插件内部页面检查词典权限");
+          }
+          const allowed = await chrome.permissions.contains({ origins: message.origins });
+          sendResponse({ ok: true, data: allowed });
+          break;
+        }
+        case "OPEN_SETTINGS":
+          await chrome.tabs.create({ url: chrome.runtime.getURL("options.html") });
+          sendResponse({ ok: true, data: null });
+          break;
         case "OPEN_TRANSLATION_SETTINGS":
           await chrome.tabs.create({ url: chrome.runtime.getURL("options.html#services") });
           sendResponse({ ok: true, data: null });
@@ -348,6 +370,20 @@ chrome.runtime.onMessage.addListener((message: ExtensionMessage, _sender, sendRe
 });
 
 chrome.runtime.onConnect.addListener((port) => {
+  if (port.name === "voice-caption-panel") {
+    const sender = port.sender;
+    if (sender?.id !== chrome.runtime.id || sender.url?.split("?")[0] !== chrome.runtime.getURL("sidepanel.html")) {
+      port.disconnect();
+      return;
+    }
+    const id = new URL(sender.url).searchParams.get("panelId");
+    if (!id) { port.disconnect(); return; }
+    voicePanels.set(id, port);
+    port.onDisconnect.addListener(() => {
+      if (voicePanels.get(id) === port) voicePanels.delete(id);
+    });
+    return;
+  }
   if (port.name === SUBTITLE_TRANSLATION_PORT) {
     const controller = new AbortController();
     let started = false;

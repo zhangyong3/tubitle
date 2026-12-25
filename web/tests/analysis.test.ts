@@ -446,7 +446,7 @@ test('anonymous analysis enforces a shared daily quota and applies it after sign
     openai_api_key: 'test-only-key',
     openai_model: 'deepseek-flash',
   });
-  const common = { origin: 'chrome-extension://' + 'a'.repeat(32), 'x-tubitle-extension': '1' };
+  const common = { origin: 'moz-extension://' + crypto.randomUUID(), 'x-tubitle-extension': '1' };
   const endpoint = 'http://localhost:3000/api/extension/analysis';
   const admission = await handleExtensionAnalysis(new Request(endpoint, { headers: common }));
   const { guestToken } = (await admission.json()).data;
@@ -577,4 +577,19 @@ test('guest analysis token issuance is capped at 5 per day per IP', async () => 
       })
     )
   );
+});
+
+test('extension origins match Chrome, Edge, Firefox and Safari identifiers exactly', async () => {
+  const { isExtensionOrigin } = await import('../src/server/extension-origin');
+  for (const origin of [
+    'chrome-extension://' + 'a'.repeat(32),
+    'moz-extension://' + crypto.randomUUID(),
+    'safari-web-extension://' + crypto.randomUUID().toUpperCase(),
+  ]) {
+    assert.equal(isExtensionOrigin(origin), true);
+    assert.equal(isExtensionOrigin(origin + '.example.com'), false);
+    assert.equal(isExtensionOrigin(origin + '/page'), false);
+  }
+  assert.equal(isExtensionOrigin('moz-extension://invalid'), false);
+  assert.equal(isExtensionOrigin(null), false);
 });

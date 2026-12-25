@@ -12,6 +12,12 @@ import type { LearningOwner } from './shared/learning-sync';
 import { saveWordNetLookup } from './shared/sidebar-history';
 import { WORDNET_NAME, WORDNET_TERMS, WORDNET_LICENSE, PRINCETON_LICENSE } from './shared/wordnet';
 import { lookupWiktionaryRecording, WIKTIONARY_ORIGIN, type WiktionaryRecording } from './shared/wiktionary-audio';
+async function hasDictionaryAccess(origins: string[]): Promise<boolean> {
+  if (chrome.permissions?.contains) return chrome.permissions.contains({ origins });
+  const reply = await chrome.runtime.sendMessage({ type: "CHECK_DICTIONARY_ACCESS", origins });
+  return reply?.ok && reply.data === true;
+}
+
 interface State {
   result?: OnlineDictionaryResult;
   localized?: OnlineDictionaryResult;
@@ -30,7 +36,7 @@ export function OnlineDictionaries({word,language,targetLanguage,providers,custo
     for(const provider of providers){
       if (!dictionaryQueryLanguage(provider, language)) continue;
       void (async()=>{
-        const allowed = await chrome.permissions.contains({ origins: dictionaryPermissionOrigins(provider) });
+        const allowed = await hasDictionaryAccess(dictionaryPermissionOrigins(provider));
         controller.signal.throwIfAborted();
         if (!allowed) {
           setStates(current => ({ ...current, [provider]: { needsPermission: true } }));
@@ -50,7 +56,7 @@ export function OnlineDictionaries({word,language,targetLanguage,providers,custo
           : undefined;
         if (provider === 'free-dictionary' && raw.sourceUrl && raw.sourceLanguageName) {
           const { sourceUrl, sourceLanguageName } = raw;
-          void chrome.permissions.contains({ origins: [`${WIKTIONARY_ORIGIN}/*`] })
+          void hasDictionaryAccess([`${WIKTIONARY_ORIGIN}/*`])
             .then(allowed => allowed ? lookupWiktionaryRecording(sourceUrl, sourceLanguageName, controller.signal) : undefined)
             .catch(() => undefined)
             .then(recording => {
@@ -113,9 +119,9 @@ export function OnlineDictionaries({word,language,targetLanguage,providers,custo
       <div className="dictionary-source-heading"><h2>{t(name)}</h2>{queryLanguage && <a className="dictionary-external" href={result?.sourceUrl || dictionaryUrl(provider,word,state?.language || queryLanguage)} target="_blank" rel="noopener noreferrer" title={t('在词典网站查看')} aria-label={t('在词典网站查看')}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3h7v7m0-7L10 14M10 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-5"/></svg></a>}</div>
       {!queryLanguage ? <p className="status empty">{t('此词典不支持所选词条语言。')}</p>
       : state?.needsPermission ? <PanelError message={t('未获得词典域名访问权限')}>
-        <button type="button" className="learning-login-link" onClick={() => void chrome.permissions.request({ origins: dictionaryPermissionOrigins(provider) })
+        {chrome.permissions?.request && <button type="button" className="learning-login-link" onClick={() => void chrome.permissions.request({ origins: dictionaryPermissionOrigins(provider) })
           .then(granted => { if (granted) setRetry(value => value + 1); })
-          .catch(() => undefined)}>{t('允许访问 API 域名')}</button>{' '}
+          .catch(() => undefined)}>{t('允许访问 API 域名')}</button>}{' '}
         <a className="learning-login-link" href="options.html#dictionary" target="_blank" rel="noopener noreferrer">{t('设置')}</a>
       </PanelError>
       : state?.error ? <PanelError message={t(state.error)}><button type="button" className="learning-login-link" onClick={() => setRetry(value => value + 1)}>{t('重试')}</button></PanelError>

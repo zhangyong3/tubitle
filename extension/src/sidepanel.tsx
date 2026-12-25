@@ -273,10 +273,18 @@ function App() {
       setVoiceSentence(message.sentence);
       setActiveTab("voice");
     };
-    chrome.runtime?.onMessage?.addListener(openVoice);
+    const firefoxPanel = !LOOKUP_POPUP && ANALYSIS_PANEL_ID && chrome.runtime.getURL("").startsWith("moz-extension://");
+    const voicePort = firefoxPanel ? chrome.runtime.connect({ name: "voice-caption-panel" }) : undefined;
+    if (voicePort) {
+      voicePort.onMessage.addListener((sentence: import("./shared/types").VoiceSentenceRequest) => {
+        setVoiceSentence(sentence);
+        setActiveTab("voice");
+      });
+    } else chrome.runtime?.onMessage?.addListener(openVoice);
     window.addEventListener("message", listener);
     postToHost({ source: "tubitle-panel", type: "PANEL_READY" });
     return () => {
+      voicePort?.disconnect();
       chrome.runtime?.onMessage?.removeListener(openVoice);
       window.removeEventListener("message", listener);
     };
@@ -559,7 +567,7 @@ function App() {
         }} />}
       {EMBEDDED && <div className="panel-actions">
         {!LOOKUP_POPUP && <LearningLibraryLink onGuidedOpen={recordsGuide.visibleTarget === "library" ? recordsGuide.dismiss : undefined} />}
-        <button type="button" className="subtitle-icon" aria-label={t("完整设置")} title={t("完整设置")} onClick={() => void chrome.runtime.openOptionsPage()}>
+        <button type="button" className="subtitle-icon" aria-label={t("完整设置")} title={t("完整设置")} onClick={() => void chrome.runtime.sendMessage({ type: "OPEN_SETTINGS" })}>
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M10 3h4l.6 2.4 1.7 1 2.4-.7 2 3.5-1.8 1.7v2.2l1.8 1.7-2 3.5-2.4-.7-1.7 1-.6 2.4h-4l-.6-2.4-1.7-1-2.4.7-2-3.5 1.8-1.7v-2.2L3.3 9.2l2-3.5 2.4.7 1.7-1L10 3Z" />
             <circle cx="12" cy="12" r="3" />
@@ -631,7 +639,7 @@ function App() {
   if (activeTab === "voice") {
     return <div className="sidepanel-shell embedded-shell">
       {tabs}
-      <VoicePanel key={transcript?.videoId} snapshot={transcript} sentenceRequest={voiceSentence}
+      <VoicePanel signedOut={owner === null} key={transcript?.videoId} snapshot={transcript} sentenceRequest={voiceSentence}
         onSentenceRequestHandled={() => setVoiceSentence(undefined)}
         onNotice={(kind, message) => setVoiceNotices(current => ({ ...current, [kind]: message }))}
         postToHost={postToHost} />

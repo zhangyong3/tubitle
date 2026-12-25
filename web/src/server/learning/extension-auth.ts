@@ -1,3 +1,4 @@
+import { isExtensionOrigin } from '../extension-origin';
 import { getAuth } from '@/core/auth';
 import { respJson } from '@/lib/resp';
 
@@ -12,7 +13,7 @@ export async function authorizeExtension(request: Request, allowGuest = false) {
   const trustedOrigin =
     (origin === null && request.method === 'GET') ||
     origin === new URL(request.url).origin ||
-    /^chrome-extension:\/\/[a-p]{32}$/.test(origin || '');
+    isExtensionOrigin(origin);
   if (!trustedOrigin || request.headers.get('x-tubitle-extension') !== '1')
     return {
       response: respJson(-1, 'Invalid extension request', undefined, {

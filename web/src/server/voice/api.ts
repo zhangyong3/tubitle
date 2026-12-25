@@ -1,3 +1,4 @@
+import { isExtensionOrigin } from '../extension-origin';
 import { readLearningBody } from '@/server/learning/api';
 import { authorizeExtension } from '@/server/learning/extension-auth';
 import { z } from 'zod';
@@ -15,7 +16,7 @@ const headers = { 'cache-control': 'private, no-store' };
 
 export function isTrustedVoiceOrigin(origin: string, requestUrl: string): boolean {
   if (!origin) return false;
-  if (/^chrome-extension:\/\/[a-p]{32}$/.test(origin)) return true;
+  if (isExtensionOrigin(origin)) return true;
   try {
     return origin === new URL(requestUrl).origin;
   } catch {

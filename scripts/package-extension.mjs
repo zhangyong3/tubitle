@@ -9,10 +9,11 @@ const extension = resolve(root, "extension");
 const release = process.argv.includes("--release");
 const browser = process.argv[3] ?? "chrome";
 if (!["chrome", "edge", "firefox", "safari"].includes(browser)) throw new Error("Unsupported browser");
-const dist = release ? await mkdtemp(resolve(browser === "safari" ? extension : tmpdir(), "dist-safari-build-")) : resolve(extension, "dist");
+const isolated = release || process.argv.includes("--local");
+const dist = isolated ? await mkdtemp(resolve(browser === "safari" ? extension : tmpdir(), "dist-safari-build-")) : resolve(extension, "dist");
 
 try {
-  if (release) await buildExtension({ outdir: dist, release, browser });
+  if (isolated) await buildExtension({ outdir: dist, release, browser });
   const manifest = JSON.parse(await readFile(resolve(dist, "manifest.json"), "utf8"));
   const archive = resolve(extension, `tubitle${browser === "chrome" ? "" : "-" + browser}-v${manifest.version}${release ? "" : "-local"}.zip`);
 
@@ -51,5 +52,5 @@ try {
     console.log(project);
   }
 } finally {
-  if (release) await rm(dist, { recursive: true, force: true });
+  if (isolated) await rm(dist, { recursive: true, force: true });
 }

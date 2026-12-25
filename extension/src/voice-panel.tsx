@@ -23,6 +23,7 @@ type Phase = "idle" | "connecting" | "live" | "ended" | "error";
 export type VoiceNoticeKind = "connection" | "recording" | "storage";
 
 interface VoicePanelProps {
+  signedOut?: boolean;
   snapshot?: TranscriptPanelSnapshot;
   sentenceRequest?: VoiceSentenceRequest;
   onSentenceRequestHandled: () => void;
@@ -30,7 +31,7 @@ interface VoicePanelProps {
   onNotice: (kind: VoiceNoticeKind, message: string) => void;
 }
 
-export function VoicePanel({ snapshot, sentenceRequest, onSentenceRequestHandled, postToHost, onNotice }: VoicePanelProps) {
+export function VoicePanel({ signedOut, snapshot, sentenceRequest, onSentenceRequestHandled, postToHost, onNotice }: VoicePanelProps) {
   const [phase, setPhase] = useState<Phase>("idle");
   const [deadline, setDeadline] = useState<number>();
   const [remainingSeconds, setRemainingSeconds] = useState(0);
@@ -343,6 +344,10 @@ export function VoicePanel({ snapshot, sentenceRequest, onSentenceRequestHandled
 
   function start(sentence: CaptionSentence | undefined, guided = false) {
     if (!snapshot?.videoId || sessionRef.current || recording) return;
+    if (signedOut) {
+      onNotice("connection", VOICE_SIGN_IN_REQUIRED);
+      return;
+    }
     const source = snapshot;
     const videoId = snapshot.videoId;
     setStorageStatus("");
@@ -618,7 +623,19 @@ export function VoicePanel({ snapshot, sentenceRequest, onSentenceRequestHandled
         </div>
       </div> : <div className="voice-row voice-idle-controls">
         <div className="voice-row voice-idle-left">
-          <button className="voice-primary" type="button" disabled={!snapshot?.videoId || recording} onClick={() => postToHost({ source: "tubitle-panel", type: "ASK_CURRENT_CAPTION" })}>{actionLabel}</button>
+          <button className="voice-primary" type="button" disabled={!snapshot?.videoId || recording} onClick={() => {
+            if (signedOut) onNotice("connection", VOICE_SIGN_IN_REQUIRED);
+            else {
+              // The panel already has the active caption. Avoid a runtime message
+              // round trip through YouTube before the session can start.
+              const sentence = snapshot?.sentences[snapshot.activeIndex];
+              if (!sentence?.text.trim() || snapshot?.positionPending) {
+                onNotice("connection", "当前播放位置没有可聊的字幕");
+                return;
+              }
+              start(sentence);
+            }
+          }}>{actionLabel}</button>
           {videoScopePicker}
           {lines.length > 0 && <button className="voice-icon-btn" type="button" disabled={!canSave || saving} title={t("保存对话")} aria-label={t("保存对话")} onClick={() => void save()}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" /><polyline points="17 21 17 13 7 13 7 21" /><polyline points="7 3 7 8 15 8" /></svg>

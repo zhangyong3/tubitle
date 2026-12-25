@@ -17,6 +17,11 @@
     "package:edge": "node scripts/package-extension.mjs --release edge",
     "package:firefox": "node scripts/package-extension.mjs --release firefox",
     "package:safari": "node scripts/package-extension.mjs --release safari",
+    "package:edge:local": "node scripts/package-extension.mjs --local edge",
+    "package:firefox:local": "node scripts/package-extension.mjs --local firefox",
+    "package:safari:local": "node scripts/package-extension.mjs --local safari",
+    "package:all:local": "npm run package:edge:local && npm run package:firefox:local && npm run package:safari:local",
+    "safari:project:local": "node scripts/package-extension.mjs --local safari --xcode",
     "package:all": "npm run package:chrome && npm run package:edge && npm run package:firefox && npm run package:safari",
     "safari:project": "node scripts/package-extension.mjs --release safari --xcode"
   },

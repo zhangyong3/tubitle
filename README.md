@@ -51,6 +51,12 @@ AI 字幕翻译和播客生成共用一个后台进程。以下命令在 `web/` 
 
 ## 浏览器扩展打包
 
+在仓库根目录安装依赖后，用 `npm run package:firefox:local`、`npm run package:edge:local` 或 `npm run package:safari:local` 分别构建本地测试包。`npm run package:all:local` 一次生成这三个包。输出位于 `extension/`，文件名以 `-local.zip` 结尾。Chrome 本地包使用 `npm run package`。
+
+本地包默认连接 `http://127.0.0.1:3100` 和 `http://127.0.0.1:18081`，可在构建前指定 `TUBITLE_SITE_URL` 和 `TUBITLE_TRANSLATION_URL`。在 Mac 上用 `npm run safari:project:local` 生成本地测试用 Xcode 工程。
+
+### 商店发布包
+
 首次构建需安装 Node.js 20.9 或更高版本和 `zip` 命令。在仓库根目录安装依赖并生成全部四个发布包：
 
 ```bash
