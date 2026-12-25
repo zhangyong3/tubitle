@@ -308,6 +308,18 @@ chrome.runtime.onMessage.addListener((message: ExtensionMessage, _sender, sendRe
         case "GET_LEARNING_OWNER": sendResponse({ ok: true, data: (await refreshAccount(message.fresh))?.userId ?? null }); break;
         case "LEARNING_SYNC_STATUS": sendResponse({ ok: true, data: await syncStatus(message.cached, message.fresh) }); break;
         case "LEARNING_SYNC_ENQUEUE": await enqueueLearning(message.record, message.owner); sendResponse({ ok: true, data: null }); break;
+        case "CHECK_DICTIONARY_ACCESS": {
+          if (_sender.id !== chrome.runtime.id || !_sender.url?.startsWith(chrome.runtime.getURL(""))) {
+            throw new Error("仅允许插件内部页面检查词典权限");
+          }
+          const allowed = await chrome.permissions.contains({ origins: message.origins });
+          sendResponse({ ok: true, data: allowed });
+          break;
+        }
+        case "OPEN_SETTINGS":
+          await chrome.tabs.create({ url: chrome.runtime.getURL("options.html") });
+          sendResponse({ ok: true, data: null });
+          break;
         case "OPEN_TRANSLATION_SETTINGS":
           await chrome.tabs.create({ url: chrome.runtime.getURL("options.html#services") });
           sendResponse({ ok: true, data: null });

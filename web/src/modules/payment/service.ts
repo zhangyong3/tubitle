@@ -26,6 +26,10 @@ import {
 import { credit, order, subscription } from '@/config/db/schema';
 import { getAllConfigs } from '@/modules/config/service';
 import {
+  planAffiliateCommission,
+  planAffiliateRefund,
+} from '@/modules/affiliate/service';
+import {
   calculateCreditExpirationTime,
   planDeductForRefund,
 } from '@/modules/credits/service';
@@ -517,6 +521,18 @@ export async function settleCheckoutOrder(
 
     // Guest post orders submit their draft for review in the same write.
     const guestPost = planGuestPostFulfillment(existingOrder);
+    // Affiliate commission (Pro subscriptions only, Net-30 hold, self-referral guarded).
+    const affiliateComm = await planAffiliateCommission({
+      orderNo: existingOrder.orderNo,
+      buyerUserId: existingOrder.userId,
+      buyerEmail: existingOrder.userEmail,
+      paymentEmail: paymentInfo?.paymentEmail,
+      productId: existingOrder.productId || '',
+      amountCents: paymentInfo?.paymentAmount ?? existingOrder.amount,
+      currency: paymentInfo?.paymentCurrency || existingOrder.currency,
+      entryType: 'initial',
+      paidAt: paymentInfo?.paidAt || new Date(),
+    });
 
     let claimed = false;
     try {
@@ -541,6 +557,8 @@ export async function settleCheckoutOrder(
         newCredit && q.insert(credit).values(newCredit),
         // 4. Guest post: the paid draft enters review.
         ...(guestPost ? guestPost.steps(q) : []),
+        // 5. Affiliate commission ledger entry.
+        ...(affiliateComm ? affiliateComm.steps(q) : []),
       ]);
       claimed = true;
     } catch (error) {
@@ -641,6 +659,19 @@ export async function handleSubscriptionRenewal(
     status: 'active',
   };
 
+  const renewalPaidAt = paymentInfo?.paidAt || new Date();
+  const affiliateRenewalComm = await planAffiliateCommission({
+    orderNo: renewalOrderNo,
+    buyerUserId: existingSub.userId,
+    buyerEmail: existingSub.userEmail,
+    paymentEmail: paymentInfo?.paymentEmail,
+    productId: existingSub.productId || '',
+    amountCents: paymentInfo?.paymentAmount ?? existingSub.amount,
+    currency: paymentInfo?.paymentCurrency || existingSub.currency,
+    entryType: 'renewal',
+    paidAt: renewalPaidAt,
+  });
+
   let claimed = false;
   try {
     await atomic((q) => [
@@ -697,7 +728,7 @@ export async function handleSubscriptionRenewal(
         paymentAmount: paymentInfo?.paymentAmount,
         paymentCurrency: paymentInfo?.paymentCurrency,
         paymentEmail: paymentInfo?.paymentEmail,
-        paidAt: paymentInfo?.paidAt || new Date(),
+        paidAt: renewalPaidAt,
         invoiceId: paymentInfo?.invoiceId,
         invoiceUrl: paymentInfo?.invoiceUrl,
         subscriptionNo: existingSub.subscriptionNo,
@@ -707,6 +738,7 @@ export async function handleSubscriptionRenewal(
         paymentUserId: paymentInfo?.paymentUserId,
       }),
       newCredit && q.insert(credit).values(newCredit),
+      ...(affiliateRenewalComm ? affiliateRenewalComm.steps(q) : []),
     ]);
     claimed = true;
   } catch (error) {
@@ -1045,6 +1077,10 @@ export async function refundOrder(params: {
       credits: creditsToDeduct,
       description: `Refund ${existingOrder.orderNo}`,
     });
+    const affiliateRefundSteps = await planAffiliateRefund({
+      orderNo: existingOrder.orderNo,
+      reason,
+    });
     await atomic((q) => [
       guard({
         table: order,
@@ -1059,6 +1095,8 @@ export async function refundOrder(params: {
       ...deduction.steps(q),
       // A refunded guest post order rejects (or takes down) its submission.
       ...planGuestPostRefund(existingOrder.orderNo)(q),
+      // Void pending affiliate commissions or create a negative clawback if already paid.
+      ...affiliateRefundSteps(q),
       q
         .update(order)
         .set({

@@ -78,6 +78,7 @@ export async function buildExtension({ outdir = localDist, watch = false, releas
 
   const options = {
     bundle: true,
+    inject: browser === "firefox" ? [resolve(app, "src/firefox-api.ts")] : [],
     outdir,
     entryNames: "[name]",
     jsx: "automatic",
@@ -96,7 +97,7 @@ export async function buildExtension({ outdir = localDist, watch = false, releas
       content: resolve(app, "src/content/index.ts"),
       "review-library": resolve(app, "src/content/review-library.ts"),
       "review-player-keys": resolve(app, "src/content/review-player-keys.ts"),
-      "page-bridge": resolve(app, "src/page-bridge.ts")
+
     }
   };
   const extensionPages = {
@@ -113,12 +114,19 @@ export async function buildExtension({ outdir = localDist, watch = false, releas
     }
   };
 
+  // The page's main world has no extension API namespace.
+  const pageBridge = {
+    ...options,
+    inject: [],
+    format: "iife",
+    entryPoints: { "page-bridge": resolve(app, "src/page-bridge.ts") }
+  };
   if (watch) {
-    const contexts = await Promise.all([context(classicScripts), context(extensionPages)]);
+    const contexts = await Promise.all([context(classicScripts), context(extensionPages), context(pageBridge)]);
     await Promise.all(contexts.map((ctx) => ctx.watch()));
     console.log(`Watching ${app}`);
   } else {
-    await Promise.all([build(classicScripts), build(extensionPages)]);
+    await Promise.all([build(classicScripts), build(extensionPages), build(pageBridge)]);
   }
 }
 

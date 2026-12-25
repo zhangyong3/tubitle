@@ -12,6 +12,7 @@ export async function authorizeExtension(request: Request, allowGuest = false) {
   const trustedOrigin =
     (origin === null && request.method === 'GET') ||
     origin === new URL(request.url).origin ||
+    /^moz-extension:\/\/[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(origin || '') ||
     /^chrome-extension:\/\/[a-p]{32}$/.test(origin || '');
   if (!trustedOrigin || request.headers.get('x-tubitle-extension') !== '1')
     return {

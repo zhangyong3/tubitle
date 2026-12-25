@@ -4,6 +4,13 @@ import { envConfigs } from './config';
 import { runWithDbScope } from './core/db/request-scope';
 import { accountLocaleRedirect } from './lib/account-locale-redirect';
 import {
+  AFFILIATE_DEFAULT_COOKIE_DAYS,
+  AFFILIATE_REF_COOKIE,
+  AFFILIATE_SUB_COOKIE,
+  normalizeAffiliateCode,
+  sanitizeSubId,
+} from './lib/affiliate';
+import {
   getCookieFromHeader,
   REFERRER_COOKIE,
   sanitizeReferrer,
@@ -152,6 +159,26 @@ async function handleRequest(req: Request): Promise<Response> {
         'Set-Cookie',
         `${REFERRER_COOKIE}=${encodeURIComponent(sanitized)}; ${ATTRIBUTION_COOKIE_ATTRS}`
       );
+    }
+  }
+  // Affiliate referral attribution: Last-Click Wins across affiliates (60 days).
+  // Organic visits without `?ref=` never overwrite an existing `aff_ref` cookie.
+  const rawRef = params.get('ref');
+  if (rawRef && req.method === 'GET') {
+    const refCode = normalizeAffiliateCode(rawRef);
+    if (refCode) {
+      const affAttrs = `Max-Age=${AFFILIATE_DEFAULT_COOKIE_DAYS * 86_400}; Path=/; SameSite=Lax`;
+      response.headers.append(
+        'Set-Cookie',
+        `${AFFILIATE_REF_COOKIE}=${encodeURIComponent(refCode)}; ${affAttrs}`
+      );
+      const subId = sanitizeSubId(params.get('sub'));
+      if (subId) {
+        response.headers.append(
+          'Set-Cookie',
+          `${AFFILIATE_SUB_COOKIE}=${encodeURIComponent(subId)}; ${affAttrs}`
+        );
+      }
     }
   }
   return response;

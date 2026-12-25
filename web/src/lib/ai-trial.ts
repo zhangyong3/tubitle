@@ -14,7 +14,9 @@ import {
   user,
 } from '@/config/db/schema';
 import { analysisDay, PRO_PRODUCT_IDS } from '@/config/learning-plans';
+import { AFFILIATE_TRIAL_DAILY_CLAIMS_DEFAULT } from '@/lib/affiliate';
 import { allowanceState, ensureAllowance } from '@/lib/ai-budget';
+import { getAffiliateTrialPerk } from '@/modules/affiliate/service';
 
 const TRIAL_DAILY_LIMIT = 'AI_TRIAL_DAILY_LIMIT';
 export class AiTrialDailyLimitError extends Error {
@@ -48,7 +50,12 @@ const priorSubscription = (userId: string) =>
 
 async function trialState(userId: string, now: Date) {
   const day = analysisDay(now);
-  const claimKey = 'ai_trial_daily_claims:' + day;
+  const affiliatePerk = await getAffiliateTrialPerk(userId).catch(() => null);
+  const useAffiliateFastTrack = Boolean(affiliatePerk?.fastTrack);
+  const claimKey =
+    (useAffiliateFastTrack
+      ? 'ai_affiliate_trial_daily_claims:'
+      : 'ai_trial_daily_claims:') + day;
   const budgetKey = 'ai_trial_budget:' + day;
   const [previous, paid, historical, beta, settings, claims, budget] =
     await Promise.all([
@@ -72,18 +79,32 @@ async function trialState(userId: string, now: Date) {
         .select()
         .from(config)
         .where(
-          inArray(config.name, ['ai_trial_daily_claims', 'ai_trial_budget'])
+          inArray(config.name, [
+            'ai_trial_daily_claims',
+            'ai_trial_budget',
+            'ai_affiliate_trial_daily_claims',
+          ])
         ),
       allowanceState(claimKey),
       allowanceState(budgetKey),
     ]);
-  const limit = allowanceValue(
-    'ai_trial_daily_claims',
-    settings.find(
-      (row: { name: string; value: string | null }) =>
-        row.name === 'ai_trial_daily_claims'
-    )?.value ?? undefined
-  );
+  const affiliateClaimsRaw = settings.find(
+    (row: { name: string; value: string | null }) =>
+      row.name === 'ai_affiliate_trial_daily_claims'
+  )?.value;
+  const parsedAffiliateClaims =
+    affiliateClaimsRaw && /^\d{1,6}$/.test(affiliateClaimsRaw)
+      ? Number(affiliateClaimsRaw)
+      : AFFILIATE_TRIAL_DAILY_CLAIMS_DEFAULT;
+  const limit = useAffiliateFastTrack
+    ? parsedAffiliateClaims
+    : allowanceValue(
+        'ai_trial_daily_claims',
+        settings.find(
+          (row: { name: string; value: string | null }) =>
+            row.name === 'ai_trial_daily_claims'
+        )?.value ?? undefined
+      );
   const budgetLimit = allowanceValue(
     'ai_trial_budget',
     settings.find(
@@ -99,6 +120,8 @@ async function trialState(userId: string, now: Date) {
     budgetKey,
     limit,
     budgetLimit,
+    trialDays: affiliatePerk?.fastTrack ? affiliatePerk.days : 7,
+    trialCredits: affiliatePerk?.fastTrack ? affiliatePerk.credits : 300,
     firstTrial,
     dailyLimitReached: claims.used >= limit,
     budgetAvailable: budget.used + budget.reserved < budgetLimit,
@@ -117,7 +140,7 @@ export async function claimAiTrial(userId: string, now = new Date()) {
       ? { endsAt: state.previous.endsAt }
       : null;
   if (!state.firstTrial) return null;
-  const endsAt = new Date(now.getTime() + 7 * 86_400_000);
+  const endsAt = new Date(now.getTime() + state.trialDays * 86_400_000);
   const grantId = 'ai-trial:' + userId;
   const claims = eq(aiAllowance.id, state.claimKey);
   const budget = eq(aiAllowance.id, state.budgetKey);
@@ -159,10 +182,10 @@ export async function claimAiTrial(userId: string, now = new Date()) {
         userId,
         transactionType: 'grant',
         transactionScene: 'membership_month',
-        description: '7-day Pro trial credits',
+        description: `${state.trialDays}-day Pro trial credits`,
         status: 'active',
-        credits: 300,
-        remainingCredits: 300,
+        credits: state.trialCredits,
+        remainingCredits: state.trialCredits,
         createdAt: now,
         expiresAt: endsAt,
       }),

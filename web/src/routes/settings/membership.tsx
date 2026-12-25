@@ -51,6 +51,17 @@ type Membership = {
   betaEndsAt: string | null;
   trialEndsAt: string | null;
   trialOffer: { eligible: boolean } | null;
+  referral?: {
+    canBindCode: boolean;
+    bound: {
+      code: string;
+      partnerName: string;
+      attributionType: string;
+      trialPerkDays: number;
+      trialPerkCredits: number;
+      fastTrack: boolean;
+    } | null;
+  } | null;
   subscription: {
     status: string;
     currentPeriodEnd: string;
@@ -61,6 +72,7 @@ type Membership = {
 function MembershipPage() {
   const [cancelOpen, setCancelOpen] = useState(false);
   const [betaCode, setBetaCode] = useState('');
+  const [referralCode, setReferralCode] = useState('');
   const [billing, setBilling] = useState<'yearly' | 'monthly'>('yearly');
   const [pendingProductId, setPendingProductId] = useState<string | null>(null);
   const queryClient = useQueryClient();
@@ -122,6 +134,36 @@ function MembershipPage() {
       };
       toast.error(
         (messages[error.message] ?? m['tubitle.membership.beta_failed'])()
+      );
+    },
+  });
+  const bindReferral = useMutation({
+    mutationFn: (code: string) =>
+      apiPost<{
+        code: string;
+        partnerName: string;
+        trialPerkDays: number;
+        trialPerkCredits: number;
+      }>('/api/affiliate/bind', { code }),
+    onSuccess: () => {
+      setReferralCode('');
+      queryClient.invalidateQueries({ queryKey: ['membership'] });
+      toast.success(m['tubitle.membership.referral_applied']());
+    },
+    onError: (error: Error) => {
+      const messages: Record<string, () => string> = {
+        INVALID_CODE: m['tubitle.membership.referral_err_invalid'],
+        CODE_NOT_FOUND: m['tubitle.membership.referral_err_not_found'],
+        SELF_REFERRAL_FORBIDDEN: m['tubitle.membership.referral_err_self'],
+        BIND_WINDOW_EXPIRED: m['tubitle.membership.referral_err_expired'],
+        ALREADY_PAID: m['tubitle.membership.referral_err_paid'],
+        ALREADY_BOUND: m['tubitle.membership.referral_err_bound'],
+        ATTRIBUTION_LOCKED: m['tubitle.membership.referral_err_bound'],
+      };
+      toast.error(
+        (
+          messages[error.message] ?? m['tubitle.membership.referral_err_invalid']
+        )()
       );
     },
   });
@@ -215,7 +257,13 @@ function MembershipPage() {
                       disabled={trial.isPending}
                       onClick={() => trial.mutate()}
                     >
-                      {m['tubitle.membership.trial_claim']()}
+                      {member.referral?.bound?.fastTrack &&
+                      member.referral.bound.trialPerkDays > 7
+                        ? m['tubitle.membership.trial_claim_days']({
+                            days: member.referral.bound.trialPerkDays,
+                            credits: member.referral.bound.trialPerkCredits,
+                          })
+                        : m['tubitle.membership.trial_claim']()}
                     </Button>
                   </div>
                 )}
@@ -276,6 +324,68 @@ function MembershipPage() {
                 )}
               </CardContent>
             </Card>
+            {member.plan === 'free' &&
+              (member.referral?.canBindCode || member.referral?.bound) && (
+                <Card>
+                  <CardHeader>
+                    <CardTitle>
+                      {m['tubitle.membership.referral_title']()}
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent className="space-y-3">
+                    {member.referral?.bound && (
+                      <p className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-700 dark:text-emerald-300">
+                        {m['tubitle.membership.referral_bound']({
+                          code: member.referral.bound.code,
+                          partner: member.referral.bound.partnerName,
+                          days: member.referral.bound.trialPerkDays,
+                          credits: member.referral.bound.trialPerkCredits,
+                        })}
+                      </p>
+                    )}
+                    {member.referral?.canBindCode && (
+                      <form
+                        className="space-y-3"
+                        onSubmit={(event) => {
+                          event.preventDefault();
+                          if (referralCode.trim() && !bindReferral.isPending)
+                            bindReferral.mutate(referralCode.trim());
+                        }}
+                      >
+                        <p className="text-muted-foreground text-sm">
+                          {m['tubitle.membership.referral_desc']()}
+                        </p>
+                        <div className="flex flex-wrap gap-2">
+                          <Input
+                            id="referral-code"
+                            className="w-full sm:max-w-64"
+                            placeholder={m[
+                              'tubitle.membership.referral_placeholder'
+                            ]()}
+                            autoComplete="off"
+                            autoCapitalize="characters"
+                            spellCheck={false}
+                            maxLength={32}
+                            required
+                            value={referralCode}
+                            onChange={(event) =>
+                              setReferralCode(event.target.value)
+                            }
+                          />
+                          <Button
+                            type="submit"
+                            disabled={
+                              !referralCode.trim() || bindReferral.isPending
+                            }
+                          >
+                            {m['tubitle.membership.referral_apply']()}
+                          </Button>
+                        </div>
+                      </form>
+                    )}
+                  </CardContent>
+                </Card>
+              )}
             {member.plan === 'free' && (
               <Card>
                 <CardHeader>

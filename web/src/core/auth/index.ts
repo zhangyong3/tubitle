@@ -14,6 +14,11 @@ import * as schema from '@/config/db/schema';
 import { accountMessageLocale } from '@/config/locale';
 import { getAllConfigs } from '@/modules/config/service';
 import { grantForNewUser } from '@/modules/credits/service';
+import { attributeUserOnSignup } from '@/modules/affiliate/service';
+import {
+  AFFILIATE_REF_COOKIE,
+  AFFILIATE_SUB_COOKIE,
+} from '@/lib/affiliate';
 import { grantRoleForNewUser } from '@/modules/rbac/service';
 import {
   getClientIpFromCtx,
@@ -395,7 +400,7 @@ export function getAuth(configs?: Record<string, string>) {
               },
             };
           },
-          after: async (createdUser: any) => {
+          after: async (createdUser: any, ctx: any) => {
             // Onboarding side effects. Read configs fresh: authInstance is
             // cached, so the `configs` captured at build time can be stale
             // after an admin settings save.
@@ -422,6 +427,25 @@ export function getAuth(configs?: Record<string, string>) {
               });
             } catch (error) {
               console.error('[auth] grant signup credits failed', error);
+            }
+
+            try {
+              let refCode = getCookieFromCtx(ctx, AFFILIATE_REF_COOKIE) || '';
+              let subId = getCookieFromCtx(ctx, AFFILIATE_SUB_COOKIE) || '';
+              try {
+                refCode = decodeURIComponent(refCode);
+                subId = decodeURIComponent(subId);
+              } catch {}
+              if (refCode) {
+                await attributeUserOnSignup({
+                  userId: createdUser.id,
+                  userEmail: createdUser.email,
+                  refCode,
+                  subId,
+                });
+              }
+            } catch (error) {
+              console.error('[auth] affiliate attribution failed', error);
             }
           },
         },

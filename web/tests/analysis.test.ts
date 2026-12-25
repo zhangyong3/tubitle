@@ -446,7 +446,7 @@ test('anonymous analysis enforces a shared daily quota and applies it after sign
     openai_api_key: 'test-only-key',
     openai_model: 'deepseek-flash',
   });
-  const common = { origin: 'chrome-extension://' + 'a'.repeat(32), 'x-tubitle-extension': '1' };
+  const common = { origin: 'moz-extension://' + crypto.randomUUID(), 'x-tubitle-extension': '1' };
   const endpoint = 'http://localhost:3000/api/extension/analysis';
   const admission = await handleExtensionAnalysis(new Request(endpoint, { headers: common }));
   const { guestToken } = (await admission.json()).data;

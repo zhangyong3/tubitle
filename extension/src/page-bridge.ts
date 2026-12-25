@@ -363,7 +363,8 @@ document.addEventListener("tubitle:request-transcript", (event) => {
   if (!detail?.requestId || !detail.videoId) return;
   void fetchTranscript(detail.videoId, detail.languageCode).then(
     (cues) => document.dispatchEvent(new CustomEvent("tubitle:transcript", {
-      detail: { requestId: detail.requestId, videoId: detail.videoId, cues }
+      detail: { requestId: detail.requestId, videoId: detail.videoId, cues,
+        languageCode: detail.languageCode ?? selectSourceTrack(readTracks())?.languageCode }
     })),
     (error: unknown) => document.dispatchEvent(new CustomEvent("tubitle:transcript", {
       detail: {

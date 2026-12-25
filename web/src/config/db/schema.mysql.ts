@@ -1079,3 +1079,179 @@ export type SystemErrorGroup = typeof systemErrorGroup.$inferSelect;
 export type NewSystemErrorGroup = typeof systemErrorGroup.$inferInsert;
 export type SystemErrorEvent = typeof systemErrorEvent.$inferSelect;
 export type NewSystemErrorEvent = typeof systemErrorEvent.$inferInsert;
+
+// ─── Affiliate Program ───────────────────────────────────────────────────────
+
+export const affiliatePartner = table(
+  'affiliate_partner',
+  {
+    id: varchar191('id').primaryKey(),
+    userId: varchar191('user_id')
+      .notNull()
+      .unique()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    status: varchar191('status').notNull().default('pending'),
+    tier: varchar191('tier').notNull().default('partner'),
+    defaultCode: varchar191('default_code').notNull().unique(),
+    commissionBps: int('commission_bps').notNull().default(3000),
+    recurringMonths: int('recurring_months').notNull().default(12),
+    cookieDays: int('cookie_days').notNull().default(60),
+    trialPerkDays: int('trial_perk_days').notNull().default(10),
+    trialFastTrack: int('trial_fast_track').notNull().default(1),
+    channelType: varchar191('channel_type').notNull().default(''),
+    channelUrl: text('channel_url').notNull(),
+    contactInfo: text('contact_info').notNull(),
+    payoutMethod: varchar191('payout_method').notNull().default(''),
+    payoutCurrency: varchar191('payout_currency').notNull().default('USD'),
+    payoutAccountEnc: text('payout_account_enc'),
+    payoutAccountMask: varchar191('payout_account_mask').notNull().default(''),
+    minPayoutCents: int('min_payout_cents').notNull().default(2000),
+    notes: text('notes').notNull(),
+    approvedAt: timestamp('approved_at'),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at')
+      .defaultNow()
+      .$onUpdate(() => new Date())
+      .notNull(),
+  },
+  (t) => [
+    index('idx_aff_partner_status').on(t.status, t.createdAt),
+    index('idx_aff_partner_tier').on(t.tier),
+  ]
+);
+
+export const affiliateLink = table(
+  'affiliate_link',
+  {
+    id: varchar191('id').primaryKey(),
+    partnerId: varchar191('partner_id')
+      .notNull()
+      .references(() => affiliatePartner.id, { onDelete: 'cascade' }),
+    code: varchar191('code').notNull().unique(),
+    label: varchar191('label').notNull().default(''),
+    targetPath: varchar191('target_path').notNull().default('/'),
+    isPromoCode: int('is_promo_code').notNull().default(1),
+    disabledAt: timestamp('disabled_at'),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+  },
+  (t) => [index('idx_aff_link_partner').on(t.partnerId)]
+);
+
+export const affiliateClickDaily = table(
+  'affiliate_click_daily',
+  {
+    partnerId: varchar191('partner_id')
+      .notNull()
+      .references(() => affiliatePartner.id, { onDelete: 'cascade' }),
+    linkId: varchar191('link_id')
+      .notNull()
+      .references(() => affiliateLink.id, { onDelete: 'cascade' }),
+    day: varchar191('day').notNull(),
+    clicks: int('clicks').notNull().default(0),
+  },
+  (t) => [
+    primaryKey({ columns: [t.linkId, t.day] }),
+    index('idx_aff_click_partner_day').on(t.partnerId, t.day),
+  ]
+);
+
+export const affiliateAttribution = table(
+  'affiliate_attribution',
+  {
+    userId: varchar191('user_id')
+      .primaryKey()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    partnerId: varchar191('partner_id')
+      .notNull()
+      .references(() => affiliatePartner.id, { onDelete: 'cascade' }),
+    linkId: varchar191('link_id').references(() => affiliateLink.id, {
+      onDelete: 'set null',
+    }),
+    code: varchar191('code').notNull().default(''),
+    attributionType: varchar191('attribution_type').notNull(),
+    subId: varchar191('sub_id').notNull().default(''),
+    landingPath: varchar191('landing_path').notNull().default(''),
+    firstPaidAt: timestamp('first_paid_at'),
+    commissionUntil: timestamp('commission_until'),
+    attributedAt: timestamp('attributed_at').defaultNow().notNull(),
+  },
+  (t) => [index('idx_aff_attr_partner').on(t.partnerId, t.attributedAt)]
+);
+
+export const affiliatePayout = table(
+  'affiliate_payout',
+  {
+    id: varchar191('id').primaryKey(),
+    payoutNo: varchar191('payout_no').notNull().unique(),
+    partnerId: varchar191('partner_id')
+      .notNull()
+      .references(() => affiliatePartner.id, { onDelete: 'cascade' }),
+    periodLabel: varchar191('period_label').notNull(),
+    amountUsdCents: int('amount_usd_cents').notNull(),
+    payoutCurrency: varchar191('payout_currency').notNull().default('USD'),
+    fxRateMicros: int('fx_rate_micros').notNull().default(1_000_000),
+    payoutMinor: int('payout_minor').notNull(),
+    feeMinor: int('fee_minor').notNull().default(0),
+    payoutMethod: varchar191('payout_method').notNull(),
+    payoutAccountMask: varchar191('payout_account_mask').notNull().default(''),
+    status: varchar191('status').notNull().default('draft'),
+    externalRef: varchar191('external_ref').notNull().default(''),
+    paidAt: timestamp('paid_at'),
+    operatorId: varchar191('operator_id'),
+    note: text('note').notNull(),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at')
+      .defaultNow()
+      .$onUpdate(() => new Date())
+      .notNull(),
+  },
+  (t) => [
+    index('idx_aff_payout_partner').on(t.partnerId, t.createdAt),
+    index('idx_aff_payout_status').on(t.status, t.createdAt),
+  ]
+);
+
+export const affiliateCommission = table(
+  'affiliate_commission',
+  {
+    id: varchar191('id').primaryKey(),
+    partnerId: varchar191('partner_id')
+      .notNull()
+      .references(() => affiliatePartner.id, { onDelete: 'cascade' }),
+    buyerUserId: varchar191('buyer_user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    orderNo: varchar191('order_no').notNull(),
+    entryType: varchar191('entry_type').notNull(),
+    productId: varchar191('product_id').notNull().default(''),
+    grossCents: int('gross_cents').notNull(),
+    feeDeductCents: int('fee_deduct_cents').notNull().default(0),
+    netBaseCents: int('net_base_cents').notNull(),
+    commissionBps: int('commission_bps').notNull(),
+    commissionCents: int('commission_cents').notNull(),
+    status: varchar191('status').notNull().default('pending'),
+    maturedAt: timestamp('matured_at').notNull(),
+    payoutId: varchar191('payout_id').references(() => affiliatePayout.id, {
+      onDelete: 'set null',
+    }),
+    voidReason: text('void_reason').notNull(),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at')
+      .defaultNow()
+      .$onUpdate(() => new Date())
+      .notNull(),
+  },
+  (t) => [
+    uniqueIndex('uq_aff_comm_order_entry').on(t.orderNo, t.entryType),
+    index('idx_aff_comm_partner_status').on(t.partnerId, t.status, t.maturedAt),
+    index('idx_aff_comm_buyer').on(t.buyerUserId, t.createdAt),
+    index('idx_aff_comm_payout').on(t.payoutId),
+  ]
+);
+
+export type AffiliatePartner = typeof affiliatePartner.$inferSelect;
+export type NewAffiliatePartner = typeof affiliatePartner.$inferInsert;
+export type AffiliateLink = typeof affiliateLink.$inferSelect;
+export type AffiliateAttribution = typeof affiliateAttribution.$inferSelect;
+export type AffiliateCommission = typeof affiliateCommission.$inferSelect;
+export type AffiliatePayout = typeof affiliatePayout.$inferSelect;

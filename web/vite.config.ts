@@ -116,6 +116,17 @@ export default defineConfig({
             ['zh', '/api/:path(.*)?'],
           ],
         },
+        // Affiliate short redirect links are never locale-prefixed.
+        {
+          pattern: '/r/:code',
+          localized: [
+            ['en', '/r/:code'],
+            ['ko', '/r/:code'],
+            ['ja', '/r/:code'],
+            ['zh-TW', '/r/:code'],
+            ['zh', '/r/:code'],
+          ],
+        },
         // Published localized marketing pages.
         {
           pattern: '/',

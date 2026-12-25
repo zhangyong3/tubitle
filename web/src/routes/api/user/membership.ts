@@ -15,6 +15,7 @@ import {
   PRO_YEARLY_PRODUCT_ID,
 } from '@/config/pricing';
 import { getAllConfigs } from '@/modules/config/service';
+import { getUserReferralState } from '@/modules/affiliate/service';
 import { AiTrialDailyLimitError, aiTrialOffer, claimAiTrial } from '@/lib/ai-trial';
 import { getMembershipCredits } from '@/lib/membership-credits';
 import { respData, respErr } from '@/lib/resp';
@@ -47,9 +48,10 @@ export const Route = createFileRoute('/api/user/membership')({
           headers: request.headers,
         });
         if (!session?.user) return respErr('Unauthorized', { status: 401 });
-        const [membership, configs] = await Promise.all([
+        const [membership, configs, referral] = await Promise.all([
           getMembershipCredits(session.user.id),
           getAllConfigs(),
+          getUserReferralState(session.user.id).catch(() => null),
         ]);
         const { plan, balance, allowance, resetsAt, subscription, betaEndsAt } =
           membership;
@@ -70,6 +72,7 @@ export const Route = createFileRoute('/api/user/membership')({
             trialEndsAt: membership.trialEndsAt,
             trialOffer:
               plan === 'free' ? await aiTrialOffer(session.user.id) : null,
+            referral,
             checkoutAvailable: waffoConfigured(configs),
             yearlyCheckoutAvailable: waffoProductConfigured(
               configs,

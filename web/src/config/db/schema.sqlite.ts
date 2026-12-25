@@ -1190,3 +1190,189 @@ export type SystemErrorGroup = typeof systemErrorGroup.$inferSelect;
 export type NewSystemErrorGroup = typeof systemErrorGroup.$inferInsert;
 export type SystemErrorEvent = typeof systemErrorEvent.$inferSelect;
 export type NewSystemErrorEvent = typeof systemErrorEvent.$inferInsert;
+
+// ─── Affiliate Program ───────────────────────────────────────────────────────
+
+export const affiliatePartner = table(
+  'affiliate_partner',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .unique()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    status: text('status').notNull().default('pending'), // pending | active | paused | banned
+    tier: text('tier').notNull().default('partner'), // starter | partner | ambassador
+    defaultCode: text('default_code').notNull().unique(),
+    commissionBps: integer('commission_bps').notNull().default(3000),
+    recurringMonths: integer('recurring_months').notNull().default(12),
+    cookieDays: integer('cookie_days').notNull().default(60),
+    trialPerkDays: integer('trial_perk_days').notNull().default(10),
+    trialFastTrack: integer('trial_fast_track').notNull().default(1),
+    channelType: text('channel_type').notNull().default(''),
+    channelUrl: text('channel_url').notNull().default(''),
+    contactInfo: text('contact_info').notNull().default(''),
+    payoutMethod: text('payout_method').notNull().default(''),
+    payoutCurrency: text('payout_currency').notNull().default('USD'),
+    payoutAccountEnc: text('payout_account_enc'),
+    payoutAccountMask: text('payout_account_mask').notNull().default(''),
+    minPayoutCents: integer('min_payout_cents').notNull().default(2000),
+    notes: text('notes').notNull().default(''),
+    approvedAt: integer('approved_at', { mode: 'timestamp_ms' }),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' })
+      .default(sqliteNowMs)
+      .notNull(),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' })
+      .default(sqliteNowMs)
+      .$onUpdate(() => new Date())
+      .notNull(),
+  },
+  (t) => [
+    index('idx_aff_partner_status').on(t.status, t.createdAt),
+    index('idx_aff_partner_tier').on(t.tier),
+  ]
+);
+
+export const affiliateLink = table(
+  'affiliate_link',
+  {
+    id: text('id').primaryKey(),
+    partnerId: text('partner_id')
+      .notNull()
+      .references(() => affiliatePartner.id, { onDelete: 'cascade' }),
+    code: text('code').notNull().unique(),
+    label: text('label').notNull().default(''),
+    targetPath: text('target_path').notNull().default('/'),
+    isPromoCode: integer('is_promo_code').notNull().default(1),
+    disabledAt: integer('disabled_at', { mode: 'timestamp_ms' }),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' })
+      .default(sqliteNowMs)
+      .notNull(),
+  },
+  (t) => [index('idx_aff_link_partner').on(t.partnerId)]
+);
+
+export const affiliateClickDaily = table(
+  'affiliate_click_daily',
+  {
+    partnerId: text('partner_id')
+      .notNull()
+      .references(() => affiliatePartner.id, { onDelete: 'cascade' }),
+    linkId: text('link_id')
+      .notNull()
+      .references(() => affiliateLink.id, { onDelete: 'cascade' }),
+    day: text('day').notNull(),
+    clicks: integer('clicks').notNull().default(0),
+  },
+  (t) => [
+    primaryKey({ columns: [t.linkId, t.day] }),
+    index('idx_aff_click_partner_day').on(t.partnerId, t.day),
+  ]
+);
+
+export const affiliateAttribution = table(
+  'affiliate_attribution',
+  {
+    userId: text('user_id')
+      .primaryKey()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    partnerId: text('partner_id')
+      .notNull()
+      .references(() => affiliatePartner.id, { onDelete: 'cascade' }),
+    linkId: text('link_id').references(() => affiliateLink.id, {
+      onDelete: 'set null',
+    }),
+    code: text('code').notNull().default(''),
+    attributionType: text('attribution_type').notNull(), // link_cookie | promo_code | manual_admin
+    subId: text('sub_id').notNull().default(''),
+    landingPath: text('landing_path').notNull().default(''),
+    firstPaidAt: integer('first_paid_at', { mode: 'timestamp_ms' }),
+    commissionUntil: integer('commission_until', { mode: 'timestamp_ms' }),
+    attributedAt: integer('attributed_at', { mode: 'timestamp_ms' })
+      .default(sqliteNowMs)
+      .notNull(),
+  },
+  (t) => [index('idx_aff_attr_partner').on(t.partnerId, t.attributedAt)]
+);
+
+export const affiliatePayout = table(
+  'affiliate_payout',
+  {
+    id: text('id').primaryKey(),
+    payoutNo: text('payout_no').notNull().unique(),
+    partnerId: text('partner_id')
+      .notNull()
+      .references(() => affiliatePartner.id, { onDelete: 'cascade' }),
+    periodLabel: text('period_label').notNull(),
+    amountUsdCents: integer('amount_usd_cents').notNull(),
+    payoutCurrency: text('payout_currency').notNull().default('USD'),
+    fxRateMicros: integer('fx_rate_micros').notNull().default(1_000_000),
+    payoutMinor: integer('payout_minor').notNull(),
+    feeMinor: integer('fee_minor').notNull().default(0),
+    payoutMethod: text('payout_method').notNull(),
+    payoutAccountMask: text('payout_account_mask').notNull().default(''),
+    status: text('status').notNull().default('draft'), // draft | processing | paid | failed
+    externalRef: text('external_ref').notNull().default(''),
+    paidAt: integer('paid_at', { mode: 'timestamp_ms' }),
+    operatorId: text('operator_id'),
+    note: text('note').notNull().default(''),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' })
+      .default(sqliteNowMs)
+      .notNull(),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' })
+      .default(sqliteNowMs)
+      .$onUpdate(() => new Date())
+      .notNull(),
+  },
+  (t) => [
+    index('idx_aff_payout_partner').on(t.partnerId, t.createdAt),
+    index('idx_aff_payout_status').on(t.status, t.createdAt),
+  ]
+);
+
+export const affiliateCommission = table(
+  'affiliate_commission',
+  {
+    id: text('id').primaryKey(),
+    partnerId: text('partner_id')
+      .notNull()
+      .references(() => affiliatePartner.id, { onDelete: 'cascade' }),
+    buyerUserId: text('buyer_user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    orderNo: text('order_no').notNull(),
+    entryType: text('entry_type').notNull(), // initial | renewal | bonus | clawback | adjustment
+    productId: text('product_id').notNull().default(''),
+    grossCents: integer('gross_cents').notNull(),
+    feeDeductCents: integer('fee_deduct_cents').notNull().default(0),
+    netBaseCents: integer('net_base_cents').notNull(),
+    commissionBps: integer('commission_bps').notNull(),
+    commissionCents: integer('commission_cents').notNull(),
+    status: text('status').notNull().default('pending'), // pending | approved | paid | voided | disputed
+    maturedAt: integer('matured_at', { mode: 'timestamp_ms' }).notNull(),
+    payoutId: text('payout_id').references(() => affiliatePayout.id, {
+      onDelete: 'set null',
+    }),
+    voidReason: text('void_reason').notNull().default(''),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' })
+      .default(sqliteNowMs)
+      .notNull(),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' })
+      .default(sqliteNowMs)
+      .$onUpdate(() => new Date())
+      .notNull(),
+  },
+  (t) => [
+    uniqueIndex('uq_aff_comm_order_entry').on(t.orderNo, t.entryType),
+    index('idx_aff_comm_partner_status').on(t.partnerId, t.status, t.maturedAt),
+    index('idx_aff_comm_buyer').on(t.buyerUserId, t.createdAt),
+    index('idx_aff_comm_payout').on(t.payoutId),
+  ]
+);
+
+export type AffiliatePartner = typeof affiliatePartner.$inferSelect;
+export type NewAffiliatePartner = typeof affiliatePartner.$inferInsert;
+export type AffiliateLink = typeof affiliateLink.$inferSelect;
+export type AffiliateAttribution = typeof affiliateAttribution.$inferSelect;
+export type AffiliateCommission = typeof affiliateCommission.$inferSelect;
+export type AffiliatePayout = typeof affiliatePayout.$inferSelect;

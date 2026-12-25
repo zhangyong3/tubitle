@@ -541,6 +541,38 @@ it("retries a failed caption load when CC is opened and shows only the original 
 });
 
 
+it("translates recovered English transcripts without track metadata", async () => {
+  const { tick, document, publishTracks, button, setPressed } = await openFixture();
+  const consoleWarn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+  try {
+    fixture.fetchCaptions.mockRejectedValue(new Error("Timed text is unavailable"));
+    document.addEventListener("tubitle:request-transcript", (event) => {
+      const detail = (event as CustomEvent).detail;
+      document.dispatchEvent(new CustomEvent("tubitle:transcript", { detail: {
+        ...detail,
+        ...(button.getAttribute("aria-pressed") === "true"
+          ? { cues: [{ startMs: 0, endMs: 2000, text: "If you are here for the first time, welcome." }] }
+          : { error: "Transcript panel is unavailable while CC is off" })
+      } }));
+    });
+    publishTracks();
+    await vi.waitFor(() => expect(fixture.setSnapshot).toHaveBeenLastCalledWith(
+      expect.objectContaining({ loading: false, sentences: [], error: expect.any(String) })
+    ));
+    expect(fixture.sendTranslation).not.toHaveBeenCalled();
+
+    setPressed("true");
+    tick();
+    await vi.waitFor(() => expect(fixture.setSnapshot).toHaveBeenLastCalledWith(
+      expect.objectContaining({ loading: false, sentences: [expect.objectContaining({ text: "If you are here for the first time, welcome.", translationSkipped: false })] })
+    ));
+
+  } finally {
+    consoleWarn.mockRestore();
+  }
+});
+
+
 it("opens engine settings after a provider fails and re-translates the active caption when it changes", async () => {
   const { runtime, setDisplay, setPressed, tick } = await openFixture();
   await setDisplay({ serviceMode: "custom", provider: "edge-free" });

@@ -108,7 +108,7 @@ function App() {
           <button type="button" className="toggle" role="switch" aria-checked={settings?.enabled ?? false}
             disabled={!settings} onClick={() => void toggleSubtitles()} aria-label={t("启用字幕插件")}><span /></button>
         </div>
-        <button type="button" className="primary" onClick={() => void chrome.runtime.openOptionsPage()}>{t("完整设置")}</button>
+        <button type="button" className="primary" onClick={() => void chrome.runtime.sendMessage({ type: "OPEN_SETTINGS" })}>{t("完整设置")}</button>
       </div>
     </div>
   );

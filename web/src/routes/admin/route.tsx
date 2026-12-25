@@ -61,6 +61,7 @@ function AdminLayout() {
         { href: '/admin/payments', label: m['admin.nav.payments']() },
         { href: '/admin/subscriptions', label: m['admin.nav.subscriptions']() },
         { href: '/admin/credits', label: m['admin.nav.credits']() },
+        { href: '/admin/affiliates', label: m['admin.nav.affiliates']() },
       ],
     },
     {

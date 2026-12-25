@@ -4,6 +4,7 @@ import {
   Coins,
   CreditCard,
   Crown,
+  Handshake,
   Headphones,
   Home,
   Key,
@@ -52,6 +53,12 @@ export function AccountLayout({ children }: { children: ReactNode }) {
       href: '/settings/membership',
       label: m['tubitle.membership.title'](),
       icon: Crown,
+      group: accountGroup,
+    },
+    {
+      href: '/settings/affiliate',
+      label: m['settings.nav.affiliate'](),
+      icon: Handshake,
       group: accountGroup,
     },
     {

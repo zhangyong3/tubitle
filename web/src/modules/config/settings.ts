@@ -326,6 +326,15 @@ export function getSettings(): Setting[] {
       defaultValue,
     })),
     {
+      name: 'ai_affiliate_trial_daily_claims',
+      title: 'Affiliate Pro trial daily claims',
+      tip: 'Dedicated daily trial cap for users attributed to active affiliate partners (default 100). Prevents creator traffic bursts from hitting the organic daily trial cap.',
+      type: 'number' as const,
+      group: 'ai_allowances',
+      tab: 'ai',
+      defaultValue: '100',
+    },
+    {
       name: 'voice_asr_api_key',
       title: 'Deepgram ASR API Key',
       type: 'password',

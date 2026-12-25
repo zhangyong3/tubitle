@@ -20,6 +20,14 @@ const handlers = {
   async schedulePodcasts(env: BackgroundEnv) {
     const { schedulePodcasts } = await import('./podcast-handlers');
     await schedulePodcasts(env);
+    try {
+      const { matureEligibleCommissions } = await import(
+        '../modules/affiliate/service'
+      );
+      await matureEligibleCommissions();
+    } catch (error) {
+      console.error('[affiliate] matureEligibleCommissions failed:', error);
+    }
   },
   async subtitles(batch: QueueBatch, env: BackgroundEnv) {
     const { processSubtitles } = await import('./subtitle-handlers');
