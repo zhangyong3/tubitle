@@ -14,7 +14,10 @@ import {
 } from 'lucide-react';
 
 import { Link } from '@/core/i18n/navigation';
+import { podcastClock, podcastTimeAt } from '@/lib/podcast-timeline';
 import { m } from '@/paraglide/messages.js';
+import { getLocale } from '@/paraglide/runtime.js';
+import { reviewPodcastSamples } from '@/content/review-podcast-samples';
 
 const libraryReviewImage = '/images/product/library-review-dark.webp';
 
@@ -23,8 +26,6 @@ export function ProductTour() {
   const [playingVideoId, setPlayingVideoId] = useState<string | null>(null);
   const videoRefs = useRef<Record<string, HTMLVideoElement | null>>({});
   const [libMode, setLibMode] = useState<'workspace' | 'practice'>('workspace');
-  const [podPlaying, setPodPlaying] = useState(false);
-  const [podStep, setPodStep] = useState(0);
 
   useEffect(() => {
     // Pause any active demo video when switching away from its tab.
@@ -37,14 +38,6 @@ export function ProductTour() {
       }
     }
   }, [active]);
-
-  useEffect(() => {
-    if (!podPlaying) return;
-    const timer = window.setInterval(() => {
-      setPodStep((current) => (current + 1) % 3);
-    }, 2400);
-    return () => window.clearInterval(timer);
-  }, [podPlaying]);
 
   const items = [
     {
@@ -129,30 +122,6 @@ export function ProductTour() {
     },
   ];
 
-  const podcastSteps = [
-    {
-      time: '00:48',
-      pct: '18%',
-      tag: m['tubitle.showcase.podcastLine1Tag'](),
-      text: m['tubitle.showcase.podcastLine1'](),
-      serif: false,
-    },
-    {
-      time: '01:12',
-      pct: '46%',
-      tag: m['tubitle.showcase.podcastLine2Tag'](),
-      text: '“They have to navigate a treacherous landscape.”',
-      serif: true,
-    },
-    {
-      time: '01:36',
-      pct: '74%',
-      tag: m['tubitle.showcase.podcastLine3Tag'](),
-      text: m['tubitle.showcase.podcastLine3'](),
-      serif: false,
-    },
-  ];
-
   const practiceModes = [
     {
       num: '01',
@@ -233,9 +202,7 @@ export function ProductTour() {
               role="tabpanel"
               aria-labelledby={`tour-tab-${i}`}
               className={
-                selected.video
-                  ? 'tt-tour-panel is-wide-media'
-                  : 'tt-tour-panel'
+                selected.video ? 'tt-tour-panel is-wide-media' : 'tt-tour-panel'
               }
               aria-hidden={active !== i}
               inert={active !== i}
@@ -493,71 +460,7 @@ export function ProductTour() {
             </div>
           </div>
 
-          <div className="tt-podcast-player-card">
-            <div className="tt-podcast-player-top">
-              <div className="tt-podcast-player-meta">
-                <span className="tt-podcast-icon" aria-hidden="true">
-                  <Headphones size={20} />
-                </span>
-                <div>
-                  <h3>{m['tubitle.showcase.podcastEpTitle']()}</h3>
-                  <p>{m['tubitle.showcase.podcastEpMeta']()}</p>
-                </div>
-              </div>
-              <button
-                type="button"
-                className="tt-podcast-play-btn"
-                aria-label={
-                  podPlaying
-                    ? m['tubitle.library.pause']()
-                    : m['tubitle.library.play']()
-                }
-                aria-pressed={podPlaying}
-                onClick={() => setPodPlaying((v) => !v)}
-              >
-                {podPlaying ? <Pause size={16} /> : <Play size={16} />}
-              </button>
-            </div>
-
-            <div className="tt-podcast-progress">
-              <span>{podcastSteps[podStep].time}</span>
-              <div className="tt-podcast-track" aria-hidden="true">
-                <div style={{ width: podcastSteps[podStep].pct }} />
-              </div>
-              <span>05:24</span>
-            </div>
-
-            <div className="tt-podcast-transcript">
-              {podcastSteps.map((line, idx) => (
-                <button
-                  key={line.time}
-                  type="button"
-                  className={
-                    idx === podStep
-                      ? 'tt-podcast-line is-active'
-                      : 'tt-podcast-line'
-                  }
-                  aria-current={idx === podStep ? 'true' : undefined}
-                  onClick={() => setPodStep(idx)}
-                >
-                  <div className="tt-podcast-line-meta">
-                    <span>{line.tag}</span>
-                    <span>{line.time}</span>
-                  </div>
-                  <p
-                    className={line.serif ? 'tt-podcast-line-serif' : undefined}
-                    lang={line.serif ? 'en' : undefined}
-                  >
-                    {line.text}
-                  </p>
-                </button>
-              ))}
-            </div>
-
-            <p className="tt-podcast-sample-note">
-              {m['tubitle.showcase.podcastSampleNote']()}
-            </p>
-          </div>
+          <PodcastPreview key={getLocale()} />
         </div>
       </section>
 
@@ -620,5 +523,143 @@ export function ProductTour() {
         </div>
       </section>
     </>
+  );
+}
+
+function PodcastPreview() {
+  const sample = reviewPodcastSamples[getLocale()];
+  const { script, manifest, translationLanguage } = sample;
+  const [podPlaying, setPodPlaying] = useState(false);
+  const [podStep, setPodStep] = useState(0);
+  const [offset, setOffset] = useState(0);
+  const audio = useRef<HTMLAudioElement>(null);
+  const transcript = useRef<HTMLDivElement>(null);
+  const total = manifest.reduce((sum, part) => sum + part.durationMs, 0);
+  const time = podcastTimeAt(manifest, podStep, offset);
+  const tags = [
+    m['tubitle.showcase.podcastLine1Tag'](),
+    m['tubitle.showcase.podcastLine2Tag'](),
+    m['tubitle.showcase.podcastLine3Tag'](),
+  ];
+
+  useEffect(() => {
+    const list = transcript.current;
+    const line = list?.children[podStep];
+    if (list && line)
+      list.scrollTop =
+        line.getBoundingClientRect().top -
+        list.getBoundingClientRect().top +
+        list.scrollTop -
+        (list.clientHeight - line.clientHeight) / 2;
+  }, [podStep]);
+
+  function playSegment(index: number) {
+    const el = audio.current;
+    if (!el) return;
+    setOffset(0);
+    setPodStep(index);
+    el.src = `/audio/review-podcast/${translationLanguage}/${index}.mp3`;
+    void el.play().catch(() => {
+      if (el.paused) setPodPlaying(false);
+    });
+  }
+
+  return (
+    <div className="tt-podcast-player-card">
+      <audio
+        ref={audio}
+        preload="none"
+        className="hidden"
+        onPlaying={() => setPodPlaying(true)}
+        onPause={() => setPodPlaying(false)}
+        onTimeUpdate={(e) => setOffset(e.currentTarget.currentTime * 1000)}
+        onEnded={() => {
+          if (podStep + 1 < manifest.length) playSegment(podStep + 1);
+          else {
+            setPodPlaying(false);
+            setOffset(manifest[podStep].durationMs);
+          }
+        }}
+      />
+      <div className="tt-podcast-player-top">
+        <div className="tt-podcast-player-meta">
+          <span className="tt-podcast-icon" aria-hidden="true">
+            <Headphones size={20} />
+          </span>
+          <div>
+            <h3>{script.title}</h3>
+            <p>
+              {m['podcast.transcript']()} · {podcastClock(total)}
+            </p>
+          </div>
+        </div>
+        <button
+          type="button"
+          className="tt-podcast-play-btn"
+          aria-label={
+            podPlaying
+              ? m['tubitle.library.pause']()
+              : m['tubitle.library.play']()
+          }
+          aria-pressed={podPlaying}
+          onClick={() => {
+            const el = audio.current;
+            if (!el) return;
+            if (!el.paused) el.pause();
+            else if (!el.src || el.ended) playSegment(0);
+            else void el.play().catch(() => setPodPlaying(false));
+          }}
+        >
+          {podPlaying ? <Pause size={16} /> : <Play size={16} />}
+        </button>
+      </div>
+
+      <div className="tt-podcast-progress">
+        <span>{podcastClock(time)}</span>
+        <div className="tt-podcast-track" aria-hidden="true">
+          <div style={{ width: (time / total) * 100 + '%' }} />
+        </div>
+        <span>{podcastClock(total)}</span>
+      </div>
+
+      <div ref={transcript} className="tt-podcast-transcript">
+        {script.segments.map((line, idx) => (
+          <button
+            key={idx}
+            type="button"
+            className={
+              idx === podStep ? 'tt-podcast-line is-active' : 'tt-podcast-line'
+            }
+            aria-current={idx === podStep ? 'true' : undefined}
+            onClick={() => playSegment(idx)}
+          >
+            <div className="tt-podcast-line-meta">
+              <span>
+                {idx === 0
+                  ? tags[0]
+                  : idx === script.segments.length - 1
+                    ? m['tubitle.showcase.podcastRecap']()
+                    : tags[idx % 2 ? 1 : 2]}
+              </span>
+              <span>{podcastClock(podcastTimeAt(manifest, idx, 0))}</span>
+            </div>
+            <p
+              className={
+                idx % 2 === 1 && idx < script.segments.length - 1
+                  ? 'tt-podcast-line-serif'
+                  : undefined
+              }
+              lang={line.language}
+            >
+              {line.spokenText}
+            </p>
+          </button>
+        ))}
+      </div>
+
+      <p className="tt-podcast-sample-note">
+        {m['tubitle.showcase.podcastSampleNote']()}
+      </p>
+    </div>
   );
 }

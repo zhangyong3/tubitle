@@ -30,11 +30,7 @@ import {
   AccordionTrigger,
 } from '@/components/ui/accordion';
 import { getReviewPodcastCopy } from '@/content/ai-review-podcast';
-import japaneseSample from '@/content/review-podcast-sample.ja.json';
-import koreanSample from '@/content/review-podcast-sample.ko.json';
-import traditionalSample from '@/content/review-podcast-sample.zh-TW.json';
-import englishSample from '@/content/review-podcast-sample.en.json';
-import chineseSample from '@/content/review-podcast-sample.zh.json';
+import { reviewPodcastSamples } from '@/content/review-podcast-samples';
 
 const INSTALL_UTM = {
   source: 'website',
@@ -84,13 +80,7 @@ export const Route = createFileRoute('/ai-review-podcast')({
 function AiReviewPodcastPage() {
   const { locale } = Route.useLoaderData();
   const copy = getReviewPodcastCopy(locale as Locale);
-  const sample = {
-    en: englishSample,
-    zh: chineseSample,
-    'zh-TW': traditionalSample,
-    ja: japaneseSample,
-    ko: koreanSample,
-  }[locale as Locale];
+  const sample = reviewPodcastSamples[locale as Locale];
 
   const { canonical } = localizedPageLinks(
     '/ai-review-podcast',
