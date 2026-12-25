@@ -3,7 +3,10 @@ import { z } from 'zod';
 export const DAY_MS = 86400000;
 export const RETENTION_MS = 30 * DAY_MS;
 export const PODCAST_INTERVAL_MS = 3 * DAY_MS;
-export const MAX_PODCAST_SOURCES = 8;
+export const MAX_PODCAST_SOURCES = 10;
+export const MIN_AUTO_PODCAST_SOURCES = 5;
+export const MAX_PODCAST_DURATION_MS = 360_000;
+export const SOFT_PODCAST_BUDGET_MS = 300_000;
 export const PODCAST_WORD_EXAMPLES = 1;
 export const MAX_PODCAST_SENTENCE_PHRASES = 4;
 export const MAX_PODCAST_SEGMENTS = 96;
@@ -40,7 +43,10 @@ export const scriptSchema = z
         z
           .object({
             language: languageCode,
-            sourceRecordIds: z.array(z.string().min(1).max(191)).min(1).max(8),
+            sourceRecordIds: z
+              .array(z.string().min(1).max(191))
+              .min(1)
+              .max(MAX_PODCAST_SOURCES),
             spokenText: z.string().min(1).max(1400),
           })
           .strict()
@@ -151,8 +157,10 @@ export function validateScript(
   raw: unknown,
   sources: { id: string }[],
   source: string,
-  target: string
+  target: string,
+  options: { requireAllSources?: boolean } = {}
 ): PodcastScript {
+  const { requireAllSources = true } = options;
   const script = scriptSchema.parse(raw);
   const ids = new Set(sources.map((s) => s.id));
   const covered = new Set<string>();
@@ -170,7 +178,8 @@ export function validateScript(
       covered.add(id);
     }
   }
-  if (covered.size !== ids.size) throw new Error('SCRIPT_COVERAGE');
+  if (requireAllSources ? covered.size !== ids.size : covered.size === 0)
+    throw new Error('SCRIPT_COVERAGE');
   return script;
 }
 export function usageDay(now = new Date()) {

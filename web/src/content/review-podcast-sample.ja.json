@@ -1,0 +1,143 @@
+{
+  "sourceLanguage": "en",
+  "translationLanguage": "ja",
+  "script": {
+    "title": "儲かる話には裏がある？「catch」と「moat」で学ぶ日常英会話",
+    "segments": [
+      {
+        "language": "ja",
+        "sourceRecordIds": [
+          "1",
+          "2",
+          "3",
+          "4"
+        ],
+        "spokenText": "Hey there, Jack! 今日も元気に英語を身につけていこう！今回は、会話でめちゃくちゃ使える「legitimate」「there's a catch」「justification」「moat」の4つをピックアップ。特に「there's a catch」は映画やドラマでもよく耳にするから、今日でマスターしちゃおう！"
+      },
+      {
+        "language": "en",
+        "sourceRecordIds": [
+          "1"
+        ],
+        "spokenText": "Now, safety is a legitimate concern here, right?"
+      },
+      {
+        "language": "ja",
+        "sourceRecordIds": [
+          "1"
+        ],
+        "spokenText": "この legitimate は「正当な、もっともな」という意味で、safety is a legitimate concern は「安全はもっともな懸念事項だ」って感じ。日常でも「正当な理由」を説明するときによく使うよ。例えば、上司に「I have a legitimate reason for being late—the train broke down.」って言えば「遅刻には正当な理由があるんだ、電車が故障したんだよ」って自然に伝わる。legitimate は「合法的な」という硬い意味もあるけど、会話では「なるほど、それはもっともだね」と相手の意見を認めるときに便利。じゃあ、次はよくある落とし穴の表現を見てみよう。"
+      },
+      {
+        "language": "en",
+        "sourceRecordIds": [
+          "2"
+        ],
+        "spokenText": "Now, obviously there's a catch."
+      },
+      {
+        "language": "ja",
+        "sourceRecordIds": [
+          "2"
+        ],
+        "spokenText": "このフレーズ、超使えるよ！there's a catch は「何か裏がある、隠れた条件がある」って意味なんだ。Now, obviously がつくと「ほら、明らかに何か落とし穴があるよね」って、相手に注意を促すニュアンスになる。例えば、友達が「このスマホ、無料でもらえるんだって！」って言ってきたら、「There's a catch, right? You probably have to sign a two-year contract.」って返せば「何か裏があるでしょ？たぶん2年契約させられるんだよ」って自然にツッコめる。キャッチは「捕まえる」じゃなくて名詞で「隠れた問題」って覚えておいて。それじゃ、次は「言い訳」じゃなくて「正当化」の表現だよ。"
+      },
+      {
+        "language": "en",
+        "sourceRecordIds": [
+          "3"
+        ],
+        "spokenText": "Now, OpenAI's justification is that GPT-8, it represents a significant cybersecurity risk."
+      },
+      {
+        "language": "ja",
+        "sourceRecordIds": [
+          "3"
+        ],
+        "spokenText": "justification は「正当化、言い訳」って意味だけど、この文では「OpenAIの正当化の理由は〜だ」って感じで、少しフォーマルな響きがあるんだ。日常会話でも「その行動の正当な理由は？」って聞くときに使えるよ。例えば、友達が説明もなく急に予定をキャンセルしたとき、「What's your justification for canceling at the last minute?」って聞けば「直前でキャンセルする正当な理由は何？」って、ちょっと強めだけど自然な質問になる。動詞形の justify もセットで覚えると便利だよ。じゃあ、最後は投資用語から日常比喩になった面白い単語を見てみよう。"
+      },
+      {
+        "language": "en",
+        "sourceRecordIds": [
+          "4"
+        ],
+        "spokenText": "If this is true, then Nvidia's cute moat maybe drained quicker than we thought."
+      },
+      {
+        "language": "ja",
+        "sourceRecordIds": [
+          "4"
+        ],
+        "spokenText": "moat はもともと「お城の周りの堀」のこと。ここでは「企業の競争優位性、参入障壁」というビジネス用語として使われているんだ。cute moat は「可愛らしい堀」って皮肉っぽくて、その優位性が意外ともろいかもしれないってニュアンス。日常でも「彼の強みは守りが固いね」って言うときに「His moat is pretty strong」なんて比喩で使えるよ。例えば、新しいカフェが次々とできる中で「That coffee shop's moat is their loyal customers.」って言えば「あのコーヒーショップの強みは常連客だね」って感じ。ビジネスの話でも雑談でも使えるから、覚えておくと便利だよ。"
+      },
+      {
+        "language": "ja",
+        "sourceRecordIds": [
+          "1",
+          "2",
+          "3",
+          "4"
+        ],
+        "spokenText": "お疲れさま、Jack！今日は legitimate、there's a catch、justification、moat の4つを学んだね。特に there's a catch は日常会話でめちゃくちゃ使えるから、友達との会話でぜひ使ってみて。次回もお楽しみに！"
+      }
+    ]
+  },
+  "manifest": [
+    {
+      "durationMs": 17720
+    },
+    {
+      "durationMs": 3320
+    },
+    {
+      "durationMs": 34240
+    },
+    {
+      "durationMs": 2360
+    },
+    {
+      "durationMs": 36720
+    },
+    {
+      "durationMs": 6400
+    },
+    {
+      "durationMs": 37520
+    },
+    {
+      "durationMs": 5360
+    },
+    {
+      "durationMs": 37640
+    },
+    {
+      "durationMs": 15120
+    }
+  ],
+  "sources": [
+    {
+      "id": "1",
+      "text": "legitimate",
+      "videoId": "RFN7vfevXM4",
+      "startSeconds": 219
+    },
+    {
+      "id": "2",
+      "text": "Now, obviously there's a catch.",
+      "videoId": "RFN7vfevXM4",
+      "startSeconds": 170
+    },
+    {
+      "id": "3",
+      "text": "justification",
+      "videoId": "RFN7vfevXM4",
+      "startSeconds": 203
+    },
+    {
+      "id": "4",
+      "text": "If this is true, then Nvidia's cute moat maybe drained quicker than we thought.",
+      "videoId": "RFN7vfevXM4",
+      "startSeconds": 125
+    }
+  ]
+}

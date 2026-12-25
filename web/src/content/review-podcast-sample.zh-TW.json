@@ -1,0 +1,121 @@
+{
+  "sourceLanguage": "en",
+  "translationLanguage": "zh-TW",
+  "script": {
+    "title": "護城河會乾涸？三個實用英文表達一次掌握",
+    "segments": [
+      {
+        "language": "zh-TW",
+        "sourceRecordIds": [
+          "1",
+          "2",
+          "4"
+        ],
+        "spokenText": "嗨，Jack！歡迎回來！今天我們要聊三個超實用的英文表達：legitimate、there's a catch，還有 moat 的比喻用法。準備好一起開口說英文了嗎？我們馬上開始！"
+      },
+      {
+        "language": "en",
+        "sourceRecordIds": [
+          "1"
+        ],
+        "spokenText": "Now, safety is a legitimate concern here, right?"
+      },
+      {
+        "language": "zh-TW",
+        "sourceRecordIds": [
+          "1"
+        ],
+        "spokenText": "legitimate 在這裡是「合理的、正當的」，safety is a legitimate concern 就是「安全是一個合理的顧慮」。比如你跟朋友說：It's a legitimate question. 這是一個合理的問題，表示你認可對方的疑問有道理。這個字比 reasonable 更正式一點，但日常對話也很常用。好，我們繼續。"
+      },
+      {
+        "language": "en",
+        "sourceRecordIds": [
+          "2"
+        ],
+        "spokenText": "Now, obviously there's a catch."
+      },
+      {
+        "language": "zh-TW",
+        "sourceRecordIds": [
+          "2"
+        ],
+        "spokenText": "there's a catch 意思是「有個隱情、有個陷阱」，通常用來提醒對方事情沒那麼簡單。像 originalSentence 裡說的：Now, obviously there's a catch. 就是「顯然這裡有個貓膩」。舉個例子：The offer sounds too good to be true, so there's probably a catch. 這優惠好到不像真的，所以可能藏著什麼條件。記住，catch 在這裡是名詞，不是動詞「抓」喔。繼續下一組。"
+      },
+      {
+        "language": "en",
+        "sourceRecordIds": [
+          "4"
+        ],
+        "spokenText": "If this is true, then Nvidia's cute moat maybe drained quicker than we thought."
+      },
+      {
+        "language": "zh-TW",
+        "sourceRecordIds": [
+          "4"
+        ],
+        "spokenText": "moat 原本是「護城河」，但在商業英文裡常用來比喻企業的「競爭優勢、壁壘」。句子裡說 Nvidia's cute moat maybe drained quicker than we thought，意思是「輝達那道可愛的護城河，可能比我們想的更快乾涸」。比如：A strong brand is a company's moat. 強大的品牌就是公司的護城河。這裡的 drain 是「排乾、耗盡」，用得很生動。好，我們來複習一下。"
+      },
+      {
+        "language": "zh-TW",
+        "sourceRecordIds": [
+          "1",
+          "2",
+          "4"
+        ],
+        "spokenText": "太棒了，Jack！今天我們學了 legitimate（合理的）、there's a catch（有隱情）和 moat（護城河比喻競爭優勢）。記得下次聊天的時候用用看喔！我們下次見，拜拜！"
+      }
+    ]
+  },
+  "manifest": [
+    {
+      "durationMs": 12360
+    },
+    {
+      "durationMs": 3360
+    },
+    {
+      "durationMs": 21560
+    },
+    {
+      "durationMs": 2120
+    },
+    {
+      "durationMs": 28840
+    },
+    {
+      "durationMs": 4960
+    },
+    {
+      "durationMs": 29520
+    },
+    {
+      "durationMs": 12880
+    }
+  ],
+  "sources": [
+    {
+      "id": "1",
+      "text": "legitimate",
+      "videoId": "RFN7vfevXM4",
+      "startSeconds": 219
+    },
+    {
+      "id": "2",
+      "text": "Now, obviously there's a catch.",
+      "videoId": "RFN7vfevXM4",
+      "startSeconds": 170
+    },
+    {
+      "id": "3",
+      "text": "justification",
+      "videoId": "RFN7vfevXM4",
+      "startSeconds": 203
+    },
+    {
+      "id": "4",
+      "text": "If this is true, then Nvidia's cute moat maybe drained quicker than we thought.",
+      "videoId": "RFN7vfevXM4",
+      "startSeconds": 125
+    }
+  ]
+}

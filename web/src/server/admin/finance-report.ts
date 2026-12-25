@@ -143,7 +143,7 @@ const SCENE_USD_PER_CREDIT: Record<FinanceSceneBreakdown['scene'], number> = {
   voice_standard: 0.0038, // ~$0.015/min at 4 credits/min
   voice_live: 0.0045, // ~$0.09/min at 20 credits/min (6k/3k context window)
   analysis: 0.0012, // DeepSeek flash blended average
-  podcast: 0.0055, // ~$0.08/15 credits blended promo + occasional retry
+  podcast: 0.0028, // ~$0.11/40 credits for a 4-5 min episode + occasional retry
   subtitle: 0.00035, // DeepSeek flash full-video translation
   pdf: 0, // Client-side generation
 };

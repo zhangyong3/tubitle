@@ -1,20 +1,17 @@
-import { useEffect, useState } from 'react';
 import { createFileRoute } from '@tanstack/react-router';
 import {
   ArrowRight,
   BookOpen,
   Check,
   Headphones,
-  Pause,
-  Play,
   Radio,
   Sparkles,
   Volume2,
   X,
 } from 'lucide-react';
 
-import { envConfigs } from '@/config';
 import { Link } from '@/core/i18n/navigation';
+import { envConfigs } from '@/config';
 import {
   buildFaqPageJsonLd,
   buildSoftwareApplicationJsonLd,
@@ -24,6 +21,7 @@ import { m } from '@/paraglide/messages.js';
 import { getLocale, locales, type Locale } from '@/paraglide/runtime.js';
 import { Footer } from '@/blocks/footer';
 import { Header } from '@/blocks/header';
+import { PodcastPlayer } from '@/blocks/podcast-player';
 import { ChromeInstallButton } from '@/components/chrome-install-button';
 import {
   Accordion,
@@ -32,6 +30,11 @@ import {
   AccordionTrigger,
 } from '@/components/ui/accordion';
 import { getReviewPodcastCopy } from '@/content/ai-review-podcast';
+import japaneseSample from '@/content/review-podcast-sample.ja.json';
+import koreanSample from '@/content/review-podcast-sample.ko.json';
+import traditionalSample from '@/content/review-podcast-sample.zh-TW.json';
+import englishSample from '@/content/review-podcast-sample.en.json';
+import chineseSample from '@/content/review-podcast-sample.zh.json';
 
 const INSTALL_UTM = {
   source: 'website',
@@ -81,16 +84,13 @@ export const Route = createFileRoute('/ai-review-podcast')({
 function AiReviewPodcastPage() {
   const { locale } = Route.useLoaderData();
   const copy = getReviewPodcastCopy(locale as Locale);
-  const [playing, setPlaying] = useState(false);
-  const [activeStep, setActiveStep] = useState(0);
-
-  useEffect(() => {
-    if (!playing) return;
-    const timer = window.setInterval(() => {
-      setActiveStep((cur) => (cur + 1) % copy.episodeLines.length);
-    }, 2600);
-    return () => window.clearInterval(timer);
-  }, [playing, copy.episodeLines.length]);
+  const sample = {
+    en: englishSample,
+    zh: chineseSample,
+    'zh-TW': traditionalSample,
+    ja: japaneseSample,
+    ko: koreanSample,
+  }[locale as Locale];
 
   const { canonical } = localizedPageLinks(
     '/ai-review-podcast',
@@ -104,7 +104,6 @@ function AiReviewPodcastPage() {
 
   const stepIcons = [BookOpen, Sparkles, Headphones];
   const featureIcons = [Radio, BookOpen, Volume2, Sparkles];
-  const currentLine = copy.episodeLines[activeStep] ?? copy.episodeLines[0];
 
   return (
     <div className="tt-marketing bg-background text-foreground flex min-h-screen flex-col">
@@ -156,85 +155,15 @@ function AiReviewPodcastPage() {
             </ul>
           </div>
 
-          {/* Interactive Raised Podcast Demonstration */}
-          <div className="tt-hero-product bg-card mx-auto mt-10 max-w-4xl sm:mt-12">
-            <div className="tt-product-bar flex-wrap gap-2">
-              <div className="flex min-w-0 items-center gap-2">
-                <span className="tt-live-dot shrink-0" aria-hidden="true" />
-                <span className="truncate font-medium text-[#e6e1f2]">
-                  {copy.episodeTitle}
-                </span>
-                <span className="tt-url-divider" aria-hidden="true">
-                  ·
-                </span>
-                <span className="inline-flex items-center gap-1.5 text-[#c7b6ff]">
-                  <Headphones size={13} aria-hidden="true" />
-                  <span>{copy.episodeMeta}</span>
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={() => setPlaying((v) => !v)}
-                aria-pressed={playing}
-                aria-label={
-                  playing
-                    ? m['tubitle.library.pause']()
-                    : m['tubitle.library.play']()
-                }
-                className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3.5 py-1 text-xs font-medium text-white transition-colors hover:bg-white/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c7b6ff]"
-              >
-                {playing ? (
-                  <Pause size={13} aria-hidden="true" />
-                ) : (
-                  <Play size={13} aria-hidden="true" />
-                )}
-                <span>
-                  {playing
-                    ? m['tubitle.library.pause']()
-                    : m['tubitle.library.play']()}
-                </span>
-              </button>
-            </div>
-
-            <div className="p-6 sm:p-8">
-              <div className="tt-podcast-progress">
-                <span className="tabular-nums">{currentLine.time}</span>
-                <div className="tt-podcast-track" aria-hidden="true">
-                  <div style={{ width: currentLine.pct }} />
-                </div>
-                <span className="tabular-nums">05:24</span>
-              </div>
-
-              <div className="tt-podcast-transcript mt-5">
-                {copy.episodeLines.map((line, idx) => (
-                  <button
-                    key={line.time}
-                    type="button"
-                    onClick={() => setActiveStep(idx)}
-                    aria-current={idx === activeStep ? 'true' : undefined}
-                    className={
-                      idx === activeStep
-                        ? 'tt-podcast-line is-active cursor-pointer'
-                        : 'tt-podcast-line cursor-pointer'
-                    }
-                  >
-                    <div className="tt-podcast-line-meta">
-                      <span>{line.tag}</span>
-                      <span className="tabular-nums">{line.time}</span>
-                    </div>
-                    <p
-                      className={
-                        line.isEnglish ? 'tt-podcast-line-serif' : undefined
-                      }
-                      lang={line.isEnglish ? 'en' : undefined}
-                    >
-                      {line.text}
-                    </p>
-                  </button>
-                ))}
-              </div>
-              <p className="tt-podcast-sample-note mt-4">{copy.sampleNote}</p>
-            </div>
+          <div className="mx-auto mt-10 max-w-4xl text-start sm:mt-12">
+            <PodcastPlayer
+              key={sample.translationLanguage}
+              mode="sample"
+              row={{ ...sample, title: sample.script.title, status: 'ready' }}
+              sources={sample.sources}
+              sampleLabel={copy.sampleLabel}
+              sourcesLabel={copy.sourcesLabel}
+            />
           </div>
         </section>
 
