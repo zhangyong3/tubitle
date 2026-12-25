@@ -74,7 +74,7 @@ const en: LearnYouTubeLandingCopy = {
       badge: 'Stage 01 · Input',
       title: 'Understand real native speed without pausing every 5 seconds',
       description:
-        'Use clean bilingual subtitles, switch to original-only or turn captions off for blind listening, and hover any word for instant definitions (including local offline MDX dictionaries).',
+        'Use clean bilingual subtitles, switch to original-only or turn captions off for blind listening, and double-click any word for instant definitions (including local offline MDX dictionaries).',
       bullets: [
         'Dual subtitles in both video overlay and synchronized transcript',
         'AI sentence breakdown for slang, phrasal verbs, and nuance',
@@ -115,7 +115,7 @@ const en: LearnYouTubeLandingCopy = {
       goal: 'Build core vocabulary & listening confidence',
       steps: [
         'Pick a 5-minute vlog or explainer with clear speech and turn on Dual Subtitles.',
-        'Hover 5–8 new words and save the full sentence (never isolated words).',
+        'Double-click 5–8 new words and save the full sentence (never isolated words).',
         'Spend 3 minutes in Standard AI Voice mode retelling the video in simple sentences.',
       ],
     },
@@ -216,11 +216,11 @@ const zh: LearnYouTubeLandingCopy = {
       badge: '第一步 · 高效输入',
       title: '不打断观看节奏，真正听懂母语者原速表达',
       description:
-        '使用清爽双语字幕、一键切换「仅原文」或「关闭字幕」练盲听，并配合悬停秒查词（免费支持本地 MDX 离线词典），告别频繁暂停和切标签页。',
+        '使用清爽双语字幕、一键切换「仅原文」或「关闭字幕」练盲听，并配合双击秒查词（免费支持本地 MDX 离线词典），告别频繁暂停和切标签页。',
       bullets: [
         '视频内悬浮字幕 + 侧边栏同步时间轴，点哪句跳哪句',
         '一键 AI 拆解俚语、动词短语与语气潜台词',
-        '无需切页，悬停即看权威词典释义',
+        '无需切页，双击即看权威词典释义',
       ],
     },
     {
@@ -256,7 +256,7 @@ const zh: LearnYouTubeLandingCopy = {
       goal: '建立核心高频词汇与基础听力信心',
       steps: [
         '选一条 5 分钟左右语速清晰的生活 Vlog 或科普视频，开启「双语对照」。',
-        '悬停查 5–8 个高频生词，并整句收藏（不要孤立背单词）。',
+        '双击查 5–8 个高频生词，并整句收藏（不要孤立背单词）。',
         '用标准 AI 语聊花 3 分钟，用简单句复述视频内容，卡壳时可直接中英混说。',
       ],
     },

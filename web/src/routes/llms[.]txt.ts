@@ -33,7 +33,7 @@ const STATIC_PAGES: { path: string; title: string; description: string }[] = [
     path: '/youtube-bilingual-subtitles',
     title: 'YouTube Bilingual Subtitles Chrome Extension',
     description:
-      'Dual subtitles overlay and synchronized transcript sidebar for YouTube with instant hover lookup, free offline MDX dictionary support, and AI sentence breakdowns.',
+      'Dual subtitles overlay and synchronized transcript sidebar for YouTube with instant double-click lookup, free offline MDX dictionary support, and AI sentence breakdowns.',
   },
   {
     path: '/learn-english-with-youtube',
