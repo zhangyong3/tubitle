@@ -1,6 +1,6 @@
 'use client';
 
-import { LogOutIcon, SettingsIcon, ShieldIcon } from 'lucide-react';
+import { BookOpenIcon, LogOutIcon, SettingsIcon, ShieldIcon } from 'lucide-react';
 
 import { signOut } from '@/core/auth/client';
 import { Link, useRouter } from '@/core/i18n/navigation';
@@ -65,6 +65,10 @@ export function SiteUserMenu({
           </DropdownMenuLabel>
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
+        <DropdownMenuItem render={<Link href="/learning-library" />}>
+          <BookOpenIcon className="size-4" />
+          {m['tubitle.nav.library']()}
+        </DropdownMenuItem>
         <DropdownMenuItem render={<Link href="/settings/profile" />}>
           <SettingsIcon className="size-4" />
           {m['common.nav.settings']()}

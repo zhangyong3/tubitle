@@ -1,0 +1,117 @@
+{
+  "sourceLanguage": "en",
+  "translationLanguage": "zh",
+  "script": {
+    "title": "地道口语三连：give my take、rubs me the wrong way、plateau of perfection",
+    "segments": [
+      {
+        "language": "zh",
+        "sourceRecordIds": ["1", "3", "4", "2"],
+        "spokenText": "嗨，Jack！欢迎来到你的专属英语小课堂。今天咱们聊聊三个超实用的口语表达：give my take on、rub someone the wrong way，还有 plateau of perfection。这几个词儿在闲聊里特别有味道，学完就能直接用。咱们这就开始！"
+      },
+      {
+        "language": "en",
+        "sourceRecordIds": ["1"],
+        "spokenText": "I'm going to give my take on what's happening behind the scenes here,"
+      },
+      {
+        "language": "zh",
+        "sourceRecordIds": ["1"],
+        "spokenText": "先看 give my take on，意思是“就某事发表自己的看法”，take 在这里是名词，相当于 opinion，但更口语化。比如同事问你新项目怎么样，你可以说：I'll give my take on the new plan after the meeting. 这里 give my take on 后面直接跟话题，自然又随意。下次你想表达观点，别总说 I think，试试 give my take on，立马地道不少。咱们接着看下一个。"
+      },
+      {
+        "language": "en",
+        "sourceRecordIds": ["3"],
+        "spokenText": "Something about this just rubs me the wrong way."
+      },
+      {
+        "language": "zh",
+        "sourceRecordIds": ["3"],
+        "spokenText": "rub someone the wrong way 意思是“让某人不舒服、反感”，常用来形容某件事或某人的行为让人感觉不对劲。比如你朋友一直抱怨，你可以说：His constant complaining really rubs me the wrong way. 注意这里 rub 是“摩擦”，但整个短语表达的是心理上的不适，非常口语化。想吐槽什么让你不爽，就用它。好，下一个。"
+      },
+      {
+        "language": "en",
+        "sourceRecordIds": ["4"],
+        "spokenText": "Tim Vine is like a cracker joke taken to a sort of plateau of perfection."
+      },
+      {
+        "language": "zh",
+        "sourceRecordIds": ["4"],
+        "spokenText": "plateau of perfection 字面是“完美的高原”，实际指“达到某种完美的稳定水平”。plateau 本意是高原，引申为“稳定期、平台期”。比如形容一个演员的表演，你可以说：Her performance has reached a plateau of perfection. 意思是她的表演已经炉火纯青，稳定在完美状态。这个表达带点夸张和赞美，用起来很有画面感。最后一个词是 dominant，咱们简单过一下。"
+      },
+      {
+        "language": "en",
+        "sourceRecordIds": ["2"],
+        "spokenText": "We're approaching a point where current generation AI is now playing a dominant role in the building of the next"
+      },
+      {
+        "language": "zh",
+        "sourceRecordIds": ["2"],
+        "spokenText": "dominant 意思是“占主导地位的、支配性的”，常用来形容某事物在某个领域起决定性作用。比如：AI is playing a dominant role in modern technology. 这里 dominant role 就是“主导作用”。日常聊天里，你可以说：That team has become dominant in the league. 表示那支队伍在联赛中占据统治地位。记住 dominant 强调“压倒性的优势”，比 important 更有力。好，咱们马上收尾。"
+      },
+      {
+        "language": "zh",
+        "sourceRecordIds": ["1", "3", "4", "2"],
+        "spokenText": "好啦，Jack，今天咱们学了 give my take on（发表看法）、rub someone the wrong way（让人反感）、plateau of perfection（完美境界）和 dominant（占主导的）。下次聊天试着用上它们，让你的英语更自然。咱们下期见！"
+      }
+    ]
+  },
+  "manifest": [
+    {
+      "durationMs": 18600
+    },
+    {
+      "durationMs": 3560
+    },
+    {
+      "durationMs": 29520
+    },
+    {
+      "durationMs": 3000
+    },
+    {
+      "durationMs": 28320
+    },
+    {
+      "durationMs": 5160
+    },
+    {
+      "durationMs": 30840
+    },
+    {
+      "durationMs": 6920
+    },
+    {
+      "durationMs": 31320
+    },
+    {
+      "durationMs": 17840
+    }
+  ],
+  "sources": [
+    {
+      "id": "1",
+      "text": "I'm going to give my take on what's happening behind the scenes here,",
+      "videoId": "RFN7vfevXM4",
+      "startSeconds": 63
+    },
+    {
+      "id": "2",
+      "text": "dominant",
+      "videoId": "RFN7vfevXM4",
+      "startSeconds": 16
+    },
+    {
+      "id": "3",
+      "text": "Something about this just rubs me the wrong way.",
+      "videoId": "RFN7vfevXM4",
+      "startSeconds": 56
+    },
+    {
+      "id": "4",
+      "text": "Tim Vine is like a cracker joke taken to a sort of plateau of perfection.",
+      "videoId": "ZNm_T-FobyA",
+      "startSeconds": 1148
+    }
+  ]
+}

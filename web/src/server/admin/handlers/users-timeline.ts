@@ -265,6 +265,7 @@ export async function GET({ request }: AdminHandlerContext) {
           and(
             eq(credit.userId, userId),
             ne(credit.status, 'deleted'),
+            ne(credit.transactionType, 'consume'),
             from(credit.createdAt)
           )
         )

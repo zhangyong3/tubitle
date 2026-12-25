@@ -92,6 +92,14 @@ export const adminOperations: AdminOperation[] = [
     z.object({ userId: id, id: id.optional(), page: page.page }).strict()
   ),
   op(
+    'users_learning',
+    'List paginated saved learning records (words and sentences) for a user',
+    'users.read',
+    'GET',
+    'users/learning',
+    z.object({ userId: id, ...page }).strict()
+  ),
+  op(
     'users_list',
     "List users with balances. Search matches email or name; verify an exact email before a write. utm_source filters by exact sign-up source; '' selects untagged (direct) users.",
     'users.read',

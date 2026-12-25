@@ -35,6 +35,7 @@ import {
 } from '@/lib/membership-credits';
 import {
   MAX_PODCAST_SOURCES,
+  MIN_AUTO_PODCAST_SOURCES,
   normalizePodcastLanguage,
   PODCAST_INTERVAL_MS,
   PodcastError,
@@ -231,7 +232,11 @@ async function selectedMaterials(userId: string, ids: string[]) {
   return { language, rows: ids.map((id) => ordered.get(id)!) };
 }
 
-export async function selectSources(userId: string, now = new Date()) {
+export async function selectSources(
+  userId: string,
+  now = new Date(),
+  minSources = MIN_AUTO_PODCAST_SOURCES
+) {
   const [records, used] = await Promise.all([
     db()
       .select()
@@ -287,7 +292,7 @@ export async function selectSources(userId: string, now = new Date()) {
     groups.set(row.sourceLanguage, list);
   }
   const selected = [...groups.entries()]
-    .filter(([, rows]) => rows.length >= 5)
+    .filter(([, rows]) => rows.length >= minSources)
     .sort(([, a], [, b]) => b.length - a.length)[0];
   if (!selected) throw new PodcastError('NOT_ENOUGH_MATERIAL');
   return {
@@ -296,11 +301,33 @@ export async function selectSources(userId: string, now = new Date()) {
   };
 }
 
-async function checkPodcastQuota(userId: string, now = new Date()) {
+async function countInFlightEpisodes(userId: string, now = new Date()) {
+  const rows = await db()
+    .select({ id: episode.id })
+    .from(episode)
+    .where(
+      and(
+        eq(episode.userId, userId),
+        inArray(episode.status, ['queued', 'working', 'retry']),
+        gt(episode.expiresAt, now)
+      )
+    );
+  return rows.length;
+}
+
+async function checkPodcastQuota(
+  userId: string,
+  now = new Date(),
+  inFlightCount = 0
+) {
   const membership = await getMembershipCredits(userId, now);
-  if (!(await getPodcastQuota(userId, membership)).remaining)
+  const quota = await getPodcastQuota(userId, membership);
+  if (quota.remaining <= inFlightCount)
     throw new PodcastError('PODCAST_MONTHLY_LIMIT', 403);
-  if (membership.balance < MEMBERSHIP_CREDIT_COSTS.podcast)
+  if (
+    membership.balance <
+    (inFlightCount + 1) * MEMBERSHIP_CREDIT_COSTS.podcast
+  )
     throw new PodcastError('INSUFFICIENT_CREDITS', 403);
   return membership;
 }
@@ -310,24 +337,22 @@ export async function createEpisode(
   now = new Date(),
   selection?: { recordIds: string[] } | { automatic: true }
 ) {
-  const manual = selection && 'recordIds' in selection;
+  const manual = Boolean(selection && 'recordIds' in selection);
   if (manual && (await needsPodcastLanguage(userId)))
     throw new PodcastError('CONFIRM_PODCAST_LANGUAGE');
   const p = await preference(userId);
-  if (p.activeEpisodeId) {
+  if (!manual && p.activeEpisodeId) {
     const prior = await ownedEpisode(userId, p.activeEpisodeId, now);
-    if (prior) {
-      if (!manual) return prior;
-      throw new PodcastError('PODCAST_ALREADY_RESERVED');
-    }
+    if (prior) return prior;
   }
   if (selection && 'automatic' in selection && !p.enabled)
     throw new PodcastError('PODCAST_AUTO_DISABLED');
-  const { plan } = await checkPodcastQuota(userId, now);
+  const inFlightCount = manual ? await countInFlightEpisodes(userId, now) : 0;
+  const { plan } = await checkPodcastQuota(userId, now, inFlightCount);
   if (!manual && p.nextDueAt && p.nextDueAt > now)
     throw new PodcastError('PODCAST_NOT_DUE');
   const selected = manual
-    ? await selectedMaterials(userId, selection.recordIds)
+    ? await selectedMaterials(userId, (selection as { recordIds: string[] }).recordIds)
     : await selectSources(userId, now);
   if (![p.language, selected.language].every(supportedLanguage))
     throw new PodcastError('TTS_LANGUAGE_UNSUPPORTED');
@@ -337,7 +362,7 @@ export async function createEpisode(
       table: pref,
       column: 'userId',
       where: eq(pref.userId, userId),
-      require: sql`${pref.activeEpisodeId} is null and ${pref.language} = ${p.language}
+      require: sql`${manual ? sql`1 = 1` : sql`${pref.activeEpisodeId} is null`} and ${pref.language} = ${p.language}
         ${manual ? sql`` : sql`and (${pref.nextDueAt} is null or ${pref.nextDueAt} <= ${sqlTime(now)})`}
         ${selection && 'automatic' in selection ? sql`and ${pref.enabled} = 1` : sql``}`,
       message: 'PODCAST_ALREADY_RESERVED',
@@ -371,15 +396,19 @@ export async function createEpisode(
         .insert(source)
         .values({ id: getUuid(), episodeId: id, recordId: row.id })
     ),
-    q
-      .update(pref)
-      .set({
-        activeEpisodeId: id,
-        ...(!manual
-          ? { nextDueAt: new Date(now.getTime() + PODCAST_INTERVAL_MS) }
-          : {}),
-      })
-      .where(eq(pref.userId, userId)),
+    ...(!manual || !p.activeEpisodeId
+      ? [
+          q
+            .update(pref)
+            .set({
+              activeEpisodeId: id,
+              ...(!manual
+                ? { nextDueAt: new Date(now.getTime() + PODCAST_INTERVAL_MS) }
+                : {}),
+            })
+            .where(eq(pref.userId, userId)),
+        ]
+      : []),
   ]);
   return ownedEpisode(userId, id, now);
 }

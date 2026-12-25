@@ -1,3 +1,7 @@
+import { and, count, desc, eq, isNull } from 'drizzle-orm';
+
+import { db } from '@/core/db';
+import { learningRecord } from '@/config/db/schema';
 import { audioResponse, publicEpisode } from '@/server/podcasts/api';
 
 import { getAllConfigs } from '@/modules/config/service';
@@ -37,6 +41,50 @@ export async function podcasts({ request }: AdminHandlerContext) {
   }
   return respData(
     (await listEpisodes(userId, Number(q.get('page') || 1))).map(publicEpisode),
+    { headers: { 'cache-control': 'private, no-store' } }
+  );
+}
+
+export async function learning({ request }: AdminHandlerContext) {
+  const q = new URL(request.url).searchParams;
+  const userId = q.get('userId');
+  if (!userId) return respErr('Missing userId');
+
+  const page = Math.max(Number(q.get('page')) || 1, 1);
+  const pageSize = Math.min(Math.max(Number(q.get('pageSize')) || 10, 1), 100);
+  const where = and(
+    eq(learningRecord.userId, userId),
+    isNull(learningRecord.deletedAt)
+  );
+
+  const [items, totalRows] = await Promise.all([
+    db()
+      .select({
+        id: learningRecord.id,
+        kind: learningRecord.kind,
+        text: learningRecord.text,
+        translation: learningRecord.translation,
+        videoId: learningRecord.videoId,
+        videoTitle: learningRecord.videoTitle,
+        startSeconds: learningRecord.startSeconds,
+        status: learningRecord.status,
+        createdAt: learningRecord.createdAt,
+      })
+      .from(learningRecord)
+      .where(where)
+      .orderBy(desc(learningRecord.createdAt))
+      .limit(pageSize)
+      .offset((page - 1) * pageSize),
+    db().select({ total: count() }).from(learningRecord).where(where),
+  ]);
+
+  return respData(
+    {
+      items,
+      total: totalRows[0]?.total ?? 0,
+      page,
+      pageSize,
+    },
     { headers: { 'cache-control': 'private, no-store' } }
   );
 }

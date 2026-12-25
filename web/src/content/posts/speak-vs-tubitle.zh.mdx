@@ -1,0 +1,158 @@
+import { ChromeInstallButton } from '../../components/chrome-install-button';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '../../components/ui/table';
+
+export const meta = {
+  title:
+    'Speak vs. Tubitle 对比｜不想背枯燥固定教材？用喜欢的 YouTube 直接练 AI 英语口语',
+  seo_title: 'Speak App 替代方案｜边看 YouTube 边练 AI 英语口语与发音纠错',
+  description:
+    '全面对比热门 AI 英语口语 App「Speak / ELSA Speak」与 Tubitle。把日常刷的 YouTube 视频变成私人 AI 口语外教课，支持双语字幕、AI 语音陪聊、Live 发音纠错与免绑卡 7 天 Pro 免费试用。',
+  created_at: '2026-12-22T09:50:00+08:00',
+  image: '/images/blog/speak-vs-tubitle.jpg',
+};
+
+export const installUtm = { source: 'website', medium: 'compare_speak_zh' };
+
+Speak 和 ELSA Speak 是非常受欢迎的手机端 AI 口语 App，适合喜欢按固定课程表跟读打卡的学习者。但如果你常常练没几天就觉得“咖啡店点餐”这类教材情景太无聊，而且平时本来就经常看 YouTube，**Tubitle** 能把每一条你真正感兴趣的 YouTube 视频，直接变成结合真实语境的 [YouTube AI 英语口语](/zh/youtube-ai-speaking) 私教课。
+
+<div className="my-4 flex flex-wrap items-center gap-x-4 gap-y-2">
+  <ChromeInstallButton utm={installUtm} />
+  <a
+    href="#speak-vs-tubitle"
+    className="text-primary font-medium underline-offset-4 hover:underline"
+  >
+    查看完整对比表
+  </a>
+</div>
+
+在桌面端 Chrome 无需登录即可免费开始使用，并支持 **免绑卡 7 天 Pro 免费试用（含 300 积分，到期绝不自动扣费）**；早鸟 Pro 方案仅需 **US$6.90/月** 或 **US$59/年（折合约 US$4.92/月）**。
+
+<h2
+  id="speak-vs-tubitle"
+  className="text-foreground mt-6 mb-2 scroll-mt-24 text-lg font-semibold tracking-tight md:text-xl"
+>
+  Speak / ELSA Speak vs. Tubitle 对比
+</h2>
+
+如果你想零基础跟着手机课纲一步步打卡，Speak 会是不错的选择；如果你已经具备一定阅读和听力基础，希望**用自己真正爱看的 YouTube 视频一站式搞定听力精听、查词、长难句拆解与 AI 语音陪聊纠音**，Tubitle 会更自然，性价比也更高。
+
+<Table className="min-w-[34rem] text-sm leading-6 whitespace-normal">
+  <TableHeader>
+    <TableRow>
+      <TableHead scope="col" className="h-auto py-3 whitespace-normal">
+        对比维度
+      </TableHead>
+      <TableHead scope="col" className="h-auto py-3 whitespace-normal">
+        Tubitle
+      </TableHead>
+      <TableHead scope="col" className="h-auto py-3 whitespace-normal">
+        Speak / ELSA Speak
+      </TableHead>
+    </TableRow>
+  </TableHeader>
+  <TableBody>
+    <TableRow>
+      <TableHead
+        scope="row"
+        className="h-auto w-[25%] py-3 align-top whitespace-normal"
+      >
+        学习素材
+      </TableHead>
+      <TableCell className="align-top whitespace-normal">
+        <strong>任何带字幕的 YouTube 视频</strong>（TED 演讲、科技访谈、生活 Vlog、英文播客、纪录片等）
+      </TableCell>
+      <TableCell className="align-top whitespace-normal">
+        App 内置固定课程单元、模板句型跟读与预设情景剧本
+      </TableCell>
+    </TableRow>
+    <TableRow>
+      <TableHead
+        scope="row"
+        className="h-auto w-[25%] py-3 align-top whitespace-normal"
+      >
+        AI 语音陪聊与发音纠错
+      </TableHead>
+      <TableCell className="align-top whitespace-normal">
+        <strong>结合视频语境的双模式 AI 口语教练</strong>：标准模式（4 积分/分钟，支持中英混说提问无压力）+ Live 模式（20 积分/分钟，原声实时纠正发音、重音、连读与语调）
+      </TableCell>
+      <TableCell className="align-top whitespace-normal">
+        手机 App 内的 AI 自由对话、句型练习与音素发音打分
+      </TableCell>
+    </TableRow>
+    <TableRow>
+      <TableHead
+        scope="row"
+        className="h-auto w-[25%] py-3 align-top whitespace-normal"
+      >
+        输入 + 输出闭环
+      </TableHead>
+      <TableCell className="align-top whitespace-normal">
+        双语字幕精听 → 双击查词（支持<strong>离线 MDX 词典</strong>）→ AI 长难句拆解 →{' '}
+        <strong>立刻开口跟 AI 活用刚听到的地道表达</strong>
+      </TableCell>
+      <TableCell className="align-top whitespace-normal">
+        专注于 App 内的独立口语课程，与日常刷视频输入割裂
+      </TableCell>
+    </TableRow>
+    <TableRow>
+      <TableHead
+        scope="row"
+        className="h-auto w-[25%] py-3 align-top whitespace-normal"
+      >
+        长期复习机制
+      </TableHead>
+      <TableCell className="align-top whitespace-normal">
+        原视频时间戳一键回听原声、记忆闪卡、Anki（.tsv）导出，还可生成<strong>专属个人复习播客</strong>
+      </TableCell>
+      <TableCell className="align-top whitespace-normal">
+        App 内课程回顾与固定句型重复练习
+      </TableCell>
+    </TableRow>
+    <TableRow>
+      <TableHead
+        scope="row"
+        className="h-auto w-[25%] py-3 align-top whitespace-normal"
+      >
+        试用与价格
+      </TableHead>
+      <TableCell className="align-top whitespace-normal">
+        免费版 + <strong>免绑卡 7 天 Pro 免费试用（300 积分，不自动扣款）</strong>。早鸟 Pro{' '}
+        <strong>US$6.90/月</strong> 或 <strong>US$59/年</strong>
+      </TableCell>
+      <TableCell className="align-top whitespace-normal">
+        多采用年付手机端订阅方案，试用前通常需先绑定支付方式并默认开启自动续费
+      </TableCell>
+    </TableRow>
+  </TableBody>
+</Table>
+
+[查看 Tubitle 完整套餐与本地货币参考价](/zh/pricing)
+
+## 为什么“看 YouTube 练口语”比背固定教材更容易坚持？
+
+大多数人买了口语 App 却坚持不了两三周，往往不是因为不够自律，而是每天照着剧本练习“问路”“点餐”实在太容易腻。Tubitle 直接把你原本每天都在刷的 YouTube 变成你的口语教室：
+
+- **即学即用记忆更牢**：在访谈或 Vlog 里听到一句非常地道的表达，随时暂停就能直接和 AI 语音陪聊造句，或围绕视频观点展开讨论。
+- **不怕卡壳的标准模式**：标准模式（4 积分/分钟）原生支持中英混说，卡词时用中文提问、英文接话，对思考停顿也更宽容，还支持“按住空格键说话”。
+- **精修发音的 Live 模式**：想打磨口音、重音和连读细节时，切换到 Live 模式（20 积分/分钟），即可获得基于原声的实时发音纠错反馈。
+
+## 常见问题
+
+### 真的不需要绑定银行卡或信用卡就能试用吗？
+
+是的。免费账号登录即可每天使用 1 次标准模式 AI 语音陪聊（每次最长 3 分钟），符合条件的新用户可免绑卡领取 **7 天 Pro 免费试用（300 积分）**，到期自动退回免费版，完全不会自动扣款。
+
+### 也想对比其他 YouTube 双语字幕插件？
+
+欢迎阅读我们的 [Language Reactor 替代方案对比](/zh/blog/language-reactor-alternative) 与 [Trancy 替代方案对比](/zh/blog/trancy-alternative)。
+
+<div className="mt-5">
+  <ChromeInstallButton utm={installUtm} />
+</div>

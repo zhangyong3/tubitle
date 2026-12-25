@@ -12,6 +12,7 @@ import { baseLocale, locales, type Locale } from '@/paraglide/runtime.js';
  * local posts via the pure helpers below.
  */
 export const BLOG_POST_SLUGS: readonly string[] = [
+  'best-youtube-channels-for-speaking',
   'speak-vs-tubitle',
   'language-reactor-alternative',
   'trancy-alternative',

@@ -366,6 +366,23 @@ export class StripeProvider implements PaymentProvider {
     }
   }
 
+  async resumeSubscription({
+    subscriptionId,
+  }: {
+    subscriptionId: string;
+  }): Promise<PaymentSession> {
+    if (!subscriptionId) {
+      throw new Error('subscriptionId is required');
+    }
+
+    const subscription = await this.client.subscriptions.update(
+      subscriptionId,
+      { cancel_at_period_end: false }
+    );
+
+    return await this.buildPaymentSessionFromSubscription(subscription);
+  }
+
   async refundPayment(request: PaymentRefundRequest): Promise<PaymentRefund> {
     // Checkout orders store the cs_ session id; renewals store the in_ invoice id.
     const target = await this.resolveRefundTarget(

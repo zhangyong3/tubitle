@@ -19,6 +19,7 @@ import { planFor } from '@/lib/learning-plan';
 import { getMembershipCredits } from '@/lib/membership-credits';
 import {
   DAY_MS,
+  MAX_PODCAST_DURATION_MS,
   oldestUsageDay,
   type AudioSegment,
   type PodcastScript,
@@ -72,17 +73,26 @@ export async function runEpisode(
     )
       throw new Error('SOURCE_DELETED');
     if (!row.script) {
-      const pref = await service.preference(row.userId);
+      const [pref, accountRows] = await Promise.all([
+        service.preference(row.userId),
+        db()
+          .select({ name: user.name })
+          .from(user)
+          .where(eq(user.id, row.userId))
+          .limit(1),
+      ]);
       const level = isProficiencyLevel(pref.proficiencyLevel)
         ? pref.proficiencyLevel
         : undefined;
+      const listenerName = accountRows[0]?.name?.trim() || undefined;
       const script = await call(() =>
         providers.script(
           records.map((s: any) => s.record),
           row.sourceLanguage,
           row.translationLanguage,
           config,
-          level
+          level,
+          listenerName
         )
       );
       await service.checkpoint(id, row.leaseToken, {
@@ -105,7 +115,8 @@ export async function runEpisode(
       );
       if (
         durationMs > 90000 ||
-        manifest.reduce((n, s) => n + s.durationMs, 0) + durationMs > 360000
+        manifest.reduce((n, s) => n + s.durationMs, 0) + durationMs >
+          MAX_PODCAST_DURATION_MS
       )
         throw new Error('AUDIO_TOO_LONG');
       // Each claim writes a unique prefix, so an expired lease never overwrites the winning audio.
@@ -124,7 +135,7 @@ export async function runEpisode(
       return true;
     }
     const duration = manifest.reduce((n, s) => n + s.durationMs, 0);
-    if (duration <= 0 || duration > 360000)
+    if (duration <= 0 || duration > MAX_PODCAST_DURATION_MS)
       throw new Error('AUDIO_DURATION_OUT_OF_RANGE');
     await service.publish(row, script, manifest);
     readyEpisode = { id, title: script.title, durationMs: duration };

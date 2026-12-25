@@ -1,0 +1,187 @@
+import { ChromeInstallButton } from '../../components/chrome-install-button';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '../../components/ui/table';
+
+export const meta = {
+  title:
+    'Trancy 替代方案推荐：支持 YouTube AI 语音陪聊与离线 MDX 词典的 Tubitle 对比',
+  seo_title: 'Trancy 替代工具｜YouTube AI 英语口语陪聊与离线 MDX 词典',
+  description:
+    '全面对比 Tubitle 与 Trancy。在 YouTube 视频旁直接与 AI 语音教练练口语并实时发音纠错，免费导入本地 MDX 离线词典，将学习记录生成专属复习播客。免绑卡 7 天 Pro 试用。',
+  created_at: '2026-12-22T09:40:00+08:00',
+  image: '/images/blog/trancy-alternative.jpg',
+};
+
+export const installUtm = { source: 'website', medium: 'compare_trancy_zh' };
+
+一边看 YouTube 双语字幕，一边随时暂停跟 AI 语音教练开口练地道表达，用自己习惯的离线 MDX 词典即时查词，还能把收藏的生词和难句一键做成通勤复习播客。
+
+<div className="my-4 flex flex-wrap items-center gap-x-4 gap-y-2">
+  <ChromeInstallButton utm={installUtm} />
+  <a
+    href="#tubitle-vs-trancy"
+    className="text-primary font-medium underline-offset-4 hover:underline"
+  >
+    查看功能对比表
+  </a>
+</div>
+
+支持桌面版 Chrome 观看带字幕的 YouTube 视频，免登录即可免费开始；另提供 **免绑卡 7 天 Pro 免费试用（含 300 积分）**，早鸟 Pro 方案为 **US$6.90/月**（原价 US$9.90）或 **US$59/年**（约 US$4.92/月，原价 US$79），每月含 1,500 积分。
+
+<h2
+  id="tubitle-vs-trancy"
+  className="text-foreground mt-6 mb-2 scroll-mt-24 text-lg font-semibold tracking-tight md:text-xl"
+>
+  Tubitle vs. Trancy 核心功能对比
+</h2>
+
+如果你需要在多个流媒体平台与网页划词翻译之间切换，或偏爱跟读发音打分，Trancy 很实用。如果你主要用 YouTube 学英语，希望直接在视频旁**和 AI 语音陪聊老师即时对练造句与发音纠错**、**免费导入本地 MDX 离线词典**，并把历史记录自动制作成**个人复习播客**，Tubitle 会更贴合你的学习流程。[Trancy 官网](https://www.trancy.org/) · [查看 Tubitle 方案与价格](/zh/pricing)
+
+<Table className="min-w-[34rem] text-sm leading-6 whitespace-normal">
+  <TableHeader>
+    <TableRow>
+      <TableHead scope="col" className="h-auto py-3 whitespace-normal">
+        对比维度
+      </TableHead>
+      <TableHead scope="col" className="h-auto py-3 whitespace-normal">
+        Tubitle
+      </TableHead>
+      <TableHead scope="col" className="h-auto py-3 whitespace-normal">
+        Trancy
+      </TableHead>
+    </TableRow>
+  </TableHeader>
+  <TableBody>
+    <TableRow>
+      <TableHead
+        scope="row"
+        className="h-auto w-[25%] py-3 align-top whitespace-normal"
+      >
+        口语对练与发音纠错
+      </TableHead>
+      <TableCell className="align-top whitespace-normal">
+        <strong>双模式 AI 语音陪聊</strong>（标准模式 4 积分/分钟：支持中英混说练造句与情境对话；Live 模式 20 积分/分钟：原声实时发音纠错，针对重音、连读与语调给出反馈）+ 影子跟读自动暂停（AP）
+      </TableCell>
+      <TableCell className="align-top whitespace-normal">
+        多平台剧场/阅读模式，付费方案提供跟读发音评分
+      </TableCell>
+    </TableRow>
+    <TableRow>
+      <TableHead
+        scope="row"
+        className="h-auto w-[25%] py-3 align-top whitespace-normal"
+      >
+        双语字幕翻译
+      </TableHead>
+      <TableCell className="align-top whitespace-normal">
+        <strong>全片语境 AI 智能翻译</strong>（结合上下文减少指代歧义，生成期间常规双语字幕仍可即时使用）
+      </TableCell>
+      <TableCell className="align-top whitespace-normal">
+        多组 AI 翻译引擎、智能断句，付费方案提供 AI 语音转字幕
+      </TableCell>
+    </TableRow>
+    <TableRow>
+      <TableHead
+        scope="row"
+        className="h-auto w-[25%] py-3 align-top whitespace-normal"
+      >
+        查词与离线词典
+      </TableHead>
+      <TableCell className="align-top whitespace-normal">
+        <strong>免费导入本地 MDX 离线词典与 MDD 发音库</strong>，断网也能双击查词并听真人发音
+      </TableCell>
+      <TableCell className="align-top whitespace-normal">
+        即时划词查词、外链在线词典与 AI 单词释义
+      </TableCell>
+    </TableRow>
+    <TableRow>
+      <TableHead
+        scope="row"
+        className="h-auto w-[25%] py-3 align-top whitespace-normal"
+      >
+        句子拆解与复习播客
+      </TableHead>
+      <TableCell className="align-top whitespace-normal">
+        流式 AI 句子拆解 + 批注 PDF 导出 + 带时间戳学习库 + Anki（.tsv）导出 +{' '}
+        <strong>个人专属复习播客自动生成</strong>
+      </TableCell>
+      <TableCell className="align-top whitespace-normal">
+        付费方案提供 AI 语法解析与学习中心闪卡；内置现有播客双语字幕播放器
+      </TableCell>
+    </TableRow>
+    <TableRow>
+      <TableHead
+        scope="row"
+        className="h-auto w-[25%] py-3 align-top whitespace-normal"
+      >
+        价格与免费试用
+      </TableHead>
+      <TableCell className="align-top whitespace-normal">
+        免费版 + <strong>免绑卡 7 天 Pro 免费试用（300 积分）</strong>。早鸟 Pro{' '}
+        <strong>US$6.90/月</strong> 或 <strong>US$59/年</strong>（每月 1,500 积分）
+      </TableCell>
+      <TableCell className="align-top whitespace-normal">
+        提供免费版；美区 App Store 标示月付 US$3.99，Premium + AI 为 US$8.99
+      </TableCell>
+    </TableRow>
+  </TableBody>
+</Table>
+
+## 不只是跟读打分，而是结合视频语境直接开口聊
+
+照着原句念一遍拿到评分，能帮你熟悉口腔肌肉记忆，但要把刚听到的地道表达真正变成自己的口语习惯，还是需要开口造句和对话。Tubitle 让你在看 YouTube 时随时暂停，直接和读懂当前视频上下文的 [AI 语音陪聊教练](/zh/youtube-ai-speaking) 互动：
+
+- **标准语音模式（4 积分/分钟）**：适合日常高频输出练习——用刚学到的词组造句、复述剧情或模拟对话。支持中英双语混合输入，卡壳时直接用中文提问也能无缝接话。
+- **Live 实时语音模式（20 积分/分钟，Pro 与 7 天试用可用）**：原生音频直连模型直接听你的真实语音，实时提供**发音纠错**，点出单词重音、连读弱读和语调问题，支持自然打断追问。
+- **从容的说话节奏**：针对英语学习者优化了停顿容忍度，思考几秒不会被轻易打断；也支持按键说话（按住空格键发言），练口语更自在。
+
+<div className="my-5">
+  <img
+    src="/images/product/voice-pronunciation-demo.jpg"
+    alt="在 YouTube 视频旁使用 Tubitle AI 语音陪聊进行英语口语对练与实时发音纠错"
+    width={960}
+    height={540}
+    loading="lazy"
+    className="border-border w-full rounded-xl border"
+  />
+</div>
+
+## 离线 MDX 词典与上下文句子拆解，吃透每一个长难句
+
+在访谈或科普视频里，短句 “It didn't hold up” 可能是“实验结论站不住脚”，也可能是“设备没撑住”。Tubitle 的上下文 AI 翻译会读取视频完整字幕，结合前文语境译出准确含义；遇到结构复杂的长难句，一键开启 AI 句子拆解，就能看到从句结构、习语俚语和文化背景解析。
+
+查生词时也不必受限于在线词库。你可以直接导入自己习惯的朗文、牛津、柯林斯等兼容本地 MDX 词典与 MDD 语音包，导入后全部在本地离线运行，双击字幕中的单词即可秒查释义并听原声发音，免费版即可直接启用。[查看离线 MDX 词典配置指南](/zh/offline-dictionary)
+
+## 从带时间戳的生词本，一键生成你的专属复习播客
+
+登录账号后，你在 YouTube 看片时查过的单词、拆解过的句子都会同步到个人学习库，并保留原始视频的时间戳——复习闪卡或配对测验时，点一下就能跳回原视频那一秒重听原声。
+
+到了通勤或散步时间，你可以直接勾选学习库里的生词和例句，生成一集**个人专属复习播客**，用自然对话和全新例句帮你巩固当天学到的表达（Pro 会员还支持自动定期生成）；如果需要导入其他记忆工具，也支持随时导出 Anki（`.tsv`）卡片或带批注的 PDF 讲义。[查看积分消耗与会员权益](/zh/pricing)
+
+## 常见问题
+
+### 不绑信用卡就能体验 AI 语音陪聊和发音纠错吗？
+
+可以。登录免费账号每天即可体验 1 次标准 AI 语音陪聊（最长 3 分钟）；符合条件的新用户还可领取 **免绑卡 7 天 Pro 免费试用（含 300 积分）**，完整体验 Live 实时发音纠错与个人复习播客生成，试用期满不会自动扣款。
+
+### 免费版支持导入自己的 MDX 离线词典吗？
+
+支持。无需付费订阅，选择本地文件夹中的兼容 MDX 词典及配套 MDD 音频文件即可导入，观看带字幕的 YouTube 视频时可全程离线双击查词、听发音。
+
+### 如果每月 1,500 积分用完了怎么办？
+
+积分用完后，基础双语字幕、离线 MDX 词典查词以及学习库已有记录复习都可以继续正常使用，不影响日常看视频；Pro 会员也可按需选购 1,000 积分（US$6.90）或 3,000 积分（US$16.90）加油包（有效期 180 天），每月周期开始时还会自动刷新 1,500 积分。
+
+### 还在对比其他 YouTube 学英语插件？
+
+延伸阅读：[Language Reactor 替代工具对比](/zh/blog/language-reactor-alternative) · [Speak vs. Tubitle 深度对比](/zh/blog/speak-vs-tubitle) · [查看全部定价与早鸟优惠](/zh/pricing)
+
+<div className="mt-5">
+  <ChromeInstallButton utm={installUtm} />
+</div>

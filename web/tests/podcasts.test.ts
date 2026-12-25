@@ -240,7 +240,7 @@ test('concurrent free reservations produce one episode; success alone spends cre
   const ready = await service.ownedEpisode('trial', rows[0].id);
   assert.equal(ready.status, 'ready');
   assert.equal(ready.durationMs, 250000);
-  assert.equal((await getMembershipCredits('trial')).balance, 85);
+  assert.equal((await getMembershipCredits('trial')).balance, 60);
   await assert.rejects(service.createEpisode('trial'), /PODCAST_MONTHLY_LIMIT/);
 });
 test('Pro auto-generation fills a legacy blank language from registration and honors later choices', async () => {
@@ -647,21 +647,18 @@ test('scheduled cleanup enqueues deletions while immediately scrubbing expired s
   await runner.cleanupEpisode(row.id, {}, async () => {});
 });
 
-test('script provider repairs harmless formatting and announces the example in its source language', async () => {
+test('script provider repairs harmless formatting and assembles lively two-part bilingual segments', async () => {
   const { generateScript } = await import('../src/server/podcasts/provider');
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async () => Response.json({ choices: [{
     finish_reason: 'stop',
     message: { content: '\x60\x60\x60json\n' + JSON.stringify({
+      intro: 'Hallo zusammen! Heute schauen wir uns ein praktisches Wort an: gratuit.',
       lessons: [
-        { recordId: 'unrequested', explanation: 'Ignore this.' },
-        { recordId: 'word', explanation: 'This entry has no example.' },
-        { recordId: ' word ', explanation: 'umsonst.', examples: [
-          { original: '', explanation: '' },
-          { original: 'Le musée est gratuit le dimanche.', explanation: 'Der Eintritt ist sonntags kostenlos.' },
-          { original: 'Ce guide est gratuit.', explanation: 'Dieser Reiseführer ist kostenlos.' },
-        ] },
+        { recordId: 'unrequested', term: 'ignore', walkthrough: 'Ignore this.' },
+        { recordId: ' word ', term: 'gratuit', walkthrough: 'Hier bedeutet gratuit umsonst. Zum Beispiel: Le musée est gratuit le dimanche.' },
       ],
+      outro: 'Kurz zusammengefasst: gratuit heißt kostenlos. Bis zum nächsten Mal!',
     }) + '\n\x60\x60\x60' },
   }] });
   try {
@@ -670,18 +667,18 @@ test('script provider repairs harmless formatting and announces the example in i
       'fr', 'de', { openai_api_key: 'test-only-key', podcast_model: 'test-model' }
     );
     assert.equal(script.title, 'gratuit');
-    assert.deepEqual(script.segments.map(({ spokenText }) => spokenText), [
-      'Le repas est gratuit.',
-      'Hier bedeutet „gratuit“: umsonst.',
-      'Par exemple, Le musée est gratuit le dimanche.',
-      'Der Eintritt ist sonntags kostenlos.',
+    assert.deepEqual(script.segments.map(({ language, spokenText }) => [language, spokenText]), [
+      ['de', 'Hallo zusammen! Heute schauen wir uns ein praktisches Wort an: gratuit.'],
+      ['fr', 'Le repas est gratuit.'],
+      ['de', 'Hier bedeutet gratuit umsonst. Zum Beispiel: Le musée est gratuit le dimanche.'],
+      ['de', 'Kurz zusammengefasst: gratuit heißt kostenlos. Bis zum nächsten Mal!'],
     ]);
   } finally {
     globalThis.fetch = originalFetch;
   }
 });
 
-test('script provider assembles mixed materials in their input order from teaching pairs', async () => {
+test('script provider curates level-matched items selectively and deduplicates repeated original sentences', async () => {
   const { generateScript } = await import('../src/server/podcasts/provider');
   const sources = [
     { id: 'word', kind: 'word', text: 'go', context: 'It is time to go.' },
@@ -689,84 +686,84 @@ test('script provider assembles mixed materials in their input order from teachi
       id: 'same-context', kind: 'word', text: 'time', context: 'It is time to go!',
     },
     {
+      id: 'skipped', kind: 'word', text: 'cat', context: 'The cat is sleeping.',
+    },
+    {
       id: 'sentence',
       kind: 'sentence',
       text: 'He called it a day and headed out after wrapping things up for the time being.',
-      analysis: '短语：\n- call it a day\n- head out\n- wrap things up\n- for the time being',
+      analysis: '短语：\n- call it a day\n- head out',
     },
-  ];
-  const phraseExamples = [
-    { phrase: 'Call it a day', original: 'Let’s call it a day at five.', explanation: '表示结束今天的工作。' },
-    { phrase: 'Head out', original: 'I’m going to head out soon.', explanation: '表示出发或离开。' },
-    { phrase: 'Wrap things up', original: 'We should wrap things up before lunch.', explanation: '表示把手头的事收尾。' },
-    { phrase: 'For the time being', original: 'We’ll stay here for the time being.', explanation: '表示暂时。' },
   ];
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async () => Response.json({ choices: [{
     finish_reason: 'stop',
     message: { content: JSON.stringify({
-      title: 'Word and sentence',
+      title: '地道日常表达精选',
+      intro: '今天我们从你最近收藏的片段里挑出几个超高频表达，直接开聊！',
       lessons: [
-        { recordId: 'sentence', explanation: '他决定收工。', examples: phraseExamples },
-        { recordId: 'same-context', explanation: '到了该做某事的时候。', examples: [
-          { original: 'For example, It is time to go!', explanation: '重复原句。' },
-          { original: 'It is time to eat.', explanation: '该吃饭了。' },
-        ] },
-        {
-          recordId: 'word',
-          explanation: '离开。',
-          examples: [
-            { original: 'For example, We should go now.', explanation: '我们该走了。' },
-          ],
-        },
+        { recordId: 'word', term: 'go', walkthrough: '这里 It is time to go 里的 go 就是出发、离开的意思。日常可以说 We should go now before the rush hour hits.' },
+        { recordId: 'same-context', term: 'it is time to', walkthrough: '同一句里 it is time to 表示该做某事了，比如 It is time to grab some lunch.' },
+        { recordId: 'sentence', term: 'call it a day', walkthrough: '句中的 call it a day 是收工、今天就到这儿的意思，比如 Let us call it a day at five.' },
       ],
+      outro: '快速回顾一下：go、it is time to 还有 call it a day，下期见！',
     }) },
   }] });
   try {
     const script = await generateScript(sources, 'en', 'zh', {
       openai_api_key: 'test-only-key', podcast_model: 'test-model',
-    });
+    }, 'B');
     assert.deepEqual(script.segments.map((s) => [s.sourceRecordIds[0], s.language]), [
-      ['word', 'en'], ['word', 'zh'], ['word', 'en'], ['word', 'zh'],
-      ['same-context', 'zh'], ['same-context', 'en'], ['same-context', 'zh'],
-      ...Array.from({ length: 5 }, () => [['sentence', 'en'], ['sentence', 'zh']]).flat(),
+      ['word', 'zh'],
+      ['word', 'en'], ['word', 'zh'],
+      ['same-context', 'zh'],
+      ['sentence', 'en'], ['sentence', 'zh'],
+      ['word', 'zh'],
     ]);
-    assert.equal(script.segments[0].spokenText, sources[0].context);
-    assert.equal(script.segments[2].spokenText, 'For example, We should go now.');
-    assert.equal(script.segments[1].spokenText, '此处的「go」指的是离开。');
-    assert.equal(script.segments[4].spokenText, '此处的「time」指的是到了该做某事的时候。');
-    assert.equal(script.segments[5].spokenText, 'For example, It is time to eat.');
-    assert.equal(script.segments[7].spokenText, sources[2].text);
-    assert.equal(script.segments[8].spokenText, '这句的意思是：他决定收工。');
-    assert.deepEqual(
-      script.segments.slice(9).map((segment) => segment.spokenText),
-      phraseExamples.flatMap(({ phrase, original, explanation }) => [
-        `${phrase}. For example, ${original}`,
-        `此处的「${phrase}」指的是${explanation}`,
-      ])
-    );
+    assert.equal(script.segments[1].spokenText, sources[0].context);
+    assert.equal(script.segments[4].spokenText, sources[3].text);
   } finally {
     globalThis.fetch = originalFetch;
   }
 });
 
-test('script provider accepts a single example object and reports missing teaching content', async () => {
+test('script provider rejects empty lessons and trims trailing lessons to fit the 8-minute budget', async () => {
   const { generateScript } = await import('../src/server/podcasts/provider');
-  const sources = [{ id: 'sample', kind: 'word', text: '見る', context: '映画を見る。' }];
+  const sources = Array.from({ length: 8 }, (_, i) => ({
+    id: `rec-${i}`,
+    kind: 'word',
+    text: `term${i}`,
+    context: `Sentence number ${i} uses term${i} in context.`,
+  }));
   const config = { openai_api_key: 'test-only-key', podcast_model: 'test-model' };
   const originalFetch = globalThis.fetch;
-  let examples: unknown = { original: 'テレビを見る。', explanation: '这里是看电视。' };
+  let payload: unknown = { title: 'Empty', lessons: [{ recordId: 'unknown', walkthrough: 'No match' }] };
   globalThis.fetch = async () => Response.json({ choices: [{
     finish_reason: 'stop',
-    message: { content: JSON.stringify([{
-      recordId: 'sample', explanation: '这里的「見る」表示观看。', examples,
-    }]) },
+    message: { content: JSON.stringify(payload) },
   }] });
   try {
-    const script = await generateScript(sources, 'ja', 'zh-TW', config);
-    assert.equal(script.segments[2].spokenText, '例えば、テレビを見る。');
-    examples = [];
-    await assert.rejects(generateScript(sources, 'ja', 'zh-TW', config), /SCRIPT_COVERAGE/);
+    await assert.rejects(generateScript(sources, 'en', 'zh', config), /SCRIPT_COVERAGE/);
+    // Each 500-char Mandarin walkthrough is ~120s; 8 lessons would exceed 7-min soft budget and get trimmed.
+    payload = {
+      title: 'Budget Trim Test',
+      intro: '今天带你快速过几组实用表达。',
+      lessons: sources.map((s) => ({
+        recordId: s.id,
+        term: s.text,
+        walkthrough: '这是一段用来测试播客时长预算裁剪机制的中文讲解文本。'.repeat(20),
+      })),
+      outro: '今天就先聊到这里，下次见！',
+    };
+    const script = await generateScript(sources, 'en', 'zh', config);
+    const coveredLessons = new Set(
+      script.segments
+        .filter((s) => s.language === 'en')
+        .map((s) => s.sourceRecordIds[0])
+    );
+    assert.ok(coveredLessons.size >= 1 && coveredLessons.size < sources.length);
+    assert.equal(script.segments[0].spokenText, '今天带你快速过几组实用表达。');
+    assert.equal(script.segments.at(-1)?.spokenText, '今天就先聊到这里，下次见！');
   } finally {
     globalThis.fetch = originalFetch;
   }
@@ -803,14 +800,13 @@ test('script provider uses the supported completion-token parameter', async () =
           message: {
             content: JSON.stringify({
               title: 'Lesson',
+              intro: '欢迎收听本期节目！',
               lessons: sources.map((row) => ({
                 recordId: row.id,
-                explanation: 'A short explanation.',
-                examples: [{
-                  original: 'A teaching segment.',
-                  explanation: 'A short explanation.',
-                }],
+                term: row.text,
+                walkthrough: '这里结合原句讲一下 point 的地道用法，比如 That is a great point.',
               })),
+              outro: '下期继续！',
             }),
           },
         },
@@ -824,10 +820,10 @@ test('script provider uses the supported completion-token parameter', async () =
         podcast_model: 'test-model',
         openai_base_url: base,
       });
-      assert.equal(script.segments.length, 20);
+      // intro + 5 * (original + walkthrough) + outro = 12 segments
+      assert.equal(script.segments.length, 12);
       sources.forEach((row, index) => {
-        assert.equal(script.segments[index * 4].spokenText, row.kind === 'word' ? row.context : row.text);
-        assert.equal(script.segments[index * 4 + 2].spokenText, 'For example, A teaching segment.');
+        assert.equal(script.segments[1 + index * 2].spokenText, row.kind === 'word' ? row.context : row.text);
       });
     }
   } finally {
@@ -1291,7 +1287,7 @@ test('manual generation requires an explicit podcast language choice', async () 
   assert.equal((await service.createEpisode(userId, new Date(), selection)).translationLanguage, 'en');
 });
 
-test('manual generation accepts one chosen sentence and charges 15 only at publication', async () => {
+test('manual generation accepts one chosen sentence and charges 40 only at publication', async () => {
   await seed('manual-one');
   await db().update(schema.learningRecord).set({ kind: 'sentence', analysis: 'Saved analysis' })
     .where(eq(schema.learningRecord.id, 'manual-one-0'));
@@ -1316,7 +1312,7 @@ test('manual generation accepts one chosen sentence and charges 15 only at publi
   for (let i = 0; i < 4; i++) await runner.runEpisode(row.id, {}, fake);
   assert.equal((await service.ownedEpisode('manual-one', row.id)).status, 'ready');
   const membership = await getMembershipCredits('manual-one');
-  assert.equal(membership.balance, 85);
+  assert.equal(membership.balance, 60);
   assert.deepEqual(await getPodcastQuota('manual-one', membership), { used: 1, limit: 1, remaining: 0 });
   await assert.rejects(
     service.createEpisode('manual-one', new Date(), { recordIds: ['manual-one-0'] }),
@@ -1366,7 +1362,7 @@ test('Pro cap accepts exactly 15 charges under concurrency, counts retries once,
     result.status === 'fulfilled' || result.reason.message === 'PODCAST_MONTHLY_LIMIT'
   ));
   assert.deepEqual(await getPodcastQuota(uid, membership), { used: 15, limit: 15, remaining: 0 });
-  assert.equal((await getMembershipCredits(uid)).balance, 1275);
+  assert.equal((await getMembershipCredits(uid)).balance, 900);
 
   await service.setPreference(uid, { enabled: true });
   await assert.rejects(

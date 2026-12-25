@@ -53,7 +53,9 @@ export const Route = createFileRoute('/youtube-ai-speaking')({
       locale,
       locales
     );
-    const title = `${copy.metaTitle} | ${envConfigs.app_name}`;
+    const title = copy.metaTitle.includes(envConfigs.app_name)
+      ? copy.metaTitle
+      : `${copy.metaTitle} | ${envConfigs.app_name}`;
     const image = new URL(
       '/images/product/voice-pronunciation-demo.jpg',
       envConfigs.app_url

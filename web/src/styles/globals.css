@@ -1941,11 +1941,22 @@ html[lang='en'] .tt-home-hero h1 {
   transition: width 260ms ease-out;
 }
 .tt-podcast-transcript {
+  max-height: 280px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
   display: grid;
   gap: 8px;
   margin-top: 16px;
 }
+.tt-podcast-line p {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
 .tt-podcast-line {
+  overflow-wrap: anywhere;
   width: 100%;
   text-align: left;
   padding: 12px 14px;

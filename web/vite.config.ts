@@ -179,6 +179,26 @@ export default defineConfig({
           ],
         },
         {
+          pattern: '/youtube-to-anki',
+          localized: [
+            ['ko', '/ko/youtube-to-anki'],
+            ['ja', '/ja/youtube-to-anki'],
+            ['zh-TW', '/zh-tw/youtube-to-anki'],
+            ['zh', '/zh/youtube-to-anki'],
+            ['en', '/youtube-to-anki'],
+          ],
+        },
+        {
+          pattern: '/ai-review-podcast',
+          localized: [
+            ['ko', '/ko/ai-review-podcast'],
+            ['ja', '/ja/ai-review-podcast'],
+            ['zh-TW', '/zh-tw/ai-review-podcast'],
+            ['zh', '/zh/ai-review-podcast'],
+            ['en', '/ai-review-podcast'],
+          ],
+        },
+        {
           pattern: '/blog',
           localized: [
             ['ko', '/ko/blog'],

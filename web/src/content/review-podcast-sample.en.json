@@ -1,0 +1,117 @@
+{
+  "sourceLanguage": "en",
+  "translationLanguage": "en",
+  "script": {
+    "title": "Everyday English: Legitimate Concerns, Hidden Catches, and Drained Moats",
+    "segments": [
+      {
+        "language": "en",
+        "sourceRecordIds": ["1", "2", "3", "4"],
+        "spokenText": "Hey there! Welcome back! Today we're diving into four super useful expressions: 'legitimate concern', 'there's a catch', 'justification', and 'moat' — plus a fun phrase 'drained quicker than we thought'. Let's get started!"
+      },
+      {
+        "language": "en",
+        "sourceRecordIds": ["1"],
+        "spokenText": "Now, safety is a legitimate concern here, right?"
+      },
+      {
+        "language": "en",
+        "sourceRecordIds": ["1"],
+        "spokenText": "In the sentence 'Now, safety is a legitimate concern here, right?', 'legitimate' means valid, reasonable, or justified. It's saying that safety is a real and sensible worry, not something silly. For example, you might say, 'Her complaint about the noise is legitimate — it's really loud at night.' Here, 'legitimate' emphasizes that the complaint is fair and should be taken seriously. So when you want to say a concern or reason is reasonable, 'legitimate' is your word. Now, let's look at another useful phrase."
+      },
+      {
+        "language": "en",
+        "sourceRecordIds": ["2"],
+        "spokenText": "Now, obviously there's a catch."
+      },
+      {
+        "language": "en",
+        "sourceRecordIds": ["2"],
+        "spokenText": "The sentence 'Now, obviously there's a catch.' means there's a hidden problem or condition — something that makes the situation less perfect than it seems. 'Catch' here is a noun meaning a trick or a drawback. For instance, 'The job offer sounded amazing, but there's a catch: you have to work weekends.' So whenever something seems too good to be true, you can warn someone: 'There's a catch.' Great! Let's move on to the next word."
+      },
+      {
+        "language": "en",
+        "sourceRecordIds": ["3"],
+        "spokenText": "Now, OpenAI's justification is that GPT-8, it represents a significant cybersecurity risk."
+      },
+      {
+        "language": "en",
+        "sourceRecordIds": ["3"],
+        "spokenText": "In 'OpenAI's justification is that GPT-8 represents a significant cybersecurity risk,' 'justification' means a reason or explanation that shows something is right or necessary. It's like a defense or an excuse. For example, 'His justification for being late was that the bus broke down.' So if you need to explain why you did something, you give a justification. It's a formal but very useful word. Now, let's look at a more colorful expression."
+      },
+      {
+        "language": "en",
+        "sourceRecordIds": ["4"],
+        "spokenText": "If this is true, then Nvidia's cute moat maybe drained quicker than we thought."
+      },
+      {
+        "language": "en",
+        "sourceRecordIds": ["4"],
+        "spokenText": "In 'Nvidia's cute moat maybe drained quicker than we thought,' 'moat' literally means a deep ditch around a castle, but here it's a metaphor for a company's competitive advantage — something that protects it from rivals. 'Cute' adds a playful tone, suggesting the advantage seemed nice but perhaps fragile. 'Drained' means emptied or dried up, so the whole phrase means the advantage disappeared faster than expected. For example, 'Their strong brand was a moat, but it drained when the scandal hit.' So 'moat' is a handy business term. Let's quickly review what we've learned."
+      },
+      {
+        "language": "en",
+        "sourceRecordIds": ["1", "2", "3", "4"],
+        "spokenText": "Awesome! Today we covered 'legitimate' for valid concerns, 'there's a catch' for hidden problems, 'justification' for reasons, and 'moat' as a competitive advantage. Practice using them in your own sentences, and you'll sound more natural in no time. See you next time!"
+      }
+    ]
+  },
+  "manifest": [
+    {
+      "durationMs": 13680
+    },
+    {
+      "durationMs": 3640
+    },
+    {
+      "durationMs": 29120
+    },
+    {
+      "durationMs": 2280
+    },
+    {
+      "durationMs": 25520
+    },
+    {
+      "durationMs": 7480
+    },
+    {
+      "durationMs": 29040
+    },
+    {
+      "durationMs": 5080
+    },
+    {
+      "durationMs": 31040
+    },
+    {
+      "durationMs": 15240
+    }
+  ],
+  "sources": [
+    {
+      "id": "1",
+      "text": "legitimate",
+      "videoId": "RFN7vfevXM4",
+      "startSeconds": 219
+    },
+    {
+      "id": "2",
+      "text": "Now, obviously there's a catch.",
+      "videoId": "RFN7vfevXM4",
+      "startSeconds": 170
+    },
+    {
+      "id": "3",
+      "text": "justification",
+      "videoId": "RFN7vfevXM4",
+      "startSeconds": 203
+    },
+    {
+      "id": "4",
+      "text": "If this is true, then Nvidia's cute moat maybe drained quicker than we thought.",
+      "videoId": "RFN7vfevXM4",
+      "startSeconds": 125
+    }
+  ]
+}

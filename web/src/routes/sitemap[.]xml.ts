@@ -15,6 +15,8 @@ const STATIC_PATHS = [
   '/youtube-ai-speaking',
   '/youtube-bilingual-subtitles',
   '/learn-english-with-youtube',
+  '/youtube-to-anki',
+  '/ai-review-podcast',
   '/pricing',
   '/offline-dictionary',
   '/blog',
@@ -70,6 +72,8 @@ export const Route = createFileRoute('/sitemap.xml')({
                     '/youtube-ai-speaking',
                     '/youtube-bilingual-subtitles',
                     '/learn-english-with-youtube',
+                    '/youtube-to-anki',
+                    '/ai-review-podcast',
                   ].includes(path)
                 ? 0.9
                 : 0.8,

@@ -1,9 +1,11 @@
-import { and, count, eq, max, sum } from 'drizzle-orm';
+import { and, count, desc, eq, max, sum } from 'drizzle-orm';
 
 import { db } from '@/core/db';
-import { credit, order, user } from '@/config/db/schema';
+import { credit, order, subscription, user } from '@/config/db/schema';
 import { getBalance } from '@/modules/credits/service';
+import { getUserPlan } from '@/modules/invite-codes/service';
 import { getUserRoles } from '@/modules/rbac/service';
+import { getCurrentSubscription } from '@/modules/subscriptions/service';
 import { respData, respErr } from '@/lib/resp';
 
 import type { AdminHandlerContext } from '../types';
@@ -36,32 +38,70 @@ export async function GET({ params }: AdminHandlerContext) {
       .limit(1);
     if (!profile) return respErr('User not found', { status: 404 });
 
-    const [roles, balance, orderTotals, paidByCurrency, creditTotals] =
-      await Promise.all([
-        getUserRoles(id),
-        getBalance(id),
-        db()
-          .select({ total: count(), lastOrderAt: max(order.createdAt) })
-          .from(order)
-          .where(eq(order.userId, id)),
-        db()
-          .select({
-            currency: order.currency,
-            orders: count(),
-            amount: sum(order.amount),
-          })
-          .from(order)
-          .where(and(eq(order.userId, id), eq(order.status, 'paid')))
-          .groupBy(order.currency),
-        db()
-          .select({
-            transactionType: credit.transactionType,
-            credits: sum(credit.credits),
-          })
-          .from(credit)
-          .where(and(eq(credit.userId, id), eq(credit.status, 'active')))
-          .groupBy(credit.transactionType),
-      ]);
+    const [
+      roles,
+      balance,
+      orderTotals,
+      paidByCurrency,
+      creditTotals,
+      activeSub,
+      latestSubRows,
+      userPlan,
+    ] = await Promise.all([
+      getUserRoles(id),
+      getBalance(id),
+      db()
+        .select({ total: count(), lastOrderAt: max(order.createdAt) })
+        .from(order)
+        .where(eq(order.userId, id)),
+      db()
+        .select({
+          currency: order.currency,
+          orders: count(),
+          amount: sum(order.amount),
+        })
+        .from(order)
+        .where(and(eq(order.userId, id), eq(order.status, 'paid')))
+        .groupBy(order.currency),
+      db()
+        .select({
+          transactionType: credit.transactionType,
+          credits: sum(credit.credits),
+        })
+        .from(credit)
+        .where(and(eq(credit.userId, id), eq(credit.status, 'active')))
+        .groupBy(credit.transactionType),
+      getCurrentSubscription(id),
+      db()
+        .select()
+        .from(subscription)
+        .where(eq(subscription.userId, id))
+        .orderBy(desc(subscription.createdAt))
+        .limit(1),
+      getUserPlan(id),
+    ]);
+
+    const effectiveSub = activeSub ?? latestSubRows[0] ?? null;
+    const subscriptionSummary = effectiveSub
+      ? {
+          planName: effectiveSub.planName || effectiveSub.productName || 'Pro',
+          interval: effectiveSub.interval ?? null,
+          intervalCount: effectiveSub.intervalCount ?? null,
+          status: effectiveSub.status,
+          expiresAt:
+            (
+              effectiveSub.canceledEndAt || effectiveSub.currentPeriodEnd
+            )?.toISOString() ?? null,
+        }
+      : userPlan.plan === 'trial'
+        ? {
+            planName: 'Pro',
+            interval: null,
+            intervalCount: null,
+            status: 'trialing',
+            expiresAt: userPlan.trialEndsAt?.toISOString() ?? null,
+          }
+        : null;
 
     const creditSum = (type: string) =>
       Math.abs(
@@ -75,6 +115,7 @@ export async function GET({ params }: AdminHandlerContext) {
     return respData({
       user: profile,
       roles,
+      subscription: subscriptionSummary,
       stats: {
         creditBalance: balance,
         creditsGranted: creditSum('grant'),

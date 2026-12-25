@@ -97,7 +97,7 @@ function renderPodcasts() {
     const emblem = node("span", null, "study-rowIcon");
     emblem.append(icon("headphones"));
     const count = node("div");
-    count.append(node("h3", visibleLabel("本周期剩余 {0} / {1} 期", localeNumber(quota.remaining), localeNumber(quota.limit))), studyNote("每期成功发布后扣 15 积分"));
+    count.append(node("h3", visibleLabel("本周期剩余 {0} / {1} 期", localeNumber(quota.remaining), localeNumber(quota.limit))), studyNote("每期成功发布后扣 40 积分"));
     header.append(emblem, count);
     const generate = studyAction("立即生成", () => {
       if (data.notice) {
@@ -196,7 +196,7 @@ function renderPodcastPicker() {
       head.append(node("strong", visibleLabel("已选 {0} / 8 条", localeNumber(picked.size))));
       if (picked.size) head.append(studyAction("清空选择", () => { picked.clear(); redraw(); }));
       const confirm = studyAction("确认生成", () => studyConfirm("生成学习播客",
-        visibleLabel("已选 {0} 条 · {1} → {2}。每期成功发布后扣 15 积分。", localeNumber(picked.size), podcastLanguage(language), podcastLanguage(draft.language)),
+        visibleLabel("已选 {0} 条 · {1} → {2}。每期成功发布后扣 40 积分。", localeNumber(picked.size), podcastLanguage(language), podcastLanguage(draft.language)),
         "提交生成", (control) => studySubmit(control, () => submitPodcast(podcastsPath, "POST", { recordIds: [...picked.keys()] }),
           (episode) => navigate("podepisode", { keepHistory: true, data: { id: episode.id } }))), "primary");
       confirm.disabled = !picked.size;

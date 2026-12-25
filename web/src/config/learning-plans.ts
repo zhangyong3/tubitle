@@ -4,7 +4,7 @@ export const MONTHLY_PODCAST_LIMITS = { free: 1, pro: 15 } as const;
 export const MEMBERSHIP_CREDIT_COSTS = {
   analysis: 1,
   pdf: 1,
-  podcast: 15,
+  podcast: 40,
   subtitle: 2,
   voice: 1,
 } as const;

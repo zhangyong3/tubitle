@@ -821,6 +821,54 @@ export async function cancelUserSubscription(params: {
   return updated;
 }
 
+export async function resumeUserSubscription(params: {
+  userId: string;
+  subscriptionNo: string;
+  userEmail?: string;
+}) {
+  const { userId, subscriptionNo, userEmail } = params;
+
+  const sub = await findBySubscriptionNo(subscriptionNo);
+  if (!sub) throw new Error('Subscription not found');
+  if (sub.userId !== userId) throw new Error('Forbidden');
+
+  if (sub.status === SubscriptionStatus.ACTIVE) {
+    return sub;
+  }
+
+  if (sub.status !== SubscriptionStatus.PENDING_CANCEL) {
+    throw new Error('Only pending-cancel subscriptions can be resumed');
+  }
+
+  const pm = await getPaymentManager();
+  const provider = pm.getProvider(sub.paymentProvider);
+  if (!provider || !provider.resumeSubscription) {
+    throw new Error('Resuming subscription is not supported for this provider');
+  }
+
+  const session = await provider.resumeSubscription({
+    subscriptionId: sub.subscriptionId,
+    buyerEmail: userEmail,
+  });
+
+  const info = session.subscriptionInfo;
+  const updated = await updateBySubscriptionNo(subscriptionNo, {
+    status: info?.status || SubscriptionStatus.ACTIVE,
+    canceledAt: null,
+    canceledEndAt: null,
+    canceledReason: null,
+    canceledReasonType: null,
+    ...(info?.currentPeriodStart
+      ? { currentPeriodStart: info.currentPeriodStart }
+      : {}),
+    ...(info?.currentPeriodEnd
+      ? { currentPeriodEnd: info.currentPeriodEnd }
+      : {}),
+  });
+
+  return updated;
+}
+
 // --- Refund (admin-initiated) ---
 
 export async function refundOrder(params: {
