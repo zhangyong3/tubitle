@@ -312,6 +312,10 @@ chrome.runtime.onMessage.addListener((message: ExtensionMessage, _sender, sendRe
           await chrome.tabs.create({ url: chrome.runtime.getURL("options.html#services") });
           sendResponse({ ok: true, data: null });
           break;
+        case "OPEN_LANGUAGE_SETTINGS":
+          await chrome.tabs.create({ url: chrome.runtime.getURL("options.html#language") });
+          sendResponse({ ok: true, data: null });
+          break;
         case "GET_SETTINGS": sendResponse({ ok: true, data: await getSettings() }); break;
         case "UPDATE_SETTINGS": sendResponse({ ok: true, data: await updateSettings(message.settings) }); break;
         case "TRANSLATE": sendResponse({ ok: true, data: await enqueueTranslation(message.text, message.provider, message.priority, message.sourceLanguage, undefined, message.purpose, message.targetLanguage) }); break;
