@@ -30,6 +30,18 @@ const STATIC_PAGES: { path: string; title: string; description: string }[] = [
       'Dedicated landing page for practicing real-time English speaking and Live pronunciation coaching right beside any captioned YouTube video.',
   },
   {
+    path: '/youtube-bilingual-subtitles',
+    title: 'YouTube Bilingual Subtitles Chrome Extension',
+    description:
+      'Dual subtitles overlay and synchronized transcript sidebar for YouTube with instant hover lookup, free offline MDX dictionary support, and AI sentence breakdowns.',
+  },
+  {
+    path: '/learn-english-with-youtube',
+    title: 'Learn English with YouTube Videos Guide',
+    description:
+      'Structured Input → Output → Retention playbook and CEFR study routines for learning English with YouTube, Anki export, and review podcasts.',
+  },
+  {
     path: '/pricing',
     title: 'Pricing',
     description:

@@ -1038,5 +1038,10 @@
   "tubitle.footer.compareLanguageReactor": "Tubitle vs Language Reactor",
   "tubitle.footer.compareTrancy": "Tubitle vs Trancy",
   "tubitle.footer.compareSpeak": "Tubitle vs Speak",
-  "tubitle.showcase.voiceExploreLink": "AIスピーキングコーチの詳細を見る →"
+  "tubitle.showcase.voiceExploreLink": "AIスピーキングコーチの詳細を見る →",
+  "tubitle.nav.bilingualSubtitles": "バイリンガル字幕",
+  "tubitle.footer.learnYoutube": "YouTube 英語学習ガイド",
+  "tubitle.flow.link1": "YouTube バイリンガル字幕を見る →",
+  "tubitle.flow.link2": "AI スピーキングコーチを見る →",
+  "tubitle.flow.link3": "YouTube 英語学習ガイドを読む →"
 }

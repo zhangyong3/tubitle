@@ -2063,5 +2063,10 @@
   "tubitle.footer.compareLanguageReactor": "Tubitle vs Language Reactor",
   "tubitle.footer.compareTrancy": "Tubitle vs Trancy",
   "tubitle.footer.compareSpeak": "Tubitle vs Speak",
-  "tubitle.showcase.voiceExploreLink": "Explore AI Speaking Tutor →"
+  "tubitle.showcase.voiceExploreLink": "Explore AI Speaking Tutor →",
+  "tubitle.nav.bilingualSubtitles": "Bilingual Subtitles",
+  "tubitle.footer.learnYoutube": "Learn English with YouTube",
+  "tubitle.flow.link1": "Explore YouTube Bilingual Subtitles →",
+  "tubitle.flow.link2": "Explore AI Speaking Tutor →",
+  "tubitle.flow.link3": "See the YouTube Study Playbook →"
 }

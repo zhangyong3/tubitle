@@ -159,6 +159,26 @@ export default defineConfig({
           ],
         },
         {
+          pattern: '/youtube-bilingual-subtitles',
+          localized: [
+            ['ko', '/ko/youtube-bilingual-subtitles'],
+            ['ja', '/ja/youtube-bilingual-subtitles'],
+            ['zh-TW', '/zh-tw/youtube-bilingual-subtitles'],
+            ['zh', '/zh/youtube-bilingual-subtitles'],
+            ['en', '/youtube-bilingual-subtitles'],
+          ],
+        },
+        {
+          pattern: '/learn-english-with-youtube',
+          localized: [
+            ['ko', '/ko/learn-english-with-youtube'],
+            ['ja', '/ja/learn-english-with-youtube'],
+            ['zh-TW', '/zh-tw/learn-english-with-youtube'],
+            ['zh', '/zh/learn-english-with-youtube'],
+            ['en', '/learn-english-with-youtube'],
+          ],
+        },
+        {
           pattern: '/blog',
           localized: [
             ['ko', '/ko/blog'],

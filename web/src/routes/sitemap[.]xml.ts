@@ -13,6 +13,8 @@ import {
 const STATIC_PATHS = [
   '/',
   '/youtube-ai-speaking',
+  '/youtube-bilingual-subtitles',
+  '/learn-english-with-youtube',
   '/pricing',
   '/offline-dictionary',
   '/blog',
@@ -62,7 +64,15 @@ export const Route = createFileRoute('/sitemap.xml')({
           locales: path === '/offline-dictionary' ? applicationLocales : locales,
           changeFrequency: path === '/blog' ? 'daily' : 'weekly',
           priority:
-            path === '/' ? 1 : path === '/youtube-ai-speaking' ? 0.9 : 0.8,
+            path === '/'
+              ? 1
+              : [
+                    '/youtube-ai-speaking',
+                    '/youtube-bilingual-subtitles',
+                    '/learn-english-with-youtube',
+                  ].includes(path)
+                ? 0.9
+                : 0.8,
         }));
 
         // Blog posts: db posts merged with local MDX posts.

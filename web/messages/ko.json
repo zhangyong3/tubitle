@@ -1121,5 +1121,10 @@
   "tubitle.footer.compareLanguageReactor": "Tubitle vs Language Reactor",
   "tubitle.footer.compareTrancy": "Tubitle vs Trancy",
   "tubitle.footer.compareSpeak": "Tubitle vs Speak",
-  "tubitle.showcase.voiceExploreLink": "AI 스피킹 튜터 자세히 보기 →"
+  "tubitle.showcase.voiceExploreLink": "AI 스피킹 튜터 자세히 보기 →",
+  "tubitle.nav.bilingualSubtitles": "이중 자막",
+  "tubitle.footer.learnYoutube": "유튜브 영어 공부 가이드",
+  "tubitle.flow.link1": "유튜브 이중 자막 자세히 보기 →",
+  "tubitle.flow.link2": "AI 스피킹 튜터 자세히 보기 →",
+  "tubitle.flow.link3": "유튜브 영어 학습 가이드 보기 →"
 }
