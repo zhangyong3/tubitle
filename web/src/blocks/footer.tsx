@@ -13,12 +13,20 @@ export function Footer() {
           title: m['tubitle.footer.product'](),
           links: [
             {
+              label: m['tubitle.showcase.voiceLabel'](),
+              href: '/youtube-ai-speaking',
+            },
+            {
               label: m['tubitle.nav.bilingualSubtitles'](),
               href: '/youtube-bilingual-subtitles',
             },
             {
-              label: m['tubitle.showcase.voiceLabel'](),
-              href: '/youtube-ai-speaking',
+              label: m['tubitle.footer.youtubeToAnki'](),
+              href: '/youtube-to-anki',
+            },
+            {
+              label: m['tubitle.footer.reviewPodcast'](),
+              href: '/ai-review-podcast',
             },
             {
               label: m['tubitle.footer.learnYoutube'](),

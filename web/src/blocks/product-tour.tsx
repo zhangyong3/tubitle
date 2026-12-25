@@ -267,10 +267,27 @@ export function ProductTour() {
                     </Link>
                   </div>
                 )}
+                {selected.id === 'subtitles' && (
+                  <div>
+                    <Link
+                      href="/youtube-bilingual-subtitles"
+                      className="tt-text-link"
+                    >
+                      {m['tubitle.flow.link1']()}
+                    </Link>
+                  </div>
+                )}
                 {selected.id === 'dictionary' && (
                   <div>
                     <Link href="/offline-dictionary" className="tt-text-link">
                       {m['tubitle.dictionaryGuide.nav']()}
+                    </Link>
+                  </div>
+                )}
+                {selected.id === 'history' && (
+                  <div>
+                    <Link href="/youtube-to-anki" className="tt-text-link">
+                      {m['tubitle.showcase.ankiExploreLink']()}
                     </Link>
                   </div>
                 )}
@@ -469,6 +486,11 @@ export function ProductTour() {
                 </li>
               ))}
             </ul>
+            <div className="mt-5">
+              <Link href="/ai-review-podcast" className="tt-text-link">
+                {m['tubitle.showcase.podcastExploreLink']()}
+              </Link>
+            </div>
           </div>
 
           <div className="tt-podcast-player-card">

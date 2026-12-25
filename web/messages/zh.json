@@ -2068,5 +2068,9 @@
   "tubitle.footer.learnYoutube": "用 YouTube 学英语指南",
   "tubitle.flow.link1": "了解 YouTube 双语字幕插件 →",
   "tubitle.flow.link2": "深入了解 AI 语音陪练 →",
-  "tubitle.flow.link3": "查看 YouTube 高效学习指南 →"
+  "tubitle.flow.link3": "查看 YouTube 高效学习指南 →",
+  "tubitle.footer.youtubeToAnki": "YouTube 导出 Anki",
+  "tubitle.footer.reviewPodcast": "AI 个人复习播客",
+  "tubitle.showcase.ankiExploreLink": "了解 YouTube 一键导出 Anki →",
+  "tubitle.showcase.podcastExploreLink": "了解 AI 个人复习播客 →"
 }

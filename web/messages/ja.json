@@ -1043,5 +1043,9 @@
   "tubitle.footer.learnYoutube": "YouTube 英語学習ガイド",
   "tubitle.flow.link1": "YouTube バイリンガル字幕を見る →",
   "tubitle.flow.link2": "AI スピーキングコーチを見る →",
-  "tubitle.flow.link3": "YouTube 英語学習ガイドを読む →"
+  "tubitle.flow.link3": "YouTube 英語学習ガイドを読む →",
+  "tubitle.footer.youtubeToAnki": "YouTube → Anki 出力",
+  "tubitle.footer.reviewPodcast": "AI 復習ポッドキャスト",
+  "tubitle.showcase.ankiExploreLink": "YouTube → Anki 出力の詳細を見る →",
+  "tubitle.showcase.podcastExploreLink": "AI 復習ポッドキャストの詳細を見る →"
 }

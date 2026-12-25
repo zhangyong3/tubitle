@@ -1,0 +1,517 @@
+import type { Locale } from '@/paraglide/runtime.js';
+
+export interface YouTubeAnkiLandingCopy {
+  metaTitle: string;
+  metaDescription: string;
+  eyebrow: string;
+  h1: string;
+  subtitle: string;
+  secondaryCta: string;
+  trustItems: string[];
+  heroCaption: string;
+  previewEyebrow: string;
+  previewTitle: string;
+  previewSubtitle: string;
+  cardTabs: {
+    id: string;
+    label: string;
+    frontWord: string;
+    frontSentence: string;
+    backMeaning: string;
+    backNote: string;
+    timestamp: string;
+    sourceLabel: string;
+  }[];
+  frontLabel: string;
+  backLabel: string;
+  tsvHint: string;
+  compareEyebrow: string;
+  compareTitle: string;
+  compareOldTitle: string;
+  compareOldItems: string[];
+  compareNewTitle: string;
+  compareNewItems: string[];
+  stepsEyebrow: string;
+  stepsTitle: string;
+  steps: {
+    label: string;
+    title: string;
+    description: string;
+  }[];
+  featuresEyebrow: string;
+  featuresTitle: string;
+  features: {
+    title: string;
+    description: string;
+  }[];
+  faqEyebrow: string;
+  faqTitle: string;
+  faqs: {
+    q: string;
+    a: string;
+  }[];
+  finalTitle: string;
+  finalSubtitle: string;
+  relatedLabel: string;
+  relatedLinks: {
+    subtitles: string;
+    speaking: string;
+    podcast: string;
+    dictionary: string;
+    pricing: string;
+  };
+}
+
+const en: YouTubeAnkiLandingCopy = {
+  metaTitle: 'YouTube to Anki Chrome Extension — Export Subtitles & Vocabulary (.TSV)',
+  metaDescription:
+    'Turn YouTube vocabulary and sentences into context-rich Anki flashcards in one click. Double-click words while watching, keep full sentences & video timestamps, and export Anki-ready .tsv free.',
+  eyebrow: 'YouTube to Anki · Chrome Extension',
+  h1: 'Turn YouTube Vocabulary into Context-Rich Anki Cards in One Click.',
+  subtitle:
+    'Stop copying sentences by hand into spreadsheets. Double-click words while watching YouTube, save full sentences with AI notes and exact timestamps, and export an Anki-ready .tsv deck whenever you are ready.',
+  secondaryCta: 'Explore Bilingual Subtitles',
+  trustItems: [
+    'Free Anki (.tsv) export',
+    'Preserves full sentence & YouTube timestamp',
+    'Works with local offline MDX dictionaries',
+  ],
+  heroCaption:
+    'Review saved words in your Tubitle learning library, then export to Anki (.tsv) in one click.',
+  previewEyebrow: 'What your Anki cards look like',
+  previewTitle: 'Every card carries the real sentence, meaning, and timestamp',
+  previewSubtitle:
+    'Isolated word lists fade fast. Tubitle keeps the exact YouTube sentence, dictionary definition, AI usage note, and clickable timestamp link so you remember the context.',
+  cardTabs: [
+    {
+      id: 'phrase',
+      label: 'Phrasal Verb',
+      frontWord: 'level up',
+      frontSentence: 'Now it is time to level up the way you practice speaking.',
+      backMeaning: 'v. to improve, upgrade, or reach a noticeably higher standard',
+      backNote: 'Natural everyday idiom — much more conversational than "improve significantly".',
+      timestamp: '04:12',
+      sourceLabel: 'YouTube · 04:12',
+    },
+    {
+      id: 'idiom',
+      label: 'Podcast Idiom',
+      frontWord: 'hit a plateau',
+      frontSentence: 'Most learners hit a plateau because they only recognize words passively.',
+      backMeaning: 'idiom. to stop making visible progress after a period of improvement',
+      backNote: 'Commonly paired with "break through a plateau" when talking about skill building.',
+      timestamp: '02:14',
+      sourceLabel: 'YouTube · 02:14',
+    },
+    {
+      id: 'nuance',
+      label: 'Spoken Nuance',
+      frontWord: 'off the top of my head',
+      frontSentence: 'Off the top of my head, I can think of three great channels to shadow.',
+      backMeaning: 'phrase. from immediate memory, without checking notes or researching',
+      backNote: 'Very frequent in interviews and podcasts to soften a quick estimate.',
+      timestamp: '07:45',
+      sourceLabel: 'YouTube · 07:45',
+    },
+  ],
+  frontLabel: 'Anki Front · Word + Context Sentence',
+  backLabel: 'Anki Back · Definition, Note & Source Link',
+  tsvHint: 'Exported as clean UTF-8 tab-separated .tsv — imports straight into Anki Desktop & AnkiWeb.',
+  compareEyebrow: 'Why Anki learners use Tubitle',
+  compareTitle: 'Skip the manual copy-paste minefield',
+  compareOldTitle: 'Manual YouTube → Anki workflow',
+  compareOldItems: [
+    'Pause video, switch tabs, copy sentence, look up meaning, paste into Anki one field at a time',
+    'Lose the original video timestamp so you can never re-hear the native pronunciation',
+    'Hard to maintain a daily habit when card creation takes longer than watching',
+    'No built-in speaking practice or audio review between Anki sessions',
+  ],
+  compareNewTitle: 'Tubitle YouTube → Anki workflow',
+  compareNewItems: [
+    'Double-click any word in YouTube subtitles to look it up and save it automatically',
+    'Every saved entry keeps the full sentence, definition, AI breakdown, and clickable timestamp',
+    'Export your filtered vocabulary library to Anki (.tsv) in one click — free',
+    'Review right inside Tubitle with flashcards, listening/cloze drills, or AI review podcasts',
+  ],
+  stepsEyebrow: 'How it works',
+  stepsTitle: 'From YouTube subtitle to Anki deck in 3 steps',
+  steps: [
+    {
+      label: '01 · Collect naturally',
+      title: 'Double-click words while watching YouTube',
+      description:
+        'Stay immersed in your favorite podcasts, vlogs, or lectures. Double-click any unfamiliar word to check built-in or offline MDX dictionaries — Tubitle saves it with the full sentence.',
+    },
+    {
+      label: '02 · Enrich with AI',
+      title: 'Add 1-click AI sentence notes when needed',
+      description:
+        'Spot an idiom or subtle phrasing? Click once for an AI breakdown of grammar, collocations, and tone, saved right beside the original clip.',
+    },
+    {
+      label: '03 · Export to Anki',
+      title: 'Download Anki (.tsv) and import in seconds',
+      description:
+        'Open your Tubitle learning library, click Export Anki (.tsv), and import directly into Anki Desktop via File → Import with clean tab-separated fields.',
+    },
+  ],
+  featuresEyebrow: 'Built for serious spaced repetition',
+  featuresTitle: 'Everything Anki users actually care about',
+  features: [
+    {
+      title: 'Clean UTF-8 .TSV Format',
+      description:
+        'No broken HTML or messy scripts. Export clean tab-separated columns that map effortlessly to your existing Anki note types.',
+    },
+    {
+      title: 'Exact YouTube Timestamp Links',
+      description:
+        'Every exported card retains its original YouTube video link and timestamp so you can jump back and re-hear the speaker anytime.',
+    },
+    {
+      title: 'Offline MDX Dictionary Integration',
+      description:
+        'Use your own Oxford, Longman, Collins, or Japanese/Korean MDX dictionaries while mining sentences on YouTube — completely free.',
+    },
+    {
+      title: 'Built-in Practice + AI Review Podcasts',
+      description:
+        'Short on time for manual Anki reviews? Practice inside Tubitle with flashcards, listening, and cloze drills, or turn saved lookups into an audio podcast.',
+    },
+  ],
+  faqEyebrow: 'FAQ',
+  faqTitle: 'Questions about exporting YouTube subtitles to Anki',
+  faqs: [
+    {
+      q: 'Is Anki (.tsv) export free in Tubitle?',
+      a: 'Yes. Double-click dictionary lookup, local offline MDX dictionaries, saving words/sentences from YouTube, and exporting Anki (.tsv) files are available on the free plan.',
+    },
+    {
+      q: 'How do I import the .tsv file into Anki?',
+      a: 'Open Anki Desktop, click File → Import, select the .tsv file downloaded from your Tubitle learning library, confirm Tab as the separator, and map each column to your Front and Back fields.',
+    },
+    {
+      q: 'Does each exported card include the original YouTube sentence and timestamp?',
+      a: 'Yes. Tubitle stores the surrounding subtitle sentence and exact video timestamp when you look up a word, so your Anki cards always preserve real native context.',
+    },
+    {
+      q: 'Do I need AnkiConnect or complex plugins to use this?',
+      a: 'No. Tubitle exports standard .tsv files directly with zero third-party bridge setup required, working smoothly on macOS, Windows, and Linux.',
+    },
+  ],
+  finalTitle: 'Mine real English from YouTube — without slowing down',
+  finalSubtitle:
+    'Install free in 10 seconds, double-click words as you watch, and export clean context-rich Anki decks anytime.',
+  relatedLabel: 'Explore more Tubitle pages',
+  relatedLinks: {
+    subtitles: 'YouTube Bilingual Subtitles',
+    speaking: 'YouTube AI Speaking Tutor',
+    podcast: 'AI Review Podcasts',
+    dictionary: 'Offline MDX Dictionary Guide',
+    pricing: 'Plans & Pricing',
+  },
+};
+
+const zh: YouTubeAnkiLandingCopy = {
+  metaTitle: 'YouTube 导出 Anki 插件 — 双击查词自动制卡、带原句与时间戳 (.TSV)',
+  metaDescription:
+    '把刷 YouTube 时双击查过的生词和好句一键导出为 Anki (.tsv) 闪卡，完整保留原句语境、释义、AI 笔记与视频跳转时间戳。免费安装 Chrome 插件。',
+  eyebrow: 'YouTube → Anki · Chrome 插件',
+  h1: '刷 YouTube 时顺手制卡，一键导出带原句语境的 Anki 卡组',
+  subtitle:
+    '不用再一边暂停视频、一边手动复制粘贴进表格。看 YouTube 时双击生词即自动记录原句与时间戳，随时一键导出标准 Anki (.tsv) 文件直接导入复习。',
+  secondaryCta: '了解 YouTube 双语字幕',
+  trustItems: [
+    'Anki (.tsv) 一键导出免费',
+    '完整保留原句语境与视频时间戳',
+    '免费支持本地离线 MDX 词典',
+  ],
+  heroCaption:
+    '在 Tubitle 学习库中集中管理查词与收藏句，随时一键导出为 Anki (.tsv) 卡组。',
+  previewEyebrow: '导出的 Anki 卡片长什么样',
+  previewTitle: '每一张卡都自带真实原句、释义与原视频时间戳',
+  previewSubtitle:
+    '孤立背单词表很容易忘；Tubitle 会把你当时看到的 YouTube 原句、词典释义、AI 用法提示和精确时间点一起打包进卡片。',
+  cardTabs: [
+    {
+      id: 'phrase',
+      label: '高频短语',
+      frontWord: 'level up',
+      frontSentence: 'Now it is time to level up the way you practice speaking.',
+      backMeaning: 'v. 升级、跃升到更高水平',
+      backNote: '非常自然的口语表达，比正式的 "improve significantly" 更地道。',
+      timestamp: '04:12',
+      sourceLabel: 'YouTube · 04:12',
+    },
+    {
+      id: 'idiom',
+      label: '播客地道表达',
+      frontWord: 'hit a plateau',
+      frontSentence: 'Most learners hit a plateau because they only recognize words passively.',
+      backMeaning: '短语：遇到瓶颈、进入停滞期',
+      backNote: '常与 "break through a plateau"（突破瓶颈）成对出现在学习类视频中。',
+      timestamp: '02:14',
+      sourceLabel: 'YouTube · 02:14',
+    },
+    {
+      id: 'nuance',
+      label: '口语常用语',
+      frontWord: 'off the top of my head',
+      frontSentence: 'Off the top of my head, I can think of three great channels to shadow.',
+      backMeaning: '短语：凭直觉、不假思索、随口一想',
+      backNote: '访谈和播客里极高频，用于引出临时想到的例子或估算。',
+      timestamp: '07:45',
+      sourceLabel: 'YouTube · 07:45',
+    },
+  ],
+  frontLabel: 'Anki 正面 · 生词 + 视频原句',
+  backLabel: 'Anki 背面 · 释义、笔记与时间戳链接',
+  tsvHint: '导出为标准 UTF-8 制表符分隔 .tsv 文件，可直接导入 Anki 桌面端与 AnkiWeb。',
+  compareEyebrow: '为什么 Anki 用户偏爱 Tubitle',
+  compareTitle: '告别繁琐的手动截句、抄词、贴链接',
+  compareOldTitle: '传统手动 YouTube → Anki 流程',
+  compareOldItems: [
+    '频繁暂停视频、切换标签页查词、再逐个字段复制粘贴到 Anki，十分钟制不了几张卡',
+    '丢掉了原视频时间戳，复习时想不起当时母语者是怎么读的',
+    '制卡成本太高，坚持不到一周就放弃挖句',
+    '除了刷卡外，缺乏把生词真正开口说出来的练习场景',
+  ],
+  compareNewTitle: 'Tubitle 自动收集 → 一键导出 Anki',
+  compareNewItems: [
+    '看 YouTube 字幕时双击生词查释义，自动沉淀到个人学习库',
+    '每条记录完整保留原句、释义、AI 精解与可点击跳转的视频时间点',
+    '随时一键导出标准 Anki (.tsv) 文件，免费使用、无需配置复杂插件',
+    '还可直接在学习库用闪卡/听写/填空复习，或一键生成通勤 AI 复习播客',
+  ],
+  stepsEyebrow: '3 步完成挖句制卡',
+  stepsTitle: '从刷 YouTube 到导入 Anki，全程不打断观影节奏',
+  steps: [
+    {
+      label: '01 · 顺手收集',
+      title: '看 YouTube 时双击生词查词即自动记录',
+      description:
+        '正常看你喜欢的播客、Vlog 或科普视频，遇到生词双击即查（支持本地离线 MDX 词典），Tubitle 自动连带当前整句一并收藏。',
+    },
+    {
+      label: '02 · AI 补充笔记',
+      title: '遇到地道俚语一键生成 AI 拆解',
+      description:
+        '碰到长难句或地道搭配时点一下魔棒，AI 自动拆解语法、搭配与语气，笔记与原句自动关联保存。',
+    },
+    {
+      label: '03 · 一键导出',
+      title: '下载 Anki (.tsv) 秒导入卡组',
+      description:
+        '打开 Tubitle 学习库点击「导出 Anki (.tsv)」，在 Anki 桌面端选择 文件 → 导入 即可批量生成带原句和时间戳的闪卡。',
+    },
+  ],
+  featuresEyebrow: '为间隔复习党打磨的细节',
+  featuresTitle: 'Anki 用户真正关心的 4 件事',
+  features: [
+    {
+      title: '纯净 UTF-8 .TSV 格式，零折腾导入',
+      description:
+        '不夹杂乱码 HTML，字段清晰规范，直接映射你现有的 Anki 卡片模板，无需折腾 AnkiConnect。',
+    },
+    {
+      title: '保留原视频精确时间戳链接',
+      description:
+        '每张导出卡片都附带原 YouTube 视频链接与时间点，复习时随时一点跳回原片段重听发音。',
+    },
+    {
+      title: '免费兼容本地离线 MDX 词典',
+      description:
+        '挖句时可以直接调用你自己的牛津、朗文、柯林斯或日语/韩语 MDX 词典，零延迟、不另收订阅费。',
+    },
+    {
+      title: '内置多模式练习 + AI 复习播客',
+      description:
+        '除了导出 Anki，还能在 Tubitle 内直接做闪卡、听写、完形填空，或把本周收藏自动合成通勤复习播客。',
+    },
+  ],
+  faqEyebrow: '常见问题',
+  faqTitle: '关于 YouTube 导出 Anki 的常见疑问',
+  faqs: [
+    {
+      q: 'Tubitle 的 Anki (.tsv) 导出功能免费吗？',
+      a: '是的。看 YouTube 双击查词、本地离线 MDX 词典、收藏生词原句以及导出 Anki (.tsv) 均可在免费版使用。',
+    },
+    {
+      q: '导出的 .tsv 文件怎么导入到 Anki？',
+      a: '打开 Anki 桌面端，点击顶部菜单「文件 → 导入」，选中从 Tubitle 学习库下载的 .tsv 文件，分隔符选择 Tab，按需映射正面与背面字段即可完成导入。',
+    },
+    {
+      q: '导出的卡片里包含原句和视频时间戳吗？',
+      a: '包含。每次你在 YouTube 字幕中双击查词时，Tubitle 都会自动记录所在原句、释义以及精确的视频时间点，导出时一并带上。',
+    },
+    {
+      q: '需要额外安装 AnkiConnect 或配置本地端口吗？',
+      a: '不需要。Tubitle 直接导出标准 .tsv 文件，Windows、macOS 和 Linux 均可开箱即用。',
+    },
+  ],
+  finalTitle: '把每天刷的 YouTube，变成高质量 Anki 语料库',
+  finalSubtitle: '10 秒免费装好插件，看片时双击查词自动记录，随时一键导出 Anki 复习。',
+  relatedLabel: '探索更多 Tubitle 页面',
+  relatedLinks: {
+    subtitles: 'YouTube 双语字幕插件',
+    speaking: 'YouTube AI 语音口语陪练',
+    podcast: 'AI 个人复习播客',
+    dictionary: '离线 MDX 词典教程',
+    pricing: '会员方案与早鸟价',
+  },
+};
+
+const zhTW: YouTubeAnkiLandingCopy = {
+  ...zh,
+  metaTitle: 'YouTube 匯出 Anki 外掛 — 雙擊查字自動製卡、附原句與時間戳 (.TSV)',
+  metaDescription:
+    '把看 YouTube 時雙擊查過的單字與好句一鍵匯出為 Anki (.tsv) 閃卡，完整保留原句語境、釋義、AI 筆記與影片跳轉時間戳。免費安裝 Chrome 外掛。',
+  eyebrow: 'YouTube → Anki · Chrome 外掛',
+  h1: '看 YouTube 時順手製卡，一鍵匯出附原句語境的 Anki 牌組',
+  subtitle:
+    '不用再一邊暫停影片、一邊手動複製貼上進試算表。看 YouTube 時雙擊單字即自動記錄原句與時間戳，隨時一鍵匯出標準 Anki (.tsv) 檔案直接匯入複習。',
+  secondaryCta: '了解 YouTube 雙語字幕',
+  trustItems: [
+    'Anki (.tsv) 一鍵匯出免費',
+    '完整保留原句語境與影片時間戳',
+    '免費支援本地離線 MDX 詞典',
+  ],
+  relatedLabel: '探索更多 Tubitle 頁面',
+  relatedLinks: {
+    subtitles: 'YouTube 雙語字幕外掛',
+    speaking: 'YouTube AI 語音口說陪練',
+    podcast: 'AI 個人複習播客',
+    dictionary: '離線 MDX 詞典教學',
+    pricing: '方案與早鳥價',
+  },
+};
+
+const ja: YouTubeAnkiLandingCopy = {
+  ...en,
+  metaTitle: 'YouTube から Anki へ一括出力 Chrome 拡張機能 — 文脈・タイムスタンプ付き (.TSV)',
+  metaDescription:
+    'YouTube 視聴中にダブルクリックで調べた単語と英文を、そのまま Anki 用 .tsv ファイルにワンクリック出力。原文・意味・動画タイムスタンプを自動で保存します。',
+  eyebrow: 'YouTube → Anki · Chrome 拡張機能',
+  h1: 'YouTube の生きた英文を、ワンクリックで Anki カードに。',
+  subtitle:
+    '手作業のコピペは不要。YouTube 字幕の単語をダブルクリックして辞書を引くだけで、原文とタイムスタンプを自動保存し、いつでも Anki (.tsv) へ出力できます。',
+  secondaryCta: 'YouTube バイリンガル字幕を見る',
+  trustItems: [
+    'Anki (.tsv) 出力は無料',
+    '原文と動画タイムスタンプを自動保持',
+    'オフライン MDX 辞書に無料対応',
+  ],
+  frontLabel: 'Anki 表面 · 単語 + 動画の原文',
+  backLabel: 'Anki 裏面 · 意味・解説・タイムスタンプ',
+  cardTabs: [
+    {
+      id: 'phrase',
+      label: '頻出句動詞',
+      frontWord: 'level up',
+      frontSentence: 'Now it is time to level up the way you practice speaking.',
+      backMeaning: 'v. レベルアップする、一段階引き上げる',
+      backNote: '日常会話でよく使われる自然な表現。',
+      timestamp: '04:12',
+      sourceLabel: 'YouTube · 04:12',
+    },
+    {
+      id: 'idiom',
+      label: 'ポッドキャスト表現',
+      frontWord: 'hit a plateau',
+      frontSentence: 'Most learners hit a plateau because they only recognize words passively.',
+      backMeaning: 'イディオム：伸び悩む、停滞期に入る',
+      backNote: '語学やトレーニングの文脈で頻出のフレーズ。',
+      timestamp: '02:14',
+      sourceLabel: 'YouTube · 02:14',
+    },
+    {
+      id: 'nuance',
+      label: '会話の決まり文句',
+      frontWord: 'off the top of my head',
+      frontSentence: 'Off the top of my head, I can think of three great channels to shadow.',
+      backMeaning: '表現：パッと思いつく限りでは、即座に言うと',
+      backNote: 'インタビューやポッドキャストで非常によく使われます。',
+      timestamp: '07:45',
+      sourceLabel: 'YouTube · 07:45',
+    },
+  ],
+  relatedLabel: '関連ページ',
+  relatedLinks: {
+    subtitles: 'YouTube バイリンガル字幕',
+    speaking: 'YouTube AI 英会話チューター',
+    podcast: 'AI 復習ポッドキャスト',
+    dictionary: 'オフライン MDX 辞書ガイド',
+    pricing: '料金プラン',
+  },
+};
+
+const ko: YouTubeAnkiLandingCopy = {
+  ...en,
+  metaTitle: '유튜브 Anki 내보내기 크롬 확장 프로그램 — 예문·타임스탬프 포함 (.TSV)',
+  metaDescription:
+    '유튜브를 보며 더블클릭으로 찾은 단어와 문장을 클릭 한 번에 Anki(.tsv) 플래시카드로 내보내세요. 원문 예문, 뜻, AI 해설, 영상 타임스탬프가 모두 유지됩니다.',
+  eyebrow: 'YouTube → Anki · Chrome 확장 프로그램',
+  h1: '유튜브에서 찾은 영어 표현을 클릭 한 번에 Anki 카드로.',
+  subtitle:
+    '일일이 복사해 붙여 넣지 마세요. 유튜브 자막에서 단어를 더블클릭하면 원문과 타임스탬프가 자동 저장되어 언제든 Anki(.tsv) 덱으로 내보낼 수 있습니다.',
+  secondaryCta: '유튜브 이중 자막 보기',
+  trustItems: [
+    'Anki (.tsv) 내보내기 무료',
+    '원문 예문 & 유튜브 타임스탬프 자동 포함',
+    '오프라인 MDX 사전 무료 지원',
+  ],
+  frontLabel: 'Anki 앞면 · 단어 + 영상 원문',
+  backLabel: 'Anki 뒷면 · 뜻, 메모 및 타임스탬프 링크',
+  cardTabs: [
+    {
+      id: 'phrase',
+      label: '자주 쓰는 구동사',
+      frontWord: 'level up',
+      frontSentence: 'Now it is time to level up the way you practice speaking.',
+      backMeaning: 'v. 한 단계 끌어올리다, 실력을 업그레이드하다',
+      backNote: '일상 회화에서 매우 자연스럽게 쓰이는 표현입니다.',
+      timestamp: '04:12',
+      sourceLabel: 'YouTube · 04:12',
+    },
+    {
+      id: 'idiom',
+      label: '팟캐스트 관용구',
+      frontWord: 'hit a plateau',
+      frontSentence: 'Most learners hit a plateau because they only recognize words passively.',
+      backMeaning: '관용구: 정체기에 부딪히다, 실력이 제자리걸음하다',
+      backNote: '학습·운동 관련 영상에서 자주 나오는 핵심 표현입니다.',
+      timestamp: '02:14',
+      sourceLabel: 'YouTube · 02:14',
+    },
+    {
+      id: 'nuance',
+      label: '회화 표현',
+      frontWord: 'off the top of my head',
+      frontSentence: 'Off the top of my head, I can think of three great channels to shadow.',
+      backMeaning: '표현: 당장 머릿속에 떠오르는 대로, 즉석에서 말하자면',
+      backNote: '인터뷰나 팟캐스트에서 가볍게 예시를 들 때 자주 씁니다.',
+      timestamp: '07:45',
+      sourceLabel: 'YouTube · 07:45',
+    },
+  ],
+  relatedLabel: '더 많은 Tubitle 페이지',
+  relatedLinks: {
+    subtitles: '유튜브 이중 자막',
+    speaking: 'YouTube AI 스피킹 튜터',
+    podcast: 'AI 복습 팟캐스트',
+    dictionary: '오프라인 MDX 사전 가이드',
+    pricing: '요금제 안내',
+  },
+};
+
+const COPY_BY_LOCALE: Record<Locale, YouTubeAnkiLandingCopy> = {
+  en,
+  zh,
+  'zh-TW': zhTW,
+  ja,
+  ko,
+};
+
+export function getYouTubeAnkiCopy(locale: Locale): YouTubeAnkiLandingCopy {
+  return COPY_BY_LOCALE[locale] ?? en;
+}

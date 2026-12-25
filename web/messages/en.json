@@ -2068,5 +2068,9 @@
   "tubitle.footer.learnYoutube": "Learn English with YouTube",
   "tubitle.flow.link1": "Explore YouTube Bilingual Subtitles →",
   "tubitle.flow.link2": "Explore AI Speaking Tutor →",
-  "tubitle.flow.link3": "See the YouTube Study Playbook →"
+  "tubitle.flow.link3": "See the YouTube Study Playbook →",
+  "tubitle.footer.youtubeToAnki": "YouTube to Anki (.tsv)",
+  "tubitle.footer.reviewPodcast": "AI Review Podcasts",
+  "tubitle.showcase.ankiExploreLink": "Explore YouTube to Anki Export →",
+  "tubitle.showcase.podcastExploreLink": "Explore Personal Review Podcasts →"
 }

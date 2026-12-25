@@ -42,6 +42,18 @@ const STATIC_PAGES: { path: string; title: string; description: string }[] = [
       'Structured Input → Output → Retention playbook and CEFR study routines for learning English with YouTube, Anki export, and review podcasts.',
   },
   {
+    path: '/youtube-to-anki',
+    title: 'YouTube to Anki Chrome Extension (.TSV Export)',
+    description:
+      'Double-click words while watching YouTube to save full sentences and video timestamps, then export clean Anki (.tsv) flashcards in one click.',
+  },
+  {
+    path: '/ai-review-podcast',
+    title: 'Personal AI Review Podcasts for YouTube Vocabulary',
+    description:
+      'Automatically turn your weekly YouTube lookups and saved sentences into a narrated 5-minute personal review podcast for hands-free commute listening.',
+  },
+  {
     path: '/pricing',
     title: 'Pricing',
     description:

@@ -1126,5 +1126,9 @@
   "tubitle.footer.learnYoutube": "유튜브 영어 공부 가이드",
   "tubitle.flow.link1": "유튜브 이중 자막 자세히 보기 →",
   "tubitle.flow.link2": "AI 스피킹 튜터 자세히 보기 →",
-  "tubitle.flow.link3": "유튜브 영어 학습 가이드 보기 →"
+  "tubitle.flow.link3": "유튜브 영어 학습 가이드 보기 →",
+  "tubitle.footer.youtubeToAnki": "유튜브 Anki 내보내기",
+  "tubitle.footer.reviewPodcast": "AI 복습 팟캐스트",
+  "tubitle.showcase.ankiExploreLink": "유튜브 Anki 내보내기 자세히 보기 →",
+  "tubitle.showcase.podcastExploreLink": "AI 복습 팟캐스트 자세히 보기 →"
 }
