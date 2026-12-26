@@ -1,3 +1,4 @@
+import { panelOrigin } from "./panel-origin";
 import { t } from "../shared/i18n";
 import type { GuidedPlaybackStatus } from "../../../web/src/lib/voice-protocol";
 import type {
@@ -77,7 +78,7 @@ export class PageLearningPanel {
     this.frame.className = "frame";
     this.frame.id = "tubitle-learning-panel";
     this.frame.allow = "translator; clipboard-write; microphone; autoplay";
-    this.extensionOrigin = chrome.runtime.getURL("").slice(0, -1);
+    this.extensionOrigin = panelOrigin(chrome.runtime.getURL("").slice(0, -1));
     const frameUrl = new URL(chrome.runtime.getURL("sidepanel.html"));
     frameUrl.searchParams.set("embedded", "1");
     frameUrl.searchParams.set("panelId", this.analysisPanelId);
@@ -250,7 +251,7 @@ export class PageLearningPanel {
   }
 
   private readonly onMessage = (event: MessageEvent<TranscriptPanelFrameMessage>): void => {
-    if (event.source !== this.frame.contentWindow || event.origin !== this.extensionOrigin) return;
+    if (event.source !== this.frame.contentWindow || panelOrigin(event.origin) !== this.extensionOrigin) return;
     const message = event.data;
     if (message?.source !== "tubitle-panel") return;
     if (message.type === "PANEL_READY") {

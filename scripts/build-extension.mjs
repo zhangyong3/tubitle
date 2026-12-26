@@ -47,17 +47,7 @@ export async function buildExtension({ outdir = localDist, watch = false, releas
     manifest.background = { scripts: ["background.js"] };
     if (browser === "safari") {
       manifest.background = { service_worker: "background.js" };
-      const bridge = manifest.content_scripts.find(entry => entry.js.includes("page-bridge.js"));
-      delete bridge.world;
-      bridge.js = ["inject-bridge.js"];
-      manifest.web_accessible_resources.push({ resources: ["page-bridge.js"], matches: bridge.matches });
-      await writeFile(resolve(outdir, "inject-bridge.js"), `
-        const bridge = document.createElement("script");
-        bridge.src = chrome.runtime.getURL("page-bridge.js");
-        bridge.async = false;
-        bridge.onload = bridge.onerror = () => bridge.remove();
-        (document.head || document.documentElement).appendChild(bridge);
-      `);
+      // Keep the declarative bridge. YouTube CSP blocks a DOM-inserted script.
     }
     if (browser === "firefox") {
       // Firefox MV3 upgrades ws: to wss: by default. Local Vite serves plain WS.

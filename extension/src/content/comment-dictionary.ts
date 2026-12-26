@@ -1,3 +1,4 @@
+import { panelOrigin } from "./panel-origin";
 import { t } from "../shared/i18n";
 import type { TranscriptPanelFrameMessage, TranscriptPanelHostMessage } from "../shared/types";
 
@@ -23,7 +24,7 @@ export class CommentDictionary {
       const frame = document.createElement("iframe");
       frame.allow = "translator; clipboard-write";
       const url = chrome.runtime.getURL("sidepanel.html?embedded=lookup");
-      const origin = chrome.runtime.getURL("").slice(0, -1);
+      const origin = panelOrigin(chrome.runtime.getURL("").slice(0, -1));
       frame.src = url;
       root.append(style, frame);
       const listeners = new AbortController();
@@ -31,7 +32,7 @@ export class CommentDictionary {
       const popup = { host, frame, listeners, ready: false };
       this.popup = popup;
       window.addEventListener("message", (event: MessageEvent<TranscriptPanelFrameMessage>) => {
-        if (event.source !== frame.contentWindow || event.origin !== origin || event.data?.source !== "tubitle-panel") return;
+        if (event.source !== frame.contentWindow || panelOrigin(event.origin) !== origin || event.data?.source !== "tubitle-panel") return;
         if (event.data.type === "PANEL_READY") {
           popup.ready = true;
           this.sendLookup();
@@ -63,7 +64,7 @@ export class CommentDictionary {
   private sendLookup(): void {
     if (!this.popup?.ready) return;
     const message: TranscriptPanelHostMessage = { source: "tubitle-host", type: "LOOKUP_WORD", word: this.word };
-    this.popup.frame.contentWindow?.postMessage(message, chrome.runtime.getURL("").slice(0, -1));
+    this.popup.frame.contentWindow?.postMessage(message, panelOrigin(chrome.runtime.getURL("").slice(0, -1)));
   }
 
   private position(): void {
