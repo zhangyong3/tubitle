@@ -64,11 +64,22 @@ const EMBEDDED = EMBEDDED_MODE !== null;
 const LOOKUP_POPUP = EMBEDDED_MODE === "lookup";
 const ANALYSIS_PANEL_ID = PANEL_PARAMS.get("panelId") || undefined;
 const YOUTUBE_ORIGIN = "https://www.youtube.com";
+const HOST_ORIGIN = (() => {
+  if (!LOOKUP_POPUP) return YOUTUBE_ORIGIN;
+  const raw = PANEL_PARAMS.get("hostOrigin");
+  if (!raw) return YOUTUBE_ORIGIN;
+  try {
+    const parsed = new URL(raw);
+    return parsed.protocol === "https:" || parsed.protocol === "http:" ? parsed.origin : YOUTUBE_ORIGIN;
+  } catch {
+    return YOUTUBE_ORIGIN;
+  }
+})();
 const LOOKUP_SYNC_DISMISSED_DAY_KEY = "lookupSyncReminderDismissedDay";
 
 function postToHost(message: TranscriptPanelFrameMessage): void {
   if (!EMBEDDED || window.parent === window) return;
-  window.parent.postMessage(message, YOUTUBE_ORIGIN);
+  window.parent.postMessage(message, HOST_ORIGIN);
 }
 
 function App() {
@@ -221,7 +232,7 @@ function App() {
   useEffect(() => {
     if (!EMBEDDED || !hostReady) return;
     const listener = (event: MessageEvent<TranscriptPanelHostMessage>) => {
-      if (event.source !== window.parent || event.origin !== YOUTUBE_ORIGIN) return;
+      if (event.source !== window.parent || event.origin !== HOST_ORIGIN) return;
       const message = event.data;
       if (message?.source !== "tubitle-host") return;
       if (LOOKUP_POPUP && message.type !== "LOOKUP_WORD") return;
@@ -388,7 +399,11 @@ function App() {
       startMs: lookupSentence?.startMs ?? lookupSnapshot?.currentTimeMs,
       endMs: lookupSentence?.endMs,
       context: lookupSentence?.text,
-      translation: lookupSentence?.translation
+      translation: lookupSentence?.translation,
+      sourceType: undefined,
+      sourceUrl: undefined,
+      sourceLocator: undefined,
+      contextParagraph: undefined,
     };
     const owner = await sendMessage<LearningOwner>({ type: "GET_LEARNING_OWNER" }).catch(() => undefined);
     if (controller.signal.aborted) return;
@@ -411,6 +426,10 @@ function App() {
         sourceLanguage: ((language) => language === "auto" ? undefined : language)(dictionaryLanguage(word, source.sourceLanguage)), targetLanguage: lookupTargetLanguage,
         context: source.context || "", note: source.translation ? `语境译文：${source.translation}` : "",
         videoId: source.videoId || "", videoTitle: source.videoTitle || "",
+        ...(source.sourceType ? { sourceType: source.sourceType } : {}),
+        ...(source.sourceUrl ? { sourceUrl: source.sourceUrl } : {}),
+        ...(source.sourceLocator ? { sourceLocator: source.sourceLocator } : {}),
+        ...(source.contextParagraph ? { contextParagraph: source.contextParagraph } : {}),
         ...learningPlaybackPosition(source.startMs, source.endMs)
       } }).catch(() => undefined);
     }

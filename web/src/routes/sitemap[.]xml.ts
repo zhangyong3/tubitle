@@ -19,6 +19,8 @@ const STATIC_PATHS = [
   '/ai-review-podcast',
   '/pricing',
   '/offline-dictionary',
+  '/tools/dictionary',
+  '/tools/epub-reader',
   '/blog',
 ];
 

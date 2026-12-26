@@ -15,6 +15,7 @@ import { SUBTITLE_TRANSLATION_PORT, type SubtitleTranslationRequest } from "./sh
 import { tubitleConnection } from "./shared/tubitle-connection";
 import { MAX_ANALYSIS_TEXT_LENGTH } from "../../web/src/lib/analysis-prompt";
 import { openVoiceSignIn, returnToVoice } from "./voice-sign-in";
+import { webReaderScriptId } from "./shared/web-anchor";
 
 const learningTabs = new Set<number>();
 
@@ -338,6 +339,10 @@ chrome.runtime.onMessage.addListener((message: ExtensionMessage, _sender, sendRe
           await chrome.tabs.create({ url: chrome.runtime.getURL("options.html#language") });
           sendResponse({ ok: true, data: null });
           break;
+        case "OPEN_DICTIONARY_SETTINGS":
+          await chrome.tabs.create({ url: chrome.runtime.getURL("options.html#dictionary") });
+          sendResponse({ ok: true, data: null });
+          break;
         case "GET_SETTINGS": sendResponse({ ok: true, data: await getSettings() }); break;
         case "UPDATE_SETTINGS": sendResponse({ ok: true, data: await updateSettings(message.settings) }); break;
         case "TRANSLATE": sendResponse({ ok: true, data: await enqueueTranslation(message.text, message.provider, message.priority, message.sourceLanguage, undefined, message.purpose, message.targetLanguage) }); break;
@@ -358,6 +363,50 @@ chrome.runtime.onMessage.addListener((message: ExtensionMessage, _sender, sendRe
           const { targetLanguage } = await getSettings();
           await chrome.storage.local.set({ [analysisQueryKey(owner)]: { sentence, targetLanguage, requestId: crypto.randomUUID(), createdAt: Date.now() } });
           sendResponse({ ok: true, data: null });
+          break;
+        }
+        case "ENABLE_WEB_READER": {
+          const reply = await chrome.tabs.sendMessage(message.tabId, { type: "WEB_READER_SET_ACTIVE", active: true }).catch(() => null);
+          if (!reply?.ok) {
+            await chrome.scripting.executeScript({
+              target: { tabId: message.tabId },
+              files: ["web-reader.js"],
+            });
+          }
+          sendResponse({ ok: true, data: { active: true } });
+          break;
+        }
+        case "DISABLE_WEB_READER": {
+          await chrome.tabs.sendMessage(message.tabId, { type: "WEB_READER_SET_ACTIVE", active: false }).catch(() => undefined);
+          sendResponse({ ok: true, data: { active: false } });
+          break;
+        }
+        case "GET_WEB_READER_STATE": {
+          const ping = await chrome.tabs.sendMessage(message.tabId, { type: "WEB_READER_PING" }).catch(() => null);
+          const id = webReaderScriptId(message.origin);
+          const scripts = await chrome.scripting?.getRegisteredContentScripts?.({ ids: [id] }).catch(() => []) ?? [];
+          sendResponse({ ok: true, data: { active: Boolean(ping?.active), autoSite: scripts.length > 0 } });
+          break;
+        }
+        case "SET_WEB_READER_SITE_AUTO": {
+          const id = webReaderScriptId(message.origin);
+          const pattern = `${message.origin}/*`;
+          if (message.enabled) {
+            const allowed = await chrome.permissions.contains({ origins: [pattern] });
+            if (!allowed) throw new Error("未获得该网站访问权限");
+            const existing = await chrome.scripting.getRegisteredContentScripts({ ids: [id] }).catch(() => []);
+            if (!existing.length) {
+              await chrome.scripting.registerContentScripts([{
+                id,
+                matches: [pattern],
+                js: ["web-reader.js"],
+                runAt: "document_idle",
+              }]);
+            }
+          } else {
+            await chrome.scripting.unregisterContentScripts({ ids: [id] }).catch(() => undefined);
+          }
+          sendResponse({ ok: true, data: { autoSite: message.enabled } });
           break;
         }
       }
@@ -401,11 +450,14 @@ chrome.runtime.onConnect.addListener((port) => {
     return;
   }
   const fromComment = port.name === "comment-analysis-stream";
-  if (!fromComment && port.name !== "analysis-stream") return;
+  const fromWebReader = port.name === "web-analysis-stream";
+  if (!fromComment && !fromWebReader && port.name !== "analysis-stream") return;
   const sender = port.sender;
   const trustedPage = fromComment
     ? sender?.frameId === 0 && !!sender.url && /^https:\/\/www\.youtube\.com\/watch(?:\?|$)/u.test(sender.url)
-    : sender?.url?.startsWith(chrome.runtime.getURL(""));
+    : fromWebReader
+      ? sender?.frameId === 0 && !!sender.url && /^https?:\/\//u.test(sender.url)
+      : sender?.url?.startsWith(chrome.runtime.getURL(""));
   if (sender?.id !== chrome.runtime.id || !trustedPage) { port.disconnect(); return; }
   let controller: AbortController | undefined;
   port.onDisconnect.addListener(() => controller?.abort());

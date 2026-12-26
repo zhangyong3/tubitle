@@ -199,6 +199,26 @@ export default defineConfig({
           ],
         },
         {
+          pattern: '/tools/dictionary',
+          localized: [
+            ['ko', '/ko/tools/dictionary'],
+            ['ja', '/ja/tools/dictionary'],
+            ['zh-TW', '/zh-tw/tools/dictionary'],
+            ['zh', '/zh/tools/dictionary'],
+            ['en', '/tools/dictionary'],
+          ],
+        },
+        {
+          pattern: '/tools/epub-reader',
+          localized: [
+            ['ko', '/ko/tools/epub-reader'],
+            ['ja', '/ja/tools/epub-reader'],
+            ['zh-TW', '/zh-tw/tools/epub-reader'],
+            ['zh', '/zh/tools/epub-reader'],
+            ['en', '/tools/epub-reader'],
+          ],
+        },
+        {
           pattern: '/blog',
           localized: [
             ['ko', '/ko/blog'],

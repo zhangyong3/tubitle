@@ -8,7 +8,7 @@ export const TUBITLE_SITE_URL = typeof __TUBITLE_SITE_URL__ === 'string' ? __TUB
 export const TRANSCRIPT_PDF_SIGN_IN_REQUIRED = '登录后下载 PDF';
 export const VOICE_SIGN_IN_REQUIRED = '请先登录 Tubitle 后使用语聊';
 
-export function learningPageUrl(page: 'learning-library' | 'sign-in' | 'pricing' | 'settings/membership' | 'settings/credits', uiLanguage: string) {
+export function learningPageUrl(page: 'learning-library' | 'sign-in' | 'pricing' | 'settings/membership' | 'settings/credits' | 'tools/dictionary' | 'tools/epub-reader', uiLanguage: string) {
   const language = uiLanguage.split('-')[0];
   return `${TUBITLE_SITE_URL}${language === 'zh' || language === 'ja' ? `/${language}` : ''}/${page}`;
 }
@@ -26,6 +26,10 @@ export interface SyncRecord {
   videoTitle?: string;
   startSeconds: number;
   endSeconds?: number;
+  sourceType?: 'youtube' | 'epub' | 'web' | 'dictionary';
+  sourceUrl?: string;
+  sourceLocator?: string;
+  contextParagraph?: string;
 }
 
 export function learningPlaybackPosition(startMs = 0, endMs?: number) {

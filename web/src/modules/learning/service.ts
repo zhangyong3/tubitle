@@ -10,7 +10,11 @@ import { and, count, desc, eq, gte, inArray, lt, isNull, or, sql } from 'drizzle
 import { db } from '@/core/db';
 import { learningRecord, user } from '@/config/db/schema';
 import { getUuid } from '@/lib/hash';
-import { learningInput, type LearningInput } from '@/lib/learning';
+import {
+  learningInput,
+  type LearningInput,
+  type LearningSourceType,
+} from '@/lib/learning';
 
 export class LearningQuotaError extends Error {
   constructor(public reason: 'LEARNING_DAILY_LIMIT' | 'LEARNING_TOTAL_LIMIT') {
@@ -40,6 +44,10 @@ const publicColumns = {
   videoTitle: learningRecord.videoTitle,
   startSeconds: learningRecord.startSeconds,
   endSeconds: learningRecord.endSeconds,
+  sourceType: learningRecord.sourceType,
+  sourceUrl: learningRecord.sourceUrl,
+  sourceLocator: learningRecord.sourceLocator,
+  contextParagraph: learningRecord.contextParagraph,
   status: learningRecord.status,
   createdAt: learningRecord.createdAt,
   updatedAt: learningRecord.updatedAt,
@@ -50,6 +58,8 @@ export async function create(
   acknowledgeDeleted = false
 ) {
   const parsed = learningInput.parse(input);
+  const sourceType: LearningSourceType =
+    parsed.sourceType ?? 'youtube';
   const clientRecordId = parsed.clientRecordId || getUuid();
   const id = getUuid();
   const now = new Date();
@@ -57,7 +67,19 @@ export async function create(
   const { start, end } = quotaDayWindow(now, await userQuotaTimeZone(userId));
   try {
     await atomic(q => {
-      const query = q.insert(learningRecord).values({ ...parsed, id, userId, clientRecordId, status: 'new', createdAt: now, updatedAt: now });
+      const query = q.insert(learningRecord).values({
+        ...parsed,
+        sourceType,
+        sourceUrl: parsed.sourceUrl ?? null,
+        sourceLocator: parsed.sourceLocator ?? null,
+        contextParagraph: parsed.contextParagraph ?? null,
+        id,
+        userId,
+        clientRecordId,
+        status: 'new',
+        createdAt: now,
+        updatedAt: now,
+      });
       const insert = typeof query.onConflictDoNothing === 'function'
         ? query.onConflictDoNothing({ target: [learningRecord.userId, learningRecord.clientRecordId] })
         : query.onDuplicateKeyUpdate({ set: { id: sql`${learningRecord.id}` } });
@@ -109,6 +131,7 @@ export async function list(
     search?: string;
     kind?: string;
     status?: string;
+    sourceType?: LearningSourceType;
     page?: number;
   } = {}
 ) {
@@ -124,7 +147,10 @@ export async function list(
         )
       : undefined,
     options.kind ? eq(learningRecord.kind, options.kind) : undefined,
-    options.status ? eq(learningRecord.status, options.status) : undefined
+    options.status ? eq(learningRecord.status, options.status) : undefined,
+    options.sourceType
+      ? eq(learningRecord.sourceType, options.sourceType)
+      : undefined
   );
   const [items, totals, summaries] = await Promise.all([
     db()
@@ -208,6 +234,9 @@ export async function planRemove(userId: string, ids: string[]) {
       videoTitle: '',
       startSeconds: 0,
       endSeconds: null,
+      sourceUrl: null,
+      sourceLocator: null,
+      contextParagraph: null,
     })
     .where(and(owned(userId), inArray(learningRecord.id, ids)));
 }

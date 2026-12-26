@@ -40,6 +40,7 @@ const practiceColumns = {
   videoTitle: learningRecord.videoTitle,
   startSeconds: learningRecord.startSeconds,
   endSeconds: learningRecord.endSeconds,
+  sourceType: learningRecord.sourceType,
   status: learningRecord.status,
   reviewedAt: learningRecord.reviewedAt,
   reviewDueAt: learningRecord.reviewDueAt,

@@ -122,6 +122,10 @@ export interface SubtitleLookupSource {
   endMs?: number;
   context: string;
   translation?: string;
+  sourceType?: "youtube" | "epub" | "web" | "dictionary";
+  sourceUrl?: string;
+  sourceLocator?: string;
+  contextParagraph?: string;
 }
 
 export type VoiceSentenceRequest = CaptionSentence & { videoId: string };
@@ -181,11 +185,16 @@ export type ExtensionMessage =
   | { type: "OPEN_SETTINGS" }
   | { type: "OPEN_TRANSLATION_SETTINGS" }
   | { type: "OPEN_LANGUAGE_SETTINGS" }
+  | { type: "OPEN_DICTIONARY_SETTINGS" }
   | { type: "GET_SETTINGS" }
   | { type: "UPDATE_SETTINGS"; settings: Partial<ExtensionSettings> }
   | { type: "TRANSLATE"; text: string; sourceLanguage?: string; targetLanguage?: string; provider: TranslationProvider; priority?: "current" | "prefetch"; purpose?: "dictionary" | "comment" }
   | { type: "TEST_PROVIDER"; provider: TranslationProvider }
-  | { type: "OPEN_ANALYSIS"; sentence: string };
+  | { type: "OPEN_ANALYSIS"; sentence: string }
+  | { type: "ENABLE_WEB_READER"; tabId: number }
+  | { type: "DISABLE_WEB_READER"; tabId: number }
+  | { type: "GET_WEB_READER_STATE"; tabId: number; origin: string }
+  | { type: "SET_WEB_READER_SITE_AUTO"; origin: string; enabled: boolean };
 
 export type MessageResponse<T = unknown> =
   | { ok: true; data: T }

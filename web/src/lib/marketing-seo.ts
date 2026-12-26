@@ -32,7 +32,11 @@ export function localizedPageLinks(
 }
 
 export function marketingPageHead(
-  path: '/pricing' | '/offline-dictionary',
+  path:
+    | '/pricing'
+    | '/offline-dictionary'
+    | '/tools/dictionary'
+    | '/tools/epub-reader',
   locale: Locale,
   title: string,
   description: string,

@@ -1085,3 +1085,132 @@ test('beta codes grant Pro and spendable credits once without consuming registra
     true
   );
 });
+
+test('multi-source records validate source URLs, filter by sourceType, and unlock TTS listening practice', async () => {
+  const { canListenToCard } = await import('../src/lib/practice-exercises');
+  const { toPracticeCard } = await import('../src/lib/practice');
+  const { handleToolLearning } = await import('../src/routes/api/tools/learning');
+  const { testLogin } = await import('./helpers/login');
+
+  assert.equal(
+    learningInput.safeParse({
+      kind: 'word',
+      text: 'ubiquitous',
+      videoId: '',
+      startSeconds: 0,
+      sourceType: 'web',
+      sourceUrl: 'javascript:alert(1)',
+    }).success,
+    false
+  );
+
+  const login = await testLogin('multi-source-user');
+  const postTool = (payload: Record<string, unknown>) =>
+    handleToolLearning(
+      new Request('http://localhost:3000/api/tools/learning', {
+        method: 'POST',
+        headers: {
+          cookie: login.cookie,
+          origin: 'http://localhost:3000',
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify(payload),
+      })
+    );
+
+  // Rejects non-tool sourceType (e.g. youtube)
+  assert.equal(
+    (
+      await postTool({
+        kind: 'word',
+        text: 'ubiquitous',
+        videoId: '',
+        startSeconds: 0,
+        sourceType: 'youtube',
+      })
+    ).status,
+    400
+  );
+  await new Promise((r) => setTimeout(r, 170));
+
+  // Accepts epub & dictionary records
+  const epubResp = await postTool({
+    clientRecordId: 'epub-rec-1',
+    kind: 'word',
+    text: 'ubiquitous',
+    translation: '无处不在的',
+    context: 'Notifications have become so ubiquitous in modern life.',
+    contextParagraph:
+      'Notifications have become so ubiquitous in modern life. Silence feels rare.',
+    videoId: '',
+    videoTitle: 'The Architecture of Focus · Chapter 1',
+    startSeconds: 0,
+    sourceType: 'epub',
+    sourceLocator: JSON.stringify({
+      bookHash: 'a94f1c8e20b7d312',
+      cfi: 'epubcfi(/6/2!/4/2/1:0)',
+    }),
+  });
+  assert.equal(epubResp.status, 200);
+  await new Promise((r) => setTimeout(r, 170));
+
+  const dictResp = await postTool({
+    clientRecordId: 'dict-rec-1',
+    kind: 'word',
+    text: 'serendipity',
+    translation: '机缘巧合',
+    videoId: '',
+    videoTitle: 'Tubitle Dictionary',
+    startSeconds: 0,
+    sourceType: 'dictionary',
+  });
+  assert.equal(dictResp.status, 200);
+
+  const webSaved = await learning.create(login.userId, {
+    clientRecordId: 'web-rec-1',
+    kind: 'sentence',
+    text: 'Genuine fluency depends on living paragraphs.',
+    translation: '真正的流利度取决于鲜活的段落。',
+    context: 'Genuine fluency depends on living paragraphs.',
+    videoId: '',
+    videoTitle: 'Tech Review Essay',
+    startSeconds: 0,
+    sourceType: 'web',
+    sourceUrl:
+      'https://techreview.example.com/post#:~:text=Genuine%20fluency%20depends',
+  });
+  assert.equal(webSaved?.sourceType, 'web');
+
+  const epubOnly = await learning.list(login.userId, { sourceType: 'epub' });
+  assert.equal(epubOnly.total, 1);
+  assert.equal(epubOnly.items[0]?.sourceType, 'epub');
+
+  const webCard = toPracticeCard({
+    ...webSaved!,
+    analysis: webSaved!.analysis ?? null,
+    sourceLanguage: 'en',
+    targetLanguage: 'zh',
+  });
+  assert.ok(webCard);
+  assert.equal(canListenToCard(webCard), true);
+
+  // YouTube records without endSeconds still stay out of listening mode
+  const ytCard = toPracticeCard({
+    id: 'yt-no-end',
+    kind: 'sentence',
+    text: 'Hello world',
+    context: 'Hello world',
+    translation: '你好世界',
+    note: '',
+    analysis: null,
+    videoId: 'abcdefghijk',
+    videoTitle: 'YT',
+    startSeconds: 10,
+    endSeconds: null,
+    sourceType: 'youtube',
+    sourceLanguage: 'en',
+    targetLanguage: 'zh',
+  });
+  assert.ok(ytCard);
+  assert.equal(canListenToCard(ytCard), false);
+});

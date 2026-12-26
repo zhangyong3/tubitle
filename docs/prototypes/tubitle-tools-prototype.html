@@ -1,0 +1,2815 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tubitle · 免费工具页 & 全站学习闭环交互原型</title>
+<style>
+:root {
+  color-scheme: light;
+  --bg: #faf9fd;
+  --surface: #ffffff;
+  --surface-2: #f4f2fa;
+  --surface-3: #ebe7f6;
+  --border: #e4e1ef;
+  --border-strong: #cfc9e3;
+  --text: #1f1e29;
+  --text-secondary: #58556b;
+  --muted: #7b7790;
+  --primary: #6b52b8;
+  --primary-hover: #5a41a6;
+  --primary-soft: #efeafd;
+  --primary-text: #4e3699;
+  --accent-border: #8d70ff;
+  --highlight-bg: #fff3b0;
+  --highlight-text: #5a3e00;
+  --success: #167956;
+  --success-bg: #e7f8f1;
+  --warn: #a65f00;
+  --warn-bg: #fff5e5;
+  --danger: #b42338;
+  --danger-bg: #fdecef;
+  --shadow-sm: 0 1px 2px rgba(31, 30, 41, 0.05);
+  --shadow-md: 0 8px 24px rgba(31, 30, 41, 0.08);
+  --shadow-lg: 0 16px 40px rgba(24, 21, 38, 0.16);
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", sans-serif;
+  --font-serif: "Source Serif 4", Georgia, "Songti SC", "Noto Serif SC", serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #111219;
+  --surface: #181a24;
+  --surface-2: #202331;
+  --surface-3: #2a2d3e;
+  --border: #2a2d3c;
+  --border-strong: #3d4157;
+  --text: #eceef5;
+  --text-secondary: #b7bac9;
+  --muted: #8c90a4;
+  --primary: #8d70ff;
+  --primary-hover: #7c5ef2;
+  --primary-soft: #2a2442;
+  --primary-text: #cbbcff;
+  --accent-border: #a995ff;
+  --highlight-bg: rgba(255, 229, 143, 0.24);
+  --highlight-text: #ffe58f;
+  --success: #70d7a6;
+  --success-bg: rgba(112, 215, 166, 0.12);
+  --warn: #f7c06a;
+  --warn-bg: rgba(247, 192, 106, 0.12);
+  --danger: #ff9eaa;
+  --danger-bg: rgba(255, 158, 170, 0.12);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --shadow-md: 0 10px 28px rgba(0, 0, 0, 0.36);
+  --shadow-lg: 0 18px 46px rgba(0, 0, 0, 0.52);
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text); font: 14px/1.6 var(--font-sans); }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+h1, h2, h3, h4, p { margin: 0; }
+[hidden] { display: none !important; }
+
+/* Top Prototype Shell */
+.topbar {
+  position: sticky; top: 0; z-index: 60;
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--border);
+}
+.topbar-inner {
+  max-width: 1320px; margin: 0 auto; padding: 4px 16px;
+  min-height: 58px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+}
+.brand {
+  display: inline-flex; align-items: center; gap: 8px; text-decoration: none; color: var(--text);
+  margin-right: 2px; flex-shrink: 0;
+}
+.brand-mark {
+  width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center;
+  background: linear-gradient(135deg, #7d5ff0, #5137ad); color: #fff; font-weight: 800; font-size: 14px;
+  box-shadow: 0 3px 10px rgba(107, 82, 184, 0.32);
+}
+.brand-name { font-family: var(--font-serif); font-size: 20px; font-weight: 700; letter-spacing: -0.02em; }
+.proto-badge {
+  font-size: 11px; font-weight: 600; padding: 2px 7px; border-radius: 999px;
+  background: var(--primary-soft); color: var(--primary-text); border: 1px solid color-mix(in srgb, var(--primary) 26%, transparent);
+}
+
+.scene-tabs {
+  display: flex; align-items: center; gap: 4px; flex: 1; min-width: 0; flex-wrap: wrap;
+  padding: 4px 0;
+}
+.scene-tab {
+  display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
+  border: 1px solid transparent; background: transparent; color: var(--text-secondary);
+  padding: 6px 10px; border-radius: 9px; font-size: 12.5px; font-weight: 600;
+  transition: background .15s, color .15s, border-color .15s;
+}
+.scene-tab:hover { background: var(--surface-2); color: var(--text); }
+.scene-tab[aria-selected="true"] {
+  background: var(--primary-soft); color: var(--primary-text);
+  border-color: color-mix(in srgb, var(--primary) 34%, transparent);
+}
+.tab-num {
+  width: 18px; height: 18px; border-radius: 5px; display: grid; place-items: center;
+  font-size: 11px; font-weight: 700; background: var(--surface-3); color: var(--text-secondary);
+}
+.scene-tab[aria-selected="true"] .tab-num { background: var(--primary); color: #fff; }
+.tab-count {
+  font-size: 11px; font-weight: 700; padding: 1px 6px; border-radius: 999px;
+  background: var(--primary); color: #fff; font-variant-numeric: tabular-nums;
+}
+.tab-count.pulse { animation: pop .4s ease; }
+@keyframes pop { 0%{transform:scale(1)} 45%{transform:scale(1.3)} 100%{transform:scale(1)} }
+
+.topbar-actions { display: flex; align-items: center; gap: 8px; }
+
+/* Reusable Controls */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  padding: 7px 12px; border-radius: 8px; font-size: 13px; font-weight: 600;
+  border: 1px solid var(--border-strong); background: var(--surface); color: var(--text);
+  transition: all .15s;
+}
+.btn:hover:not(:disabled) { background: var(--surface-2); border-color: var(--primary); }
+.btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.btn-primary {
+  background: var(--primary); color: #fff; border-color: var(--primary);
+}
+.btn-primary:hover:not(:disabled) { background: var(--primary-hover); border-color: var(--primary-hover); }
+.btn-soft {
+  background: var(--primary-soft); color: var(--primary-text);
+  border-color: color-mix(in srgb, var(--primary) 26%, transparent);
+}
+.btn-soft:hover:not(:disabled) { background: color-mix(in srgb, var(--primary-soft) 75%, var(--primary)); }
+.btn-ghost { background: transparent; border-color: transparent; color: var(--text-secondary); }
+.btn-ghost:hover:not(:disabled) { background: var(--surface-2); color: var(--text); border-color: transparent; }
+.btn-sm { padding: 5px 10px; font-size: 12px; border-radius: 7px; }
+.btn-xs { padding: 3px 8px; font-size: 11.5px; border-radius: 6px; }
+
+.pill {
+  display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; font-weight: 600;
+  padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text-secondary);
+}
+.pill-success { background: var(--success-bg); color: var(--success); border-color: color-mix(in srgb, var(--success) 28%, transparent); }
+.pill-primary { background: var(--primary-soft); color: var(--primary-text); border-color: color-mix(in srgb, var(--primary) 28%, transparent); }
+.pill-warn { background: var(--warn-bg); color: var(--warn); border-color: color-mix(in srgb, var(--warn) 30%, transparent); }
+
+.card {
+  background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+  box-shadow: var(--shadow-sm);
+}
+
+/* Main Stage */
+.stage { max-width: 1320px; margin: 0 auto; padding: 20px 20px 44px; }
+.scene-banner {
+  display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap;
+  padding: 12px 16px; border-radius: 12px; margin-bottom: 18px;
+  background: var(--surface); border: 1px solid var(--border);
+}
+.scene-banner-copy { display: flex; flex-direction: column; gap: 2px; }
+.scene-banner-copy strong { font-size: 14px; }
+.scene-banner-copy span { font-size: 12.5px; color: var(--text-secondary); }
+
+/* ==================== SCENE 1: DICTIONARY TOOL ==================== */
+.dict-hero {
+  padding: 28px 24px 24px; text-align: center;
+  background: radial-gradient(circle at top, color-mix(in srgb, var(--primary-soft) 72%, transparent), transparent 68%), var(--surface);
+  margin-bottom: 18px;
+}
+.dict-hero h1 { font-family: var(--font-serif); font-size: clamp(24px, 3vw, 34px); letter-spacing: -0.02em; margin-bottom: 6px; }
+.dict-hero p { color: var(--text-secondary); max-width: 660px; margin: 0 auto 18px; }
+.dict-mode-switch {
+  display: inline-flex; padding: 4px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--border);
+  margin-bottom: 16px; gap: 4px; flex-wrap: wrap; justify-content: center;
+}
+.dict-mode-btn {
+  border: 0; background: transparent; padding: 6px 12px; border-radius: 7px; font-size: 12.5px; font-weight: 600; color: var(--text-secondary);
+}
+.dict-mode-btn.active { background: var(--surface); color: var(--primary-text); box-shadow: var(--shadow-sm); }
+
+.search-bar {
+  max-width: 680px; margin: 0 auto 12px; display: flex; gap: 8px;
+}
+.search-input-wrap {
+  flex: 1; display: flex; align-items: center; gap: 8px; padding: 0 14px;
+  background: var(--surface); border: 1.5px solid var(--border-strong); border-radius: 12px;
+  box-shadow: var(--shadow-sm);
+}
+.search-input-wrap:focus-within { border-color: var(--primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 16%, transparent); }
+.search-input-wrap input {
+  width: 100%; border: 0; outline: 0; background: transparent; padding: 12px 0; font-size: 16px;
+}
+.quick-words { display: flex; flex-wrap: wrap; justify-content: center; gap: 7px; align-items: center; font-size: 12px; color: var(--muted); }
+.chip {
+  border: 1px solid var(--border); background: var(--surface-2); color: var(--text-secondary);
+  padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 500;
+}
+.chip:hover { border-color: var(--primary); color: var(--primary-text); background: var(--primary-soft); }
+
+.dict-grid { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(300px, 0.95fr); gap: 18px; align-items: start; }
+@media (max-width: 920px) { .dict-grid { grid-template-columns: 1fr; } }
+
+.word-head-card { padding: 20px 22px; margin-bottom: 14px; }
+.word-head-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.word-title { font-family: var(--font-serif); font-size: 32px; font-weight: 700; line-height: 1.15; }
+.phonetic-row { display: flex; align-items: center; gap: 10px; margin-top: 8px; flex-wrap: wrap; color: var(--text-secondary); font-size: 13.5px; }
+.source-card { padding: 18px 20px; margin-bottom: 14px; }
+.source-card-header {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding-bottom: 10px; margin-bottom: 12px; border-bottom: 1px solid var(--border);
+}
+.source-card-header h3 { font-size: 14px; display: flex; align-items: center; gap: 8px; }
+.sense-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 12px; }
+.pos-tag {
+  display: inline-block; font-size: 11px; font-weight: 700; text-transform: lowercase;
+  padding: 1px 7px; border-radius: 5px; background: var(--primary-soft); color: var(--primary-text); margin-right: 6px;
+}
+.def-en { font-size: 14.5px; font-weight: 500; }
+.def-zh { color: var(--text-secondary); font-size: 13.5px; margin-top: 2px; }
+.def-ex {
+  margin-top: 6px; padding: 7px 11px; border-left: 3px solid var(--accent-border);
+  background: var(--surface-2); border-radius: 0 8px 8px 0; font-size: 13px; color: var(--text-secondary);
+}
+.mdx-box {
+  border: 1px solid color-mix(in srgb, var(--primary) 30%, transparent);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--primary-soft) 45%, var(--surface)), var(--surface));
+}
+.mdx-entry-body {
+  font-family: var(--font-serif); font-size: 14.5px; line-height: 1.7;
+  padding: 12px 14px; border-radius: 10px; background: var(--surface); border: 1px solid var(--border);
+}
+.mdx-dropzone {
+  border: 1.5px dashed var(--border-strong); border-radius: 12px; padding: 18px;
+  text-align: center; background: var(--surface-2); transition: border-color .15s, background .15s;
+}
+.mdx-dropzone:hover { border-color: var(--primary); background: var(--primary-soft); }
+.seen-context-item {
+  padding: 10px 12px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--border);
+  display: grid; gap: 4px; margin-top: 8px;
+}
+
+/* ==================== SCENE 2: EPUB READER ==================== */
+.epub-shell {
+  display: grid; grid-template-columns: 240px minmax(0, 1fr) 360px; gap: 14px; align-items: start;
+}
+@media (max-width: 1120px) { .epub-shell { grid-template-columns: minmax(0, 1fr) 340px; } .epub-toc-col { display: none; } }
+@media (max-width: 820px) { .epub-shell { grid-template-columns: 1fr; } }
+
+.epub-sidebar { padding: 14px; position: sticky; top: 76px; }
+.epub-book-meta {
+  padding: 12px; border-radius: 10px; background: var(--surface-2); margin-bottom: 12px;
+  border: 1px solid var(--border);
+}
+.epub-book-title { font-family: var(--font-serif); font-size: 15px; font-weight: 700; line-height: 1.3; }
+.epub-book-author { font-size: 12px; color: var(--muted); margin-top: 2px; }
+.toc-list { list-style: none; padding: 0; margin: 10px 0 0; display: grid; gap: 4px; max-height: 360px; overflow: auto; }
+.toc-btn {
+  width: 100%; text-align: left; border: 0; background: transparent; padding: 8px 10px; border-radius: 8px;
+  font-size: 12.5px; color: var(--text-secondary); display: flex; align-items: center; justify-content: space-between; gap: 6px;
+}
+.toc-btn:hover { background: var(--surface-2); color: var(--text); }
+.toc-btn.active { background: var(--primary-soft); color: var(--primary-text); font-weight: 600; }
+
+.epub-reader-card { overflow: hidden; }
+.epub-toolbar {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+  padding: 11px 16px; border-bottom: 1px solid var(--border); background: var(--surface-2);
+}
+.epub-canvas {
+  padding: 32px clamp(20px, 4vw, 48px) 44px; min-height: 600px; max-height: 680px; overflow-y: auto;
+  font-family: var(--font-serif); font-size: 17px; line-height: 1.88;
+  transition: background .2s, color .2s;
+  position: relative;
+}
+.epub-canvas[data-paper="sepia"] { background: #f6f0e2; color: #362c1f; }
+.epub-canvas[data-paper="dark"] { background: #14151e; color: #e5e7f0; }
+.epub-canvas h2 { font-size: 24px; margin-bottom: 18px; line-height: 1.3; }
+.epub-para {
+  margin: 0 0 18px; padding: 6px 10px; border-radius: 8px; cursor: text;
+  transition: background .25s, box-shadow .25s;
+}
+.epub-para:hover { background: color-mix(in srgb, var(--primary) 5%, transparent); }
+.epub-para.flash-anchor {
+  background: var(--highlight-bg) !important;
+  box-shadow: 0 0 0 2px var(--accent-border);
+}
+.epub-bilingual {
+  margin-top: 7px; padding: 6px 10px; border-left: 2.5px solid var(--accent-border);
+  font-family: var(--font-sans); font-size: 13.5px; line-height: 1.65;
+  color: var(--text-secondary); background: color-mix(in srgb, var(--primary-soft) 36%, transparent);
+  border-radius: 0 7px 7px 0;
+}
+.epub-canvas[data-paper="sepia"] .epub-bilingual { color: #5b4d38; background: rgba(107, 82, 184, 0.08); }
+.epub-canvas[data-paper="dark"] .epub-bilingual { color: #b5b8cc; background: rgba(141, 112, 255, 0.11); }
+
+.epub-drawer { position: sticky; top: 76px; overflow: hidden; }
+.drawer-tabs {
+  display: grid; grid-template-columns: repeat(2, 1fr); border-bottom: 1px solid var(--border);
+  background: var(--surface-2); padding: 4px; gap: 4px;
+}
+.drawer-tab {
+  border: 0; background: transparent; padding: 7px; border-radius: 7px; font-size: 12.5px; font-weight: 600; color: var(--text-secondary);
+}
+.drawer-tab.active { background: var(--surface); color: var(--primary-text); box-shadow: var(--shadow-sm); }
+.drawer-body { padding: 15px; max-height: 615px; overflow-y: auto; }
+
+/* Selection Floating Popover */
+.selection-bar {
+  position: fixed; z-index: 90; display: flex; align-items: center; gap: 4px;
+  padding: 5px; border-radius: 10px; background: #1a1b26; color: #f2f3fa;
+  border: 1px solid #3c3f57; box-shadow: var(--shadow-lg);
+}
+.selection-bar button {
+  border: 0; background: transparent; color: #f2f3fa; padding: 5px 9px; border-radius: 7px;
+  font-size: 12px; font-weight: 600; white-space: nowrap;
+}
+.selection-bar button:hover { background: #2f2a4c; color: #d7cbff; }
+
+/* ==================== SCENE 3: ALL-SITES EXTENSION ==================== */
+.web-layout { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 18px; align-items: start; }
+@media (max-width: 980px) { .web-layout { grid-template-columns: 1fr; } }
+
+.browser-mock { overflow: hidden; }
+.browser-chrome {
+  display: flex; align-items: center; gap: 10px; padding: 10px 14px;
+  background: var(--surface-2); border-bottom: 1px solid var(--border);
+}
+.traffic-dots { display: flex; gap: 6px; }
+.traffic-dots span { width: 10px; height: 10px; border-radius: 50%; background: var(--border-strong); }
+.traffic-dots span:nth-child(1) { background: #ff5f57; }
+.traffic-dots span:nth-child(2) { background: #febc2e; }
+.traffic-dots span:nth-child(3) { background: #28c840; }
+.url-bar {
+  flex: 1; padding: 5px 12px; border-radius: 999px; background: var(--surface); border: 1px solid var(--border);
+  font-size: 12px; color: var(--text-secondary); display: flex; align-items: center; gap: 7px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+}
+.ext-icon-btn {
+  position: relative; width: 30px; height: 30px; border-radius: 8px; border: 1px solid var(--primary);
+  background: var(--primary-soft); color: var(--primary-text); font-weight: 800; display: grid; place-items: center;
+}
+.ext-icon-btn .dot-on {
+  position: absolute; right: -2px; top: -2px; width: 9px; height: 9px; border-radius: 50%;
+  background: var(--success); border: 2px solid var(--surface);
+}
+
+.article-viewport {
+  height: 560px; overflow-y: auto; padding: 26px clamp(18px, 3.5vw, 42px) 60px;
+  background: var(--surface); position: relative;
+}
+.article-kicker { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--primary); }
+.article-h1 { font-family: var(--font-serif); font-size: 27px; line-height: 1.25; margin: 6px 0 8px; }
+.article-meta { font-size: 12.5px; color: var(--muted); margin-bottom: 20px; padding-bottom: 14px; border-bottom: 1px solid var(--border); }
+.web-block { margin-bottom: 16px; position: relative; border-radius: 8px; padding: 4px 6px; transition: background .25s; }
+.web-block p { font-size: 15.5px; line-height: 1.75; }
+.web-block.flash-anchor { background: var(--highlight-bg); box-shadow: 0 0 0 2px var(--accent-border); }
+.web-tr {
+  margin-top: 6px; padding: 6px 10px; border-left: 2.5px solid var(--accent-border);
+  color: var(--text-secondary); font-size: 13.5px; line-height: 1.6;
+  background: color-mix(in srgb, var(--primary-soft) 36%, transparent); border-radius: 0 7px 7px 0;
+  animation: fadeIn .28s ease;
+}
+.web-tr.loading {
+  color: var(--muted); font-style: italic;
+  background: linear-gradient(90deg, var(--surface-2) 25%, var(--surface-3) 50%, var(--surface-2) 75%);
+  background-size: 200% 100%; animation: shimmer 1.2s infinite;
+}
+@keyframes shimmer { 0%{background-position:200% 0} 100%{background-position:-200% 0} }
+@keyframes fadeIn { from{opacity:0;transform:translateY(3px)} to{opacity:1;transform:none} }
+
+.web-code-block {
+  margin: 16px 0; padding: 12px 14px; border-radius: 10px;
+  background: #171923; color: #e2e5f5; font: 12.5px/1.6 var(--font-mono); overflow-x: auto;
+  position: relative;
+}
+.code-skip-badge {
+  position: absolute; top: 8px; right: 10px; font-family: var(--font-sans); font-size: 11px;
+  padding: 2px 7px; border-radius: 999px; background: rgba(141,112,255,0.22); color: #d5c7ff;
+}
+.telemetry-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+  padding: 9px 14px; border-top: 1px solid var(--border); background: var(--surface-2); font-size: 12px; color: var(--text-secondary);
+}
+.telemetry-metrics { display: flex; gap: 12px; flex-wrap: wrap; font-variant-numeric: tabular-nums; }
+.telemetry-metrics strong { color: var(--primary-text); }
+
+/* Extension Popup Card (Matches extension/src/popup.tsx) */
+.popup-card {
+  padding: 16px; position: sticky; top: 76px;
+  background: var(--surface); border: 1px solid var(--border-strong); border-radius: 14px; box-shadow: var(--shadow-md);
+}
+.popup-account {
+  padding: 11px 12px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--border);
+  margin: 10px 0 12px;
+}
+.popup-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+.popup-stat { background: var(--surface); padding: 7px 9px; border-radius: 8px; border: 1px solid var(--border); }
+.popup-stat dt { font-size: 11px; color: var(--muted); }
+.popup-stat dd { margin: 2px 0 0; font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.popup-section { padding-top: 12px; margin-top: 12px; border-top: 1px solid var(--border); display: grid; gap: 10px; }
+.popup-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 13px; }
+.switch {
+  width: 40px; height: 22px; border-radius: 999px; border: 0; padding: 2px;
+  background: var(--border-strong); position: relative; transition: background .15s; flex: none;
+}
+.switch[aria-checked="true"] { background: var(--primary); }
+.switch span {
+  display: block; width: 18px; height: 18px; border-radius: 50%; background: #fff;
+  transition: transform .15s; box-shadow: 0 1px 3px rgba(0,0,0,0.25);
+}
+.switch[aria-checked="true"] span { transform: translateX(18px); }
+
+/* Floating Web Lookup Popover (Matches CommentDictionary) */
+.floating-lookup {
+  position: fixed; z-index: 95; width: min(390px, calc(100vw - 24px)); max-height: 460px; overflow-y: auto;
+  background: var(--surface); border: 1px solid var(--border-strong); border-radius: 14px;
+  box-shadow: var(--shadow-lg); padding: 15px;
+}
+
+/* ==================== SCENE 4: UNIFIED LEARNING LIBRARY & LOOP ==================== */
+.lib-layout { display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 18px; align-items: start; }
+@media (max-width: 920px) { .lib-layout { grid-template-columns: 1fr; } }
+
+.lib-sidebar { padding: 15px; position: sticky; top: 76px; }
+.lib-stats-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 12px 0; }
+.lib-stat {
+  text-align: center; padding: 8px 4px; border-radius: 9px; background: var(--surface-2); border: 1px solid var(--border);
+}
+.lib-stat strong { display: block; font-size: 16px; font-variant-numeric: tabular-nums; }
+.lib-stat span { font-size: 11px; color: var(--muted); }
+
+.source-filters { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 12px; }
+.filter-pill {
+  border: 1px solid var(--border); background: var(--surface); color: var(--text-secondary);
+  padding: 4px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 600;
+}
+.filter-pill.active { background: var(--primary-soft); color: var(--primary-text); border-color: var(--primary); }
+
+.lib-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; max-height: 500px; overflow-y: auto; }
+.lib-item-btn {
+  width: 100%; text-align: left; padding: 10px 11px; border-radius: 10px;
+  border: 1px solid var(--border); background: var(--surface); transition: all .15s;
+  display: grid; gap: 4px;
+}
+.lib-item-btn:hover { border-color: var(--primary); background: var(--surface-2); }
+.lib-item-btn.active { border-color: var(--primary); background: var(--primary-soft); }
+.lib-item-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.lib-item-text { font-weight: 700; font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lib-item-sub { font-size: 11.5px; color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.src-badge {
+  font-size: 10.5px; font-weight: 700; padding: 1px 6px; border-radius: 5px; white-space: nowrap;
+}
+.src-youtube { background: rgba(239, 68, 68, 0.14); color: #dc2626; }
+html[data-theme="dark"] .src-youtube { color: #fca5a5; }
+.src-epub { background: rgba(107, 82, 184, 0.15); color: var(--primary-text); }
+.src-web { background: rgba(14, 165, 233, 0.15); color: #0369a1; }
+html[data-theme="dark"] .src-web { color: #7dd3fc; }
+.src-dictionary { background: rgba(22, 121, 86, 0.15); color: var(--success); }
+
+.lib-main { display: grid; gap: 14px; }
+.review-mode-bar {
+  display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 6px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+}
+.review-mode-btn {
+  border: 0; background: transparent; padding: 7px 12px; border-radius: 8px; font-size: 12.5px; font-weight: 600; color: var(--text-secondary);
+}
+.review-mode-btn:hover { background: var(--surface-2); color: var(--text); }
+.review-mode-btn.active { background: var(--primary); color: #fff; }
+
+/* Adaptive Context Anchor Containers */
+.anchor-stage { padding: 20px 22px; overflow: hidden; }
+.anchor-youtube {
+  border-radius: 12px; background: linear-gradient(145deg, #1b182e, #101118 75%);
+  color: #f1f3fb; padding: 24px 20px 16px;
+}
+.anchor-epub {
+  border-radius: 12px; background: linear-gradient(180deg, color-mix(in srgb, var(--primary-soft) 55%, var(--surface)), var(--surface-2));
+  border: 1px solid color-mix(in srgb, var(--primary) 26%, transparent); padding: 20px 22px;
+}
+.anchor-web {
+  border-radius: 12px; background: var(--surface-2);
+  border: 1px solid var(--border-strong); padding: 20px 22px;
+}
+.anchor-dict {
+  border-radius: 12px; background: linear-gradient(135deg, var(--success-bg), var(--surface-2));
+  border: 1px solid color-mix(in srgb, var(--success) 26%, transparent); padding: 20px 22px;
+}
+.passage-quote {
+  font-family: var(--font-serif); font-size: 17px; line-height: 1.75; margin: 12px 0;
+  padding: 12px 15px; border-radius: 10px; background: var(--surface); border: 1px solid var(--border);
+}
+.passage-quote mark {
+  background: var(--highlight-bg); color: var(--highlight-text); padding: 1px 4px; border-radius: 4px; font-weight: 700;
+}
+.tts-bar {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 12px;
+  padding-top: 12px; border-top: 1px solid var(--border);
+}
+
+/* Cloze & Podcast & Voice Panels */
+.cloze-box { padding: 22px; }
+.cloze-sentence { font-family: var(--font-serif); font-size: 20px; line-height: 1.8; margin: 14px 0; }
+.cloze-input {
+  display: inline-block; width: 170px; padding: 4px 10px; margin: 0 4px;
+  border: 0; border-bottom: 2.5px solid var(--primary); background: var(--primary-soft);
+  border-radius: 6px 6px 0 0; font-family: var(--font-sans); font-size: 17px; font-weight: 700; text-align: center;
+}
+.cloze-input:focus { outline: none; background: var(--surface); }
+
+.podcast-wave {
+  height: 6px; border-radius: 999px; background: var(--surface-3); overflow: hidden; margin: 12px 0;
+}
+.podcast-wave i { display: block; height: 100%; background: linear-gradient(90deg, #7c5ef2, #bdaeff); transition: width .25s; }
+.podcast-line {
+  padding: 10px 12px; border-radius: 9px; border: 1px solid var(--border); background: var(--surface-2); margin-bottom: 8px;
+}
+.podcast-line strong { color: var(--primary-text); font-size: 12px; }
+
+.voice-chat-log { display: grid; gap: 10px; margin: 14px 0; max-height: 290px; overflow-y: auto; }
+.chat-msg { padding: 11px 14px; border-radius: 12px; max-width: 88%; font-size: 13.5px; line-height: 1.55; }
+.chat-ai { background: var(--surface-2); border: 1px solid var(--border); justify-self: start; }
+.chat-user { background: var(--primary); color: #fff; justify-self: end; }
+
+.analysis-block { display: grid; gap: 10px; margin-top: 10px; }
+.analysis-sec { padding: 10px 12px; border-radius: 9px; background: var(--surface-2); border: 1px solid var(--border); }
+.analysis-sec h4 { font-size: 12px; color: var(--primary-text); margin-bottom: 4px; }
+.analysis-sec p, .analysis-sec li { font-size: 13px; color: var(--text); }
+.analysis-sec ul { margin: 0; padding-left: 18px; }
+
+/* Toast */
+.toast-wrap {
+  position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); z-index: 120;
+  display: grid; gap: 8px; pointer-events: none;
+}
+.toast {
+  background: #1a1b26; color: #f6f7fc; padding: 10px 16px; border-radius: 10px;
+  border: 1px solid #3c3f57; box-shadow: var(--shadow-lg); font-size: 13px; font-weight: 500;
+  animation: fadeIn .2s ease;
+}
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="#top" onclick="return false;">
+      <span class="brand-mark">T</span>
+      <span class="brand-name">Tubitle</span>
+      <span class="proto-badge">交互原型 v1</span>
+    </a>
+
+    <nav class="scene-tabs" role="tablist" aria-label="原型场景切换">
+      <button type="button" class="scene-tab" role="tab" data-scene="dictionary" aria-selected="true">
+        <span class="tab-num">1</span> 多源查词工具页
+      </button>
+      <button type="button" class="scene-tab" role="tab" data-scene="epub" aria-selected="false">
+        <span class="tab-num">2</span> 本地 EPUB 阅读器
+      </button>
+      <button type="button" class="scene-tab" role="tab" data-scene="web" aria-selected="false">
+        <span class="tab-num">3</span> 全站沉浸式插件
+      </button>
+      <button type="button" class="scene-tab" role="tab" data-scene="library" aria-selected="false">
+        <span class="tab-num">4</span> 无时间戳学习库 & 闭环复习
+        <span class="tab-count" id="lib-badge">4</span>
+      </button>
+    </nav>
+
+    <div class="topbar-actions">
+      <button type="button" class="btn btn-sm" id="theme-toggle" title="切换明暗主题">🌙 深色</button>
+    </div>
+  </div>
+</header>
+
+<main class="stage">
+
+  <!-- ==================== SCENE 1: DICTIONARY TOOL ==================== -->
+  <section id="scene-dictionary" class="scene">
+    <div class="scene-banner">
+      <div class="scene-banner-copy">
+        <strong>场景 1 · 免费工具内页 <code>/tools/dictionary</code>（双态架构：有插件桥接 / 无插件独立运行）</strong>
+        <span>可切换“已装插件 vs SEO 访客”体验差异；点击发声、拖放模拟本地 .mdx 词典，点「收藏到学习库」会实时同步到 Tab 4。</span>
+      </div>
+      <span class="pill pill-success">🔒 离线词典纯本地解析 · 永不上传服务器</span>
+    </div>
+
+    <div class="card dict-hero">
+      <div class="dict-mode-switch" role="group" aria-label="访客插件状态模拟">
+        <button type="button" class="dict-mode-btn active" data-dict-mode="extension">⚡ 已安装 Tubitle 插件（自动桥接本地 MDX + 必应/有道）</button>
+        <button type="button" class="dict-mode-btn" data-dict-mode="guest">🌐 未装插件 SEO 访客（纯 Web 可用 + 拖放本地 MDX）</button>
+      </div>
+      <h1>多源英语聚合查词 · 支持本地离线 MDict</h1>
+      <p>一次输入，同时对照 Free Dictionary、WordNet、必应/有道与你自带的离线 <code>.mdx</code> 词典。查词即可收藏进 Tubitle 学习库闭环复习。</p>
+
+      <form class="search-bar" id="dict-search-form">
+        <div class="search-input-wrap">
+          <span aria-hidden="true">🔍</span>
+          <input id="dict-input" type="search" value="serendipity" placeholder="输入英文单词或短语，按 Enter 查询..." autocomplete="off">
+        </div>
+        <button type="submit" class="btn btn-primary">查词</button>
+      </form>
+
+      <div class="quick-words">
+        <span>试试示例词：</span>
+        <button type="button" class="chip" data-quick-word="serendipity">serendipity</button>
+        <button type="button" class="chip" data-quick-word="ubiquitous">ubiquitous</button>
+        <button type="button" class="chip" data-quick-word="pragmatic">pragmatic</button>
+        <button type="button" class="chip" data-quick-word="ephemeral">ephemeral</button>
+        <button type="button" class="chip" data-quick-word="resilient">resilient</button>
+        <button type="button" class="chip" data-quick-word="nuance">nuance</button>
+      </div>
+    </div>
+
+    <div class="dict-grid">
+      <div id="dict-results-col"></div>
+
+      <aside style="display:grid;gap:14px;">
+        <div class="card" style="padding:18px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;">
+            <h3 style="font-size:14.5px;">📚 本地离线词典（MDict）</h3>
+            <span class="pill pill-primary" id="mdx-status-pill">插件已桥接</span>
+          </div>
+          <div id="mdx-panel-body"></div>
+        </div>
+
+        <div class="card" style="padding:18px;" id="dict-seen-card">
+          <h3 style="font-size:14.5px;margin-bottom:6px;">🧭 我在其他语境见过它</h3>
+          <p style="font-size:12.5px;color:var(--text-secondary);">复用本人 YouTube / EPUB / 网页学习记录，为孤立查词自动补回真实语境（零版权风险）。</p>
+          <div id="dict-seen-list"></div>
+        </div>
+
+        <div class="card" id="dict-guest-cta" hidden style="padding:18px;background:var(--primary-soft);border-color:color-mix(in srgb,var(--primary) 30%,transparent);">
+          <strong style="font-size:14px;color:var(--primary-text);">想在 YouTube 和任意英文网页双击查词？</strong>
+          <p style="font-size:12.5px;color:var(--text-secondary);margin:6px 0 12px;">安装 Tubitle 浏览器插件，解锁必应/有道聚合词典、离线 MDX 跨页同步、AI 难句分析与 AI 实时语音陪聊。</p>
+          <button type="button" class="btn btn-primary btn-sm" onclick="switchDictMode('extension')">体验已安装插件状态 →</button>
+        </div>
+      </aside>
+    </div>
+  </section>
+
+  <!-- ==================== SCENE 2: EPUB READER ==================== -->
+  <section id="scene-epub" class="scene" hidden>
+    <div class="scene-banner">
+      <div class="scene-banner-copy">
+        <strong>场景 2 · 本地隐私 EPUB 在线阅读器 <code>/tools/epub-reader</code></strong>
+        <span><strong>双击任意英文词</strong>立即查词并捕获上下文；<strong>划选任意句子</strong>触发 AI 难句流式分析；也支持直接导入你电脑里的真实 <code>.epub</code> 文件本地阅读！</span>
+      </div>
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        <span class="pill pill-success">🔒 书籍 100% 留存本地浏览器 · 绝不上传</span>
+        <label class="btn btn-soft btn-sm" style="cursor:pointer;">
+          📂 导入本地 .epub 书籍
+          <input type="file" id="epub-file-input" accept=".epub,application/epub+zip" hidden>
+        </label>
+      </div>
+    </div>
+
+    <div class="epub-shell">
+      <!-- TOC Sidebar -->
+      <aside class="card epub-sidebar epub-toc-col">
+        <div class="epub-book-meta">
+          <div class="pill pill-primary" style="margin-bottom:6px;" id="epub-book-badge">内置英文样书</div>
+          <div class="epub-book-title" id="epub-book-title">The Architecture of Focus</div>
+          <div class="epub-book-author" id="epub-book-author">Tubitle Sample Edition · 3 Chapters</div>
+        </div>
+        <div style="font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;">目录 Chapters</div>
+        <ul class="toc-list" id="epub-toc"></ul>
+        <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border);font-size:12px;color:var(--muted);">
+          <div>存储引擎：OPFS / IndexedDB（本地）</div>
+          <div id="epub-hash-label" style="font-family:var(--font-mono);font-size:11px;margin-top:3px;">bookHash: a94f1c8e20b7d312</div>
+        </div>
+      </aside>
+
+      <!-- Main Book Canvas -->
+      <div class="card epub-reader-card">
+        <div class="epub-toolbar">
+          <div style="display:flex;align-items:center;gap:8px;">
+            <button type="button" class="btn btn-xs" id="epub-prev">← 上一章</button>
+            <button type="button" class="btn btn-xs" id="epub-next">下一章 →</button>
+            <span id="epub-ch-indicator" style="font-size:12px;color:var(--muted);">第 1 / 3 章</span>
+          </div>
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-xs" id="epub-bilingual-toggle">🌐 双语对照：关</button>
+            <button type="button" class="btn btn-xs" id="epub-font-dec">A-</button>
+            <button type="button" class="btn btn-xs" id="epub-font-inc">A+</button>
+            <select id="epub-paper-select" class="btn btn-xs" aria-label="阅读背景">
+              <option value="light">纯白纸张</option>
+              <option value="sepia">护眼暖黄</option>
+              <option value="dark">夜间深色</option>
+            </select>
+          </div>
+        </div>
+        <div id="epub-canvas" class="epub-canvas" data-paper="light"></div>
+      </div>
+
+      <!-- Right Learning Drawer -->
+      <aside class="card epub-drawer">
+        <div class="drawer-tabs">
+          <button type="button" class="drawer-tab active" data-epub-tab="dict">🔍 词典与离线 MDX</button>
+          <button type="button" class="drawer-tab" data-epub-tab="analysis">✨ AI 难句分析</button>
+        </div>
+        <div class="drawer-body" id="epub-drawer-body"></div>
+      </aside>
+    </div>
+  </section>
+
+  <!-- ==================== SCENE 3: ALL-SITES EXTENSION ==================== -->
+  <section id="scene-web" class="scene" hidden>
+    <div class="scene-banner">
+      <div class="scene-banner-copy">
+        <strong>场景 3 · 全站插件扩展（按需注入 <code>activeTab</code> · 视口懒加载批处理翻译 · 全局双击查词 & 划词难句分析）</strong>
+        <span>在右侧插件 Popup 中点击「翻译当前页面」，然后<strong>向下滚动左侧文章</strong>，观察底部监视器如何按视口懒加载、合并批次并跳过代码块！也可直接双击单词或划选句子收藏。</span>
+      </div>
+      <span class="pill pill-primary">🛡️ 零 &lt;all_urls&gt; 强制权限 · 商店零冻结风险</span>
+    </div>
+
+    <div class="web-layout">
+      <!-- Simulated Browser Tab -->
+      <div class="card browser-mock">
+        <div class="browser-chrome">
+          <div class="traffic-dots"><span></span><span></span><span></span></div>
+          <div class="url-bar">
+            <span>🔒</span>
+            <span id="mock-url-text">https://techreview.example.com/2026/12/why-reading-builds-language-fluency</span>
+          </div>
+          <button type="button" class="ext-icon-btn" id="mock-ext-btn" title="Tubitle 插件已就绪">
+            T
+            <span class="dot-on" id="mock-ext-dot" hidden></span>
+          </button>
+        </div>
+
+        <article class="article-viewport" id="web-article-viewport">
+          <div class="article-kicker">ESSAY · LANGUAGE & COGNITION</div>
+          <h1 class="article-h1">Why Reading Real Articles Accelerates English Fluency Faster Than Flashcard Apps</h1>
+          <div class="article-meta">By Elena Vance · Dec 24, 2026 · 6 min read · <span class="pill" style="font-size:11px;">双击任意单词查词 · 划选句子触发 AI 分析</span></div>
+
+          <div class="web-block" data-block-id="w1" data-translatable="true">
+            <p>Most adult learners hit an invisible ceiling after memorizing thousands of isolated words. While flashcards help with initial recognition, genuine fluency depends on seeing how pragmatic expressions behave inside living paragraphs.</p>
+          </div>
+
+          <div class="web-block" data-block-id="w2" data-translatable="true">
+            <p>When you encounter a ubiquitous term like "leverage" or "resilient" in a technical blog, your brain anchors its nuance to the author's argument, the surrounding metaphor, and the exact problem being solved.</p>
+          </div>
+
+          <div class="web-code-block" data-skip-reason="code">
+            <span class="code-skip-badge">已智能跳过代码块</span>
+<pre style="margin:0;">// Tubitle Viewport-Lazy Batch Translator (pseudo-code)
+const observer = new IntersectionObserver(entries => {
+  const visible = entries.filter(e => e.isIntersecting).map(e => e.target);
+  batchTranslate(visible, { maxChars: 1000, prefer: 'chrome-local' });
+}, { rootMargin: '240px 0px' });</pre>
+          </div>
+
+          <div class="web-block" data-block-id="w3" data-translatable="true">
+            <p>Passive bilingual reading, however, carries a subtle trap: if the translation appears effortlessly beside every line, learners often glide over unfamiliar syntax without ever testing active recall.</p>
+          </div>
+
+          <div class="web-block" data-block-id="w4" data-translatable="true">
+            <p>That is why frictionless lookup must connect directly to a closed review loop. Instead of letting a saved word become an ephemeral note forgotten in a sidebar, modern tools preserve the original context anchor.</p>
+          </div>
+
+          <div class="web-block" data-block-id="w5" data-translatable="true">
+            <p>Even without a video timestamp, a browser text-fragment link and a natural text-to-speech clip allow you to revisit the exact paragraph days later, fill in the blank from memory, and practice speaking the phrase aloud.</p>
+          </div>
+
+          <div class="web-block" data-block-id="w6" data-translatable="true">
+            <p>Compounding small daily sessions—ten minutes of YouTube listening in the morning, two essays over lunch, and a chapter of an EPUB novel before sleep—turns English from a school subject into an everyday habitat.</p>
+          </div>
+
+          <div class="web-code-block" data-skip-reason="code">
+            <span class="code-skip-badge">已智能跳过代码块</span>
+<pre style="margin:0;">GET https://techreview.example.com/2026/12/fluency#:~:text=genuine%20fluency%20depends
+# Native Chrome/Edge/Safari Scroll-to-Text Fragment (zero backend text storage)</pre>
+          </div>
+
+          <div class="web-block" data-block-id="w7" data-translatable="true">
+            <p>The threshold between "understanding what you read" and "articulating your own ideas" narrows dramatically once reading input feeds directly into short AI speaking drills grounded in the same sentences.</p>
+          </div>
+
+          <div class="web-block" data-block-id="w8" data-translatable="true">
+            <p>Serendipity plays a role too: the expressions you stumble upon while researching your real work or hobbies stick three times longer than curated textbook dialogues you never cared about.</p>
+          </div>
+        </article>
+
+        <div class="telemetry-bar">
+          <div class="telemetry-metrics">
+            <span>视口懒翻译：<strong id="tel-translated">0 / 8</strong> 段</span>
+            <span>合并批请求：<strong id="tel-batches">0</strong> 次</span>
+            <span>跳过非正文：<strong>2</strong> 处</span>
+            <span>节省配额：<strong id="tel-saved">0%</strong></span>
+          </div>
+          <span id="tel-status" style="color:var(--muted);">未开启双语翻译（点击右侧 Popup 开启）</span>
+        </div>
+      </div>
+
+      <!-- Simulated Extension Popup -->
+      <aside class="popup-card">
+        <div style="display:flex;align-items:center;justify-content:space-between;">
+          <div>
+            <div style="font-family:var(--font-serif);font-size:18px;font-weight:700;">Tubitle</div>
+            <div style="font-size:11.5px;color:var(--muted);">YouTube & 全站英语学习插件</div>
+          </div>
+          <span class="pill pill-primary">v1.1 提案</span>
+        </div>
+
+        <div class="popup-account">
+          <div style="display:flex;align-items:center;gap:8px;">
+            <span style="width:26px;height:26px;border-radius:50%;background:var(--primary);color:#fff;display:grid;place-items:center;font-size:12px;font-weight:700;">Z</span>
+            <div style="min-width:0;">
+              <div style="font-size:13px;font-weight:700;">Alex · Pro 会员</div>
+              <div style="font-size:11px;color:var(--muted);">已同步离线 MDX 词典</div>
+            </div>
+          </div>
+          <dl class="popup-stats">
+            <div class="popup-stat"><dt>剩余积分</dt><dd id="popup-credits">1,482</dd></div>
+            <div class="popup-stat"><dt>今日语聊</dt><dd>00:06:30</dd></div>
+          </dl>
+        </div>
+
+        <div class="popup-section" style="border-top:0;margin-top:0;padding-top:4px;">
+          <div style="font-size:11.5px;font-weight:700;color:var(--primary-text);text-transform:uppercase;letter-spacing:.04em;">当前网页学习模式（techreview.example.com）</div>
+
+          <div class="popup-row">
+            <div>
+              <div style="font-weight:600;">沉浸式双语翻译</div>
+              <div style="font-size:11.5px;color:var(--muted);">仅译视口内容 · 快捷键 Alt+T</div>
+            </div>
+            <button type="button" class="switch" id="web-tr-switch" role="switch" aria-checked="false" aria-label="开启当前网页双语翻译"><span></span></button>
+          </div>
+
+          <div class="popup-row">
+            <div>
+              <div style="font-weight:600;">双击查词 & 划词分析</div>
+              <div style="font-size:11.5px;color:var(--muted);">复用 YouTube 评论区同款弹窗</div>
+            </div>
+            <button type="button" class="switch" id="web-lookup-switch" role="switch" aria-checked="true" aria-label="开启全站双击查词"><span></span></button>
+          </div>
+
+          <div class="popup-row">
+            <label for="web-engine-select" style="font-size:12.5px;color:var(--text-secondary);">翻译引擎</label>
+            <select id="web-engine-select" class="btn btn-xs" style="max-width:190px;">
+              <option value="chrome-local">Chrome 本地翻译（免费）</option>
+              <option value="edge-free">Edge 免 Key（批处理）</option>
+              <option value="deepseek-ai">DeepSeek AI 精翻（Pro）</option>
+            </select>
+          </div>
+
+          <label style="display:flex;align-items:center;gap:8px;font-size:12px;color:var(--text-secondary);padding:8px 10px;border-radius:8px;background:var(--surface-2);cursor:pointer;">
+            <input type="checkbox" id="remember-site-check">
+            <span>在此域名自动启用（请求单域可选权限）</span>
+          </label>
+        </div>
+
+        <div class="popup-section">
+          <div style="font-size:11.5px;color:var(--muted);line-height:1.5;">
+            💡 <strong>快速体验</strong>：先打开上方「沉浸式双语翻译」，再慢慢向下滚动左侧文章；双击任意英文词可查词并附带 <code>#:~:text=</code> 原句锚点存入学习库。
+          </div>
+        </div>
+      </aside>
+    </div>
+  </section>
+
+  <!-- ==================== SCENE 4: UNIFIED LEARNING LIBRARY ==================== -->
+  <section id="scene-library" class="scene" hidden>
+    <div class="scene-banner">
+      <div class="scene-banner-copy">
+        <strong>场景 4 · 破局核心：无时间戳「多源统一学习库 & 四层闭环复习」</strong>
+        <span>你在 Tab 1 / 2 / 3 收藏的词句都已实时同步到左侧！体验<strong>自适应语境锚点卡</strong>、<strong>一键跳回原书/原网页高亮</strong>，以及 Cloze 填空 / TTS 听力 / AI 播客混编 / AI 语聊造句闭环。</span>
+      </div>
+      <span class="pill pill-primary">✅ 兼容既有 learning_record · 仅增 4 个锚点字段</span>
+    </div>
+
+    <div class="lib-layout">
+      <!-- Left Unified Record List -->
+      <aside class="card lib-sidebar">
+        <div style="display:flex;align-items:center;justify-content:space-between;">
+          <h2 style="font-size:16px;">我的学习库</h2>
+          <span style="font-size:11.5px;color:var(--muted);">多来源实时同步</span>
+        </div>
+
+        <div class="lib-stats-grid" id="lib-stats"></div>
+
+        <div class="source-filters" id="lib-source-filters">
+          <button type="button" class="filter-pill active" data-filter="all">全部</button>
+          <button type="button" class="filter-pill" data-filter="youtube">▶ YouTube</button>
+          <button type="button" class="filter-pill" data-filter="epub">📖 EPUB 书摘</button>
+          <button type="button" class="filter-pill" data-filter="web">🌐 网页摘录</button>
+          <button type="button" class="filter-pill" data-filter="dictionary">🔍 主动查词</button>
+        </div>
+
+        <ul class="lib-list" id="lib-list"></ul>
+      </aside>
+
+      <!-- Right Detail & Review Loop Workspace -->
+      <div class="lib-main">
+        <div class="review-mode-bar" role="tablist" aria-label="复习闭环模式">
+          <button type="button" class="review-mode-btn active" data-review-mode="detail">📌 语境锚点 & TTS 听读</button>
+          <button type="button" class="review-mode-btn" data-review-mode="cloze">✍️ 语境填空（Cloze）</button>
+          <button type="button" class="review-mode-btn" data-review-mode="podcast">🎙️ AI 播客混编复习</button>
+          <button type="button" class="review-mode-btn" data-review-mode="voice">🗣️ AI 语聊造句（Pro 转化）</button>
+        </div>
+
+        <div id="lib-workspace"></div>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<!-- Floating Selection Toolbar (shared by Scene 2 EPUB & Scene 3 Web) -->
+<div id="selection-bar" class="selection-bar" hidden>
+  <button type="button" data-sel-action="lookup">🔍 查词</button>
+  <button type="button" data-sel-action="analyze">✨ AI 难句分析</button>
+  <button type="button" data-sel-action="save">🔖 收藏语境</button>
+</div>
+
+<!-- Floating Web Lookup Popover (Scene 3) -->
+<div id="web-floating-lookup" class="floating-lookup" hidden></div>
+
+<!-- Toast Container -->
+<div id="toast-wrap" class="toast-wrap" aria-live="polite"></div>
+
+<script>
+/* =========================================================================
+   1. SAMPLE DICTIONARY DATA + INTELLIGENT FALLBACK
+   ========================================================================= */
+const DICT_DB = {
+  serendipity: {
+    word: "serendipity",
+    phonetics: ["UK /ˌser.ənˈdɪp.ə.ti/", "US /ˌser.ənˈdɪp.ə.t̬i/"],
+    senses: [
+      {
+        pos: "n.",
+        en: "the occurrence and development of events by chance in a happy or beneficial way",
+        zh: "机缘巧合；意外发现珍奇事物的运气",
+        ex: "Serendipity plays a role too: the expressions you stumble upon while researching your real work stick three times longer."
+      }
+    ],
+    youdao: ["n. 机缘巧合；意外发现好东西的运气（常用于学术、阅读或创业场景）"],
+    mdx: {
+      dictName: "Oxford Advanced Learner's Dictionary 10th (OALD10.mdx)",
+      html: `<strong>ser·en·dip·i·ty</strong> <span style="color:var(--muted)">/ˌserənˈdɪpəti/</span> <em>noun [U] (formal)</em><br>
+      the fact of something interesting or pleasant happening by chance<br>
+      <span style="color:var(--primary-text)">• pure/sheer serendipity:</span> It was pure serendipity that we bumped into each other in Kyoto.<br>
+      <span style="color:var(--muted);font-size:12.5px;">ORIGIN 1754: coined by Horace Walpole, suggested by <em>The Three Princes of Serendip</em>.</span>`
+    }
+  },
+  ubiquitous: {
+    word: "ubiquitous",
+    phonetics: ["UK /juːˈbɪk.wɪ.təs/", "US /juːˈbɪk.wə.t̬əs/"],
+    senses: [
+      {
+        pos: "adj.",
+        en: "seeming to be everywhere or in several places at the same time; very common",
+        zh: "无处不在的；普遍存在的",
+        ex: "Notifications have become so ubiquitous that unbroken silence now feels almost luxurious."
+      }
+    ],
+    youdao: ["adj. 普遍存在的，无处不在的（高频词：GRE / TOEFL / 科技文章）"],
+    mdx: {
+      dictName: "Oxford Advanced Learner's Dictionary 10th (OALD10.mdx)",
+      html: `<strong>ubiq·ui·tous</strong> <span style="color:var(--muted)">/juːˈbɪkwɪtəs/</span> <em>adjective (formal)</em><br>
+      seeming to be everywhere or in several places at the same time; very common<br>
+      <span style="color:var(--primary-text)">• Collocations:</span> ubiquitous presence, ubiquitous computing, become ubiquitous.`
+    }
+  },
+  pragmatic: {
+    word: "pragmatic",
+    phonetics: ["UK /præɡˈmæt.ɪk/", "US /præɡˈmæt̬.ɪk/"],
+    senses: [
+      {
+        pos: "adj.",
+        en: "solving problems in a practical and sensible way rather than by having fixed ideas or theories",
+        zh: "务实的；实用主义的；讲求实效的",
+        ex: "Genuine fluency depends on seeing how pragmatic expressions behave inside living paragraphs."
+      }
+    ],
+    youdao: ["adj. 务实的；实用主义的；国事的"],
+    mdx: {
+      dictName: "Oxford Advanced Learner's Dictionary 10th (OALD10.mdx)",
+      html: `<strong>prag·mat·ic</strong> <em>adjective</em><br>
+      dealing with problems in a sensible, practical way rather than following abstract rules.<br>
+      <span style="color:var(--primary-text)">• Example:</span> We need to adopt a pragmatic approach to shipping MVP features.`
+    }
+  },
+  ephemeral: {
+    word: "ephemeral",
+    phonetics: ["UK /ɪˈfem.ər.əl/", "US /əˈfem.ɚ.əl/"],
+    senses: [
+      {
+        pos: "adj.",
+        en: "lasting or used for only a very short period of time",
+        zh: "短暂的；转瞬即逝的；朝生暮死的",
+        ex: "Instead of letting a saved word become an ephemeral note forgotten in a sidebar, preserve its context anchor."
+      }
+    ],
+    youdao: ["adj. 短暂的；瞬息的（反义词：enduring, perpetual）"],
+    mdx: {
+      dictName: "Oxford Advanced Learner's Dictionary 10th (OALD10.mdx)",
+      html: `<strong>ephem·er·al</strong> <em>adjective (formal)</em><br>
+      lasting for only a very short time · SYN <strong>short-lived</strong><br>
+      <span style="color:var(--primary-text)">• Example:</span> Fame in the age of short video is notoriously ephemeral.`
+    }
+  },
+  resilient: {
+    word: "resilient",
+    phonetics: ["UK /rɪˈzɪl.jənt/", "US /rɪˈzɪl.jənt/"],
+    senses: [
+      {
+        pos: "adj.",
+        en: "able to feel better quickly after something unpleasant; able to recoil or spring back into shape",
+        zh: "有韧性的；能迅速恢复的；有弹性的",
+        ex: "Deep readers build resilient attention spans that survive noisy digital environments."
+      }
+    ],
+    youdao: ["adj. 有弹性的；有韧性的；能快速恢复的"],
+    mdx: {
+      dictName: "Oxford Advanced Learner's Dictionary 10th (OALD10.mdx)",
+      html: `<strong>re·sil·ient</strong> <em>adjective</em><br>
+      1. able to recover quickly after shock, injury, or setback.<br>
+      2. (of systems) strong enough to keep working under load.`
+    }
+  },
+  nuance: {
+    word: "nuance",
+    phonetics: ["UK /ˈnjuː.ɑːns/", "US /ˈnuː.ɑːns/"],
+    senses: [
+      {
+        pos: "n.",
+        en: "a very slight difference in meaning, sound, colour or somebody's feelings that is not usually very obvious",
+        zh: "细微差别；微妙之处",
+        ex: "Your brain anchors its nuance to the author's argument and the exact problem being solved."
+      }
+    ],
+    youdao: ["n. 细微差别；微妙的语感（常搭配 subtle nuance, grasp the nuance）"],
+    mdx: {
+      dictName: "Oxford Advanced Learner's Dictionary 10th (OALD10.mdx)",
+      html: `<strong>nu·ance</strong> <em>noun [C, U]</em><br>
+      a subtle distinction or variation in tone, expression, or meaning.<br>
+      <span style="color:var(--primary-text)">• Collocations:</span> subtle nuance, cultural nuance, capture every nuance.`
+    }
+  },
+  threshold: {
+    word: "threshold",
+    phonetics: ["UK /ˈθreʃ.həʊld/", "US /ˈθreʃ.hoʊld/"],
+    senses: [
+      {
+        pos: "n.",
+        en: "the level at which something starts to happen or have an effect; the entrance to a room or building",
+        zh: "门槛；临界点；开端",
+        ex: "The threshold between understanding what you read and articulating your own ideas narrows dramatically."
+      }
+    ],
+    youdao: ["n. 门槛；入口；临界值，阈值"],
+    mdx: {
+      dictName: "Oxford Advanced Learner's Dictionary 10th (OALD10.mdx)",
+      html: `<strong>thresh·old</strong> <em>noun</em><br>
+      1. the floor or ground at the bottom of a doorway.<br>
+      2. the level or point at which something starts to take effect: <em>on the threshold of a new era</em>.`
+    }
+  },
+  compounding: {
+    word: "compounding",
+    phonetics: ["UK /kəmˈpaʊn.dɪŋ/", "US /kɑːmˈpaʊn.dɪŋ/"],
+    senses: [
+      {
+        pos: "v. / adj.",
+        en: "growing exponentially by building upon previous gains; making a problem worse by adding to it",
+        zh: "复利增长的；叠加累积的；（使问题）雪上加霜",
+        ex: "Compounding small daily sessions turns English from a school subject into an everyday habitat."
+      }
+    ],
+    youdao: ["v. 复利计算；叠加积累；加重（compound 的现在分词）"],
+    mdx: {
+      dictName: "Oxford Advanced Learner's Dictionary 10th (OALD10.mdx)",
+      html: `<strong>com·pound</strong> <em>verb</em><br>
+      1. (finance/learning) generate earnings or gains from previous gains.<br>
+      2. make something bad become even worse.`
+    }
+  },
+  articulate: {
+    word: "articulate",
+    phonetics: ["UK /ɑːˈtɪk.jə.leɪt/", "US /ɑːrˈtɪk.jə.leɪt/"],
+    senses: [
+      {
+        pos: "v.",
+        en: "to express or explain your thoughts or feelings clearly in words",
+        zh: "清晰地表达；清楚地说明",
+        ex: "Writing short summaries forces you to articulate half-formed intuitions."
+      },
+      {
+        pos: "adj.",
+        en: "good at expressing ideas or feelings clearly in words",
+        zh: "善于表达的；口齿清晰的",
+        ex: "She is remarkably articulate even when speaking her second language."
+      }
+    ],
+    youdao: ["v. 清晰表达；明确说明  adj. 表达力强的"],
+    mdx: {
+      dictName: "Oxford Advanced Learner's Dictionary 10th (OALD10.mdx)",
+      html: `<strong>ar·tic·u·late</strong> <em>verb / adj.</em><br>
+      express (an idea or feeling) fluently and coherently.<br>
+      <span style="color:var(--primary-text)">• Example:</span> He struggled to articulate why the design felt off.`
+    }
+  },
+  cognitive: {
+    word: "cognitive",
+    phonetics: ["UK /ˈkɒɡ.nə.tɪv/", "US /ˈkɑːɡ.nə.t̬ɪv/"],
+    senses: [
+      {
+        pos: "adj.",
+        en: "connected with mental processes of understanding, memory, and reasoning",
+        zh: "认知的；感知与思维过程的",
+        ex: "Switching tabs every ninety seconds imposes a steep cognitive tax."
+      }
+    ],
+    youdao: ["adj. 认知的（高频搭配：cognitive load 认知负荷，cognitive bias 认知偏差）"],
+    mdx: {
+      dictName: "Oxford Advanced Learner's Dictionary 10th (OALD10.mdx)",
+      html: `<strong>cog·ni·tive</strong> <em>adjective</em><br>
+      relating to the mental action or process of acquiring knowledge and understanding.<br>
+      <span style="color:var(--primary-text)">• Collocations:</span> cognitive load, cognitive dissonance.`
+    }
+  },
+  leverage: {
+    word: "leverage",
+    phonetics: ["UK /ˈliː.vər.ɪdʒ/", "US /ˈlev.ɚ.ɪdʒ/"],
+    senses: [
+      {
+        pos: "v.",
+        en: "to use something that you already have in order to achieve something new or better",
+        zh: "充分利用；借助……发挥杠杆效应",
+        ex: "You can leverage existing offline dictionaries directly inside your browser."
+      }
+    ],
+    youdao: ["v. 充分利用；撬动  n. 杠杆作用；影响力"],
+    mdx: {
+      dictName: "Oxford Advanced Learner's Dictionary 10th (OALD10.mdx)",
+      html: `<strong>lev·er·age</strong> <em>noun / verb</em><br>
+      use (something) to maximum advantage · <em>leverage existing infrastructure</em>.`
+    }
+  },
+  frictionless: {
+    word: "frictionless",
+    phonetics: ["UK /ˈfrɪk.ʃən.ləs/", "US /ˈfrɪk.ʃən.ləs/"],
+    senses: [
+      {
+        pos: "adj.",
+        en: "happening smoothly without any obstacles, effort, or resistance",
+        zh: "无摩擦的；顺畅无阻的；零门槛的",
+        ex: "That is why frictionless lookup must connect directly to a closed review loop."
+      }
+    ],
+    youdao: ["adj. 无阻力的；顺滑无门槛的（常见于互联网产品体验描述）"],
+    mdx: {
+      dictName: "Oxford Advanced Learner's Dictionary 10th (OALD10.mdx)",
+      html: `<strong>fric·tion·less</strong> <em>adjective</em><br>
+      achieved with or involving little difficulty or effort: <em>a frictionless onboarding experience</em>.`
+    }
+  },
+  ceiling: {
+    word: "ceiling",
+    phonetics: ["UK /ˈsiː.lɪŋ/", "US /ˈsiː.lɪŋ/"],
+    senses: [
+      {
+        pos: "n.",
+        en: "an upper limit placed on something; the top inside surface of a room",
+        zh: "上限；瓶颈；天花板",
+        ex: "Most adult learners hit an invisible ceiling after memorizing isolated words."
+      }
+    ],
+    youdao: ["n. 天花板；上限，瓶颈（hit a ceiling 遇到瓶颈）"],
+    mdx: {
+      dictName: "Oxford Advanced Learner's Dictionary 10th (OALD10.mdx)",
+      html: `<strong>ceil·ing</strong> <em>noun</em><br>
+      1. the upper interior surface of a room.<br>
+      2. an upper limit: <em>hit a glass ceiling / growth ceiling</em>.`
+    }
+  }
+};
+
+function getDictEntry(rawWord) {
+  const clean = (rawWord || "").trim().toLowerCase().replace(/^[^a-zA-Z]+|[^a-zA-Z'-]+$/g, "");
+  if (!clean) return null;
+  if (DICT_DB[clean]) return DICT_DB[clean];
+  // Simple morphological fallback (s, es, ed, ing)
+  const stems = [clean.replace(/ies$/, "y"), clean.replace(/ing$/, ""), clean.replace(/ing$/, "e"), clean.replace(/ed$/, ""), clean.replace(/ed$/, "e"), clean.replace(/s$/, "")];
+  for (const s of stems) {
+    if (DICT_DB[s]) return { ...DICT_DB[s], queriedAs: clean };
+  }
+  return {
+    word: clean,
+    phonetics: [`/${clean}/`],
+    senses: [
+      {
+        pos: "word",
+        en: `Prototype mock entry for "${clean}". In production, Tubitle queries Free Dictionary API, Open English WordNet, Bing, Youdao, and your local MDict (.mdx) files in real time.`,
+        zh: `「${clean}」的原型演示释义（正式版将实时请求 Free Dictionary / WordNet / 必应 / 有道及你导入的本地 .mdx 词典）。`,
+        ex: `Try double-clicking words like "ubiquitous", "pragmatic", "ephemeral", or "serendipity" for full multi-dictionary cards.`
+      }
+    ],
+    youdao: [`「${clean}」实时查询占位（已装插件将直连有道词典 JSON 接口）`],
+    mdx: {
+      dictName: "Oxford Advanced Learner's Dictionary 10th (OALD10.mdx)",
+      html: `<strong>${escapeHtml(clean)}</strong> <em>(离线词典模拟预览)</em><br>正式环境中由 <code>@tubetitle/mdict-browser</code> 直接从浏览器本地 IndexedDB 中的 <code>.mdx</code> 二进制文件毫秒级检索并渲染原版排版与 <code>.mdd</code> 真人发音。`
+    }
+  };
+}
+
+/* =========================================================================
+   2. SAMPLE EPUB BOOK & TRANSLATIONS (PLUS REAL LOCAL .EPUB PARSER!)
+   ========================================================================= */
+const SAMPLE_BOOK = {
+  hash: "a94f1c8e20b7d312",
+  title: "The Architecture of Focus",
+  author: "Tubitle Sample Edition",
+  isSample: true,
+  chapters: [
+    {
+      title: "Chapter 1 · The Quiet Threshold",
+      paragraphs: [
+        {
+          id: "c1-p1",
+          cfi: "epubcfi(/6/2!/4/2/1:0)",
+          en: "Notifications have become so ubiquitous that unbroken silence now feels almost luxurious. Yet every craft worth mastering begins on the far side of distraction.",
+          zh: "消息通知如今已如此无处不在，以至于一段不被打断的安静时光甚至显得近乎奢侈。然而，每一项值得精进的技艺，都始于告别分心的那一刻。"
+        },
+        {
+          id: "c1-p2",
+          cfi: "epubcfi(/6/2!/4/4/1:0)",
+          en: "Switching tabs every ninety seconds imposes a steep cognitive tax. Even when you return to a book, a residue of unfinished alerts lingers in working memory and erodes your grasp of subtle nuance.",
+          zh: "每九十秒切换一次标签页会带来高昂的认知税。即使你重新回到书页前，未处理提醒的残影仍会滞留在工作记忆中，削弱你对细微差别的感知力。"
+        },
+        {
+          id: "c1-p3",
+          cfi: "epubcfi(/6/2!/4/6/1:0)",
+          en: "Deep readers cultivate a resilient rhythm: they stay inside one paragraph long enough to hear its cadence, look up an unfamiliar word without abandoning the page, and let context do the heavy lifting.",
+          zh: "深度阅读者会培养一种富有韧性的节奏：在一段文字中停留足够长的时间以感受其韵律，在不离开页面的前提下查阅生词，让语境承担起记忆的重任。"
+        }
+      ]
+    },
+    {
+      title: "Chapter 2 · Compounding Context",
+      paragraphs: [
+        {
+          id: "c2-p1",
+          cfi: "epubcfi(/6/4!/4/2/1:0)",
+          en: "A pragmatic learner treats every chapter as a living laboratory rather than a test. Instead of highlighting half the page into ephemeral notes, capture the single sentence that genuinely surprised you.",
+          zh: "务实的学习者会把每一章视作鲜活的实验室而非考场。与其把半页书都划成转瞬即忘的笔记，不如只摘录那一句真正让你眼前一亮的句子。"
+        },
+        {
+          id: "c2-p2",
+          cfi: "epubcfi(/6/4!/4/4/1:0)",
+          en: "Compounding works quietly in language acquisition. Encountering a phrase in an essay on Tuesday, hearing it again in a podcast on Thursday, and using it in a two-minute conversation on Friday locks it in permanently.",
+          zh: "复利效应在语言习得中悄无声息地发挥作用。周二在文章里偶遇一个短语，周四在播客中再次听到，周五在两分钟对话里亲口说出，它就会永久印刻在脑海里。"
+        }
+      ]
+    },
+    {
+      title: "Chapter 3 · From Input to Voice",
+      paragraphs: [
+        {
+          id: "c3-p1",
+          cfi: "epubcfi(/6/6!/4/2/1:0)",
+          en: "The threshold between passive comprehension and active fluency is surprisingly narrow. Once you articulate a borrowed expression in your own story, it stops belonging to the author and starts belonging to you.",
+          zh: "被动理解与主动流利之间的门槛其实出乎意料地窄。一旦你在自己的故事里清晰地用出某个借来的表达，它就不再只属于作者，而真正成为了你的语言。"
+        },
+        {
+          id: "c3-p2",
+          cfi: "epubcfi(/6/6!/4/4/1:0)",
+          en: "True serendipity in reading arrives when a sentence from an old novel solves a phrasing problem in today's meeting—proof that patient input always pays compound dividends.",
+          zh: "阅读中真正的机缘巧合，发生在某本旧小说里的一句话恰好帮你在今天的会议上解决了表达难题——这证明耐心的输入终将带来复利回报。"
+        }
+      ]
+    }
+  ]
+};
+
+const WEB_TRANSLATIONS = {
+  w1: "大多数成年学习者在背完几千个孤立单词后，都会撞上一道看不见的瓶颈。虽然闪卡有助于初次识别，但真正的流利度取决于你是否见过这些务实表达在鲜活段落中的真实用法。",
+  w2: "当你在技术博客中遇到像 “leverage” 或 “resilient” 这样无处不在的词时，大脑会自动把它的细微语感锚定在作者的论点、周边隐喻以及正在解决的具体问题上。",
+  w3: "然而，被动的双语阅读暗藏一个微妙陷阱：如果每行旁边都毫不费力地出现译文，学习者往往会顺滑扫过陌生句式，却从未真正训练过主动回忆。",
+  w4: "正因如此，无摩擦查词必须直接接入复习闭环。现代学习工具不应让收藏的单词沦为遗忘在侧边栏里的短暂笔记，而应完整保留原始语境锚点。",
+  w5: "即便没有视频时间戳，浏览器原生文本片段链接（#:~:text=）与自然语音朗读（TTS）也能让你在几天后直达原段落，凭记忆完成语境填空并开口跟读。",
+  w6: "把微小的每日投入复利叠加——早晨听十分钟 YouTube、午休读两篇英文长文、睡前翻一章 EPUB 原版书——英语就会从一门学科变成你的日常栖息地。",
+  w7: "一旦阅读输入能直接衔接到基于同一原句的简短 AI 口语练习，“看懂文章”与“清晰表达观点”之间的门槛便会大幅收窄。",
+  w8: "机缘巧合同样功不可没：你在研究本职工作或兴趣爱好时偶然碰到的地道表达，记忆留存率往往是枯燥教材对话的三倍以上。"
+};
+
+/* =========================================================================
+   3. SHARED APPLICATION STATE (LIVE SYNC ACROSS ALL 4 SCENES!)
+   ========================================================================= */
+const state = {
+  scene: "dictionary",
+  theme: "light",
+  dictMode: "extension", // 'extension' | 'guest'
+  guestMdxLoaded: false,
+  guestMdxName: "",
+  currentWord: "serendipity",
+
+  book: SAMPLE_BOOK,
+  chapterIdx: 0,
+  epubBilingual: false,
+  epubFontSize: 17,
+  epubPaper: "light",
+  epubDrawerTab: "dict",
+  epubActiveWord: "ubiquitous",
+  epubActiveContext: SAMPLE_BOOK.chapters[0].paragraphs[0].en,
+  epubActiveCfi: SAMPLE_BOOK.chapters[0].paragraphs[0].cfi,
+  epubActiveParaId: SAMPLE_BOOK.chapters[0].paragraphs[0].id,
+  epubAnalysisText: "",
+  epubAnalysisTarget: "",
+
+  webBilingual: false,
+  webLookupEnabled: true,
+  webEngine: "chrome-local",
+  webTranslatedIds: new Set(),
+  webBatches: 0,
+  credits: 1482,
+
+  libraryFilter: "all",
+  reviewMode: "detail", // 'detail' | 'cloze' | 'podcast' | 'voice'
+  selectedRecordId: "rec-epub-1",
+  ttsRate: 1.0,
+  ttsLoop: false,
+  podcastPlaying: false,
+  podcastProgress: 0,
+  voiceHistory: {},
+
+  records: [
+    {
+      id: "rec-yt-1",
+      kind: "sentence",
+      sourceType: "youtube",
+      text: "We need to bridge the gap between passive input and active speaking.",
+      meaning: "我们需要弥合被动输入与主动开口说之间的鸿沟。",
+      context: "We need to bridge the gap between passive input and active speaking.",
+      contextParagraph: "Most learners spend years watching videos with subtitles. We need to bridge the gap between passive input and active speaking. Even three minutes of guided recall changes everything.",
+      sourceTitle: "How Polyglots Actually Practice Speaking · TEDx",
+      videoId: "dQw4w9WgXcQ",
+      startSeconds: 252,
+      status: "learning",
+      createdAt: "今天 08:15",
+      analysis: {
+        translation: "我们需要弥合被动输入与主动开口说之间的鸿沟。",
+        structure: "主句 We need to bridge the gap + 介词短语 between A and B，清晰对比两种学习状态。",
+        phrases: ["bridge the gap (between A and B)：弥合差距/鸿沟", "passive input：被动输入"],
+        contextNote: "英语学习与职场汇报中极高频的表达，适合直接迁移到口语讨论中。"
+      }
+    },
+    {
+      id: "rec-epub-1",
+      kind: "word",
+      sourceType: "epub",
+      text: "ubiquitous",
+      meaning: "无处不在的；普遍存在的",
+      context: "Notifications have become so ubiquitous that unbroken silence now feels almost luxurious.",
+      contextParagraph: "Notifications have become so ubiquitous that unbroken silence now feels almost luxurious. Yet every craft worth mastering begins on the far side of distraction.",
+      sourceTitle: "The Architecture of Focus · Chapter 1",
+      sourceLocator: { bookHash: "a94f1c8e20b7d312", chapterIdx: 0, paraId: "c1-p1", cfi: "epubcfi(/6/2!/4/2/1:0)" },
+      videoId: "",
+      startSeconds: 0,
+      status: "new",
+      createdAt: "今天 08:40"
+    },
+    {
+      id: "rec-web-1",
+      kind: "word",
+      sourceType: "web",
+      text: "pragmatic",
+      meaning: "务实的；讲求实效的",
+      context: "While flashcards help with initial recognition, genuine fluency depends on seeing how pragmatic expressions behave inside living paragraphs.",
+      contextParagraph: "Most adult learners hit an invisible ceiling after memorizing thousands of isolated words. While flashcards help with initial recognition, genuine fluency depends on seeing how pragmatic expressions behave inside living paragraphs.",
+      sourceTitle: "Why Reading Real Articles Accelerates English Fluency · techreview.example.com",
+      sourceUrl: "https://techreview.example.com/2026/12/why-reading-builds-language-fluency#:~:text=genuine%20fluency%20depends%20on%20seeing%20how%20pragmatic%20expressions",
+      sourceLocator: { domain: "techreview.example.com", blockId: "w1" },
+      videoId: "",
+      startSeconds: 0,
+      status: "learning",
+      createdAt: "昨天 21:18"
+    },
+    {
+      id: "rec-dict-1",
+      kind: "word",
+      sourceType: "dictionary",
+      text: "serendipity",
+      meaning: "机缘巧合；意外发现珍奇事物的运气",
+      context: "",
+      contextParagraph: "",
+      sourceTitle: "Tubitle 多源聚合查词页",
+      videoId: "",
+      startSeconds: 0,
+      status: "new",
+      createdAt: "昨天 19:05"
+    }
+  ]
+};
+
+/* =========================================================================
+   4. UTILITIES: ESCAPE, TOAST, SPEECH TTS, STRUCTURED AI ANALYSIS MOCK
+   ========================================================================= */
+function escapeHtml(s) {
+  return String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+function showToast(msg) {
+  const wrap = document.getElementById("toast-wrap");
+  const el = document.createElement("div");
+  el.className = "toast";
+  el.textContent = msg;
+  wrap.appendChild(el);
+  setTimeout(() => el.remove(), 2900);
+}
+
+let ttsLoopTimer = null;
+function speakText(text, rate = 1.0, loop = false) {
+  if (!("speechSynthesis" in window)) {
+    showToast("当前浏览器不支持语音合成，正式版 Pro 支持云端 Azure 音频。");
+    return;
+  }
+  stopSpeech();
+  const utter = new SpeechSynthesisUtterance(text);
+  utter.lang = "en-US";
+  utter.rate = rate;
+  if (loop) {
+    utter.onend = () => {
+      if (state.ttsLoop) {
+        ttsLoopTimer = setTimeout(() => speakText(text, state.ttsRate, true), 650);
+      }
+    };
+  }
+  window.speechSynthesis.speak(utter);
+}
+
+function stopSpeech() {
+  clearTimeout(ttsLoopTimer);
+  if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+}
+
+function buildMockAnalysis(sentence) {
+  const clean = sentence.trim();
+  const words = clean.toLowerCase().match(/[a-z]{5,}/g) || [];
+  const hitWords = [...new Set(words)].filter(w => DICT_DB[w]).slice(0, 3);
+  const vocabLines = hitWords.length
+    ? hitWords.map(w => `${w}：${DICT_DB[w].senses[0].zh}`)
+    : [`核心实词拆解：提取句中主干谓语与抽象名词，先抓动作再看修饰成分。`];
+
+  let zh = "（AI 语境意译）" + (WEB_TRANSLATIONS[Object.keys(WEB_TRANSLATIONS).find(k => document.querySelector(`[data-block-id="${k}"]`)?.textContent.includes(clean.slice(0, 24)))] || "");
+  if (zh === "（AI 语境意译）") {
+    for (const ch of SAMPLE_BOOK.chapters) {
+      const found = ch.paragraphs.find(p => p.en.includes(clean.slice(0, 22)) || clean.includes(p.en.slice(0, 22)));
+      if (found) { zh = found.zh; break; }
+    }
+  }
+  if (zh === "（AI 语境意译）") {
+    zh = `这段英文围绕「${clean.slice(0, 36)}${clean.length > 36 ? "..." : ""}」展开，建议结合前后句的逻辑转折来整体理解。`;
+  }
+
+  return {
+    translation: zh,
+    structure: clean.includes(",") || clean.includes("—") || clean.includes(":")
+      ? "复合长句：前半部分交代背景或条件，后半部分通过标点/从句引出核心结论与因果关系。"
+      : "简洁陈述句：主谓宾结构紧凑，重音落在句尾新信息上，非常适合直接跟读仿写。",
+    vocab: vocabLines,
+    phrases: hitWords.length
+      ? [`${hitWords[0]} in context：结合当前段落语境记忆该词的搭配与语域`]
+      : ["提取动宾搭配作为整块语料（chunk）记忆，比孤立背词更易脱口而出"],
+    contextNote: "由 Tubitle 难句分析引擎生成（消耗 1 积分 / 免费用户每日 5 次额度）。收藏后可自动进入学习库语境填空与 AI 播客闭环。"
+  };
+}
+
+function addRecordToLibrary(rec) {
+  const existing = state.records.find(r => r.text.toLowerCase() === rec.text.toLowerCase() && r.sourceType === rec.sourceType);
+  if (existing) {
+    state.selectedRecordId = existing.id;
+    showToast(`「${rec.text}」已在学习库中，已为你置顶关联`);
+    return existing;
+  }
+  const newRec = {
+    id: "rec-" + Date.now() + "-" + Math.random().toString(36).slice(2, 6),
+    status: "new",
+    createdAt: "刚刚",
+    videoId: "",
+    startSeconds: 0,
+    ...rec
+  };
+  state.records.unshift(newRec);
+  state.selectedRecordId = newRec.id;
+  updateLibraryBadge(true);
+  showToast(`✅ 已收藏「${newRec.text.slice(0, 24)}${newRec.text.length > 24 ? "…" : ""}」到学习库（Tab 4 实时可复习）`);
+  return newRec;
+}
+
+function updateLibraryBadge(pulse = false) {
+  const badge = document.getElementById("lib-badge");
+  badge.textContent = String(state.records.length);
+  if (pulse) {
+    badge.classList.remove("pulse");
+    void badge.offsetWidth;
+    badge.classList.add("pulse");
+  }
+}
+
+/* =========================================================================
+   5. NAVIGATION & THEME
+   ========================================================================= */
+function switchScene(scene) {
+  state.scene = scene;
+  hideFloatingPopups();
+  stopSpeech();
+  document.querySelectorAll(".scene-tab").forEach(btn => {
+    btn.setAttribute("aria-selected", String(btn.dataset.scene === scene));
+  });
+  document.querySelectorAll(".scene").forEach(sec => {
+    sec.hidden = sec.id !== `scene-${scene}`;
+  });
+  if (scene === "dictionary") renderDictionaryScene();
+  if (scene === "epub") renderEpubScene();
+  if (scene === "web") renderWebTelemetry();
+  if (scene === "library") renderLibraryScene();
+}
+
+document.querySelectorAll(".scene-tab").forEach(btn => {
+  btn.addEventListener("click", () => switchScene(btn.dataset.scene));
+});
+
+document.getElementById("theme-toggle").addEventListener("click", () => {
+  state.theme = state.theme === "light" ? "dark" : "light";
+  document.documentElement.setAttribute("data-theme", state.theme);
+  document.getElementById("theme-toggle").textContent = state.theme === "light" ? "🌙 深色" : "☀️ 浅色";
+});
+
+/* =========================================================================
+   6. SCENE 1: DICTIONARY TOOL PAGE
+   ========================================================================= */
+function switchDictMode(mode) {
+  state.dictMode = mode;
+  document.querySelectorAll(".dict-mode-btn").forEach(b => b.classList.toggle("active", b.dataset.dictMode === mode));
+  renderDictionaryScene();
+}
+
+document.querySelectorAll(".dict-mode-btn").forEach(btn => {
+  btn.addEventListener("click", () => switchDictMode(btn.dataset.dictMode));
+});
+
+document.getElementById("dict-search-form").addEventListener("submit", e => {
+  e.preventDefault();
+  const val = document.getElementById("dict-input").value.trim();
+  if (!val) return;
+  state.currentWord = val;
+  renderDictionaryScene();
+});
+
+document.querySelectorAll("[data-quick-word]").forEach(btn => {
+  btn.addEventListener("click", () => {
+    state.currentWord = btn.dataset.quickWord;
+    document.getElementById("dict-input").value = state.currentWord;
+    renderDictionaryScene();
+  });
+});
+
+function renderDictionaryScene() {
+  const entry = getDictEntry(state.currentWord) || DICT_DB.serendipity;
+  const isExt = state.dictMode === "extension";
+  const hasMdx = isExt || state.guestMdxLoaded;
+  const saved = state.records.some(r => r.text.toLowerCase() === entry.word.toLowerCase());
+
+  const resultsCol = document.getElementById("dict-results-col");
+  resultsCol.innerHTML = `
+    <div class="card word-head-card">
+      <div class="word-head-top">
+        <div>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <h2 class="word-title">${escapeHtml(entry.word)}</h2>
+            ${entry.queriedAs ? `<span class="pill">原形匹配自 ${escapeHtml(entry.queriedAs)}</span>` : ""}
+          </div>
+          <div class="phonetic-row">
+            ${entry.phonetics.map(p => `<span>${escapeHtml(p)}</span>`).join("<span>·</span>")}
+            <button type="button" class="btn btn-xs btn-soft" id="dict-speak-btn">🔊 朗读发音</button>
+          </div>
+        </div>
+        <div style="display:flex;gap:8px;">
+          <button type="button" class="btn ${saved ? "btn-soft" : "btn-primary"} btn-sm" id="dict-save-btn">
+            ${saved ? "✓ 已在学习库" : "+ 收藏到学习库"}
+          </button>
+        </div>
+      </div>
+    </div>
+
+    ${hasMdx ? `
+      <div class="card source-card mdx-box">
+        <div class="source-card-header">
+          <h3>📖 离线 MDict 词典 <span class="pill pill-success">${isExt ? "插件实时桥接" : "本地浏览器 IndexedDB"}</span></h3>
+          <span style="font-size:11.5px;color:var(--muted);">${escapeHtml(state.guestMdxName || entry.mdx.dictName)}</span>
+        </div>
+        <div class="mdx-entry-body">${entry.mdx.html}</div>
+      </div>
+    ` : ""}
+
+    <div class="card source-card">
+      <div class="source-card-header">
+        <h3>🌐 Free Dictionary & Open English WordNet <span class="pill">免登录直连</span></h3>
+        <span style="font-size:11.5px;color:var(--muted);">CC BY-SA 4.0</span>
+      </div>
+      <ol class="sense-list">
+        ${entry.senses.map(s => `
+          <li>
+            <div class="def-en"><span class="pos-tag">${escapeHtml(s.pos)}</span>${escapeHtml(s.en)}</div>
+            <div class="def-zh">${escapeHtml(s.zh)}</div>
+            ${s.ex ? `<div class="def-ex">“${escapeHtml(s.ex)}”</div>` : ""}
+          </li>
+        `).join("")}
+      </ol>
+    </div>
+
+    <div class="card source-card">
+      <div class="source-card-header">
+        <h3>📘 有道词典 & 必应词典</h3>
+        ${isExt
+          ? `<span class="pill pill-success">通过插件权限无 CORS 直连</span>`
+          : `<span class="pill pill-warn">需安装 Tubitle 插件解锁</span>`}
+      </div>
+      ${isExt
+        ? `<ul style="margin:0;padding-left:18px;display:grid;gap:6px;">${entry.youdao.map(line => `<li>${escapeHtml(line)}</li>`).join("")}</ul>`
+        : `<p style="font-size:13px;color:var(--text-secondary);">由于浏览器跨域（CORS）限制，有道/必应多源接口需通过 Tubitle 扩展代理访问。<button type="button" class="btn btn-xs btn-soft" style="margin-left:8px;" onclick="switchDictMode('extension')">切换插件模式预览</button></p>`}
+    </div>
+  `;
+
+  document.getElementById("dict-speak-btn").addEventListener("click", () => speakText(entry.word, 0.95));
+  document.getElementById("dict-save-btn").addEventListener("click", () => {
+    addRecordToLibrary({
+      kind: "word",
+      sourceType: "dictionary",
+      text: entry.word,
+      meaning: entry.senses[0].zh,
+      context: entry.senses[0].ex || "",
+      contextParagraph: entry.senses[0].ex || "",
+      sourceTitle: "Tubitle 多源聚合查词页"
+    });
+    renderDictionaryScene();
+  });
+
+  // Right MDX Panel
+  const statusPill = document.getElementById("mdx-status-pill");
+  const mdxBody = document.getElementById("mdx-panel-body");
+  document.getElementById("dict-guest-cta").hidden = isExt;
+
+  if (isExt) {
+    statusPill.textContent = "插件已桥接";
+    statusPill.className = "pill pill-success";
+    mdxBody.innerHTML = `
+      <p style="font-size:12.5px;color:var(--text-secondary);margin-bottom:10px;">
+        已自动复用你在 Tubitle 插件中导入的离线词典（通过 <code>learning-dictionary.html</code> 安全 iframe 桥接，无需重复导入）：
+      </p>
+      <div style="padding:10px 12px;border-radius:9px;background:var(--surface-2);border:1px solid var(--border);font-size:12.5px;">
+        <div><strong>OALD10.mdx</strong> · 184 MB</div>
+        <div style="color:var(--muted);font-size:11.5px;margin-top:2px;">配套样式 oald10.css · 语音包 oald10.mdd 已就绪</div>
+      </div>
+    `;
+  } else {
+    statusPill.textContent = state.guestMdxLoaded ? "本地已载入" : "未载入 MDX";
+    statusPill.className = state.guestMdxLoaded ? "pill pill-success" : "pill";
+    mdxBody.innerHTML = `
+      <div class="mdx-dropzone">
+        <div style="font-size:20px;margin-bottom:6px;">📂</div>
+        <div style="font-weight:600;font-size:13px;">${state.guestMdxLoaded ? `已加载：${escapeHtml(state.guestMdxName)}` : "拖放或选择本地 .mdx / .mdd 词典"}</div>
+        <p style="font-size:12px;color:var(--muted);margin:4px 0 10px;">文件仅保存在本机浏览器 IndexedDB，绝不上传至服务器。</p>
+        <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">
+          <button type="button" class="btn btn-soft btn-xs" id="sim-mdx-btn">${state.guestMdxLoaded ? "卸载示例 MDX" : "模拟导入本地 OALD10.mdx"}</button>
+        </div>
+      </div>
+    `;
+    document.getElementById("sim-mdx-btn").addEventListener("click", () => {
+      state.guestMdxLoaded = !state.guestMdxLoaded;
+      state.guestMdxName = state.guestMdxLoaded ? "OALD10.mdx (Web 本地 IndexedDB)" : "";
+      showToast(state.guestMdxLoaded ? "已本地加载 OALD10.mdx（未上传任何字节）" : "已移除本地 MDX 词典");
+      renderDictionaryScene();
+    });
+  }
+
+  // Seen in other contexts (Route A from youtube-word-examples-feasibility.md)
+  const seen = state.records.filter(r =>
+    r.sourceType !== "dictionary" &&
+    (r.text.toLowerCase() === entry.word.toLowerCase() || (r.context || "").toLowerCase().includes(entry.word.toLowerCase()))
+  );
+  const seenEl = document.getElementById("dict-seen-list");
+  if (!seen.length) {
+    seenEl.innerHTML = `<p style="font-size:12px;color:var(--muted);margin-top:8px;">你还没有在视频、EPUB 或网页中收藏过「${escapeHtml(entry.word)}」。试试去 Tab 2 或 Tab 3 双击它！</p>`;
+  } else {
+    seenEl.innerHTML = seen.map(r => `
+      <div class="seen-context-item">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+          <span class="src-badge src-${r.sourceType}">${sourceLabel(r.sourceType)}</span>
+          <button type="button" class="btn btn-xs btn-ghost" onclick="openRecordInLibrary('${r.id}')">去学习库复习 →</button>
+        </div>
+        <div style="font-size:12.5px;">“${escapeHtml(r.context || r.text)}”</div>
+        <div style="font-size:11px;color:var(--muted);">${escapeHtml(r.sourceTitle)}</div>
+      </div>
+    `).join("");
+  }
+}
+
+/* =========================================================================
+   7. SCENE 2: LOCAL PRIVACY EPUB READER (WITH REAL LOCAL .EPUB PARSER!)
+   ========================================================================= */
+function renderEpubScene() {
+  const book = state.book;
+  const ch = book.chapters[state.chapterIdx] || book.chapters[0];
+
+  document.getElementById("epub-book-badge").textContent = book.isSample ? "内置英文样书" : "已导入本地 EPUB";
+  document.getElementById("epub-book-title").textContent = book.title;
+  document.getElementById("epub-book-author").textContent = `${book.author} · ${book.chapters.length} Chapters`;
+  document.getElementById("epub-hash-label").textContent = `bookHash: ${book.hash}`;
+  document.getElementById("epub-ch-indicator").textContent = `第 ${state.chapterIdx + 1} / ${book.chapters.length} 章`;
+  document.getElementById("epub-prev").disabled = state.chapterIdx <= 0;
+  document.getElementById("epub-next").disabled = state.chapterIdx >= book.chapters.length - 1;
+  document.getElementById("epub-bilingual-toggle").textContent = `🌐 双语对照：${state.epubBilingual ? "开" : "关"}`;
+  document.getElementById("epub-bilingual-toggle").className = `btn btn-xs ${state.epubBilingual ? "btn-primary" : ""}`;
+
+  // Render TOC
+  const tocEl = document.getElementById("epub-toc");
+  tocEl.innerHTML = book.chapters.map((c, idx) => `
+    <li>
+      <button type="button" class="toc-btn ${idx === state.chapterIdx ? "active" : ""}" data-ch-idx="${idx}">
+        <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(c.title)}</span>
+      </button>
+    </li>
+  `).join("");
+  tocEl.querySelectorAll("[data-ch-idx]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      state.chapterIdx = Number(btn.dataset.chIdx);
+      renderEpubScene();
+    });
+  });
+
+  // Render Book Canvas
+  const canvas = document.getElementById("epub-canvas");
+  canvas.dataset.paper = state.epubPaper;
+  canvas.style.fontSize = `${state.epubFontSize}px`;
+  canvas.innerHTML = `
+    <h2>${escapeHtml(ch.title)}</h2>
+    ${ch.paragraphs.map(p => `
+      <div class="epub-para" data-para-id="${escapeHtml(p.id)}" data-cfi="${escapeHtml(p.cfi)}">
+        <div class="epub-en">${escapeHtml(p.en)}</div>
+        ${state.epubBilingual ? `<div class="epub-bilingual">${escapeHtml(p.zh || "（本地阅读器视口按需双语译文：正式版将通过插件或 Chrome 本地翻译引擎实时生成本段中文对照。）")}</div>` : ""}
+      </div>
+    `).join("")}
+  `;
+
+  renderEpubDrawer();
+}
+
+function renderEpubDrawer() {
+  document.querySelectorAll("[data-epub-tab]").forEach(t => t.classList.toggle("active", t.dataset.epubTab === state.epubDrawerTab));
+  const body = document.getElementById("epub-drawer-body");
+
+  if (state.epubDrawerTab === "dict") {
+    const entry = getDictEntry(state.epubActiveWord) || DICT_DB.ubiquitous;
+    const ch = state.book.chapters[state.chapterIdx] || state.book.chapters[0];
+    body.innerHTML = `
+      <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px;">
+        <div>
+          <h3 style="font-family:var(--font-serif);font-size:23px;">${escapeHtml(entry.word)}</h3>
+          <div style="font-size:12px;color:var(--muted);margin-top:2px;">${escapeHtml(entry.phonetics.join(" · "))}</div>
+        </div>
+        <button type="button" class="btn btn-xs btn-soft" id="epub-speak-word">🔊 发音</button>
+      </div>
+
+      <div style="margin:12px 0;padding:10px 12px;border-radius:10px;background:var(--surface-2);border:1px solid var(--border);">
+        <div style="font-size:11px;font-weight:700;color:var(--primary-text);margin-bottom:4px;">📖 已自动捕获本书语境锚点</div>
+        <div style="font-size:12.5px;line-height:1.55;">“${escapeHtml(state.epubActiveContext)}”</div>
+        <div style="font-size:11px;color:var(--muted);margin-top:4px;font-family:var(--font-mono);">${escapeHtml(state.epubActiveCfi)}</div>
+      </div>
+
+      <button type="button" class="btn btn-primary btn-sm" style="width:100%;margin-bottom:14px;" id="epub-save-word">
+        + 收藏单词与书摘锚点到学习库
+      </button>
+
+      <div style="display:grid;gap:10px;">
+        <div style="padding:11px;border-radius:10px;border:1px solid var(--border);background:var(--surface-2);">
+          <div style="font-size:11.5px;font-weight:700;color:var(--primary-text);margin-bottom:5px;">离线 MDict（OALD10.mdx）</div>
+          <div style="font-size:13px;line-height:1.6;">${entry.mdx.html}</div>
+        </div>
+        ${entry.senses.map(s => `
+          <div style="padding:11px;border-radius:10px;border:1px solid var(--border);">
+            <div style="font-size:13px;"><span class="pos-tag">${escapeHtml(s.pos)}</span>${escapeHtml(s.en)}</div>
+            <div style="font-size:12.5px;color:var(--text-secondary);margin-top:3px;">${escapeHtml(s.zh)}</div>
+          </div>
+        `).join("")}
+      </div>
+    `;
+    document.getElementById("epub-speak-word").addEventListener("click", () => speakText(entry.word, 0.95));
+    document.getElementById("epub-save-word").addEventListener("click", () => {
+      addRecordToLibrary({
+        kind: "word",
+        sourceType: "epub",
+        text: entry.word,
+        meaning: entry.senses[0].zh,
+        context: extractSentenceWithWord(state.epubActiveContext, entry.word),
+        contextParagraph: state.epubActiveContext,
+        sourceTitle: `${state.book.title} · ${ch.title}`,
+        sourceLocator: { bookHash: state.book.hash, chapterIdx: state.chapterIdx, paraId: state.epubActiveParaId, cfi: state.epubActiveCfi }
+      });
+    });
+  } else {
+    const target = state.epubAnalysisTarget || state.epubActiveContext;
+    const result = buildMockAnalysis(target);
+    const ch = state.book.chapters[state.chapterIdx] || state.book.chapters[0];
+    body.innerHTML = `
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">
+        <span class="pill pill-primary">✨ Tubitle AI 难句分析</span>
+        <span style="font-size:11px;color:var(--muted);">消耗 1 积分</span>
+      </div>
+      <div style="font-family:var(--font-serif);font-size:14px;line-height:1.6;padding:10px 12px;border-radius:9px;background:var(--surface-2);border-left:3px solid var(--accent-border);">
+        ${escapeHtml(target)}
+      </div>
+      <div class="analysis-block">
+        <div class="analysis-sec"><h4>翻译</h4><p>${escapeHtml(result.translation)}</p></div>
+        <div class="analysis-sec"><h4>句法结构</h4><p>${escapeHtml(result.structure)}</p></div>
+        <div class="analysis-sec"><h4>核心词汇</h4><ul>${result.vocab.map(v => `<li>${escapeHtml(v)}</li>`).join("")}</ul></div>
+        <div class="analysis-sec"><h4>地道短语与语境</h4><ul>${result.phrases.map(p => `<li>${escapeHtml(p)}</li>`).join("")}</ul></div>
+      </div>
+      <button type="button" class="btn btn-primary btn-sm" style="width:100%;margin-top:12px;" id="epub-save-analysis">
+        + 收藏难句解析与原书定位到学习库
+      </button>
+    `;
+    document.getElementById("epub-save-analysis").addEventListener("click", () => {
+      addRecordToLibrary({
+        kind: "sentence",
+        sourceType: "epub",
+        text: target,
+        meaning: result.translation,
+        context: target,
+        contextParagraph: state.epubActiveContext,
+        sourceTitle: `${state.book.title} · ${ch.title}`,
+        sourceLocator: { bookHash: state.book.hash, chapterIdx: state.chapterIdx, paraId: state.epubActiveParaId, cfi: state.epubActiveCfi },
+        analysis: result
+      });
+    });
+  }
+}
+
+function extractSentenceWithWord(paragraph, word) {
+  const sentences = paragraph.split(/(?<=[.!?])\s+/);
+  return sentences.find(s => s.toLowerCase().includes(word.toLowerCase())) || paragraph;
+}
+
+// EPUB Controls
+document.getElementById("epub-prev").addEventListener("click", () => { if (state.chapterIdx > 0) { state.chapterIdx--; renderEpubScene(); } });
+document.getElementById("epub-next").addEventListener("click", () => { if (state.chapterIdx < state.book.chapters.length - 1) { state.chapterIdx++; renderEpubScene(); } });
+document.getElementById("epub-bilingual-toggle").addEventListener("click", () => { state.epubBilingual = !state.epubBilingual; renderEpubScene(); });
+document.getElementById("epub-font-dec").addEventListener("click", () => { state.epubFontSize = Math.max(14, state.epubFontSize - 1); renderEpubScene(); });
+document.getElementById("epub-font-inc").addEventListener("click", () => { state.epubFontSize = Math.min(24, state.epubFontSize + 1); renderEpubScene(); });
+document.getElementById("epub-paper-select").addEventListener("change", e => { state.epubPaper = e.target.value; renderEpubScene(); });
+document.querySelectorAll("[data-epub-tab]").forEach(btn => {
+  btn.addEventListener("click", () => { state.epubDrawerTab = btn.dataset.epubTab; renderEpubDrawer(); });
+});
+
+// EPUB Double-Click Lookup
+document.getElementById("epub-canvas").addEventListener("dblclick", e => {
+  const para = e.target.closest(".epub-para");
+  if (!para) return;
+  const sel = window.getSelection()?.toString().trim();
+  const word = (sel || "").replace(/^[^a-zA-Z]+|[^a-zA-Z'-]+$/g, "");
+  if (!word || word.includes(" ")) return;
+  state.epubActiveWord = word;
+  state.epubActiveContext = para.querySelector(".epub-en")?.textContent.trim() || "";
+  state.epubActiveCfi = para.dataset.cfi || "epubcfi(/6/2!/4/2/1:0)";
+  state.epubActiveParaId = para.dataset.paraId || "";
+  state.epubDrawerTab = "dict";
+  speakText(word, 0.95);
+  renderEpubDrawer();
+  showToast(`已查词「${word}」，自动捕获原书段落锚点`);
+});
+
+// REAL Local .EPUB File Upload & In-Browser ZIP/DecompressionStream Parser!
+document.getElementById("epub-file-input").addEventListener("change", async e => {
+  const file = e.target.files?.[0];
+  if (!file) return;
+  try {
+    showToast(`正在浏览器本地解析「${file.name}」（绝不上传服务器）...`);
+    const parsed = await parseLocalEpub(file);
+    if (!parsed.chapters.length) throw new Error("未在 EPUB 中识别到正文章节");
+    state.book = parsed;
+    state.chapterIdx = 0;
+    state.epubActiveContext = parsed.chapters[0].paragraphs[0]?.en || "";
+    state.epubActiveParaId = parsed.chapters[0].paragraphs[0]?.id || "";
+    state.epubActiveCfi = parsed.chapters[0].paragraphs[0]?.cfi || "";
+    renderEpubScene();
+    showToast(`✅ 本地解析完成！共 ${parsed.chapters.length} 章，现在可双击查词或划词分析`);
+  } catch (err) {
+    showToast(`解析失败：${err.message || err}（已保留示例书籍）`);
+  } finally {
+    e.target.value = "";
+  }
+});
+
+async function parseLocalEpub(file) {
+  const buf = await file.arrayBuffer();
+  const bytes = new Uint8Array(buf);
+  const hashBuf = await crypto.subtle.digest("SHA-256", bytes.slice(0, Math.min(bytes.length, 65536)));
+  const hash = [...new Uint8Array(hashBuf)].map(b => b.toString(16).padStart(2, "0")).join("").slice(0, 16);
+  const entries = await unzipEntries(bytes);
+
+  const readText = async name => {
+    const entry = entries.get(name) || entries.get(decodeURIComponent(name));
+    if (!entry) return "";
+    const data = await entry.read();
+    return new TextDecoder("utf-8").decode(data);
+  };
+
+  const containerXml = await readText("META-INF/container.xml");
+  const parser = new DOMParser();
+  const containerDoc = parser.parseFromString(containerXml, "application/xml");
+  const opfPath = containerDoc.querySelector("rootfile")?.getAttribute("full-path");
+  if (!opfPath) throw new Error("无效的 EPUB container.xml");
+
+  const opfDir = opfPath.includes("/") ? opfPath.slice(0, opfPath.lastIndexOf("/") + 1) : "";
+  const opfDoc = parser.parseFromString(await readText(opfPath), "application/xml");
+  const title = opfDoc.querySelector("title")?.textContent?.trim() || file.name.replace(/\.epub$/i, "");
+  const author = opfDoc.querySelector("creator")?.textContent?.trim() || "Local EPUB";
+
+  const manifest = new Map();
+  opfDoc.querySelectorAll("manifest > item").forEach(item => {
+    manifest.set(item.getAttribute("id"), item.getAttribute("href"));
+  });
+
+  const chapters = [];
+  const spineItems = [...opfDoc.querySelectorAll("spine > itemref")].slice(0, 25);
+  for (let i = 0; i < spineItems.length; i++) {
+    const href = manifest.get(spineItems[i].getAttribute("idref"));
+    if (!href) continue;
+    const html = await readText(opfDir + href);
+    if (!html) continue;
+    const doc = parser.parseFromString(html, "text/html");
+    doc.querySelectorAll("script, style, nav").forEach(n => n.remove());
+    const heading = doc.querySelector("h1, h2, h3, title")?.textContent?.trim() || `Section ${i + 1}`;
+    const rawParas = [...doc.querySelectorAll("p, blockquote")]
+      .map(el => el.textContent.replace(/\s+/g, " ").trim())
+      .filter(t => t.length >= 25);
+    if (!rawParas.length) continue;
+    chapters.push({
+      title: heading.slice(0, 60),
+      paragraphs: rawParas.slice(0, 40).map((text, pIdx) => ({
+        id: `u-${i}-${pIdx}`,
+        cfi: `epubcfi(/6/${(i + 1) * 2}!/4/${(pIdx + 1) * 2}/1:0)`,
+        en: text,
+        zh: ""
+      }))
+    });
+  }
+  return { hash, title, author, isSample: false, chapters };
+}
+
+async function unzipEntries(bytes) {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  let eocd = -1;
+  for (let i = bytes.length - 22; i >= Math.max(0, bytes.length - 65557); i--) {
+    if (view.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+  }
+  if (eocd < 0) throw new Error("不是有效的 ZIP / EPUB 文件");
+  const cdOffset = view.getUint32(eocd + 16, true);
+  const cdCount = view.getUint16(eocd + 10, true);
+  const map = new Map();
+  let ptr = cdOffset;
+  for (let i = 0; i < cdCount; i++) {
+    if (view.getUint32(ptr, true) !== 0x02014b50) break;
+    const method = view.getUint16(ptr + 10, true);
+    const compSize = view.getUint32(ptr + 20, true);
+    const nameLen = view.getUint16(ptr + 28, true);
+    const extraLen = view.getUint16(ptr + 30, true);
+    const commentLen = view.getUint16(ptr + 32, true);
+    const localOffset = view.getUint32(ptr + 42, true);
+    const name = new TextDecoder().decode(bytes.subarray(ptr + 46, ptr + 46 + nameLen));
+    map.set(name, {
+      read: async () => {
+        const lNameLen = view.getUint16(localOffset + 26, true);
+        const lExtraLen = view.getUint16(localOffset + 28, true);
+        const start = localOffset + 30 + lNameLen + lExtraLen;
+        const slice = bytes.subarray(start, start + compSize);
+        if (method === 0) return slice;
+        if (method === 8 && typeof DecompressionStream !== "undefined") {
+          const ds = new DecompressionStream("deflate-raw");
+          const writer = ds.writable.getWriter();
+          writer.write(slice);
+          writer.close();
+          return new Uint8Array(await new Response(ds.readable).arrayBuffer());
+        }
+        throw new Error(`不支持的压缩算法 (${method})`);
+      }
+    });
+    ptr += 46 + nameLen + extraLen + commentLen;
+  }
+  return map;
+}
+
+/* =========================================================================
+   8. SCENE 3: ALL-SITES IMMERSIVE TRANSLATION (REAL INTERSECTIONOBSERVER!)
+   ========================================================================= */
+const webViewport = document.getElementById("web-article-viewport");
+let pendingBatch = [];
+let batchTimer = null;
+
+const webObserver = new IntersectionObserver(entries => {
+  if (!state.webBilingual) return;
+  for (const entry of entries) {
+    if (!entry.isIntersecting) continue;
+    const block = entry.target;
+    const id = block.dataset.blockId;
+    if (state.webTranslatedIds.has(id) || pendingBatch.includes(block)) continue;
+    pendingBatch.push(block);
+  }
+  if (pendingBatch.length && !batchTimer) {
+    batchTimer = setTimeout(flushTranslationBatch, 280);
+  }
+}, { root: webViewport, rootMargin: "120px 0px", threshold: 0.1 });
+
+function flushTranslationBatch() {
+  batchTimer = null;
+  if (!state.webBilingual || !pendingBatch.length) { pendingBatch = []; return; }
+  const batch = pendingBatch.splice(0, 4); // Merge up to 4 paragraphs into 1 batched API call!
+  state.webBatches++;
+
+  batch.forEach(block => {
+    const id = block.dataset.blockId;
+    state.webTranslatedIds.add(id);
+    if (!block.querySelector(".web-tr")) {
+      const tr = document.createElement("div");
+      tr.className = "web-tr loading";
+      tr.textContent = state.webEngine === "chrome-local" ? "Chrome 本地引擎翻译中..." : `合并批请求 #${state.webBatches} 翻译中...`;
+      block.appendChild(tr);
+    }
+  });
+  renderWebTelemetry();
+
+  const delay = state.webEngine === "chrome-local" ? 220 : 520;
+  setTimeout(() => {
+    if (!state.webBilingual) return;
+    batch.forEach(block => {
+      const tr = block.querySelector(".web-tr");
+      if (tr) {
+        tr.classList.remove("loading");
+        tr.textContent = WEB_TRANSLATIONS[block.dataset.blockId] || "";
+      }
+    });
+    renderWebTelemetry();
+  }, delay);
+}
+
+function toggleWebBilingual(forceValue) {
+  state.webBilingual = typeof forceValue === "boolean" ? forceValue : !state.webBilingual;
+  const sw = document.getElementById("web-tr-switch");
+  sw.setAttribute("aria-checked", String(state.webBilingual));
+  document.getElementById("mock-ext-dot").hidden = !state.webBilingual;
+
+  const blocks = webViewport.querySelectorAll("[data-translatable='true']");
+  if (state.webBilingual) {
+    blocks.forEach(b => webObserver.observe(b));
+    showToast("已通过 activeTab 按需注入双语对照（滚动文章自动懒加载）");
+  } else {
+    webObserver.disconnect();
+    pendingBatch = [];
+    clearTimeout(batchTimer);
+    batchTimer = null;
+    state.webTranslatedIds.clear();
+    state.webBatches = 0;
+    blocks.forEach(b => b.querySelector(".web-tr")?.remove());
+  }
+  renderWebTelemetry();
+}
+
+function renderWebTelemetry() {
+  const total = 8;
+  const done = state.webTranslatedIds.size;
+  const savedPct = done > 0 ? Math.round((1 - state.webBatches / total) * 100) : 0;
+  document.getElementById("tel-translated").textContent = `${done} / ${total}`;
+  document.getElementById("tel-batches").textContent = String(state.webBatches);
+  document.getElementById("tel-saved").textContent = `${Math.max(0, savedPct)}%`;
+  document.getElementById("tel-status").textContent = state.webBilingual
+    ? (done < total ? "向下滚动继续懒加载未译段落 ↓" : "✓ 全文视口段落已译完")
+    : "未开启双语翻译（点击右侧 Popup 开启）";
+}
+
+document.getElementById("web-tr-switch").addEventListener("click", () => toggleWebBilingual());
+document.getElementById("mock-ext-btn").addEventListener("click", () => toggleWebBilingual());
+document.getElementById("web-lookup-switch").addEventListener("click", e => {
+  state.webLookupEnabled = !state.webLookupEnabled;
+  e.currentTarget.setAttribute("aria-checked", String(state.webLookupEnabled));
+  showToast(state.webLookupEnabled ? "已开启全站双击查词 & 划词分析" : "已暂停当前页查词监听");
+});
+document.getElementById("web-engine-select").addEventListener("change", e => {
+  state.webEngine = e.target.value;
+  showToast(`已切换翻译引擎：${e.target.options[e.target.selectedIndex].text}`);
+});
+document.getElementById("remember-site-check").addEventListener("change", e => {
+  showToast(e.target.checked
+    ? "已请求 optional_host_permissions（仅授权 techreview.example.com）"
+    : "已恢复为单次 activeTab 按需授权模式");
+});
+
+// Keyboard Shortcut Alt+T in Scene 3
+window.addEventListener("keydown", e => {
+  if (state.scene === "web" && e.altKey && e.key.toLowerCase() === "t") {
+    e.preventDefault();
+    toggleWebBilingual();
+  }
+});
+
+// Web Page Double-Click Word Lookup (Shadow DOM CommentDictionary Simulation)
+webViewport.addEventListener("dblclick", e => {
+  if (!state.webLookupEnabled) return;
+  const block = e.target.closest(".web-block");
+  if (!block) return;
+  const sel = window.getSelection()?.toString().trim();
+  const word = (sel || "").replace(/^[^a-zA-Z]+|[^a-zA-Z'-]+$/g, "");
+  if (!word || word.includes(" ")) return;
+  const paraText = block.querySelector("p")?.textContent.trim() || "";
+  openWebFloatingPopover("lookup", { word, paraText, blockId: block.dataset.blockId }, e.clientX, e.clientY);
+});
+
+function buildTextFragmentUrl(sentence) {
+  const snippet = sentence.trim().split(/\s+/).slice(0, 7).join(" ");
+  return `https://techreview.example.com/2026/12/why-reading-builds-language-fluency#:~:text=${encodeURIComponent(snippet)}`;
+}
+
+function openWebFloatingPopover(mode, payload, x, y) {
+  const pop = document.getElementById("web-floating-lookup");
+  pop.hidden = false;
+  const left = Math.max(12, Math.min(x - 40, window.innerWidth - 410));
+  const top = Math.max(70, Math.min(y + 14, window.innerHeight - 450));
+  pop.style.left = `${left}px`;
+  pop.style.top = `${top}px`;
+
+  if (mode === "lookup") {
+    const entry = getDictEntry(payload.word);
+    const sentence = extractSentenceWithWord(payload.paraText, entry.word);
+    const fragUrl = buildTextFragmentUrl(sentence);
+    speakText(entry.word, 0.95);
+    pop.innerHTML = `
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
+        <span class="pill pill-primary">Tubitle 网页划词弹窗</span>
+        <button type="button" class="btn btn-xs btn-ghost" onclick="hideFloatingPopups()">✕</button>
+      </div>
+      <div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px;">
+        <h3 style="font-family:var(--font-serif);font-size:22px;">${escapeHtml(entry.word)}</h3>
+        <button type="button" class="btn btn-xs btn-soft" onclick="speakText('${escapeHtml(entry.word)}',0.95)">🔊</button>
+      </div>
+      <div style="font-size:12px;color:var(--muted);margin-bottom:10px;">${escapeHtml(entry.phonetics.join(" · "))}</div>
+      <div style="font-size:13px;margin-bottom:8px;"><strong>${escapeHtml(entry.senses[0].pos)}</strong> ${escapeHtml(entry.senses[0].zh)}</div>
+      <div style="font-size:12.5px;color:var(--text-secondary);margin-bottom:10px;">${escapeHtml(entry.senses[0].en)}</div>
+      <div style="padding:8px 10px;border-radius:8px;background:var(--surface-2);font-size:11.5px;color:var(--text-secondary);margin-bottom:10px;">
+        <div><strong>🔗 自动生成浏览器原文高亮锚点：</strong></div>
+        <div style="font-family:var(--font-mono);word-break:break-all;margin-top:2px;color:var(--primary-text);">${escapeHtml(fragUrl)}</div>
+      </div>
+      <button type="button" class="btn btn-primary btn-sm" style="width:100%;" id="web-pop-save">
+        + 收藏到学习库（保留原网页高亮锚点）
+      </button>
+    `;
+    document.getElementById("web-pop-save").addEventListener("click", () => {
+      addRecordToLibrary({
+        kind: "word",
+        sourceType: "web",
+        text: entry.word,
+        meaning: entry.senses[0].zh,
+        context: sentence,
+        contextParagraph: payload.paraText,
+        sourceTitle: "Why Reading Real Articles Accelerates English Fluency · techreview.example.com",
+        sourceUrl: fragUrl,
+        sourceLocator: { domain: "techreview.example.com", blockId: payload.blockId }
+      });
+      hideFloatingPopups();
+    });
+  } else {
+    const result = buildMockAnalysis(payload.sentence);
+    const fragUrl = buildTextFragmentUrl(payload.sentence);
+    state.credits = Math.max(0, state.credits - 1);
+    document.getElementById("popup-credits").textContent = state.credits.toLocaleString();
+    pop.innerHTML = `
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
+        <span class="pill pill-primary">✨ 网页难句 AI 分析（-1 积分）</span>
+        <button type="button" class="btn btn-xs btn-ghost" onclick="hideFloatingPopups()">✕</button>
+      </div>
+      <div style="font-size:13px;font-style:italic;padding:8px 10px;border-left:3px solid var(--accent-border);background:var(--surface-2);border-radius:0 8px 8px 0;margin-bottom:10px;">
+        ${escapeHtml(payload.sentence)}
+      </div>
+      <div class="analysis-block">
+        <div class="analysis-sec"><h4>翻译</h4><p>${escapeHtml(result.translation)}</p></div>
+        <div class="analysis-sec"><h4>结构拆解</h4><p>${escapeHtml(result.structure)}</p></div>
+        <div class="analysis-sec"><h4>词汇与表达</h4><ul>${result.vocab.map(v => `<li>${escapeHtml(v)}</li>`).join("")}</ul></div>
+      </div>
+      <button type="button" class="btn btn-primary btn-sm" style="width:100%;margin-top:10px;" id="web-pop-save-sent">
+        + 收藏难句解析到学习库
+      </button>
+    `;
+    document.getElementById("web-pop-save-sent").addEventListener("click", () => {
+      addRecordToLibrary({
+        kind: "sentence",
+        sourceType: "web",
+        text: payload.sentence,
+        meaning: result.translation,
+        context: payload.sentence,
+        contextParagraph: payload.paraText,
+        sourceTitle: "Why Reading Real Articles Accelerates English Fluency · techreview.example.com",
+        sourceUrl: fragUrl,
+        sourceLocator: { domain: "techreview.example.com", blockId: payload.blockId },
+        analysis: result
+      });
+      hideFloatingPopups();
+    });
+  }
+}
+
+/* =========================================================================
+   9. SHARED TEXT SELECTION TOOLBAR (FOR SCENE 2 EPUB & SCENE 3 WEB)
+   ========================================================================= */
+let activeSelectionPayload = null;
+const selBar = document.getElementById("selection-bar");
+
+document.addEventListener("mouseup", e => {
+  if (e.target.closest("#selection-bar") || e.target.closest("#web-floating-lookup")) return;
+  setTimeout(() => {
+    const sel = window.getSelection();
+    const text = sel?.toString().trim() || "";
+    if (text.length < 4 || !sel.rangeCount) { selBar.hidden = true; return; }
+    const container = sel.getRangeAt(0).commonAncestorContainer;
+    const el = container.nodeType === 1 ? container : container.parentElement;
+
+    const epubPara = state.scene === "epub" ? el?.closest(".epub-para") : null;
+    const webBlock = state.scene === "web" && state.webLookupEnabled ? el?.closest(".web-block") : null;
+    if (!epubPara && !webBlock) { selBar.hidden = true; return; }
+    // Don't pop toolbar on single-word double click (handled directly by dblclick)
+    if (!text.includes(" ") && text.length < 18) { selBar.hidden = true; return; }
+
+    const rect = sel.getRangeAt(0).getBoundingClientRect();
+    activeSelectionPayload = epubPara
+      ? {
+          origin: "epub",
+          text,
+          paraText: epubPara.querySelector(".epub-en")?.textContent.trim() || text,
+          paraId: epubPara.dataset.paraId,
+          cfi: epubPara.dataset.cfi,
+          rect
+        }
+      : {
+          origin: "web",
+          text,
+          paraText: webBlock.querySelector("p")?.textContent.trim() || text,
+          blockId: webBlock.dataset.blockId,
+          rect
+        };
+    selBar.hidden = false;
+    selBar.style.left = `${Math.max(12, Math.min(rect.left + rect.width / 2 - 125, window.innerWidth - 260))}px`;
+    selBar.style.top = `${Math.max(66, rect.top - 44)}px`;
+  }, 15);
+});
+
+selBar.querySelectorAll("[data-sel-action]").forEach(btn => {
+  btn.addEventListener("click", () => {
+    if (!activeSelectionPayload) return;
+    const p = activeSelectionPayload;
+    const action = btn.dataset.selAction;
+    selBar.hidden = true;
+
+    if (p.origin === "epub") {
+      const ch = state.book.chapters[state.chapterIdx] || state.book.chapters[0];
+      state.epubActiveContext = p.paraText;
+      state.epubActiveParaId = p.paraId;
+      state.epubActiveCfi = p.cfi;
+      if (action === "lookup") {
+        state.epubActiveWord = p.text.split(/\s+/)[0];
+        state.epubDrawerTab = "dict";
+        renderEpubDrawer();
+      } else if (action === "analyze") {
+        state.epubAnalysisTarget = p.text;
+        state.epubDrawerTab = "analysis";
+        renderEpubDrawer();
+        showToast("已完成 EPUB 划词难句分析");
+      } else if (action === "save") {
+        const mock = buildMockAnalysis(p.text);
+        addRecordToLibrary({
+          kind: "sentence",
+          sourceType: "epub",
+          text: p.text,
+          meaning: mock.translation,
+          context: p.text,
+          contextParagraph: p.paraText,
+          sourceTitle: `${state.book.title} · ${ch.title}`,
+          sourceLocator: { bookHash: state.book.hash, chapterIdx: state.chapterIdx, paraId: p.paraId, cfi: p.cfi },
+          analysis: mock
+        });
+      }
+    } else if (p.origin === "web") {
+      if (action === "lookup") {
+        openWebFloatingPopover("lookup", { word: p.text.split(/\s+/)[0], paraText: p.paraText, blockId: p.blockId }, p.rect.left, p.rect.bottom);
+      } else if (action === "analyze") {
+        openWebFloatingPopover("analyze", { sentence: p.text, paraText: p.paraText, blockId: p.blockId }, p.rect.left, p.rect.bottom);
+      } else if (action === "save") {
+        const mock = buildMockAnalysis(p.text);
+        addRecordToLibrary({
+          kind: "sentence",
+          sourceType: "web",
+          text: p.text,
+          meaning: mock.translation,
+          context: p.text,
+          contextParagraph: p.paraText,
+          sourceTitle: "Why Reading Real Articles Accelerates English Fluency · techreview.example.com",
+          sourceUrl: buildTextFragmentUrl(p.text),
+          sourceLocator: { domain: "techreview.example.com", blockId: p.blockId },
+          analysis: mock
+        });
+      }
+    }
+  });
+});
+
+function hideFloatingPopups() {
+  selBar.hidden = true;
+  document.getElementById("web-floating-lookup").hidden = true;
+}
+
+document.addEventListener("mousedown", e => {
+  if (!e.target.closest("#web-floating-lookup") && !e.target.closest("#selection-bar")) {
+    document.getElementById("web-floating-lookup").hidden = true;
+  }
+});
+
+/* =========================================================================
+   10. SCENE 4: UNIFIED LEARNING LIBRARY & CLOSED-LOOP REVIEW
+   ========================================================================= */
+function sourceLabel(type) {
+  return { youtube: "▶ YouTube", epub: "📖 EPUB 书摘", web: "🌐 网页摘录", dictionary: "🔍 主动查词" }[type] || type;
+}
+
+function openRecordInLibrary(id) {
+  state.selectedRecordId = id;
+  state.libraryFilter = "all";
+  state.reviewMode = "detail";
+  switchScene("library");
+}
+
+function jumpBackToSource(rec) {
+  if (rec.sourceType === "epub" && rec.sourceLocator) {
+    if (rec.sourceLocator.bookHash === state.book.hash) {
+      state.chapterIdx = rec.sourceLocator.chapterIdx || 0;
+      switchScene("epub");
+      setTimeout(() => {
+        const el = document.querySelector(`.epub-para[data-para-id="${CSS.escape(rec.sourceLocator.paraId)}"]`);
+        if (el) {
+          el.scrollIntoView({ behavior: "smooth", block: "center" });
+          el.classList.add("flash-anchor");
+          setTimeout(() => el.classList.remove("flash-anchor"), 2400);
+        }
+        showToast(`📖 已通过 epubcfi 定位回原书：${rec.sourceTitle}`);
+      }, 60);
+    } else {
+      showToast("本地书架未找到该书籍文件，请重新拖入原 .epub 即可自动恢复定位。");
+    }
+  } else if (rec.sourceType === "web" && rec.sourceLocator?.blockId) {
+    switchScene("web");
+    setTimeout(() => {
+      const el = document.querySelector(`.web-block[data-block-id="${CSS.escape(rec.sourceLocator.blockId)}"]`);
+      if (el) {
+        el.scrollIntoView({ behavior: "smooth", block: "center" });
+        el.classList.add("flash-anchor");
+        setTimeout(() => el.classList.remove("flash-anchor"), 2600);
+      }
+      showToast("🔗 已通过浏览器原生 #:~:text= 文本片段高亮定位原网页！");
+    }, 60);
+  } else if (rec.sourceType === "dictionary") {
+    state.currentWord = rec.text;
+    document.getElementById("dict-input").value = rec.text;
+    switchScene("dictionary");
+  }
+}
+
+document.getElementById("lib-source-filters").querySelectorAll("[data-filter]").forEach(btn => {
+  btn.addEventListener("click", () => {
+    state.libraryFilter = btn.dataset.filter;
+    renderLibraryScene();
+  });
+});
+
+document.querySelectorAll("[data-review-mode]").forEach(btn => {
+  btn.addEventListener("click", () => {
+    state.reviewMode = btn.dataset.reviewMode;
+    renderLibraryScene();
+  });
+});
+
+function renderLibraryScene() {
+  // Stats
+  const total = state.records.length;
+  const nonYt = state.records.filter(r => r.sourceType !== "youtube").length;
+  const mastered = state.records.filter(r => r.status === "mastered").length;
+  const epubWeb = state.records.filter(r => r.sourceType === "epub" || r.sourceType === "web").length;
+  document.getElementById("lib-stats").innerHTML = `
+    <div class="lib-stat"><strong>${total}</strong><span>总词句</span></div>
+    <div class="lib-stat"><strong>${epubWeb}</strong><span>书摘/网页</span></div>
+    <div class="lib-stat"><strong>${nonYt}</strong><span>非视频源</span></div>
+    <div class="lib-stat"><strong>${mastered}</strong><span>已掌握</span></div>
+  `;
+
+  // Filter buttons
+  document.querySelectorAll("#lib-source-filters [data-filter]").forEach(b => {
+    b.classList.toggle("active", b.dataset.filter === state.libraryFilter);
+  });
+  document.querySelectorAll("[data-review-mode]").forEach(b => {
+    b.classList.toggle("active", b.dataset.reviewMode === state.reviewMode);
+  });
+
+  const filtered = state.libraryFilter === "all"
+    ? state.records
+    : state.records.filter(r => r.sourceType === state.libraryFilter);
+
+  let active = filtered.find(r => r.id === state.selectedRecordId) || filtered[0];
+  if (active) state.selectedRecordId = active.id;
+
+  // Sidebar List
+  const listEl = document.getElementById("lib-list");
+  if (!filtered.length) {
+    listEl.innerHTML = `<li style="padding:20px;text-align:center;color:var(--muted);font-size:12.5px;">该来源暂无记录，去前几个 Tab 收藏一条试试吧！</li>`;
+  } else {
+    listEl.innerHTML = filtered.map(r => `
+      <li>
+        <button type="button" class="lib-item-btn ${active && r.id === active.id ? "active" : ""}" data-rec-id="${r.id}">
+          <div class="lib-item-top">
+            <span class="lib-item-text">${escapeHtml(r.text)}</span>
+            <span class="src-badge src-${r.sourceType}">${sourceLabel(r.sourceType)}</span>
+          </div>
+          <div class="lib-item-sub">${escapeHtml(r.meaning || r.sourceTitle)}</div>
+        </button>
+      </li>
+    `).join("");
+    listEl.querySelectorAll("[data-rec-id]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        state.selectedRecordId = btn.dataset.recId;
+        renderLibraryScene();
+      });
+    });
+  }
+
+  const ws = document.getElementById("lib-workspace");
+  if (!active) {
+    ws.innerHTML = `<div class="card" style="padding:40px;text-align:center;color:var(--muted);">请选择一条学习记录开始闭环复习</div>`;
+    return;
+  }
+
+  if (state.reviewMode === "detail") renderLibraryDetail(ws, active);
+  else if (state.reviewMode === "cloze") renderClozeLoop(ws, active);
+  else if (state.reviewMode === "podcast") renderPodcastLoop(ws);
+  else if (state.reviewMode === "voice") renderVoiceLoop(ws, active);
+}
+
+function highlightTarget(paragraph, target) {
+  if (!paragraph) return "";
+  const safePara = escapeHtml(paragraph);
+  const safeTarget = escapeHtml(target).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  if (!safeTarget) return safePara;
+  return safePara.replace(new RegExp(`(${safeTarget})`, "i"), "<mark>$1</mark>");
+}
+
+function renderLibraryDetail(ws, rec) {
+  const speakTarget = rec.context || rec.text;
+  let anchorHtml = "";
+
+  if (rec.sourceType === "youtube") {
+    anchorHtml = `
+      <div class="anchor-youtube">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
+          <span class="src-badge src-youtube">▶ YouTube 原视频时间戳片段 · 04:12</span>
+          <span style="font-size:12px;color:#b8bad0;">现有经典体验</span>
+        </div>
+        <div style="text-align:center;padding:24px 12px;">
+          <div style="font-family:var(--font-serif);font-size:21px;font-weight:700;max-width:520px;margin:0 auto;">“${escapeHtml(rec.text)}”</div>
+          <div style="font-size:13px;color:#ffe58f;margin-top:8px;">${escapeHtml(rec.meaning)}</div>
+        </div>
+        <div style="display:flex;justify-content:center;gap:8px;margin-top:10px;flex-wrap:wrap;">
+          <button type="button" class="btn btn-sm btn-primary" id="lib-tts-play">▶ 播放原句音频</button>
+          <button type="button" class="btn btn-sm" style="background:#262838;color:#fff;border-color:#3d4157;" onclick="showToast('已模拟回退 5 秒重播视频片段')">⏪ 回退 5 秒</button>
+        </div>
+      </div>
+    `;
+  } else if (rec.sourceType === "epub") {
+    anchorHtml = `
+      <div class="anchor-epub">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+          <div>
+            <span class="src-badge src-epub">📖 EPUB 书摘语境锚点（取代变灰的视频框）</span>
+            <div style="font-weight:700;font-size:15px;margin-top:6px;">${escapeHtml(rec.sourceTitle)}</div>
+          </div>
+          <button type="button" class="btn btn-primary btn-sm" id="jump-source-btn">📖 跳回本书原段落 →</button>
+        </div>
+        <div class="passage-quote">${highlightTarget(rec.contextParagraph || rec.context, rec.text)}</div>
+        <div class="tts-bar">
+          <button type="button" class="btn btn-soft btn-sm" id="lib-tts-play">🔊 TTS 听读原句</button>
+          <button type="button" class="btn btn-xs" id="tts-rate-btn">语速：${state.ttsRate}×</button>
+          <button type="button" class="btn btn-xs ${state.ttsLoop ? "btn-primary" : ""}" id="tts-loop-btn">🔁 单句循环：${state.ttsLoop ? "开" : "关"}</button>
+          <span style="font-size:11.5px;color:var(--muted);margin-left:auto;">无视频音频 → 自动切换 TTS 听力闭环</span>
+        </div>
+      </div>
+    `;
+  } else if (rec.sourceType === "web") {
+    anchorHtml = `
+      <div class="anchor-web">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+          <div>
+            <span class="src-badge src-web">🌐 网页摘录语境锚点（原生 #:~:text= 深链）</span>
+            <div style="font-weight:700;font-size:15px;margin-top:6px;">${escapeHtml(rec.sourceTitle)}</div>
+          </div>
+          <button type="button" class="btn btn-primary btn-sm" id="jump-source-btn">🔗 跳回原网页高亮处 →</button>
+        </div>
+        <div class="passage-quote">${highlightTarget(rec.contextParagraph || rec.context, rec.text)}</div>
+        ${rec.sourceUrl ? `<div style="font-size:11.5px;font-family:var(--font-mono);color:var(--muted);word-break:break-all;">${escapeHtml(rec.sourceUrl)}</div>` : ""}
+        <div class="tts-bar">
+          <button type="button" class="btn btn-soft btn-sm" id="lib-tts-play">🔊 TTS 听读原句</button>
+          <button type="button" class="btn btn-xs" id="tts-rate-btn">语速：${state.ttsRate}×</button>
+          <button type="button" class="btn btn-xs ${state.ttsLoop ? "btn-primary" : ""}" id="tts-loop-btn">🔁 单句循环：${state.ttsLoop ? "开" : "关"}</button>
+          <span style="font-size:11.5px;color:var(--muted);margin-left:auto;">零后端存储原文 · 点击直达浏览器高亮</span>
+        </div>
+      </div>
+    `;
+  } else {
+    const aiExample = rec.aiExample || "";
+    anchorHtml = `
+      <div class="anchor-dict">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+          <div>
+            <span class="src-badge src-dictionary">🔍 主动查词锚点</span>
+            <div style="font-weight:700;font-size:15px;margin-top:6px;">无固定视频来源？用 AI 真实场景例句 + 关联记录补全语境</div>
+          </div>
+          <button type="button" class="btn btn-sm" id="jump-source-btn">🔍 在查词页打开</button>
+        </div>
+        ${aiExample
+          ? `<div class="passage-quote">${highlightTarget(aiExample, rec.text)}</div>`
+          : `<p style="font-size:13px;color:var(--text-secondary);margin-top:10px;">该词为独立查词收藏，暂无上下文例句。点击下方按钮一键生成贴合你水平的生活/职场例句，立刻解锁语境填空与听力复习！</p>`}
+        <div class="tts-bar">
+          <button type="button" class="btn btn-primary btn-sm" id="gen-ai-example-btn">✨ AI 生成真实语境例句</button>
+          <button type="button" class="btn btn-soft btn-sm" id="lib-tts-play">🔊 朗读发音</button>
+        </div>
+      </div>
+    `;
+  }
+
+  const dictEntry = rec.kind === "word" ? getDictEntry(rec.text) : null;
+  ws.innerHTML = `
+    <div class="card anchor-stage">${anchorHtml}</div>
+
+    <div class="card" style="padding:20px 22px;">
+      <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px;">
+        <div>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <span class="pill">${rec.kind === "word" ? "单词" : "难句"}</span>
+            <span style="font-size:12px;color:var(--muted);">收藏于 ${escapeHtml(rec.createdAt)}</span>
+          </div>
+          <h3 style="font-family:var(--font-serif);font-size:24px;margin-top:6px;">${escapeHtml(rec.text)}</h3>
+          <p style="color:var(--text-secondary);margin-top:4px;">${escapeHtml(rec.meaning)}</p>
+        </div>
+        <div style="display:flex;gap:6px;align-items:center;">
+          <button type="button" class="btn btn-xs ${rec.status === "learning" ? "btn-soft" : ""}" onclick="setRecordStatus('${rec.id}','learning')">复习中</button>
+          <button type="button" class="btn btn-xs ${rec.status === "mastered" ? "btn-primary" : ""}" onclick="setRecordStatus('${rec.id}','mastered')">✓ 已掌握</button>
+        </div>
+      </div>
+
+      ${rec.analysis ? `
+        <div class="analysis-block" style="margin-bottom:14px;">
+          <div class="analysis-sec"><h4>句法结构</h4><p>${escapeHtml(rec.analysis.structure)}</p></div>
+          <div class="analysis-sec"><h4>短语与表达</h4><ul>${(rec.analysis.phrases || []).map(p => `<li>${escapeHtml(p)}</li>`).join("")}</ul></div>
+        </div>
+      ` : ""}
+
+      ${dictEntry ? `
+        <div style="padding:12px 14px;border-radius:10px;background:var(--surface-2);border:1px solid var(--border);margin-bottom:14px;">
+          <div style="font-size:12px;font-weight:700;color:var(--primary-text);margin-bottom:4px;">离线 MDict 释义快照</div>
+          <div style="font-size:13px;">${dictEntry.mdx.html}</div>
+        </div>
+      ` : ""}
+
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding-top:12px;border-top:1px solid var(--border);">
+        <span style="font-size:12.5px;color:var(--text-secondary);">下一步闭环复习：</span>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button type="button" class="btn btn-sm" onclick="state.reviewMode='cloze';renderLibraryScene();">✍️ 做语境填空</button>
+          <button type="button" class="btn btn-sm" onclick="state.reviewMode='podcast';renderLibraryScene();">🎙️ 混编进 AI 播客</button>
+          <button type="button" class="btn btn-primary btn-sm" onclick="state.reviewMode='voice';renderLibraryScene();">🗣️ 用这段语境和 AI 语聊</button>
+        </div>
+      </div>
+    </div>
+  `;
+
+  document.getElementById("jump-source-btn")?.addEventListener("click", () => jumpBackToSource(rec));
+  document.getElementById("lib-tts-play")?.addEventListener("click", () => speakText(speakTarget, state.ttsRate, state.ttsLoop));
+  document.getElementById("tts-rate-btn")?.addEventListener("click", () => {
+    const rates = [0.75, 1.0, 1.25];
+    state.ttsRate = rates[(rates.indexOf(state.ttsRate) + 1) % rates.length];
+    renderLibraryScene();
+  });
+  document.getElementById("tts-loop-btn")?.addEventListener("click", () => {
+    state.ttsLoop = !state.ttsLoop;
+    if (!state.ttsLoop) stopSpeech();
+    renderLibraryScene();
+  });
+  document.getElementById("gen-ai-example-btn")?.addEventListener("click", () => {
+    const entry = getDictEntry(rec.text);
+    rec.aiExample = entry?.senses[0]?.ex || `In our weekly design review, the team used "${rec.text}" to explain the product tradeoff clearly.`;
+    rec.context = rec.aiExample;
+    rec.contextParagraph = rec.aiExample;
+    showToast("✨ 已生成真实语境例句！现在可直接进入 Cloze 填空和 TTS 听力闭环");
+    renderLibraryScene();
+  });
+}
+
+function setRecordStatus(id, status) {
+  const rec = state.records.find(r => r.id === id);
+  if (rec) {
+    rec.status = status;
+    showToast(status === "mastered" ? "🎉 已标记为「已掌握」" : "已更新为「复习中」");
+    renderLibraryScene();
+  }
+}
+
+/* --- Closed-Loop Review Mode 2: Context Cloze --- */
+function renderClozeLoop(ws, rec) {
+  const baseSentence = rec.context || (getDictEntry(rec.text)?.senses[0]?.ex) || `Learning "${rec.text}" in real context makes recall effortless.`;
+  let answer = rec.kind === "word" ? rec.text : (baseSentence.match(/[A-Za-z]{6,}/)?.[0] || rec.text.split(/\s+/)[0]);
+  const regex = new RegExp(`(${answer.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})`, "i");
+  const hasMatch = regex.test(baseSentence);
+  const parts = hasMatch ? baseSentence.split(regex) : [baseSentence + " ", answer, ""];
+
+  ws.innerHTML = `
+    <div class="card cloze-box">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+        <div>
+          <span class="src-badge src-${rec.sourceType}">${sourceLabel(rec.sourceType)}</span>
+          <strong style="margin-left:8px;font-size:14px;">语境填空（无需 YouTube 视频即可无缝复用现有 Cloze 引擎）</strong>
+        </div>
+        <button type="button" class="btn btn-xs btn-soft" onclick="speakText('${escapeHtml(baseSentence).replace(/'/g, "\\'")}',0.92)">🔊 听整句提示</button>
+      </div>
+
+      <div class="cloze-sentence">
+        ${escapeHtml(parts[0])}<input id="cloze-input" class="cloze-input" type="text" placeholder="填入单词..." autocomplete="off">${escapeHtml(parts.slice(2).join(""))}
+      </div>
+
+      <div style="padding:10px 12px;border-radius:9px;background:var(--surface-2);font-size:13px;color:var(--text-secondary);margin-bottom:14px;">
+        💡 释义线索：<strong>${escapeHtml(rec.meaning)}</strong> · 来源：${escapeHtml(rec.sourceTitle)}
+      </div>
+
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+        <button type="button" class="btn btn-primary btn-sm" id="cloze-check-btn">检查答案</button>
+        <button type="button" class="btn btn-sm" id="cloze-reveal-btn">显示答案</button>
+        <span id="cloze-feedback" style="font-size:13px;font-weight:600;"></span>
+      </div>
+    </div>
+  `;
+
+  const input = document.getElementById("cloze-input");
+  const fb = document.getElementById("cloze-feedback");
+  input.focus();
+  const check = () => {
+    const val = input.value.trim().toLowerCase();
+    if (val === answer.toLowerCase()) {
+      fb.style.color = "var(--success)";
+      fb.textContent = "🎉 完全正确！已记录本次间隔重复复习（下次复习：3 天后）";
+      speakText(baseSentence, 0.96);
+    } else {
+      fb.style.color = "var(--danger)";
+      fb.textContent = `再想想看！首字母提示：${answer.slice(0, 2)}...（共 ${answer.length} 个字母）`;
+    }
+  };
+  document.getElementById("cloze-check-btn").addEventListener("click", check);
+  input.addEventListener("keydown", e => { if (e.key === "Enter") check(); });
+  document.getElementById("cloze-reveal-btn").addEventListener("click", () => {
+    input.value = answer;
+    fb.style.color = "var(--primary-text)";
+    fb.textContent = `参考答案：${answer}（已标记“困难”，明日再次推送复习）`;
+  });
+}
+
+/* --- Closed-Loop Review Mode 3: Multi-Source AI Review Podcast --- */
+let podcastTimer = null;
+function renderPodcastLoop(ws) {
+  const sampleRecs = state.records.slice(0, 4);
+  ws.innerHTML = `
+    <div class="card" style="padding:22px;">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+        <div>
+          <span class="pill pill-primary">🎙️ 跨来源 AI 个性化复习播客（40 积分/期）</span>
+          <h3 style="font-size:18px;margin-top:8px;">本周个人英语复盘：YouTube + EPUB 书摘 + 英文博客</h3>
+          <p style="font-size:12.5px;color:var(--text-secondary);margin-top:3px;">
+            现有 <code>podcasts/service.ts</code> 已天然不依赖视频时间戳！来自不同场景的生词自动融合成一期 4 分钟通勤双语播客。
+          </p>
+        </div>
+        <button type="button" class="btn btn-primary btn-sm" id="pod-play-btn">${state.podcastPlaying ? "⏸ 暂停播客" : "▶ 试听本期播客"}</button>
+      </div>
+
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:12px;">
+        ${sampleRecs.map(r => `<span class="src-badge src-${r.sourceType}">${sourceLabel(r.sourceType)} · ${escapeHtml(r.text.slice(0, 18))}</span>`).join("")}
+      </div>
+
+      <div class="podcast-wave"><i id="pod-bar" style="width:${state.podcastProgress}%"></i></div>
+
+      <div style="margin-top:14px;">
+        <div class="podcast-line">
+          <strong>Host Ava · 00:00</strong>
+          <div>Welcome back to your Tubitle weekly recap! Today we're connecting ${sampleRecs.length} expressions you saved across YouTube, your EPUB reading, and web articles.</div>
+        </div>
+        ${sampleRecs.map((r, idx) => {
+          const sec = (idx + 1) * 18;
+          const ts = `${String(Math.floor(sec / 60)).padStart(2, "0")}:${String(sec % 60).padStart(2, "0")}`;
+          return `
+          <div class="podcast-line">
+            <strong>Host Ava · ${ts} · 来自 ${sourceLabel(r.sourceType)}</strong>
+            <div>Remember <strong>“${escapeHtml(r.text)}”</strong> (${escapeHtml(r.meaning)})? ${r.context ? `In your reading, you saw: “${escapeHtml(r.context)}”` : "Try picturing a moment at work today where you could drop this word naturally!"}</div>
+          </div>
+        `;
+        }).join("")}
+      </div>
+    </div>
+  `;
+
+  document.getElementById("pod-play-btn").addEventListener("click", () => {
+    state.podcastPlaying = !state.podcastPlaying;
+    clearInterval(podcastTimer);
+    if (state.podcastPlaying) {
+      speakText(`Welcome back to your Tubitle weekly recap. Let's review ${sampleRecs.map(r => r.text).join(", ")}.`, 0.98);
+      podcastTimer = setInterval(() => {
+        state.podcastProgress = (state.podcastProgress + 4) % 101;
+        const bar = document.getElementById("pod-bar");
+        if (bar) bar.style.width = `${state.podcastProgress}%`;
+      }, 300);
+    } else {
+      stopSpeech();
+    }
+    renderLibraryScene();
+  });
+}
+
+/* --- Closed-Loop Review Mode 4: AI Voice Tutor Bridge (Pro Monetization Loop!) --- */
+function renderVoiceLoop(ws, rec) {
+  if (!state.voiceHistory[rec.id]) {
+    state.voiceHistory[rec.id] = [
+      {
+        role: "ai",
+        text: `Hi! 我看到你在「${rec.sourceTitle}」里收藏了 “${rec.text}”。不用背定义，试着用你自己的生活或工作场景，用 “${rec.text}” 造一句英文吧！（支持中英混说，标准语音模式仅 4 积分/分钟）`
+      }
+    ];
+  }
+  const msgs = state.voiceHistory[rec.id];
+  const quickExample = rec.kind === "word"
+    ? `Honestly, AI tools have become so ${rec.text} in our daily workflow that I barely notice them anymore.`
+    : `I think the key is to practice speaking right after reading, even for just two minutes.`;
+
+  ws.innerHTML = `
+    <div class="card" style="padding:22px;">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+        <div>
+          <span class="pill pill-primary">🗣️ AI 语音陪聊闭环 · 标准模式 4 积分/分 · Live 纠音 20 积分/分</span>
+          <h3 style="font-size:17px;margin-top:7px;">把免费阅读/查词流量 → 转化为最高粘性的 AI 开口练</h3>
+        </div>
+        <span class="src-badge src-${rec.sourceType}">语境已注入：${sourceLabel(rec.sourceType)}</span>
+      </div>
+
+      <div class="voice-chat-log" id="voice-chat-log">
+        ${msgs.map(m => `<div class="chat-msg chat-${m.role}">${escapeHtml(m.text)}</div>`).join("")}
+      </div>
+
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;">
+        <button type="button" class="chip" id="voice-quick-reply">💬 一键试试造句：“${escapeHtml(quickExample.slice(0, 52))}...”</button>
+      </div>
+
+      <form id="voice-form" style="display:flex;gap:8px;">
+        <input id="voice-input" class="search-input-wrap" style="padding:9px 12px;font-size:13.5px;" placeholder="输入或模拟口语回答（中英混说也可）...">
+        <button type="submit" class="btn btn-primary btn-sm">发送造句</button>
+      </form>
+    </div>
+  `;
+
+  const submitTurn = text => {
+    if (!text.trim()) return;
+    msgs.push({ role: "user", text: text.trim() });
+    const usedTarget = text.toLowerCase().includes(rec.text.toLowerCase().split(" ")[0]);
+    const aiReply = usedTarget
+      ? `非常地道！你把 “${rec.text}” 用在了很自然的真实语境里。如果想要更偏母语者口语，可以把结尾微调为 “...without even thinking about it.” 来试试大声跟读一遍？`
+      : `意思很清楚！不过这一句还没直接用到 “${rec.text}”。试着把它加进去，比如：“In my daily routine, ${rec.text} really stands out because...” 再试一次？`;
+    msgs.push({ role: "ai", text: aiReply });
+    renderLibraryScene();
+    speakText(usedTarget ? "Nice and natural! Try saying it aloud one more time." : `Good start! Now try weaving ${rec.text} into your sentence.`, 1.0);
+  };
+
+  document.getElementById("voice-quick-reply").addEventListener("click", () => submitTurn(quickExample));
+  document.getElementById("voice-form").addEventListener("submit", e => {
+    e.preventDefault();
+    submitTurn(document.getElementById("voice-input").value);
+  });
+}
+
+/* =========================================================================
+   11. INITIALIZE
+   ========================================================================= */
+updateLibraryBadge(false);
+renderDictionaryScene();
+</script>
+</body>
+</html>

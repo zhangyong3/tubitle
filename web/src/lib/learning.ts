@@ -1,5 +1,46 @@
 import { z } from 'zod';
 
+export const LEARNING_SOURCE_TYPES = [
+  'youtube',
+  'epub',
+  'web',
+  'dictionary',
+] as const;
+export type LearningSourceType = (typeof LEARNING_SOURCE_TYPES)[number];
+
+export function isSafeHttpUrl(value: string): boolean {
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+export interface LearningSourceLocator {
+  bookHash?: string;
+  bookTitle?: string;
+  chapter?: string;
+  cfi?: string;
+  paraIndex?: number;
+  domain?: string;
+  textFragment?: string;
+}
+
+export function parseSourceLocator(
+  raw: string | null | undefined
+): LearningSourceLocator | null {
+  if (!raw?.trim()) return null;
+  try {
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))
+      return null;
+    return parsed as LearningSourceLocator;
+  } catch {
+    return null;
+  }
+}
+
 export const learningInput = z
   .object({
     clientRecordId: z
@@ -31,6 +72,16 @@ export const learningInput = z
     videoTitle: z.string().trim().max(300).default(''),
     startSeconds: z.number().int().min(0).max(604800),
     endSeconds: z.number().int().min(0).max(604800).nullable().default(null),
+    sourceType: z.enum(LEARNING_SOURCE_TYPES).optional(),
+    sourceUrl: z
+      .string()
+      .trim()
+      .max(2048)
+      .refine(isSafeHttpUrl, { message: 'Source URL must be http or https' })
+      .nullable()
+      .optional(),
+    sourceLocator: z.string().trim().max(2000).nullable().optional(),
+    contextParagraph: z.string().trim().max(4000).nullable().optional(),
   })
   .strict()
   .refine((v) => v.endSeconds === null || v.endSeconds > v.startSeconds, {
@@ -61,6 +112,10 @@ export interface LearningItem {
   videoTitle: string;
   startSeconds: number;
   endSeconds: number | null;
+  sourceType: LearningSourceType;
+  sourceUrl?: string | null;
+  sourceLocator?: string | null;
+  contextParagraph?: string | null;
   status: 'new' | 'learning' | 'mastered';
   createdAt: string;
   updatedAt: string;

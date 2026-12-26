@@ -671,30 +671,56 @@ function Flashcards({
         <>
           {listening && active && (
             <div className="practice-question source-video practice-listening-player box">
-              <LearningPlayer
-                key={card.id}
-                videoId={card.videoId}
-                seconds={card.startSeconds}
-                clipEnd={practiceClipEnd(card)}
-                playRequest={1}
-                listening={{
-                  action: !flipped && <button
-                    type="button"
-                    className="btn primary"
-                    data-practice-focus
-                    onClick={flip}
-                  >
-                    {m['tubitle.practice.listeningReveal']()}
-                  </button>,
-                }}
-              />
+              {hasPracticeVideo(card) ? (
+                <LearningPlayer
+                  key={card.id}
+                  videoId={card.videoId}
+                  seconds={card.startSeconds}
+                  clipEnd={practiceClipEnd(card)}
+                  playRequest={1}
+                  listening={{
+                    action: !flipped && <button
+                      type="button"
+                      className="btn primary"
+                      data-practice-focus
+                      onClick={flip}
+                    >
+                      {m['tubitle.practice.listeningReveal']()}
+                    </button>,
+                  }}
+                />
+              ) : (
+                <div className="flex flex-col items-center gap-3 p-6 text-center">
+                  <p className="text-xs text-muted-foreground">
+                    {m['tubitle.practice.ttsHint']()}
+                  </p>
+                  <div className="flex flex-wrap items-center justify-center gap-3">
+                    <FlashcardPronunciation
+                      key={card.id}
+                      word={card.kind === 'sentence' ? card.text : card.context}
+                      language={card.sourceLanguage ?? undefined}
+                      active={active}
+                    />
+                    {!flipped && (
+                      <button
+                        type="button"
+                        className="btn primary"
+                        data-practice-focus
+                        onClick={flip}
+                      >
+                        {m['tubitle.practice.listeningReveal']()}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
               {flipped && (
                 <div className="practice-listening-answer" aria-live="polite">
                   <p className="practice-original" lang={card.sourceLanguage ?? undefined} dir="auto">
                     {card.kind === 'sentence' ? card.text : card.context}
                   </p>
                   <p lang={card.answerLanguage ?? undefined} dir="auto">
-                    {card.kind === 'sentence' ? card.meaning : card.contextTranslation}
+                    {card.kind === 'sentence' ? card.meaning : (card.contextTranslation || card.meaning)}
                   </p>
                 </div>
               )}

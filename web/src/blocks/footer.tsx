@@ -36,6 +36,14 @@ export function Footer() {
               label: m['tubitle.dictionaryGuide.nav'](),
               href: '/offline-dictionary',
             },
+            {
+              label: m['tubitle.nav.dictionary'](),
+              href: '/tools/dictionary',
+            },
+            {
+              label: m['tubitle.nav.epubReader'](),
+              href: '/tools/epub-reader',
+            },
             { label: m['tubitle.nav.pricing'](), href: '/pricing' },
             { label: m['blog.title'](), href: '/blog' },
           ],

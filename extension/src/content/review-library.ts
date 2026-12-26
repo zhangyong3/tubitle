@@ -1,8 +1,10 @@
 import {
   handleProfileLanguage,
   handleReviewSettings,
+  handleToolDictionaryBridge,
   isProfileSettingsPage,
   isReviewLibrary,
+  isToolPage,
   pickProfileLanguageSettings,
 } from "../shared/review-bridge";
 import { PROFILE_LANGUAGE_UPDATED } from "../shared/review-messages";
@@ -14,6 +16,9 @@ if (window === window.top) {
     const currentUrl = new URL(location.href);
     if (isReviewLibrary(currentUrl)) {
       handleReviewSettings(event.data, response => window.postMessage(response, location.origin));
+    } else if (isToolPage(currentUrl)) {
+      handleReviewSettings(event.data, response => window.postMessage(response, location.origin));
+      handleToolDictionaryBridge(event.data, response => window.postMessage(response, location.origin));
     } else if (isProfileSettingsPage(currentUrl)) {
       handleProfileLanguage(event.data, response => window.postMessage(response, location.origin));
     }

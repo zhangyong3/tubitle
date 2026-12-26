@@ -2,16 +2,22 @@ import { afterEach, expect, it, vi } from "vitest";
 import {
   handleProfileLanguage,
   handleReviewSettings,
+  handleToolDictionaryBridge,
   isProfileSettingsPage,
   isReviewLibrary,
+  isToolPage,
 } from "./review-bridge";
 import {
+  OPEN_DICTIONARY_SETTINGS_REQUEST,
+  OPEN_DICTIONARY_SETTINGS_RESPONSE,
   OPEN_LANGUAGE_SETTINGS_REQUEST,
   OPEN_LANGUAGE_SETTINGS_RESPONSE,
   PROFILE_LANGUAGE_REQUEST,
   PROFILE_LANGUAGE_RESPONSE,
   REVIEW_SETTINGS_REQUEST,
   REVIEW_SETTINGS_RESPONSE,
+  TOOL_DICTIONARY_STATE_REQUEST,
+  TOOL_DICTIONARY_STATE_RESPONSE,
 } from "./review-messages";
 import { getSettings } from "./settings";
 
@@ -104,4 +110,66 @@ it("asks background to open extension language settings", async () => {
     ok: true,
   }));
   expect(sendMessage).toHaveBeenCalledExactlyOnceWith({ type: "OPEN_LANGUAGE_SETTINGS" });
+});
+
+it.each([
+  "https://tubitle.com/tools/dictionary",
+  "https://tubitle.com/ja/tools/dictionary",
+  "https://tubitle.com/ko/tools/epub-reader",
+  "https://tubitle.com/zh-tw/tools/epub-reader",
+  "https://www.tubitle.com/zh/tools/dictionary",
+  "http://127.0.0.1:3100/tools/epub-reader",
+])("recognizes tool pages at %s", url => {
+  expect(isToolPage(new URL(url))).toBe(true);
+});
+
+it.each([
+  "https://tubitle.com.evil.test/tools/dictionary",
+  "https://tubitle.com/tools/other",
+  "http://tubitle.com/tools/dictionary",
+])("ignores non-tool pages at %s", url => {
+  expect(isToolPage(new URL(url))).toBe(false);
+});
+
+it("exposes offline status, extra online providers, and sanitized custom dictionaries to tool pages", async () => {
+  const extOrigin = "chrome-extension://cfekeedlpbmhkkbooacbhjcekgfklead";
+  vi.stubGlobal("chrome", { runtime: { getURL: (path: string) => `${extOrigin}/${path}` } });
+  vi.mocked(getSettings).mockResolvedValue({
+    offlineDictionary: { configured: false, name: "" },
+    onlineDictionaries: ["free-dictionary", "bing", "youdao"],
+    customDictionaries: [
+      { id: "c1", name: "Cambridge", url: "https://dictionary.cambridge.org/dictionary/english/WORD" },
+      { id: "bad", name: "Bad", url: "javascript:alert(1)" },
+    ],
+    googleTranslateApiKey: "secret",
+  } as unknown as Awaited<ReturnType<typeof getSettings>>);
+
+  const reply = vi.fn();
+  handleToolDictionaryBridge({ type: TOOL_DICTIONARY_STATE_REQUEST, requestId: "tool-1" }, reply);
+  await vi.waitFor(() => expect(reply).toHaveBeenCalledExactlyOnceWith({
+    type: TOOL_DICTIONARY_STATE_RESPONSE,
+    requestId: "tool-1",
+    state: {
+      offlineConfigured: false,
+      dictionaryUrl: null,
+      extraBridgeUrl: `${extOrigin}/learning-dictionary.html?mode=extra`,
+      extraProviders: ["bing", "youdao"],
+      customDictionaries: [
+        { id: "c1", name: "Cambridge", url: "https://dictionary.cambridge.org/dictionary/english/WORD" },
+      ],
+    },
+  }));
+});
+
+it("opens extension dictionary settings when requested by a tool page", async () => {
+  const sendMessage = vi.fn().mockResolvedValue({ ok: true });
+  vi.stubGlobal("chrome", { runtime: { sendMessage } });
+  const reply = vi.fn();
+  handleToolDictionaryBridge({ type: OPEN_DICTIONARY_SETTINGS_REQUEST, requestId: "dict-open-1" }, reply);
+  await vi.waitFor(() => expect(reply).toHaveBeenCalledExactlyOnceWith({
+    type: OPEN_DICTIONARY_SETTINGS_RESPONSE,
+    requestId: "dict-open-1",
+    ok: true,
+  }));
+  expect(sendMessage).toHaveBeenCalledExactlyOnceWith({ type: "OPEN_DICTIONARY_SETTINGS" });
 });

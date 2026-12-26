@@ -66,6 +66,18 @@ const STATIC_PAGES: { path: string; title: string; description: string }[] = [
       'How to import local MDX and MDD dictionaries for offline word lookup and audio playback in YouTube subtitles.',
   },
   {
+    path: '/tools/dictionary',
+    title: 'Free Online Dictionary & Local MDX Viewer',
+    description:
+      'Look up English words across Free Dictionary, WordNet, and local offline MDict (.mdx/.mdd) files directly in the browser with zero server upload.',
+  },
+  {
+    path: '/tools/epub-reader',
+    title: 'Free Local Privacy EPUB Reader',
+    description:
+      'Read English EPUB books locally in the browser without uploading files. Double-click words for dictionary lookup and select sentences for AI grammar analysis.',
+  },
+  {
     path: '/blog',
     title: 'Blog & Comparisons',
     description:

@@ -46,8 +46,20 @@ export function hasPracticeVideo(card: Pick<PracticeCard, 'videoId'>) {
 }
 
 export function canListenToCard(card: PracticeCard) {
-  return hasPracticeVideo(card) && practiceClipEnd(card) !== undefined &&
-    (card.kind === 'sentence' || Boolean(card.context.trim() && card.contextTranslation));
+  if (
+    hasPracticeVideo(card) &&
+    practiceClipEnd(card) !== undefined &&
+    (card.kind === 'sentence' ||
+      Boolean(card.context.trim() && card.contextTranslation))
+  ) {
+    return true;
+  }
+  if (!hasPracticeVideo(card) && card.sourceType && card.sourceType !== 'youtube') {
+    return card.kind === 'sentence'
+      ? Boolean(card.text.trim())
+      : Boolean(card.context.trim() && (card.contextTranslation || card.meaning));
+  }
+  return false;
 }
 
 export function normalizeClozeAnswer(value: string, language: string | null) {

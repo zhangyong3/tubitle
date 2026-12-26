@@ -5,7 +5,7 @@
   "description": "__MSG_extensionDescription__",
   "version": "1.0.10",
   "minimum_chrome_version": "120",
-  "permissions": ["alarms", "storage", "unlimitedStorage", "clipboardWrite"],
+  "permissions": ["alarms", "storage", "unlimitedStorage", "clipboardWrite", "activeTab", "scripting"],
   "host_permissions": [
     "https://www.youtube.com/*",
     "https://edge.microsoft.com/*",
@@ -35,8 +35,8 @@
   "options_page": "options.html",
   "web_accessible_resources": [
     {
-      "resources": ["sidepanel.html", "sidepanel.js"],
-      "matches": ["https://www.youtube.com/*"]
+      "resources": ["sidepanel.html", "sidepanel.js", "chunks/*"],
+      "matches": ["https://*/*", "http://*/*"]
     },
     {
       "resources": ["learning-dictionary.html"],

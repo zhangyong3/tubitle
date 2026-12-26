@@ -78,9 +78,13 @@ function AccountCard({ status }: { status?: SyncStatus }) {
 }
 
 function App() {
-  useI18n();
+  const language = useI18n();
   const [settings, setSettings] = useState<ExtensionSettings>();
   const [status, setStatus] = useState<SyncStatus>();
+  const [webTab, setWebTab] = useState<{ id: number; origin: string; host: string }>();
+  const [webReaderActive, setWebReaderActive] = useState(false);
+  const [webAutoSite, setWebAutoSite] = useState(false);
+  const [webBusy, setWebBusy] = useState(false);
 
   useEffect(() => {
     void getSettings().then(setSettings);
@@ -90,11 +94,66 @@ function App() {
     }).catch(() => {
       if (active) setStatus({ connected: false, pending: 0, error: "暂时无法连接 Tubitle，请稍后重试" });
     });
+    void chrome.tabs?.query({ active: true, currentWindow: true }).then(async tabs => {
+      const tab = tabs[0];
+      if (!active || !tab?.id || !tab.url) return;
+      try {
+        const url = new URL(tab.url);
+        if ((url.protocol === "https:" || url.protocol === "http:") && !/(?:^|\.)youtube\.com$/i.test(url.hostname)) {
+          const info = { id: tab.id, origin: url.origin, host: url.hostname };
+          setWebTab(info);
+          const state = await sendMessage<{ active: boolean; autoSite: boolean }>({
+            type: "GET_WEB_READER_STATE", tabId: info.id, origin: info.origin,
+          }).catch(() => null);
+          if (active && state) {
+            setWebReaderActive(state.active);
+            setWebAutoSite(state.autoSite);
+          }
+        }
+      } catch { /* Ignore non-web tabs. */ }
+    }).catch(() => undefined);
     return () => { active = false; };
   }, []);
 
   async function toggleSubtitles() {
     if (settings) setSettings(await updateSettings({ enabled: !settings.enabled }));
+  }
+
+  async function toggleWebReader() {
+    if (!webTab || webBusy) return;
+    setWebBusy(true);
+    try {
+      const res = await sendMessage<{ active: boolean }>({
+        type: webReaderActive ? "DISABLE_WEB_READER" : "ENABLE_WEB_READER",
+        tabId: webTab.id,
+      });
+      setWebReaderActive(res.active);
+    } finally {
+      setWebBusy(false);
+    }
+  }
+
+  async function toggleAutoSite(checked: boolean) {
+    if (!webTab || webBusy) return;
+    setWebBusy(true);
+    try {
+      if (checked) {
+        const granted = await chrome.permissions.request({ origins: [`${webTab.origin}/*`] });
+        if (!granted) return;
+      }
+      const res = await sendMessage<{ autoSite: boolean }>({
+        type: "SET_WEB_READER_SITE_AUTO",
+        origin: webTab.origin,
+        enabled: checked,
+      });
+      setWebAutoSite(res.autoSite);
+      if (checked && !webReaderActive) {
+        const enabled = await sendMessage<{ active: boolean }>({ type: "ENABLE_WEB_READER", tabId: webTab.id });
+        setWebReaderActive(enabled.active);
+      }
+    } finally {
+      setWebBusy(false);
+    }
   }
 
   return (
@@ -107,6 +166,23 @@ function App() {
           <span>{t("启用字幕插件")}</span>
           <button type="button" className="toggle" role="switch" aria-checked={settings?.enabled ?? false}
             disabled={!settings} onClick={() => void toggleSubtitles()} aria-label={t("启用字幕插件")}><span /></button>
+        </div>
+        {webTab && (
+          <div style={{ display: "grid", gap: "8px", paddingTop: "8px", borderTop: "1px solid var(--border, #292c38)" }}>
+            <div className="row">
+              <span>{t("本页双击查词与难句分析")}</span>
+              <button type="button" className="toggle" role="switch" aria-checked={webReaderActive}
+                disabled={webBusy} onClick={() => void toggleWebReader()} aria-label={t("本页双击查词与难句分析")}><span /></button>
+            </div>
+            <label style={{ display: "flex", alignItems: "center", gap: "6px", fontSize: "12px", opacity: 0.85, cursor: "pointer" }}>
+              <input type="checkbox" checked={webAutoSite} disabled={webBusy} onChange={(e) => void toggleAutoSite(e.target.checked)} />
+              <span>{t("在此网站自动启用")} ({webTab.host})</span>
+            </label>
+          </div>
+        )}
+        <div style={{ display: "flex", gap: "8px", fontSize: "12px", justifyContent: "space-between" }}>
+          <a href={learningPageUrl("tools/dictionary", language)} target="_blank" rel="noreferrer">{t("免费查词页")}</a>
+          <a href={learningPageUrl("tools/epub-reader", language)} target="_blank" rel="noreferrer">{t("本地 EPUB 阅读器")}</a>
         </div>
         <button type="button" className="primary" onClick={() => void chrome.runtime.sendMessage({ type: "OPEN_SETTINGS" })}>{t("完整设置")}</button>
       </div>

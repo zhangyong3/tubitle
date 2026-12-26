@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { atomic } from '@/core/db/atomic';
 import * as learning from '@/modules/learning/service';
 import { planInvalidateForRecords } from '@/modules/podcasts/service';
-import { learningUpdate } from '@/lib/learning';
+import { LEARNING_SOURCE_TYPES, learningUpdate } from '@/lib/learning';
 import { respData, respErr, respOk } from '@/lib/resp';
 
 const recordId = z.string().min(1).max(100);
@@ -40,6 +40,7 @@ export async function handleLearning(request: Request) {
           search: z.string().max(100).optional(),
           kind: z.enum(['word', 'sentence']).optional(),
           status: z.enum(['new', 'learning', 'mastered']).optional(),
+          sourceType: z.enum(LEARNING_SOURCE_TYPES).optional(),
           page: z.coerce.number().int().min(1).max(100000).default(1),
         })
         .safeParse(Object.fromEntries(url.searchParams));

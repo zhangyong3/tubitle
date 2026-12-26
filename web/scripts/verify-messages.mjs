@@ -69,6 +69,8 @@ for (const path of [
 
 for (const path of [
   '/youtube-ai-speaking',
+  '/tools/dictionary',
+  '/tools/epub-reader',
   '/blog',
   '/blog/speak-vs-tubitle',
   '/blog/language-reactor-alternative',

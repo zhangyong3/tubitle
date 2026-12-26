@@ -17,6 +17,21 @@ export function Header() {
           href: '/youtube-bilingual-subtitles',
           label: m['tubitle.nav.bilingualSubtitles'](),
         },
+        {
+          label: m['tubitle.nav.tools'](),
+          items: [
+            {
+              href: '/tools/dictionary',
+              label: m['tubitle.nav.dictionary'](),
+              description: m['tubitle.nav.dictionaryDesc'](),
+            },
+            {
+              href: '/tools/epub-reader',
+              label: m['tubitle.nav.epubReader'](),
+              description: m['tubitle.nav.epubReaderDesc'](),
+            },
+          ],
+        },
         { href: '/pricing', label: m['tubitle.nav.pricing']() },
         { href: '/blog', label: m['blog.title']() },
       ]}

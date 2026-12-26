@@ -89,9 +89,9 @@ export async function buildExtension({ outdir = localDist, watch = false, releas
     entryPoints: {
       background: resolve(app, "src/background.ts"),
       content: resolve(app, "src/content/index.ts"),
+      "web-reader": resolve(app, "src/content/web-reader.ts"),
       "review-library": resolve(app, "src/content/review-library.ts"),
       "review-player-keys": resolve(app, "src/content/review-player-keys.ts"),
-
     }
   };
   const extensionPages = {

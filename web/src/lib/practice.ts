@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { readDictionarySnapshots, type DictionarySnapshot } from './dictionary-snapshots';
+import type { LearningSourceType } from './learning';
 import type { ChoiceQuestion, ClozeQuestion } from './practice-exercises';
 import { isVoiceLearningRecord } from './voice-learning';
 
@@ -41,6 +42,7 @@ export interface PracticeCard {
   videoTitle: string;
   startSeconds: number;
   endSeconds?: number | null;
+  sourceType?: LearningSourceType;
   wordnet?: boolean;
   dictionaryEntry?: DictionarySnapshot;
 }
@@ -71,6 +73,7 @@ type SavedPracticeRecord = Pick<
   | 'endSeconds'
   | 'sourceLanguage'
 > & {
+  sourceType?: string | null;
   kind: string;
   clientRecordId?: string;
   targetLanguage: string | null;
@@ -120,6 +123,7 @@ export function toPracticeCard(
     videoTitle,
     startSeconds,
     endSeconds: record.endSeconds ?? null,
+    sourceType: (record.sourceType as LearningSourceType | undefined) ?? undefined,
     sourceLanguage,
     contextTranslation,
   };

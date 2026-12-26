@@ -3,10 +3,19 @@ import { useEffect, useRef, useState } from 'react';
 import { m } from '@/paraglide/messages.js';
 import { REVIEW_DICTIONARY_HEIGHT, REVIEW_WORD } from '../../../extension/src/shared/review-messages';
 
-export function ReviewOfflineDictionary({ word, url }: { word: string; url: string }) {
+export function ReviewOfflineDictionary({
+  word,
+  url,
+  hideHeading = false,
+}: {
+  word: string;
+  url: string;
+  hideHeading?: boolean;
+}) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [height, setHeight] = useState(60);
-  const frameOrigin = `chrome-extension://${new URL(url).hostname}`;
+  const parsedUrl = new URL(url);
+  const frameOrigin = `${parsedUrl.protocol}//${parsedUrl.host}`;
 
   function sendWord() {
     frame.current?.contentWindow?.postMessage({ type: REVIEW_WORD, word }, frameOrigin);
@@ -27,6 +36,17 @@ export function ReviewOfflineDictionary({ word, url }: { word: string; url: stri
   }, [word, frameOrigin]);
 
   const title = m['tubitle.library.offlineDictionary']();
+  if (hideHeading) {
+    return (
+      <iframe
+        ref={frame}
+        title={title}
+        src={url}
+        onLoad={sendWord}
+        style={{ display: 'block', width: '100%', height, border: 0 }}
+      />
+    );
+  }
   return <section className="tt-study-explanation">
     <h3>{title}</h3>
     <iframe
