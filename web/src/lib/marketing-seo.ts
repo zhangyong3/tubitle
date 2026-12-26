@@ -115,6 +115,40 @@ export function buildSoftwareApplicationJsonLd(
   };
 }
 
+export function buildWebApplicationJsonLd(
+  name: string,
+  description: string,
+  pageUrl: string,
+  locale: string
+) {
+  const baseUrl = envConfigs.app_url.replace(/\/+$/, '');
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'WebApplication',
+    name,
+    url: pageUrl,
+    inLanguage: locale,
+    applicationCategory: 'EducationalApplication',
+    operatingSystem: 'Any',
+    browserRequirements: 'Requires JavaScript',
+    isAccessibleForFree: true,
+    image: new URL('/images/product/workspace-bbc-earth.jpg', `${baseUrl}/`)
+      .href,
+    description,
+    offers: {
+      '@type': 'Offer',
+      price: '0',
+      priceCurrency: 'USD',
+      availability: 'https://schema.org/InStock',
+    },
+    publisher: {
+      '@type': 'Organization',
+      name: envConfigs.app_name,
+      url: baseUrl,
+    },
+  };
+}
+
 export function buildFaqPageJsonLd(items: readonly { q: string; a: string }[]) {
   return {
     '@context': 'https://schema.org',

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { createFileRoute } from '@tanstack/react-router';
 import {
+  ArrowRight,
   BookOpen,
   Columns3,
   Lock,
@@ -13,11 +14,12 @@ import {
 import { toast } from 'sonner';
 
 import { useSession } from '@/core/auth/client';
+import { Link } from '@/core/i18n/navigation';
 import { envConfigs } from '@/config';
 import { apiPost } from '@/lib/api-client';
 import {
   buildFaqPageJsonLd,
-  buildSoftwareApplicationJsonLd,
+  buildWebApplicationJsonLd,
   localizedPageLinks,
   marketingPageHead,
 } from '@/lib/marketing-seo';
@@ -47,6 +49,7 @@ import {
 import { Footer } from '@/blocks/footer';
 import { Header } from '@/blocks/header';
 import type { DictionaryLookupSummary } from '@/blocks/tool-dictionary-panel';
+import { ChromeInstallButton } from '@/components/chrome-install-button';
 
 function extractSentenceAround(paragraph: string, word: string): string {
   const sentences = paragraph.split(/(?<=[.!?。！？])\s*/);
@@ -512,10 +515,11 @@ function EpubReaderToolPage() {
       a: m['tubitle.tools.epub.faq3A'](),
     },
   ];
-  const softwareJsonLd = buildSoftwareApplicationJsonLd(
-    locale,
+  const webAppJsonLd = buildWebApplicationJsonLd(
+    m['tubitle.tools.epub.title'](),
     m['tubitle.tools.epub.description'](),
-    pageUrl
+    pageUrl,
+    locale
   );
   const faqJsonLd = buildFaqPageJsonLd(faqs);
 
@@ -523,7 +527,7 @@ function EpubReaderToolPage() {
     <div className="min-h-screen bg-background text-foreground">
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(softwareJsonLd) }}
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(webAppJsonLd) }}
       />
       <script
         type="application/ld+json"
@@ -762,6 +766,76 @@ function EpubReaderToolPage() {
             <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
               {m['tubitle.tools.epub.feature3Desc']()}
             </p>
+          </div>
+        </section>
+
+        {/* How It Works & Use Cases (SEO depth for local EPUB immersion) */}
+        <section className="mb-8 rounded-2xl border border-border bg-card p-6 shadow-xs sm:p-8">
+          <div className="max-w-3xl">
+            <h2 className="font-serif text-xl font-semibold text-foreground sm:text-2xl">
+              {m['tubitle.tools.epub.guideHeading']()}
+            </h2>
+            <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+              {m['tubitle.tools.epub.guideIntro']()}
+            </p>
+          </div>
+          <div className="mt-6 grid gap-5 md:grid-cols-3">
+            {[
+              {
+                num: '01',
+                title: m['tubitle.tools.epub.guide1Title'](),
+                desc: m['tubitle.tools.epub.guide1Desc'](),
+              },
+              {
+                num: '02',
+                title: m['tubitle.tools.epub.guide2Title'](),
+                desc: m['tubitle.tools.epub.guide2Desc'](),
+              },
+              {
+                num: '03',
+                title: m['tubitle.tools.epub.guide3Title'](),
+                desc: m['tubitle.tools.epub.guide3Desc'](),
+              },
+            ].map((item) => (
+              <article
+                key={item.num}
+                className="rounded-xl border border-border/70 bg-muted/25 p-4"
+              >
+                <span className="text-xs font-semibold tracking-wider text-primary">
+                  {item.num}
+                </span>
+                <h3 className="mt-1.5 text-sm font-semibold text-foreground">
+                  {item.title}
+                </h3>
+                <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">
+                  {item.desc}
+                </p>
+              </article>
+            ))}
+          </div>
+        </section>
+
+        {/* Conversion Banner -> Chrome Extension & AI Speaking */}
+        <section className="mb-8 flex flex-col items-start justify-between gap-5 rounded-2xl border border-primary/25 bg-gradient-to-r from-primary/8 via-primary/4 to-card p-6 shadow-xs sm:flex-row sm:items-center sm:px-8 sm:py-7">
+          <div className="max-w-2xl">
+            <h2 className="font-serif text-lg font-semibold text-foreground sm:text-xl">
+              {m['tubitle.tools.epub.bannerTitle']()}
+            </h2>
+            <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">
+              {m['tubitle.tools.epub.bannerDesc']()}
+            </p>
+          </div>
+          <div className="flex shrink-0 flex-wrap items-center gap-3">
+            <ChromeInstallButton
+              utm={{ source: 'website', medium: 'tool_epub_cta' }}
+            />
+            <Link
+              href="/youtube-ai-speaking"
+              className="inline-flex items-center gap-1 text-sm font-medium text-primary underline-offset-4 hover:underline"
+            >
+              {m['tubitle.tools.epub.bannerSecondary']()}
+              <ArrowRight className="size-3.5" aria-hidden="true" />
+            </Link>
           </div>
         </section>
 

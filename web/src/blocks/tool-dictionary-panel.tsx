@@ -36,6 +36,7 @@ import {
   type ToolExtraDictionaryProvider,
 } from '../../../extension/src/shared/review-messages';
 import { Link } from '@/core/i18n/navigation';
+import { getSeededDictionaryLookup } from '@/lib/dictionary-seed';
 import { openExtensionDictionarySettings } from '@/lib/tool-dictionary-bridge';
 import {
   PRINCETON_LICENSE,
@@ -262,13 +263,30 @@ export function ToolDictionaryPanel({
   compact?: boolean;
   showOfflineGuidance?: boolean;
 }) {
+  const trimmed = word.trim();
+  const detectedLang = trimmed
+    ? dictionaryLanguage(trimmed, language === 'auto' ? '' : language)
+    : 'en';
+  const queryLang = detectedLang === 'auto' ? 'en' : detectedLang;
+  const showWordNet = queryLang === 'en';
+  const initialSeed = getSeededDictionaryLookup(trimmed, queryLang, locale);
+
   const [freeDict, setFreeDict] = useState<{
     loading: boolean;
     result?: OnlineDictionaryResult;
     translations?: Map<string, string>;
     translating?: boolean;
     error?: string;
-  }>({ loading: false });
+  }>(() =>
+    initialSeed
+      ? {
+          loading: false,
+          result: initialSeed.freeDict,
+          translations: initialSeed.translations,
+          translating: false,
+        }
+      : { loading: Boolean(trimmed) }
+  );
 
   const [wordnet, setWordnet] = useState<{
     loading: boolean;
@@ -276,7 +294,16 @@ export function ToolDictionaryPanel({
     translations?: Map<string, string>;
     translating?: boolean;
     error?: string;
-  }>({ loading: false });
+  }>(() =>
+    initialSeed
+      ? {
+          loading: false,
+          result: initialSeed.wordnet,
+          translations: initialSeed.translations,
+          translating: false,
+        }
+      : { loading: Boolean(trimmed && showWordNet) }
+  );
 
   const [extraStates, setExtraStates] = useState<
     Partial<Record<ToolExtraDictionaryProvider, ExtraDictionaryState>>
@@ -285,12 +312,6 @@ export function ToolDictionaryPanel({
   const extraFrameRef = useRef<HTMLIFrameElement>(null);
   const [extraFrameReady, setExtraFrameReady] = useState(false);
 
-  const trimmed = word.trim();
-  const detectedLang = trimmed
-    ? dictionaryLanguage(trimmed, language === 'auto' ? '' : language)
-    : 'en';
-  const queryLang = detectedLang === 'auto' ? 'en' : detectedLang;
-  const showWordNet = queryLang === 'en';
   const extraProviders = (extensionState?.extraProviders ?? []).filter((p) =>
     dictionarySupports(p, queryLang)
   );
@@ -310,6 +331,16 @@ export function ToolDictionaryPanel({
   // 1. FreeDictionaryAPI.com + Microsoft batch translation
   useEffect(() => {
     if (!trimmed) return;
+    const seed = getSeededDictionaryLookup(trimmed, queryLang, locale);
+    if (seed) {
+      setFreeDict({
+        loading: false,
+        result: seed.freeDict,
+        translations: seed.translations,
+        translating: false,
+      });
+      return;
+    }
     const controller = new AbortController();
     setFreeDict({ loading: true });
 
@@ -358,6 +389,16 @@ export function ToolDictionaryPanel({
   useEffect(() => {
     if (!trimmed || !showWordNet) {
       setWordnet({ loading: false });
+      return;
+    }
+    const seed = getSeededDictionaryLookup(trimmed, queryLang, locale);
+    if (seed) {
+      setWordnet({
+        loading: false,
+        result: seed.wordnet,
+        translations: seed.translations,
+        translating: false,
+      });
       return;
     }
     const controller = new AbortController();

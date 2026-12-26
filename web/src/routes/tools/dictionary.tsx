@@ -1,15 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { createFileRoute } from '@tanstack/react-router';
-import { Search, ShieldCheck, Sparkles, X } from 'lucide-react';
+import { ArrowRight, Search, ShieldCheck, Sparkles, X } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { useSession } from '@/core/auth/client';
+import { Link } from '@/core/i18n/navigation';
 import { envConfigs } from '@/config';
 import { apiPost } from '@/lib/api-client';
 import {
   buildFaqPageJsonLd,
-  buildSoftwareApplicationJsonLd,
+  buildWebApplicationJsonLd,
   localizedPageLinks,
   marketingPageHead,
 } from '@/lib/marketing-seo';
@@ -22,15 +23,16 @@ import {
   ToolDictionaryPanel,
   type DictionaryLookupSummary,
 } from '@/blocks/tool-dictionary-panel';
+import { ChromeInstallButton } from '@/components/chrome-install-button';
 import { Button } from '@/components/ui/button';
 
 const SAMPLE_WORDS: Array<{ word: string; lang: string }> = [
-  { word: 'serendipity', lang: 'auto' },
-  { word: 'ubiquitous', lang: 'auto' },
-  { word: 'pragmatic', lang: 'auto' },
-  { word: '人民', lang: 'zh' },
-  { word: '一期一会', lang: 'ja' },
-  { word: 'bonjour', lang: 'fr' },
+  { word: 'experience', lang: 'auto' },
+  { word: 'curious', lang: 'auto' },
+  { word: '生活', lang: 'zh' },
+  { word: '경험', lang: 'ko' },
+  { word: '挑戦', lang: 'ja' },
+  { word: 'voyage', lang: 'fr' },
 ];
 
 const QUERY_LANGUAGES = [
@@ -76,8 +78,10 @@ export const Route = createFileRoute('/tools/dictionary')({
 });
 
 function initialQueryWord(): string {
-  if (typeof window === 'undefined') return 'serendipity';
-  return new URLSearchParams(window.location.search).get('q')?.trim() || 'serendipity';
+  if (typeof window === 'undefined') return 'experience';
+  return (
+    new URLSearchParams(window.location.search).get('q')?.trim() || 'experience'
+  );
 }
 
 function DictionaryToolPage() {
@@ -177,10 +181,11 @@ function DictionaryToolPage() {
       a: m['tubitle.tools.dict.faq3A'](),
     },
   ];
-  const softwareJsonLd = buildSoftwareApplicationJsonLd(
-    locale,
+  const webAppJsonLd = buildWebApplicationJsonLd(
+    m['tubitle.tools.dict.title'](),
     m['tubitle.tools.dict.description'](),
-    pageUrl
+    pageUrl,
+    locale
   );
   const faqJsonLd = buildFaqPageJsonLd(faqs);
 
@@ -188,7 +193,7 @@ function DictionaryToolPage() {
     <div className="min-h-screen bg-background text-foreground">
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(softwareJsonLd) }}
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(webAppJsonLd) }}
       />
       <script
         type="application/ld+json"
@@ -318,8 +323,78 @@ function DictionaryToolPage() {
           showOfflineGuidance
         />
 
-        {/* Editorial FAQ — balanced 3-column grid on desktop */}
+        {/* How It Works & Use Cases (SEO depth for MDX / MDict browser reader) */}
         <section className="mt-10 rounded-2xl border border-border bg-card p-6 shadow-xs sm:p-8">
+          <div className="max-w-3xl">
+            <h2 className="font-serif text-xl font-semibold text-foreground sm:text-2xl">
+              {m['tubitle.tools.dict.guideHeading']()}
+            </h2>
+            <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+              {m['tubitle.tools.dict.guideIntro']()}
+            </p>
+          </div>
+          <div className="mt-6 grid gap-5 md:grid-cols-3">
+            {[
+              {
+                num: '01',
+                title: m['tubitle.tools.dict.guide1Title'](),
+                desc: m['tubitle.tools.dict.guide1Desc'](),
+              },
+              {
+                num: '02',
+                title: m['tubitle.tools.dict.guide2Title'](),
+                desc: m['tubitle.tools.dict.guide2Desc'](),
+              },
+              {
+                num: '03',
+                title: m['tubitle.tools.dict.guide3Title'](),
+                desc: m['tubitle.tools.dict.guide3Desc'](),
+              },
+            ].map((item) => (
+              <article
+                key={item.num}
+                className="rounded-xl border border-border/70 bg-muted/25 p-4"
+              >
+                <span className="text-xs font-semibold tracking-wider text-primary">
+                  {item.num}
+                </span>
+                <h3 className="mt-1.5 text-sm font-semibold text-foreground">
+                  {item.title}
+                </h3>
+                <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">
+                  {item.desc}
+                </p>
+              </article>
+            ))}
+          </div>
+        </section>
+
+        {/* Conversion Banner -> Chrome Extension & AI Speaking */}
+        <section className="mt-8 flex flex-col items-start justify-between gap-5 rounded-2xl border border-primary/25 bg-gradient-to-r from-primary/8 via-primary/4 to-card p-6 shadow-xs sm:flex-row sm:items-center sm:px-8 sm:py-7">
+          <div className="max-w-2xl">
+            <h2 className="font-serif text-lg font-semibold text-foreground sm:text-xl">
+              {m['tubitle.tools.dict.bannerTitle']()}
+            </h2>
+            <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">
+              {m['tubitle.tools.dict.bannerDesc']()}
+            </p>
+          </div>
+          <div className="flex shrink-0 flex-wrap items-center gap-3">
+            <ChromeInstallButton
+              utm={{ source: 'website', medium: 'tool_dictionary_cta' }}
+            />
+            <Link
+              href="/youtube-ai-speaking"
+              className="inline-flex items-center gap-1 text-sm font-medium text-primary underline-offset-4 hover:underline"
+            >
+              {m['tubitle.tools.dict.bannerSecondary']()}
+              <ArrowRight className="size-3.5" aria-hidden="true" />
+            </Link>
+          </div>
+        </section>
+
+        {/* Editorial FAQ — balanced 3-column grid on desktop */}
+        <section className="mt-8 rounded-2xl border border-border bg-card p-6 shadow-xs sm:p-8">
           <h2 className="font-serif text-xl font-semibold text-foreground">
             FAQ
           </h2>
