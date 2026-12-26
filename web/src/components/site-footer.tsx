@@ -113,7 +113,7 @@ export function SiteFooter({
         )}
 
         {/* Socials + language row */}
-        <div className="mt-8 flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
+        <div className="mt-8 flex flex-col items-start gap-5 sm:flex-row sm:items-center sm:justify-between">
           {socials && socials.length > 0 ? (
             <div className="flex items-center gap-5">
               {socials.map((s) => (
@@ -130,7 +130,7 @@ export function SiteFooter({
               ))}
             </div>
           ) : (
-            <div />
+            <div className="hidden sm:block" />
           )}
           <LocaleSelector
             variant="pill"

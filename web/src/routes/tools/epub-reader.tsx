@@ -655,8 +655,8 @@ function EpubReaderToolPage() {
                         <span className="opacity-80">
                           {book.isSample ? 'SAMPLE' : 'EPUB'}
                         </span>
-                        <span className="line-clamp-2 font-semibold">
-                          {book.title.slice(0, 14)}
+                        <span className="line-clamp-3 break-words font-semibold">
+                          {book.title}
                         </span>
                       </div>
                     )}

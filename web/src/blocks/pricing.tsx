@@ -273,7 +273,7 @@ export function Pricing({
                     {m['tubitle.pricing.topupValidDays']()}
                   </p>
                 </div>
-                <div className="text-right">
+                <div className="flex items-baseline gap-2 sm:block sm:text-right">
                   <p className="text-lg font-bold">
                     {formatUsd(pack.priceInCents, locale)}
                   </p>

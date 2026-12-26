@@ -278,13 +278,14 @@ export function PodcastPlayer(props: PlayerProps) {
               className={
                 admin
                   ? 'bg-muted/50 rounded-xl border p-3 sm:p-4'
-                  : 'bg-background grid grid-cols-[auto_auto_minmax(0,1fr)] items-center gap-x-2 gap-y-1 rounded-lg border p-2 @min-[31rem]:grid-cols-[auto_auto_minmax(0,1fr)_auto]'
+                  : 'bg-muted/40 grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2.5 gap-y-1.5 rounded-xl border border-border p-2.5 @min-[31rem]:grid-cols-[auto_auto_minmax(0,1fr)_auto] @min-[31rem]:gap-y-0 @min-[31rem]:p-3'
               }
             >
               <div className={admin ? 'flex items-center gap-3' : 'contents'}>
                 <Button
                   variant={admin ? 'ghost' : 'default'}
                   size="icon"
+                  className={admin ? undefined : 'size-9 shrink-0 rounded-full'}
                   aria-label={
                     playing
                       ? m['podcast.pauseAudio']()
@@ -299,48 +300,57 @@ export function PodcastPlayer(props: PlayerProps) {
                   }}
                 >
                   {playing ? (
-                    <Pause className="size-5" />
+                    <Pause className="size-4" />
                   ) : (
-                    <Play className="size-5" />
+                    <Play className="size-4 translate-x-[1px]" />
                   )}
                 </Button>
                 <span
                   className={
                     admin
                       ? 'shrink-0 text-sm tabular-nums'
-                      : 'text-muted-foreground text-xs whitespace-nowrap tabular-nums'
+                      : 'text-muted-foreground hidden text-xs whitespace-nowrap tabular-nums @min-[31rem]:inline'
                   }
                 >
                   {podcastClock(draft ?? time)} / {podcastClock(total)}
                 </span>
-                <input
-                  type="range"
-                  min={0}
-                  max={total}
-                  step={100}
-                  value={draft ?? time}
-                  aria-label={m['podcast.timeline']()}
-                  aria-valuetext={`${podcastClock(draft ?? time)} / ${podcastClock(total)}`}
-                  className="accent-primary min-w-0 flex-1 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4"
-                  onChange={(e) => setDraft(Number(e.target.value))}
-                  onPointerUp={(e) => seek(Number(e.currentTarget.value))}
-                  onKeyUp={(e) => seek(Number(e.currentTarget.value))}
-                  onBlur={(e) => {
-                    if (draft !== null) seek(Number(e.currentTarget.value));
-                  }}
-                  onPointerCancel={() => setDraft(null)}
-                />
+                <div className={admin ? 'flex min-w-0 flex-1 items-center' : 'flex min-w-0 flex-col gap-1'}>
+                  <input
+                    type="range"
+                    min={0}
+                    max={total}
+                    step={100}
+                    value={draft ?? time}
+                    aria-label={m['podcast.timeline']()}
+                    aria-valuetext={`${podcastClock(draft ?? time)} / ${podcastClock(total)}`}
+                    className="accent-primary h-1.5 w-full min-w-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4"
+                    onChange={(e) => setDraft(Number(e.target.value))}
+                    onPointerUp={(e) => seek(Number(e.currentTarget.value))}
+                    onKeyUp={(e) => seek(Number(e.currentTarget.value))}
+                    onBlur={(e) => {
+                      if (draft !== null) seek(Number(e.currentTarget.value));
+                    }}
+                    onPointerCancel={() => setDraft(null)}
+                  />
+                  {!admin && (
+                    <div className="text-muted-foreground flex items-center justify-between text-[11px] leading-none tabular-nums @min-[31rem]:hidden">
+                      <span>{podcastClock(draft ?? time)}</span>
+                      <span>{podcastClock(total)}</span>
+                    </div>
+                  )}
+                </div>
               </div>
               <div
                 className={
                   admin
                     ? 'mt-3 flex flex-wrap items-center gap-3 pl-1'
-                    : 'col-span-3 flex flex-wrap items-center gap-2 @min-[31rem]:col-span-1'
+                    : 'flex items-center gap-1.5'
                 }
               >
                 <Button
                   variant="ghost"
                   size={admin ? 'icon' : 'icon-sm'}
+                  className={admin ? undefined : 'hidden @min-[31rem]:inline-flex'}
                   aria-label={
                     muted ? m['podcast.unmute']() : m['podcast.mute']()
                   }
@@ -365,7 +375,7 @@ export function PodcastPlayer(props: PlayerProps) {
                   className={
                     admin
                       ? 'accent-primary w-20 cursor-pointer'
-                      : 'accent-primary w-14 cursor-pointer'
+                      : 'accent-primary hidden w-14 cursor-pointer @min-[31rem]:block'
                   }
                   onChange={(e) => {
                     const value = Number(e.target.value);
@@ -377,22 +387,24 @@ export function PodcastPlayer(props: PlayerProps) {
                     }
                   }}
                 />
-                <select
-                  aria-label={m['podcast.speed']()}
+                <button
+                  type="button"
+                  aria-label={`${m['podcast.speed']()}: ${rate}×`}
+                  title={m['podcast.speed']()}
                   className={
                     admin
-                      ? 'bg-background rounded border p-1'
-                      : 'bg-card h-7 rounded-md border px-1.5 text-xs'
+                      ? 'bg-background border-border hover:border-primary/50 h-8 min-w-11 cursor-pointer rounded-md border px-2 text-xs font-semibold tabular-nums'
+                      : 'bg-card border-border hover:border-primary/50 hover:text-primary h-8 min-w-11 shrink-0 cursor-pointer rounded-lg border px-2 text-xs font-semibold tabular-nums transition-colors'
                   }
-                  value={rate}
-                  onChange={(e) => setRate(Number(e.target.value))}
+                  onClick={() => {
+                    const speeds = [0.75, 1, 1.25, 1.5];
+                    const next =
+                      speeds[(speeds.indexOf(rate) + 1) % speeds.length] ?? 1;
+                    setRate(next);
+                  }}
                 >
-                  {[0.75, 1, 1.25, 1.5].map((r) => (
-                    <option key={r} value={r}>
-                      {r}×
-                    </option>
-                  ))}
-                </select>
+                  {rate}×
+                </button>
                 {admin && (
                   <span className="text-muted-foreground text-xs">
                     {m['podcast.generated']()}

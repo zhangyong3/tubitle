@@ -220,12 +220,50 @@ function DictionaryToolPage() {
           </p>
 
           <form
-            className="mx-auto mt-6 flex max-w-2xl flex-wrap items-center gap-2 sm:flex-nowrap"
+            className="mx-auto mt-6 flex max-w-2xl flex-col gap-2 sm:flex-row sm:items-center"
             onSubmit={(e) => {
               e.preventDefault();
               submitSearch(inputValue);
             }}
           >
+            <div className="flex min-w-0 flex-1 items-center gap-2">
+              <div className="relative flex min-w-0 flex-1 items-center">
+                <Search
+                  className="pointer-events-none absolute left-3.5 size-4 text-muted-foreground"
+                  aria-hidden="true"
+                />
+                <input
+                  ref={inputRef}
+                  type="text"
+                  value={inputValue}
+                  onChange={(e) => setInputValue(e.target.value)}
+                  placeholder={m['tubitle.tools.dict.placeholder']()}
+                  aria-label={m['tubitle.tools.dict.placeholder']()}
+                  autoComplete="off"
+                  spellCheck={false}
+                  className="h-12 w-full rounded-xl border border-input bg-background pr-10 pl-10 text-base text-foreground shadow-xs outline-none transition-shadow placeholder:text-muted-foreground focus:border-primary focus:ring-3 focus:ring-primary/15"
+                />
+                {inputValue && (
+                  <button
+                    type="button"
+                    aria-label={m['tubitle.tools.dict.clearSearch']()}
+                    onClick={() => {
+                      setInputValue('');
+                      inputRef.current?.focus();
+                    }}
+                    className="absolute right-2.5 rounded-md p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                  >
+                    <X className="size-4" aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+              <Button
+                type="submit"
+                className="h-12 shrink-0 rounded-xl px-5 text-sm font-semibold sm:px-6"
+              >
+                {m['tubitle.tools.dict.searchBtn']()}
+              </Button>
+            </div>
             <select
               aria-label={m['tubitle.tools.dict.langLabel']()}
               value={queryLang}
@@ -234,7 +272,7 @@ function DictionaryToolPage() {
                 setQueryLang(nextLang);
                 if (activeWord.trim()) submitSearch(activeWord, nextLang);
               }}
-              className="h-12 shrink-0 rounded-xl border border-input bg-background px-3 text-sm font-medium text-foreground shadow-xs outline-none focus:border-primary focus:ring-3 focus:ring-primary/15"
+              className="h-10 w-full shrink-0 rounded-xl border border-input bg-background px-3 py-0 text-sm leading-normal font-medium text-foreground shadow-xs outline-none focus:border-primary focus:ring-3 focus:ring-primary/15 sm:order-first sm:h-12 sm:w-auto"
             >
               {QUERY_LANGUAGES.map((item) => (
                 <option key={item.value} value={item.value}>
@@ -242,42 +280,6 @@ function DictionaryToolPage() {
                 </option>
               ))}
             </select>
-            <div className="relative flex min-w-0 flex-1 items-center">
-              <Search
-                className="pointer-events-none absolute left-3.5 size-4 text-muted-foreground"
-                aria-hidden="true"
-              />
-              <input
-                ref={inputRef}
-                type="text"
-                value={inputValue}
-                onChange={(e) => setInputValue(e.target.value)}
-                placeholder={m['tubitle.tools.dict.placeholder']()}
-                aria-label={m['tubitle.tools.dict.placeholder']()}
-                autoComplete="off"
-                spellCheck={false}
-                className="h-12 w-full rounded-xl border border-input bg-background pr-10 pl-10 text-base text-foreground shadow-xs outline-none transition-shadow placeholder:text-muted-foreground focus:border-primary focus:ring-3 focus:ring-primary/15"
-              />
-              {inputValue && (
-                <button
-                  type="button"
-                  aria-label={m['tubitle.tools.dict.clearSearch']()}
-                  onClick={() => {
-                    setInputValue('');
-                    inputRef.current?.focus();
-                  }}
-                  className="absolute right-2.5 rounded-md p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                >
-                  <X className="size-4" aria-hidden="true" />
-                </button>
-              )}
-            </div>
-            <Button
-              type="submit"
-              className="h-12 shrink-0 rounded-xl px-6 text-sm font-semibold"
-            >
-              {m['tubitle.tools.dict.searchBtn']()}
-            </Button>
           </form>
 
           <div className="mt-4 flex flex-wrap items-center justify-center gap-1.5 text-xs text-muted-foreground">

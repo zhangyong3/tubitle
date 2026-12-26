@@ -237,8 +237,15 @@ export function EpubWorkbench({
   onJumpToNote: (note: EpubSessionNote) => void;
 }) {
   const [prefs, setPrefs] = useState<WorkbenchPrefs>(readSavedPrefs);
-  const [leftOpen, setLeftOpen] = useState(true);
-  const [rightOpen, setRightOpen] = useState(true);
+  const [isDesktop, setIsDesktop] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 1024 : true
+  );
+  const [leftOpen, setLeftOpen] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 1024 : true
+  );
+  const [rightOpen, setRightOpen] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 1024 : true
+  );
   const [zenMode, setZenMode] = useState(false);
   const [leftTab, setLeftTab] = useState<'toc' | 'shelf'>('toc');
   const [typoOpen, setTypoOpen] = useState(false);
@@ -250,9 +257,6 @@ export function EpubWorkbench({
     y: number;
   } | null>(null);
   const [isResizingRight, setIsResizingRight] = useState(false);
-  const [isDesktop, setIsDesktop] = useState(() =>
-    typeof window !== 'undefined' ? window.innerWidth >= 1024 : true
-  );
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const readerScrollRef = useRef<HTMLDivElement>(null);
@@ -574,7 +578,11 @@ export function EpubWorkbench({
             type="button"
             onClick={() => {
               setZenMode(false);
-              setLeftOpen((v) => !v);
+              setLeftOpen((v) => {
+                const next = !v;
+                if (next && !isDesktop) setRightOpen(false);
+                return next;
+              });
             }}
             className={`inline-flex h-8.5 items-center gap-1.5 rounded-lg border px-2.5 text-[13px] font-medium transition-colors ${
               showLeft
@@ -656,7 +664,11 @@ export function EpubWorkbench({
             type="button"
             onClick={() => {
               setZenMode(false);
-              setRightOpen((v) => !v);
+              setRightOpen((v) => {
+                const next = !v;
+                if (next && !isDesktop) setLeftOpen(false);
+                return next;
+              });
             }}
             className={`inline-flex h-8.5 items-center gap-1.5 rounded-lg border px-2.5 text-[13px] font-medium transition-colors ${
               showRight
@@ -1097,6 +1109,7 @@ export function EpubWorkbench({
                           window.getSelection()?.toString().trim() ?? '';
                         setSelectionBar(null);
                         setZenMode(false);
+                        if (!isDesktop) setLeftOpen(false);
                         setRightOpen(true);
                         onDoubleClickParagraph(para, pIdx, selected);
                       }}

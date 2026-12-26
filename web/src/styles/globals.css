@@ -412,7 +412,7 @@ a.tt-button {
 }
 :focus-visible {
   outline: 2px solid var(--primary);
-  outline-offset: 4px;
+  outline-offset: 2px;
 }
 .tt-container {
   width: min(1152px, calc(100% - 64px));
@@ -448,13 +448,22 @@ a.tt-button {
   text-wrap: balance;
 }
 .tt-eyebrow {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 10px;
-  font-size: 11px;
+  gap: 8px;
+  font-size: 12px;
   font-weight: 600;
-  letter-spacing: 0.12em;
-  color: var(--muted-foreground);
+  letter-spacing: 0.08em;
+  color: var(--primary);
+}
+.tt-eyebrow:not(.tt-eyebrow-pill)::before {
+  content: '';
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--primary);
+  flex-shrink: 0;
 }
 .tt-dot {
   display: inline-block;
@@ -1122,6 +1131,8 @@ html[lang='en'] .tt-study-title h1 { letter-spacing: -.03em; }
   }
   .tt-faq h2 {
     max-width: none;
+    text-wrap: balance;
+    word-break: auto-phrase;
   }
   .tt-feature-band {
     padding-block: 56px;
@@ -1347,8 +1358,9 @@ html[lang='en'] .tt-home-hero h1 {
   gap: 90px;
   margin-bottom: 34px;
 }
-.tt-section-heading h2 {
-  margin-top: 18px;
+.tt-section-heading h2,
+.tt-interests > h2 {
+  margin-top: 14px;
 }
 .tt-section-heading > p:not(.tt-eyebrow),
 .tt-section-heading > div > p:not(.tt-eyebrow) {
@@ -1826,34 +1838,29 @@ html[lang='en'] .tt-home-hero h1 {
 }
 
 /* 03 · Personalized Review Podcast Showcase */
+.tt-podcast-story .tt-section-heading {
+  display: grid;
+  grid-template-columns: 1.25fr 1fr;
+  align-items: end;
+  gap: 48px;
+}
 .tt-podcast-card {
   display: grid;
-  grid-template-columns: 0.95fr 1.05fr;
-  gap: 48px;
+  grid-template-columns: 0.9fr 1.1fr;
+  gap: 44px;
   align-items: center;
-  padding: 40px 44px;
+  margin-top: 24px;
+  padding: 36px 42px;
   border-radius: 16px;
-  background: var(--muted);
+  background: var(--card);
   border: 1px solid var(--border);
-}
-.tt-podcast-copy h2 {
-  font-size: clamp(26px, 3vw, 36px);
-  line-height: 1.32;
-  font-weight: 600;
-  margin-top: 14px;
-}
-.tt-podcast-desc {
-  margin-top: 14px;
-  font-size: 15px;
-  line-height: 1.85;
-  color: var(--muted-foreground);
 }
 .tt-podcast-points {
   list-style: none;
   padding-left: 0;
-  margin-top: 22px;
+  margin: 0;
   display: grid;
-  gap: 12px;
+  gap: 14px;
   font-size: 14px;
   line-height: 1.7;
 }
@@ -1870,9 +1877,8 @@ html[lang='en'] .tt-home-hero h1 {
 .tt-podcast-player-card {
   padding: 22px;
   border-radius: 14px;
-  background: var(--card);
+  background: var(--muted);
   border: 1px solid var(--border);
-  box-shadow: 0 12px 30px -22px #2e204b45;
 }
 .tt-podcast-player-top {
   display: flex;
@@ -2127,9 +2133,10 @@ html[lang='en'] .tt-home-hero h1 {
   .tt-section-heading {
     gap: 35px;
   }
-  .tt-tour .tt-section-heading {
+  .tt-tour .tt-section-heading,
+  .tt-podcast-story .tt-section-heading {
     grid-template-columns: 1fr;
-    gap: 16px;
+    gap: 14px;
   }
   .tt-tour-panels {
     display: block;
@@ -2229,10 +2236,12 @@ html[lang='en'] .tt-home-hero h1 {
     flex-wrap: nowrap;
     overflow-x: auto;
     gap: 4px;
-    padding: 4px;
+    padding: 4px 20px 4px 4px;
     scrollbar-width: none;
     -webkit-overflow-scrolling: touch;
     scroll-snap-type: x proximity;
+    -webkit-mask-image: linear-gradient(to right, #000 0%, #000 90%, transparent 100%);
+    mask-image: linear-gradient(to right, #000 0%, #000 90%, transparent 100%);
   }
   .tt-tour-tabs::-webkit-scrollbar {
     display: none;

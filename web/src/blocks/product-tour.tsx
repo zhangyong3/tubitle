@@ -151,10 +151,7 @@ export function ProductTour() {
       <section id="product-tour" className="tt-section tt-container tt-tour">
         <div className="tt-section-heading">
           <div>
-            <p className="tt-eyebrow">
-              <span className="tt-dot" aria-hidden="true" />
-              {m['tubitle.showcase.eyebrow']()}
-            </p>
+            <p className="tt-eyebrow">{m['tubitle.showcase.eyebrow']()}</p>
             <h2>{m['tubitle.showcase.title']()}</h2>
           </div>
           <p>{m['tubitle.showcase.description']()}</p>
@@ -350,7 +347,6 @@ export function ProductTour() {
         <div className="tt-section-heading tt-library-heading">
           <div>
             <p className="tt-eyebrow">
-              <span className="tt-dot" aria-hidden="true" />
               {m['tubitle.showcase.libraryEyebrow']()}
             </p>
             <h2>{m['tubitle.showcase.libraryTitle']()}</h2>
@@ -438,16 +434,18 @@ export function ProductTour() {
 
       {/* 03 · Personalized Review Podcast */}
       <section className="tt-section tt-container tt-podcast-story">
-        <div className="tt-podcast-card">
-          <div className="tt-podcast-copy">
+        <div className="tt-section-heading">
+          <div>
             <p className="tt-eyebrow">
-              <span className="tt-dot" aria-hidden="true" />
               {m['tubitle.showcase.podcastEyebrow']()}
             </p>
             <h2>{m['tubitle.showcase.podcastTitle']()}</h2>
-            <p className="tt-podcast-desc">
-              {m['tubitle.showcase.podcastDesc']()}
-            </p>
+          </div>
+          <p>{m['tubitle.showcase.podcastDesc']()}</p>
+        </div>
+
+        <div className="tt-podcast-card">
+          <div className="tt-podcast-copy">
             <ul className="tt-podcast-points">
               {[
                 m['tubitle.showcase.podcastPoint1'](),
@@ -460,7 +458,7 @@ export function ProductTour() {
                 </li>
               ))}
             </ul>
-            <div className="mt-5">
+            <div className="mt-6">
               <Link href="/ai-review-podcast" className="tt-text-link">
                 {m['tubitle.showcase.podcastExploreLink']()}
               </Link>
