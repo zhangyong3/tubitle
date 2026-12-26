@@ -371,7 +371,7 @@ function EpubReaderToolPage() {
         targetLanguage: locale,
         translation: summary.primaryMeaning.slice(0, 4000),
         context: sentence.slice(0, 4000),
-        contextParagraph: activeContext.paragraph.slice(0, 4000),
+        contextParagraph: '',
         videoId: '',
         videoTitle: `${activeBook.title} · ${activeChapter.title}`.slice(
           0,
@@ -430,7 +430,7 @@ function EpubReaderToolPage() {
         sourceLanguage: 'en',
         targetLanguage: locale,
         context: targetSentence.slice(0, 4000),
-        contextParagraph: targetCtx.paragraph.slice(0, 4000),
+        contextParagraph: '',
         analysis: targetAnalysis.slice(0, 50000),
         videoId: '',
         videoTitle: `${activeBook.title} · ${activeChapter.title}`.slice(

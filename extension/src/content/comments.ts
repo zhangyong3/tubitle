@@ -7,9 +7,12 @@ import { streamSentenceAnalysis } from "../shared/analysis-stream";
 import { requestChromeTranslation } from "../shared/chrome-translator";
 import { t } from "../shared/i18n";
 import { sourceLanguage } from "../shared/languages";
+import type { LearningOwner } from "../shared/learning-sync";
+import { sendMessage } from "../shared/messaging";
 import { requestSubtitleTranslation } from "../shared/subtitle-translation";
 import { decodeTextEntities } from "../shared/text-entities";
 import type { ExtensionSettings } from "../shared/types";
+import { extractSentenceAtOffset } from "../shared/web-anchor";
 import { AI_TRANSLATION_ICON } from "../shared/ai-translation-icon";
 
 const COMMENTS = "ytd-watch-flexy:not([hidden]) ytd-comments";
@@ -50,6 +53,12 @@ const RESULT_STYLE = `
   .analysis-body{padding-inline-start:8px}
   .analysis-entries{padding-inline-start:1.3em;list-style:disc}
   .analysis-error{margin:8px 0 0}
+  .analysis-footer{margin-block-start:10px;display:flex;align-items:center;gap:8px}
+  .analysis-save-btn{border:0;border-radius:7px;padding:5px 12px;background:#6848ce;color:#fff;font:600 12px/1.4 Roboto,Arial,sans-serif;cursor:pointer}
+  .analysis-save-btn:hover:not(:disabled){background:#593bbb}
+  .analysis-save-btn:disabled{opacity:.8;cursor:default}
+  .analysis-save-btn.saved{background:color-mix(in srgb,#0f766e 18%,transparent);color:#0f766e}
+  :host-context(html[dark]) .analysis-save-btn.saved{color:#5eead4}
   .error{color:var(--yt-spec-text-secondary,var(--tt-comment-color,CanvasText))}
 `;
 
@@ -67,6 +76,9 @@ interface CommentRow {
   analyzed?: string;
   translationError?: string;
   analysisError?: string;
+  analysisOwner?: LearningOwner | null;
+  analysisSaved?: boolean;
+  analysisSaving?: boolean;
 }
 
 function surface(css: string, control = false) {
@@ -286,7 +298,14 @@ export class YouTubeComments {
     if (this.disconnected(undefined)) return;
     const language = (node.parentElement?.closest<HTMLElement>("[lang]:not(html)")?.lang || this.settings?.learningLanguage);
     speakDictionaryWord(text.slice(token.start, token.end), language);
-    this.dictionary.open(token.word, range.getBoundingClientRect());
+    this.dictionary.open(token.word, range.getBoundingClientRect(), {
+      videoId: this.videoId || "",
+      videoTitle: document.title.replace(/ - YouTube$/, "").slice(0, 300),
+      startMs: 0,
+      sourceLanguage: language,
+      context: extractSentenceAtOffset(text, caret.startOffset).slice(0, 4000),
+      sourceType: "youtube",
+    });
   };
 
   private refresh(): void {
@@ -397,6 +416,17 @@ export class YouTubeComments {
     const request = row.analysisRequest = new AbortController();
     row.analysisError = undefined;
     row.analyzed = "";
+    row.analysisSaved = false;
+    row.analysisSaving = false;
+    row.analysisOwner = undefined;
+    void sendMessage<LearningOwner>({ type: "GET_LEARNING_OWNER" })
+      .then((owner) => {
+        row.analysisOwner = owner ?? null;
+        if (!row.analysisRequest && row.analyzed) this.renderAnalysis(row);
+      })
+      .catch(() => {
+        row.analysisOwner = null;
+      });
     this.renderAnalysis(row);
     let frame: number | undefined;
     try {
@@ -468,6 +498,43 @@ export class YouTubeComments {
       failure.setAttribute("role", "status");
       failure.textContent = t(knownUiMessage(row.analysisError, "AI 解析暂不可用，本次未扣除积分"));
       sections.append(failure);
+    }
+    if (!row.analysisRequest && value && row.analysisOwner) {
+      const footer = document.createElement("div");
+      footer.className = "analysis-footer";
+      const saveBtn = document.createElement("button");
+      saveBtn.type = "button";
+      saveBtn.className = row.analysisSaved ? "analysis-save-btn saved" : "analysis-save-btn";
+      saveBtn.disabled = Boolean(row.analysisSaved || row.analysisSaving);
+      saveBtn.textContent = row.analysisSaved ? `${t("已收藏")} ✓` : t("收藏到学习库");
+      saveBtn.addEventListener("click", () => {
+        if (row.analysisSaved || row.analysisSaving || !row.analysisOwner) return;
+        row.analysisSaving = true;
+        this.renderAnalysis(row);
+        void sendMessage({
+          type: "LEARNING_SYNC_ENQUEUE",
+          owner: row.analysisOwner,
+          record: {
+            clientRecordId: `yt-comment-s-${crypto.randomUUID()}`,
+            kind: "sentence",
+            text: row.text.slice(0, 2000),
+            context: row.text.slice(0, 4000),
+            analysis: value.slice(0, 50000),
+            targetLanguage: this.settings?.targetLanguage,
+            videoId: this.videoId || "",
+            videoTitle: document.title.replace(/ - YouTube$/, "").slice(0, 300),
+            startSeconds: 0,
+            sourceType: "youtube",
+          },
+        }).then(() => {
+          row.analysisSaved = true;
+        }).finally(() => {
+          row.analysisSaving = false;
+          this.renderAnalysis(row);
+        });
+      });
+      footer.append(saveBtn);
+      sections.append(footer);
     }
     analysis.replaceChildren(sections);
   }

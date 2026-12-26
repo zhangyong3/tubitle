@@ -13,6 +13,13 @@
       .transcript-copy{overflow-wrap:anywhere}.history-translation{cursor:default}.transcript-feedback{margin:0 13px 8px;color:var(--panel-success,#a8d9c4);font-size:12px}.transcript-feedback.error{color:var(--panel-error,#ffb8b8)}.translation-settings-action{padding:1px 4px;border:0;background:transparent;color:inherit;font:inherit;text-decoration:underline;text-underline-offset:2px;cursor:pointer}
       .popup-dictionary-title{padding:8px 12px;font-size:13px}
       html:has(.popup-dictionary-title){overscroll-behavior-y:contain}
+      .lookup-popup-shell{display:flex;flex-direction:column;height:100vh;min-height:0}
+      .lookup-popup-shell .dictionary-page{flex:1;min-height:0;overflow-y:auto;padding-bottom:24px}
+      .popup-save-footer{flex:none;display:flex;align-items:center;justify-content:center;padding:10px 14px;border-top:1px solid var(--panel-border,#292c38);background:var(--panel-header,rgba(17,18,25,.96))}
+      .popup-save-btn{width:100%;border:0;border-radius:9px;padding:9px 14px;background:#6848ce;color:#fff;font:inherit;font-size:13px;font-weight:650;cursor:pointer;transition:background .15s ease,opacity .15s ease}
+      .popup-save-btn:hover:not(:disabled){background:#593bbb}
+      .popup-save-btn:disabled{cursor:default;opacity:.85}
+      .popup-save-btn.saved{background:var(--panel-success-surface,#173b35);color:var(--panel-success,#79d7be)}
       .dictionary-page{overflow-wrap:anywhere}
       .dictionary-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:18px}
       .dictionary-headword{min-width:0}

@@ -1,6 +1,6 @@
 import { panelOrigin } from "./panel-origin";
 import { t } from "../shared/i18n";
-import type { TranscriptPanelFrameMessage, TranscriptPanelHostMessage } from "../shared/types";
+import type { SubtitleLookupSource, TranscriptPanelFrameMessage, TranscriptPanelHostMessage } from "../shared/types";
 
 const STYLES = `
   :host{all:initial;position:fixed;z-index:2147483647;display:block;width:min(468px,calc(100vw - 20px));height:min(720px,calc(100dvh - 20px))}
@@ -10,10 +10,12 @@ const STYLES = `
 export class CommentDictionary {
   private popup?: { host: HTMLElement; frame: HTMLIFrameElement; listeners: AbortController; ready: boolean };
   private word = "";
+  private subtitle?: SubtitleLookupSource;
   private anchor?: DOMRectReadOnly;
 
-  open(word: string, anchor: DOMRectReadOnly): void {
+  open(word: string, anchor: DOMRectReadOnly, subtitle?: SubtitleLookupSource): void {
     this.word = word;
+    this.subtitle = subtitle;
     this.anchor = anchor;
     if (!this.popup) {
       const host = document.createElement("div");
@@ -52,6 +54,7 @@ export class CommentDictionary {
     this.popup = undefined;
     this.anchor = undefined;
     this.word = "";
+    this.subtitle = undefined;
   }
 
   localize(): void {
@@ -63,7 +66,12 @@ export class CommentDictionary {
 
   private sendLookup(): void {
     if (!this.popup?.ready) return;
-    const message: TranscriptPanelHostMessage = { source: "tubitle-host", type: "LOOKUP_WORD", word: this.word };
+    const message: TranscriptPanelHostMessage = {
+      source: "tubitle-host",
+      type: "LOOKUP_WORD",
+      word: this.word,
+      ...(this.subtitle ? { subtitle: this.subtitle } : {}),
+    };
     this.popup.frame.contentWindow?.postMessage(message, panelOrigin(chrome.runtime.getURL("").slice(0, -1)));
   }
 

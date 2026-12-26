@@ -1074,6 +1074,7 @@
   "tubitle.library.sourceDictionary": "辞書",
   "tubitle.library.anchorEpubTitle": "EPUB 抜粋コンテキスト",
   "tubitle.library.anchorWebTitle": "ウェブ記事の抜粋",
+  "tubitle.library.fromSite": "{site} より",
   "tubitle.library.anchorDictTitle": "辞書からの保存",
   "tubitle.library.openInEpub": "元の箇所へ戻る",
   "tubitle.library.openInWeb": "元のウェブ記事を開く",

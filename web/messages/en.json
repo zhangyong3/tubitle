@@ -2112,6 +2112,7 @@
   "tubitle.library.sourceDictionary": "Dictionary",
   "tubitle.library.anchorEpubTitle": "EPUB Passage Anchor",
   "tubitle.library.anchorWebTitle": "Web Clipping Anchor",
+  "tubitle.library.fromSite": "From {site}",
   "tubitle.library.anchorDictTitle": "Dictionary Lookup",
   "tubitle.library.openInEpub": "Jump to Book Passage",
   "tubitle.library.openInWeb": "Open Highlighted Webpage",

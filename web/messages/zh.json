@@ -2112,6 +2112,7 @@
   "tubitle.library.sourceDictionary": "主动查词",
   "tubitle.library.anchorEpubTitle": "EPUB 书摘语境",
   "tubitle.library.anchorWebTitle": "网页摘录语境",
+  "tubitle.library.fromSite": "来自 {site}",
   "tubitle.library.anchorDictTitle": "词典查词记录",
   "tubitle.library.openInEpub": "跳回本书原段落",
   "tubitle.library.openInWeb": "打开原网页高亮处",

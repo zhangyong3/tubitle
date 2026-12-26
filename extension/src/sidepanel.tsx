@@ -98,7 +98,15 @@ function App() {
   const transcriptRef = useRef<TranscriptPanelSnapshot | undefined>(undefined);
   transcriptRef.current = transcript;
   const [transcriptAutoFollow, setTranscriptAutoFollow] = useState(true);
-  const [lookup, setLookup] = useState<{ word: string; recordId?: string; owner?: LearningOwner; sourceLanguage?: string; guestLookupDay?: string }>();
+  const [lookup, setLookup] = useState<{
+    word: string;
+    recordId?: string;
+    owner?: LearningOwner;
+    sourceLanguage?: string;
+    guestLookupDay?: string;
+    pendingSave?: { source: Partial<SubtitleLookupSource>; targetLanguage: string };
+  }>();
+  const [popupSaveState, setPopupSaveState] = useState<"idle" | "saving" | "saved">("idle");
   const [lookupSyncDismissedDay, setLookupSyncDismissedDay] = useState<string | null>();
   const [onlineProviders, setOnlineProviders] = useState<OnlineDictionary[]>(DEFAULT_SETTINGS.onlineDictionaries);
   const [customDictionaries, setCustomDictionaries] = useState<ExtensionSettings["customDictionaries"]>([]);
@@ -388,6 +396,7 @@ function App() {
     lookupController.current = controller;
     openTab("dictionary");
     setLookup(undefined);
+    setPopupSaveState("idle");
 
     const lookupSnapshot = transcriptRef.current;
     const lookupTargetLanguage = lookupLanguageRef.current;
@@ -407,6 +416,17 @@ function App() {
     };
     const owner = await sendMessage<LearningOwner>({ type: "GET_LEARNING_OWNER" }).catch(() => undefined);
     if (controller.signal.aborted) return;
+
+    if (LOOKUP_POPUP) {
+      setLookup({
+        word,
+        owner,
+        sourceLanguage: source.sourceLanguage,
+        pendingSave: { source, targetLanguage: lookupTargetLanguage },
+      });
+      return;
+    }
+
     const entries = owner !== undefined
       ? await recordDictionaryHistory(word, historyRetentionDaysRef.current, {
           videoId: source.videoId, videoTitle: source.videoTitle, startMs: source.startMs, endMs: source.endMs, context: source.context,
@@ -432,6 +452,49 @@ function App() {
         ...(source.contextParagraph ? { contextParagraph: source.contextParagraph } : {}),
         ...learningPlaybackPosition(source.startMs, source.endMs)
       } }).catch(() => undefined);
+    }
+  }
+
+  async function savePopupLookupToLibrary() {
+    if (!LOOKUP_POPUP || !lookup?.owner || !lookup.pendingSave || popupSaveState !== "idle") return;
+    setPopupSaveState("saving");
+    const { source, targetLanguage } = lookup.pendingSave;
+    const owner = lookup.owner;
+    try {
+      const entries = await recordDictionaryHistory(lookup.word, historyRetentionDaysRef.current, {
+        videoId: source.videoId,
+        videoTitle: source.videoTitle,
+        startMs: source.startMs,
+        endMs: source.endMs,
+        context: source.context,
+        sourceLanguage: source.sourceLanguage,
+      }, owner).catch(() => []);
+      const entry = entries.find(item => item.type === "dictionary" && normalizeDictionaryWord(item.word) === normalizeDictionaryWord(lookup.word));
+      const clientRecordId = entry?.id || crypto.randomUUID();
+      await sendMessage({
+        type: "LEARNING_SYNC_ENQUEUE",
+        owner,
+        record: {
+          clientRecordId,
+          kind: "word",
+          text: lookup.word,
+          sourceLanguage: ((language) => language === "auto" ? undefined : language)(dictionaryLanguage(lookup.word, source.sourceLanguage)),
+          targetLanguage,
+          context: source.context || "",
+          note: source.translation ? `语境译文：${source.translation}` : "",
+          videoId: source.videoId || "",
+          videoTitle: source.videoTitle || "",
+          ...(source.sourceType ? { sourceType: source.sourceType } : {}),
+          ...(source.sourceUrl ? { sourceUrl: source.sourceUrl } : {}),
+          ...(source.sourceLocator ? { sourceLocator: source.sourceLocator } : {}),
+          ...(source.contextParagraph ? { contextParagraph: source.contextParagraph } : {}),
+          ...learningPlaybackPosition(source.startMs, source.endMs),
+        },
+      });
+      setLookup((current) => current && current.word === lookup.word ? { ...current, recordId: clientRecordId } : current);
+      setPopupSaveState("saved");
+    } catch {
+      setPopupSaveState("idle");
     }
   }
 
@@ -729,7 +792,7 @@ function App() {
   }
 
   return (
-    <div className="sidepanel-shell">
+    <div className={LOOKUP_POPUP ? "sidepanel-shell lookup-popup-shell" : "sidepanel-shell"}>
       {tabs}
       <TranscriptPage
         snapshot={transcript}
@@ -756,6 +819,18 @@ function App() {
           </>
         ) : <LookupEmptyState />}
       </main>
+      {LOOKUP_POPUP && !checkingOwner && lookup && Boolean(lookup.owner) && (
+        <footer className="popup-save-footer">
+          <button
+            type="button"
+            className={popupSaveState === "saved" ? "popup-save-btn saved" : "popup-save-btn"}
+            disabled={popupSaveState !== "idle"}
+            onClick={() => void savePopupLookupToLibrary()}
+          >
+            {popupSaveState === "saved" ? `${t("已收藏")} ✓` : t("收藏到学习库")}
+          </button>
+        </footer>
+      )}
     </div>
   );
 }

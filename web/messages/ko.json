@@ -1157,6 +1157,7 @@
   "tubitle.library.sourceDictionary": "사전",
   "tubitle.library.anchorEpubTitle": "EPUB 본문 문맥",
   "tubitle.library.anchorWebTitle": "웹 페이지 발췌",
+  "tubitle.library.fromSite": "출처: {site}",
   "tubitle.library.anchorDictTitle": "사전 검색 저장",
   "tubitle.library.openInEpub": "원문 위치로 이동",
   "tubitle.library.openInWeb": "원본 웹페이지 열기",

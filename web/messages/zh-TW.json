@@ -1157,6 +1157,7 @@
   "tubitle.library.sourceDictionary": "主動查詞",
   "tubitle.library.anchorEpubTitle": "EPUB 書摘語境",
   "tubitle.library.anchorWebTitle": "網頁摘錄語境",
+  "tubitle.library.fromSite": "來自 {site}",
   "tubitle.library.anchorDictTitle": "詞典查詞記錄",
   "tubitle.library.openInEpub": "跳回本書原段落",
   "tubitle.library.openInWeb": "開啟原網頁高亮處",

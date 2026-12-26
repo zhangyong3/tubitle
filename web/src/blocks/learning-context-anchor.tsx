@@ -55,7 +55,7 @@ export function LearningContextAnchor({ item }: { item: LearningItem }) {
   rateRef.current = TTS_RATES[rateIndex];
 
   const speakTarget = (item.context || item.text).trim();
-  const passage = (item.contextParagraph || item.context || '').trim();
+  const passage = (item.context || item.contextParagraph || '').trim();
   const locator = parseSourceLocator(item.sourceLocator);
   const sourceType = item.sourceType || 'youtube';
 
@@ -114,6 +114,18 @@ export function LearningContextAnchor({ item }: { item: LearningItem }) {
       ? item.sourceUrl
       : null;
 
+  const webSiteLabel = (() => {
+    if (sourceType !== 'web') return '';
+    if (webHref) {
+      try {
+        return new URL(webHref).hostname;
+      } catch {
+        // fallback below
+      }
+    }
+    return locator?.domain || '';
+  })();
+
   const dictHref = `/tools/dictionary?${new URLSearchParams({ q: item.text }).toString()}`;
 
   const anchorTitle =
@@ -132,13 +144,20 @@ export function LearningContextAnchor({ item }: { item: LearningItem }) {
 
   return (
     <section className="rounded-xl border border-border bg-card p-5 shadow-xs">
-      <div className="flex flex-wrap items-start justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
-          <div className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-semibold text-primary">
-            <SourceIcon className="size-3.5" aria-hidden="true" />
-            <span>{anchorTitle}</span>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-semibold text-primary">
+              <SourceIcon className="size-3.5" aria-hidden="true" />
+              <span>{anchorTitle}</span>
+            </div>
+            {sourceType === 'web' && webSiteLabel && (
+              <span className="truncate text-sm font-medium text-foreground">
+                {m['tubitle.library.fromSite']({ site: webSiteLabel })}
+              </span>
+            )}
           </div>
-          {item.videoTitle && (
+          {sourceType !== 'web' && item.videoTitle && (
             <h3 className="mt-2 text-base font-semibold leading-snug text-foreground">
               {item.videoTitle}
             </h3>

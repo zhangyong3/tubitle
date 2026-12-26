@@ -272,6 +272,7 @@ class WebSelectionAnalyzer {
     body.append(quote, content);
 
     const footer = document.createElement("footer");
+    footer.hidden = true;
     const saveBtn = document.createElement("button");
     saveBtn.type = "button";
     saveBtn.className = "save";
@@ -280,6 +281,16 @@ class WebSelectionAnalyzer {
     const statusSpan = document.createElement("span");
     statusSpan.className = "saved-msg";
     footer.append(saveBtn, statusSpan);
+
+    let signedInOwner: LearningOwner | null = null;
+    void sendMessage<LearningOwner>({ type: "GET_LEARNING_OWNER" })
+      .then((owner) => {
+        if (owner) {
+          signedInOwner = owner;
+          footer.hidden = false;
+        }
+      })
+      .catch(() => undefined);
 
     card.append(header, body, footer);
     root.append(style, card);
@@ -351,12 +362,13 @@ class WebSelectionAnalyzer {
     saveBtn.addEventListener("click", () => {
       saveBtn.disabled = true;
       void (async () => {
-        const owner = await sendMessage<LearningOwner>({
-          type: "GET_LEARNING_OWNER",
-        }).catch(() => null);
+        const owner =
+          signedInOwner ??
+          (await sendMessage<LearningOwner>({
+            type: "GET_LEARNING_OWNER",
+          }).catch(() => null));
         if (!owner) {
-          statusSpan.textContent = t("请先登录 Tubitle");
-          saveBtn.disabled = false;
+          footer.hidden = true;
           return;
         }
         await sendMessage({
@@ -367,10 +379,10 @@ class WebSelectionAnalyzer {
             kind: "sentence",
             text: sentence.slice(0, 2000),
             context: sentence.slice(0, 4000),
-            contextParagraph: paragraph.slice(0, 4000),
+            contextParagraph: "",
             analysis: accumulated.slice(0, 50000),
             videoId: "",
-            videoTitle: (document.title || location.hostname).slice(0, 300),
+            videoTitle: location.hostname.slice(0, 300),
             startSeconds: 0,
             sourceType: "web",
             sourceUrl: buildWebTextFragmentUrl(location.href, sentence),
@@ -417,13 +429,13 @@ if (!window.__tubitleWebReader) {
         const sentence = extractSentenceAtOffset(text, caret.startOffset);
         const source: SubtitleLookupSource = {
           videoId: "",
-          videoTitle: (document.title || location.hostname).slice(0, 300),
+          videoTitle: location.hostname.slice(0, 300),
           startMs: 0,
           context: sentence.slice(0, 4000),
           sourceType: "web",
           sourceUrl: buildWebTextFragmentUrl(location.href, sentence),
           sourceLocator: JSON.stringify({ domain: location.hostname }),
-          contextParagraph: paragraph.slice(0, 4000),
+          contextParagraph: "",
         };
         speakDictionaryWord(token.word);
         analyzer.hideBadge();
@@ -473,13 +485,13 @@ if (!window.__tubitleWebReader) {
               firstWord,
               {
                 videoId: "",
-                videoTitle: (document.title || location.hostname).slice(0, 300),
+                videoTitle: location.hostname.slice(0, 300),
                 startMs: 0,
                 context: text.slice(0, 4000),
                 sourceType: "web",
                 sourceUrl: buildWebTextFragmentUrl(location.href, text),
                 sourceLocator: JSON.stringify({ domain: location.hostname }),
-                contextParagraph: paragraph.slice(0, 4000),
+                contextParagraph: "",
               },
               rect
             );

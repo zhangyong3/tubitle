@@ -253,31 +253,35 @@ export function LearningLibrary() {
       <section className="tt-study-history" aria-label={m['tubitle.library.manage']()}>
         <div className="tt-study-filters">
           <div className="tt-search"><Search size={16} aria-hidden="true" /><Input value={search} maxLength={100} onChange={event => setSearch(event.target.value)} placeholder={m['tubitle.library.search']()} aria-label={m['tubitle.library.search']()} /></div>
-          <div className="tt-study-filter-row"><div className="tt-study-tabs" role="group" aria-label={m['tubitle.library.all']()}>
-            {[{ value: '', label: m['tubitle.library.all']() }, { value: 'word', label: m['tubitle.library.word']() }, { value: 'sentence', label: m['tubitle.library.sentence']() }].map(tab => <button type="button" key={tab.value} aria-pressed={kind === tab.value} onClick={() => setKind(tab.value)}>{tab.label}</button>)}
-          </div><select aria-label={m['tubitle.library.statusLabel']()} value={status} onChange={event => setStatus(event.target.value)}><option value="">{m['tubitle.library.anyStatus']()}</option>{Object.entries(statusLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></div>
-          <div className="mt-2 flex flex-wrap gap-1.5" role="group" aria-label={m['tubitle.library.sourceAll']()}>
-            {([
-              { value: '', label: m['tubitle.library.sourceAll']() },
-              { value: 'youtube', label: m['tubitle.library.sourceYoutube']() },
-              { value: 'epub', label: m['tubitle.library.sourceEpub']() },
-              { value: 'web', label: m['tubitle.library.sourceWeb']() },
-              { value: 'dictionary', label: m['tubitle.library.sourceDictionary']() },
-            ] as const).map(tab => (
-              <button
-                type="button"
-                key={tab.value || 'all'}
-                aria-pressed={sourceType === tab.value}
-                onClick={() => setSourceType(tab.value)}
-                className={`rounded-full border px-2.5 py-0.5 text-xs font-medium transition-colors ${
-                  sourceType === tab.value
-                    ? 'border-primary bg-primary/15 text-primary'
-                    : 'border-border bg-background text-muted-foreground hover:text-foreground'
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
+          <div className="tt-study-filter-row">
+            <div className="tt-study-tabs" role="group" aria-label={m['tubitle.library.all']()}>
+              {[{ value: '', label: m['tubitle.library.all']() }, { value: 'word', label: m['tubitle.library.word']() }, { value: 'sentence', label: m['tubitle.library.sentence']() }].map(tab => <button type="button" key={tab.value} aria-pressed={kind === tab.value} onClick={() => setKind(tab.value)}>{tab.label}</button>)}
+            </div>
+          </div>
+          <div className="mt-2 grid grid-cols-2 gap-2">
+            <select
+              aria-label={m['tubitle.library.statusLabel']()}
+              value={status}
+              onChange={event => setStatus(event.target.value)}
+              className="w-full"
+            >
+              <option value="">{m['tubitle.library.anyStatus']()}</option>
+              {Object.entries(statusLabels).map(([value, label]) => (
+                <option key={value} value={value}>{label}</option>
+              ))}
+            </select>
+            <select
+              aria-label={m['tubitle.library.sourceAll']()}
+              value={sourceType}
+              onChange={event => setSourceType(event.target.value)}
+              className="w-full"
+            >
+              <option value="">{m['tubitle.library.sourceAll']()}</option>
+              <option value="youtube">{m['tubitle.library.sourceYoutube']()}</option>
+              <option value="epub">{m['tubitle.library.sourceEpub']()}</option>
+              <option value="web">{m['tubitle.library.sourceWeb']()}</option>
+              <option value="dictionary">{m['tubitle.library.sourceDictionary']()}</option>
+            </select>
           </div>
           <div className="tt-study-history-label">
             <div className="tt-study-history-meta">
