@@ -279,8 +279,9 @@ export async function withMembershipCharge(params: {
       .where(and(eq(credit.id, id), eq(credit.status, CreditStatus.ACTIVE)));
     return !!row;
   };
-  const descriptions = {
+  const descriptions: Record<MembershipAction, string> = {
     analysis: 'AI sentence analysis',
+    anki: 'Anki download',
     pdf: 'PDF download',
     podcast: 'Personalized podcast',
     subtitle: 'AI subtitle translation',
@@ -307,8 +308,8 @@ export async function withMembershipCharge(params: {
     const spend = await planConsume({
       userId,
       credits:
-        action === 'subtitle'
-          ? (params.credits ?? MEMBERSHIP_CREDIT_COSTS.subtitle)
+        action === 'subtitle' || action === 'anki'
+          ? (params.credits ?? MEMBERSHIP_CREDIT_COSTS[action])
           : MEMBERSHIP_CREDIT_COSTS[action],
       scene: action,
       description: descriptions[action],

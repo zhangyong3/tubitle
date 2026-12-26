@@ -1,13 +1,20 @@
-import { useRef, useState, type FormEvent } from 'react';
-import { useMutation } from '@tanstack/react-query';
-import { Download } from 'lucide-react';
+import { useMemo, useRef, useState, type FormEvent } from 'react';
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { ArrowRight, Download, Sparkles } from 'lucide-react';
 
+import { Link } from '@/core/i18n/navigation';
+import { ankiExportCredits } from '@/config/learning-plans';
 import { ApiError, apiGet, apiPost } from '@/lib/api-client';
 import { normalizeCreditVideos } from '@/lib/credit-video';
-import type { LearningItem } from '@/lib/learning';
+import {
+  LEARNING_SOURCE_TYPES,
+  type LearningItem,
+  type LearningSourceType,
+} from '@/lib/learning';
 import { m } from '@/paraglide/messages.js';
 import { getLocale } from '@/paraglide/runtime.js';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import {
   Dialog,
   DialogClose,
@@ -28,6 +35,15 @@ import {
 } from '@/components/ui/select';
 
 type ExportFormat = 'pdf' | 'anki';
+type ExportKind = LearningItem['kind'];
+
+const ALL_KINDS: readonly ExportKind[] = ['word', 'sentence'];
+const ALL_SOURCES: readonly LearningSourceType[] = LEARNING_SOURCE_TYPES;
+
+function toggleItem<T>(list: T[], value: T, checked: boolean) {
+  if (checked) return list.includes(value) ? list : [...list, value];
+  return list.filter((item) => item !== value);
+}
 
 function dateInputValue(date: Date) {
   const parts = [date.getFullYear(), date.getMonth() + 1, date.getDate()];
@@ -36,53 +52,116 @@ function dateInputValue(date: Date) {
     .join('-');
 }
 
+function dateRangeIso(start: string, end: string) {
+  const exclusiveEnd = new Date(`${end}T00:00:00`);
+  exclusiveEnd.setDate(exclusiveEnd.getDate() + 1);
+  return {
+    startIso: new Date(`${start}T00:00:00`).toISOString(),
+    endIso: exclusiveEnd.toISOString(),
+  };
+}
+
+function filterExportRecords(
+  records: readonly LearningItem[],
+  kinds: readonly ExportKind[],
+  sources: readonly LearningSourceType[]
+) {
+  return records.filter((item) => {
+    const sourceType =
+      item.sourceType || (item.videoId ? 'youtube' : 'dictionary');
+    return kinds.includes(item.kind) && sources.includes(sourceType);
+  });
+}
+
 export function LearningExportDialog() {
   const [open, setOpen] = useState(false);
   const [start, setStart] = useState('');
   const [end, setEnd] = useState('');
   const [today, setToday] = useState('');
   const [format, setFormat] = useState<ExportFormat>('pdf');
+  const [kinds, setKinds] = useState<ExportKind[]>([...ALL_KINDS]);
+  const [sources, setSources] = useState<LearningSourceType[]>([
+    ...ALL_SOURCES,
+  ]);
   const [empty, setEmpty] = useState(false);
   const pdfRequest = useRef<{ range: string; id: string } | null>(null);
+  const validRange = Boolean(start && end && start <= end);
+  const preview = useQuery({
+    queryKey: ['learning-export-preview', start, end],
+    enabled: open && validRange,
+    staleTime: 30_000,
+    queryFn: async () => {
+      const { startIso, endIso } = dateRangeIso(start, end);
+      const params = new URLSearchParams({ start: startIso, end: endIso });
+      return apiGet<LearningItem[]>(`/api/learning/export?${params}`);
+    },
+  });
+  const matchedRecords = useMemo(
+    () =>
+      preview.data ? filterExportRecords(preview.data, kinds, sources) : null,
+    [preview.data, kinds, sources]
+  );
+  const matchedCount = matchedRecords?.length ?? 0;
+  const requiredCredits =
+    format === 'anki'
+      ? ankiExportCredits(matchedCount)
+      : matchedCount > 0
+        ? 1
+        : 0;
+
   const download = useMutation({
     mutationFn: async ({
       start,
       end,
       format,
+      kinds,
+      sources,
     }: {
       start: string;
       end: string;
       format: ExportFormat;
+      kinds: ExportKind[];
+      sources: LearningSourceType[];
     }) => {
-      const exclusiveEnd = new Date(`${end}T00:00:00`);
-      exclusiveEnd.setDate(exclusiveEnd.getDate() + 1);
-      const params = new URLSearchParams({
-        start: new Date(`${start}T00:00:00`).toISOString(),
-        end: exclusiveEnd.toISOString(),
-      });
-      const records = await apiGet<LearningItem[]>(
-        `/api/learning/export?${params}`
-      );
-      if (!records.length) return false;
+      const { startIso, endIso } = dateRangeIso(start, end);
+      const params = new URLSearchParams({ start: startIso, end: endIso });
+      const records =
+        preview.data ??
+        (await apiGet<LearningItem[]>(`/api/learning/export?${params}`));
+      const filtered = filterExportRecords(records, kinds, sources);
+      if (!filtered.length) return false;
+
+      const range = `${format}/${start}/${end}/${kinds.join(',')}/${sources.join(',')}`;
+      if (pdfRequest.current?.range !== range)
+        pdfRequest.current = { range, id: crypto.randomUUID() };
+      const requestId = pdfRequest.current.id;
 
       if (format === 'anki') {
+        await apiPost('/api/credits', {
+          requestId,
+          action: 'anki',
+          exportFilter: {
+            start: startIso,
+            end: endIso,
+            kinds,
+            sources,
+          },
+          videos: normalizeCreditVideos(filtered),
+        });
         const { downloadLearningAnki } = await import('@/lib/learning-anki');
-        downloadLearningAnki(records, start, end);
+        downloadLearningAnki(filtered, start, end);
       } else {
         const { downloadLearningPdf } = await import('@/lib/learning-pdf');
-        const range = `${start}/${end}`;
-        if (pdfRequest.current?.range !== range)
-          pdfRequest.current = { range, id: crypto.randomUUID() };
-        const requestId = pdfRequest.current.id;
         await downloadLearningPdf(
-          records,
+          filtered,
           start,
           end,
           getLocale(),
           async () => {
             await apiPost('/api/credits', {
               requestId,
-              videos: normalizeCreditVideos(records),
+              action: 'pdf',
+              videos: normalizeCreditVideos(filtered),
             });
           }
         );
@@ -107,6 +186,8 @@ export function LearningExportDialog() {
       setToday(dateInputValue(now));
       setStart(dateInputValue(lastWeek));
       setEnd(dateInputValue(now));
+      setKinds([...ALL_KINDS]);
+      setSources([...ALL_SOURCES]);
       setEmpty(false);
       download.reset();
     }
@@ -115,11 +196,30 @@ export function LearningExportDialog() {
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!download.isPending && start && end && start <= end) {
+    if (
+      !download.isPending &&
+      start &&
+      end &&
+      start <= end &&
+      kinds.length > 0 &&
+      sources.length > 0
+    ) {
       setEmpty(false);
-      download.mutate({ start, end, format });
+      download.mutate({ start, end, format, kinds, sources });
     }
   };
+
+  const kindOptions: Array<{ value: ExportKind; label: string }> = [
+    { value: 'word', label: m['tubitle.library.word']() },
+    { value: 'sentence', label: m['tubitle.library.sentence']() },
+  ];
+
+  const sourceOptions: Array<{ value: LearningSourceType; label: string }> = [
+    { value: 'youtube', label: m['tubitle.library.sourceYoutube']() },
+    { value: 'web', label: m['tubitle.library.sourceWeb']() },
+    { value: 'epub', label: m['tubitle.library.sourceEpub']() },
+    { value: 'dictionary', label: m['tubitle.library.sourceDictionary']() },
+  ];
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -170,9 +270,14 @@ export function LearningExportDialog() {
               </p>
             )}
             {format === 'anki' && (
-              <p className="text-muted-foreground text-sm">
-                {m['tubitle.library.anki.instructions']()}
-              </p>
+              <>
+                <p className="text-muted-foreground text-sm">
+                  {m['tubitle.library.anki.cost']()}
+                </p>
+                <p className="text-muted-foreground text-sm">
+                  {m['tubitle.library.anki.instructions']()}
+                </p>
+              </>
             )}
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
@@ -208,14 +313,108 @@ export function LearningExportDialog() {
               />
             </label>
           </div>
-          {empty && <p role="status">{m['tubitle.library.pdf.empty']()}</p>}
+          <fieldset className="grid gap-2">
+            <legend className="text-sm font-medium">
+              {m['tubitle.library.export.kinds']()}
+            </legend>
+            <div className="grid grid-cols-2 gap-2">
+              {kindOptions.map((option) => {
+                const checked = kinds.includes(option.value);
+                return (
+                  <label
+                    key={option.value}
+                    className="flex cursor-pointer items-center gap-2 rounded-lg border border-input px-3 py-2 text-sm transition-colors hover:border-primary/50"
+                  >
+                    <Checkbox
+                      checked={checked}
+                      disabled={download.isPending}
+                      onCheckedChange={(next) => {
+                        setKinds((prev) =>
+                          toggleItem(prev, option.value, Boolean(next))
+                        );
+                        setEmpty(false);
+                        download.reset();
+                      }}
+                    />
+                    <span>{option.label}</span>
+                  </label>
+                );
+              })}
+            </div>
+          </fieldset>
+          <fieldset className="grid gap-2">
+            <legend className="text-sm font-medium">
+              {m['tubitle.library.export.sources']()}
+            </legend>
+            <div className="grid grid-cols-2 gap-2">
+              {sourceOptions.map((option) => {
+                const checked = sources.includes(option.value);
+                return (
+                  <label
+                    key={option.value}
+                    className="flex cursor-pointer items-center gap-2 rounded-lg border border-input px-3 py-2 text-sm transition-colors hover:border-primary/50"
+                  >
+                    <Checkbox
+                      checked={checked}
+                      disabled={download.isPending}
+                      onCheckedChange={(next) => {
+                        setSources((prev) =>
+                          toggleItem(prev, option.value, Boolean(next))
+                        );
+                        setEmpty(false);
+                        download.reset();
+                      }}
+                    />
+                    <span>{option.label}</span>
+                  </label>
+                );
+              })}
+            </div>
+          </fieldset>
+          {matchedRecords !== null && (
+            <div className="grid gap-2">
+              <div
+                role="status"
+                className="rounded-lg border border-border bg-muted/40 px-3 py-2 text-sm text-foreground"
+              >
+                {matchedCount > 0
+                  ? m['tubitle.library.anki.preview']({
+                      count: matchedCount,
+                      credits: requiredCredits,
+                    })
+                  : m['tubitle.library.pdf.empty']()}
+              </div>
+              {format === 'anki' && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-primary/25 bg-primary/5 px-3 py-2 text-xs text-muted-foreground">
+                  <span className="flex items-center gap-1.5">
+                    <Sparkles
+                      className="size-3.5 shrink-0 text-primary"
+                      aria-hidden="true"
+                    />
+                    <span>{m['tubitle.library.anki.freePracticeHint']()}</span>
+                  </span>
+                  <Link
+                    href="/settings/practice"
+                    onClick={() => setOpen(false)}
+                    className="inline-flex items-center gap-1 font-semibold text-primary hover:underline"
+                  >
+                    <span>{m['tubitle.library.anki.freePracticeCta']()}</span>
+                    <ArrowRight className="size-3" aria-hidden="true" />
+                  </Link>
+                </div>
+              )}
+            </div>
+          )}
+          {empty && matchedRecords === null && (
+            <p role="status">{m['tubitle.library.pdf.empty']()}</p>
+          )}
           {download.isError && (
             <p role="alert" className="text-destructive">
-              {format === 'anki'
-                ? m['tubitle.library.anki.error']()
-                : download.error instanceof ApiError &&
-                    download.error.message === 'INSUFFICIENT_CREDITS'
-                  ? m['settings.credits.insufficient']()
+              {download.error instanceof ApiError &&
+              download.error.message === 'INSUFFICIENT_CREDITS'
+                ? m['settings.credits.insufficient']()
+                : format === 'anki'
+                  ? m['tubitle.library.anki.error']()
                   : m['tubitle.library.pdf.error']()}
             </p>
           )}
@@ -233,7 +432,13 @@ export function LearningExportDialog() {
             </DialogClose>
             <Button
               type="submit"
-              disabled={!start || !end || start > end || download.isPending}
+              disabled={
+                !validRange ||
+                kinds.length === 0 ||
+                sources.length === 0 ||
+                (matchedRecords !== null && matchedCount === 0) ||
+                download.isPending
+              }
             >
               {format === 'anki'
                 ? download.isPending

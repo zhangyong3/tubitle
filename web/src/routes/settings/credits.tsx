@@ -34,7 +34,7 @@ const TABS = ['all', 'grant', 'consume'] as const;
 type Tab = (typeof TABS)[number];
 
 const PAGE_SIZE = 20;
-const translatedScenes = new Set(['membership_month', 'analysis', 'pdf', 'podcast', 'subtitle', 'voice']);
+const translatedScenes = new Set(['membership_month', 'analysis', 'anki', 'pdf', 'podcast', 'subtitle', 'voice']);
 
 function creditScene(scene: string | null | undefined) {
   return scene && translatedScenes.has(scene) ? tDynamic(`settings.credits.scene_${scene}`) : scene || '—';

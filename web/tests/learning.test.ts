@@ -1214,3 +1214,294 @@ test('multi-source records validate source URLs, filter by sourceType, and unloc
   assert.ok(ytCard);
   assert.equal(canListenToCard(ytCard), false);
 });
+
+test('Anki TSV export embeds click-to-play YouTube clip, collapsed dictionary, and structured sentence analysis', async () => {
+  const { learningAnkiTsv } = await import('../src/lib/learning-anki');
+  const { DICTIONARY_SNAPSHOT_PREFIX } = await import(
+    '../src/lib/dictionary-snapshots'
+  );
+  const dict: DictionarySnapshot = {
+    provider: 'free-dictionary',
+    name: 'Wiktionary',
+    language: 'en',
+    lemma: 'procrastinate',
+    phonetics: ['/prəˈkræs.tɪ.neɪt/'],
+    sourceUrl: 'https://en.wiktionary.org/wiki/procrastinate',
+    translationLanguage: 'zh',
+    senses: [
+      {
+        partOfSpeech: 'verb',
+        definitions: ['To delay taking action.'],
+        examples: ['Stop procrastinating.'],
+        definitionTranslations: ['拖延行动。'],
+      },
+    ],
+  };
+  const tsv = learningAnkiTsv([
+    {
+      id: 'w1',
+      clientRecordId: 'w1',
+      kind: 'word',
+      text: 'procrastinate',
+      sourceLanguage: 'en',
+      targetLanguage: 'zh',
+      context: 'Why do we procrastinate on important things?',
+      translation: '拖延；耽搁',
+      note: '语境译文：为什么我们总是在重要的事情上拖延？',
+      analysis: DICTIONARY_SNAPSHOT_PREFIX + JSON.stringify([dict]),
+      videoId: 'arj7oStGLkU',
+      videoTitle: 'Inside the mind of a master procrastinator',
+      startSeconds: 185,
+      endSeconds: 193,
+      sourceType: 'youtube',
+      status: 'new',
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    },
+    {
+      id: 's1',
+      clientRecordId: 's1',
+      kind: 'sentence',
+      text: 'Keep showing up every day.',
+      sourceLanguage: 'en',
+      targetLanguage: 'zh',
+      context: 'Keep showing up every day.',
+      translation: '每天坚持出现。',
+      note: '日常打卡提醒',
+      analysis: [
+        '结构：祈使句，keep doing sth. 表示持续做某事。',
+        '短语：',
+        '- show up：出现，露面',
+      ].join('\n'),
+      videoId: 'UF8uR6Z6KLc',
+      videoTitle: 'Stanford Commencement',
+      startSeconds: 612,
+      endSeconds: null,
+      sourceType: 'youtube',
+      status: 'learning',
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    },
+  ]);
+
+  const dataLines = tsv
+    .trimEnd()
+    .split('\n')
+    .filter((line) => !line.startsWith('#'));
+  assert.equal(dataLines.length, 2);
+
+  // Word card checks: front speaker button, no top hero card when dictionary exists,
+  // click-to-play embed URL, nightMode styles, collapsed dictionary with phonetics + speaker
+  const wordRow = dataLines[0]!;
+  assert.ok(wordRow.includes('speechSynthesis'));
+  assert.ok(!wordRow.includes('<section class=""tt-hr"">'));
+  assert.ok(
+    wordRow.includes(
+      'https://www.youtube.com/embed/arj7oStGLkU?start=185&amp;end=193&amp;autoplay=1'
+    )
+  );
+  assert.ok(
+    wordRow.includes(
+      'data-t=""Why do we procrastinate on important things?""'
+    )
+  );
+  assert.ok(wordRow.includes('https://i.ytimg.com/vi/arj7oStGLkU/hqdefault.jpg'));
+  assert.ok(wordRow.includes('3:05 - 3:13 · 8s'));
+  assert.ok(wordRow.includes('.nightMode .tt-anki'));
+  assert.ok(wordRow.includes('<details class=""tt-dc"">'));
+  assert.ok(!wordRow.includes('<details class=""tt-dc"" open>'));
+  assert.ok(wordRow.includes('<div class=""tt-dp""><span dir=""auto"" class=""tt-ph"">/prəˈkræs.tɪ.neɪt/</span><button type=""button"" class=""tt-spk""'));
+  assert.ok(wordRow.includes('<mark>procrastinate</mark>'));
+
+  // Sentence card checks: estimated endSeconds fallback, structured analysis list, personal note
+  const sentenceRow = dataLines[1]!;
+  assert.ok(
+    sentenceRow.includes(
+      'https://www.youtube.com/embed/UF8uR6Z6KLc?start=612&amp;end='
+    )
+  );
+  assert.ok(sentenceRow.includes('<ul class=""tt-al"">'));
+  assert.ok(sentenceRow.includes('<span class=""tt-tm"">show up</span>'));
+  assert.ok(sentenceRow.includes('日常打卡提醒'));
+
+  // Non-YouTube sources: Web, EPUB, and Dictionary
+  const multiSourceTsv = learningAnkiTsv([
+    {
+      id: 'web-1',
+      clientRecordId: 'web-1',
+      kind: 'word',
+      text: 'resilience',
+      sourceLanguage: 'en',
+      targetLanguage: 'zh',
+      context: '',
+      contextParagraph: 'True resilience grows through deliberate recovery.',
+      translation: '韧性；恢复力',
+      note: '',
+      analysis: null,
+      videoId: '',
+      videoTitle: 'How Teams Recover',
+      startSeconds: 0,
+      endSeconds: null,
+      sourceType: 'web',
+      sourceUrl: 'https://example.com/articles/resilience#:~:text=resilience',
+      sourceLocator: JSON.stringify({ domain: 'example.com' }),
+      status: 'new',
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    },
+    {
+      id: 'epub-1',
+      clientRecordId: 'epub-1',
+      kind: 'sentence',
+      text: 'Small habits compound into remarkable outcomes.',
+      sourceLanguage: 'en',
+      targetLanguage: 'zh',
+      context: 'Small habits compound into remarkable outcomes.',
+      translation: '微小的习惯会复利成非凡的结果。',
+      note: '',
+      analysis: null,
+      videoId: '',
+      videoTitle: 'Atomic Habits',
+      startSeconds: 0,
+      endSeconds: null,
+      sourceType: 'epub',
+      sourceLocator: JSON.stringify({
+        bookTitle: 'Atomic Habits',
+        chapter: 'Chapter 1: The Surprising Power',
+      }),
+      status: 'new',
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    },
+    {
+      id: 'dict-1',
+      clientRecordId: 'dict-1',
+      kind: 'word',
+      text: 'ephemeral',
+      sourceLanguage: 'en',
+      targetLanguage: 'zh',
+      context: '',
+      contextParagraph: 'Fame in the digital age is often ephemeral.',
+      translation: '短暂的；转瞬即逝的',
+      note: '',
+      analysis: null,
+      videoId: '',
+      videoTitle: '',
+      startSeconds: 0,
+      endSeconds: null,
+      sourceType: 'dictionary',
+      status: 'new',
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    },
+  ]);
+
+  const multiRows = multiSourceTsv
+    .trimEnd()
+    .split('\n')
+    .filter((line) => !line.startsWith('#'));
+  assert.equal(multiRows.length, 3);
+
+  // Web card: contextParagraph rendered + highlighted, safe web URL link, no YouTube embed, tagged
+  assert.ok(multiRows[0]!.includes('<mark>resilience</mark>'));
+  assert.ok(multiRows[0]!.includes('https://example.com/articles/resilience'));
+  assert.ok(multiRows[0]!.includes('tubitle::from::web'));
+  assert.ok(!multiRows[0]!.includes('youtube.com/embed/'));
+
+  // EPUB card: book title + chapter metadata, no YouTube embed, tagged
+  assert.ok(multiRows[1]!.includes('Atomic Habits'));
+  assert.ok(multiRows[1]!.includes('Chapter 1: The Surprising Power'));
+  assert.ok(multiRows[1]!.includes('tubitle::from::epub'));
+  assert.ok(!multiRows[1]!.includes('youtube.com/embed/'));
+
+  // Dictionary card: contextParagraph example highlighted, tagged
+  assert.ok(multiRows[2]!.includes('<mark>ephemeral</mark>'));
+  assert.ok(multiRows[2]!.includes('tubitle::from::dictionary'));
+  assert.ok(!multiRows[2]!.includes('youtube.com/embed/'));
+});
+
+test('Anki export charges 1 credit per 5 matched items and supports kind/source filtering', async () => {
+  const { ankiExportCredits } = await import('../src/config/learning-plans');
+  const { getMembershipCredits, withMembershipCharge } = await import(
+    '../src/lib/membership-credits'
+  );
+  assert.equal(ankiExportCredits(0), 0);
+  assert.equal(ankiExportCredits(1), 1);
+  assert.equal(ankiExportCredits(5), 1);
+  assert.equal(ankiExportCredits(6), 2);
+  assert.equal(ankiExportCredits(10), 2);
+  assert.equal(ankiExportCredits(11), 3);
+
+  const userId = 'anki-credits-user';
+  await db()
+    .insert(user)
+    .values({ id: userId, name: userId, email: `${userId}@example.test` });
+  await db().insert(subscription).values({
+    id: `${userId}-plan`,
+    userId,
+    subscriptionNo: `${userId}-plan`,
+    subscriptionId: `${userId}-plan`,
+    paymentProvider: 'test',
+    status: 'active',
+    productId: 'tubitle-pro-monthly',
+    currentPeriodEnd: new Date(Date.now() + 86400000),
+  });
+
+  // Seed 6 records: 4 YouTube words + 2 Web sentences
+  for (let i = 0; i < 4; i++) {
+    await learning.create(userId, {
+      ...input,
+      kind: 'word',
+      text: `word-${i}`,
+      clientRecordId: `anki-w-${i}`,
+      sourceType: 'youtube',
+    });
+  }
+  for (let i = 0; i < 2; i++) {
+    await learning.create(userId, {
+      ...input,
+      kind: 'sentence',
+      text: `Sentence ${i}.`,
+      videoId: '',
+      startSeconds: 0,
+      clientRecordId: `anki-s-${i}`,
+      sourceType: 'web',
+      sourceUrl: 'https://example.com/post',
+    });
+  }
+
+  const start = new Date(Date.now() - 86400000);
+  const end = new Date(Date.now() + 86400000);
+  const allMatched = await learning.exportRecords(userId, {
+    start,
+    end,
+    kinds: ['word', 'sentence'],
+    sources: ['youtube', 'web'],
+  });
+  assert.equal(allMatched.length, 6);
+  const wordsOnly = await learning.exportRecords(userId, {
+    start,
+    end,
+    kinds: ['word'],
+    sources: ['youtube'],
+  });
+  assert.equal(wordsOnly.length, 4);
+
+  const before = (await getMembershipCredits(userId)).balance;
+  const reqId = '11111111-1111-4111-8111-111111111111';
+  await withMembershipCharge({
+    userId,
+    action: 'anki',
+    credits: ankiExportCredits(allMatched.length),
+    requestId: reqId,
+  });
+  // Idempotent retry with same requestId should not double-charge
+  await withMembershipCharge({
+    userId,
+    action: 'anki',
+    credits: ankiExportCredits(allMatched.length),
+    requestId: reqId,
+  });
+  const after = (await getMembershipCredits(userId)).balance;
+  assert.equal(before - after, 2);
+});

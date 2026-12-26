@@ -245,15 +245,31 @@ export async function remove(userId: string, id: string) {
   const removeRecord = await planRemove(userId, [id]);
   await removeRecord(db());
 }
-export async function exportRecords(userId: string, range?: { start: Date; end: Date }) {
+export async function exportRecords(
+  userId: string,
+  range?: {
+    start: Date;
+    end: Date;
+    kinds?: readonly ('word' | 'sentence')[];
+    sources?: readonly LearningSourceType[];
+  }
+) {
   return db()
     .select(publicColumns)
     .from(learningRecord)
-    .where(and(
-      owned(userId),
-      range ? gte(learningRecord.createdAt, range.start) : undefined,
-      range ? lt(learningRecord.createdAt, range.end) : undefined
-    ))
+    .where(
+      and(
+        owned(userId),
+        range ? gte(learningRecord.createdAt, range.start) : undefined,
+        range ? lt(learningRecord.createdAt, range.end) : undefined,
+        range?.kinds?.length
+          ? inArray(learningRecord.kind, [...range.kinds])
+          : undefined,
+        range?.sources?.length
+          ? inArray(learningRecord.sourceType, [...range.sources])
+          : undefined
+      )
+    )
     .orderBy(desc(learningRecord.createdAt), desc(learningRecord.id))
     .limit(5000);
 }

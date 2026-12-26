@@ -65,15 +65,15 @@ export interface YouTubeAnkiLandingCopy {
 const en: YouTubeAnkiLandingCopy = {
   metaTitle: 'YouTube to Anki Chrome Extension — Export Subtitles & Vocabulary (.TSV)',
   metaDescription:
-    'Turn YouTube vocabulary and sentences into context-rich Anki flashcards in one click. Double-click words while watching, keep full sentences & video timestamps, and export Anki-ready .tsv free.',
+    'Turn YouTube vocabulary and sentences into context-rich Anki flashcards in one click. Review free in Tubitle or export Anki-ready .tsv decks with embedded YouTube clip playback.',
   eyebrow: 'YouTube to Anki · Chrome Extension',
   h1: 'Turn YouTube Vocabulary into Context-Rich Anki Cards in One Click.',
   subtitle:
     'Stop copying sentences by hand into spreadsheets. Double-click words while watching YouTube, save full sentences with AI notes and exact timestamps, and export an Anki-ready .tsv deck whenever you are ready.',
   secondaryCta: 'Explore Bilingual Subtitles',
   trustItems: [
-    'Free Anki (.tsv) export',
-    'Preserves full sentence & YouTube timestamp',
+    'Free built-in flashcard review · Anki (.tsv) export at 1 credit / 5 items',
+    'Click-to-play YouTube clips & timestamps inside Anki cards',
     'Works with local offline MDX dictionaries',
   ],
   heroCaption:
@@ -130,8 +130,8 @@ const en: YouTubeAnkiLandingCopy = {
   compareNewItems: [
     'Double-click any word in YouTube subtitles to look it up and save it automatically',
     'Every saved entry keeps the full sentence, definition, AI breakdown, and clickable timestamp',
-    'Export your filtered vocabulary library to Anki (.tsv) in one click — free',
-    'Review right inside Tubitle with flashcards, listening/cloze drills, or AI review podcasts',
+    'Export your filtered vocabulary library to Anki (.tsv) in one click (1 credit per 5 items)',
+    'Review free right inside Tubitle with flashcards, listening/cloze drills, or AI review podcasts',
   ],
   stepsEyebrow: 'How it works',
   stepsTitle: 'From YouTube subtitle to Anki deck in 3 steps',
@@ -183,8 +183,8 @@ const en: YouTubeAnkiLandingCopy = {
   faqTitle: 'Questions about exporting YouTube subtitles to Anki',
   faqs: [
     {
-      q: 'Is Anki (.tsv) export free in Tubitle?',
-      a: 'Yes. Double-click dictionary lookup, local offline MDX dictionaries, saving words/sentences from YouTube, and exporting Anki (.tsv) files are available on the free plan.',
+      q: 'How do credits work for Anki (.tsv) export?',
+      a: 'Built-in flashcard review, dictation, cloze drills, double-click lookup, and offline MDX dictionaries in Tubitle are completely free. Exporting to Anki (.tsv) uses 1 credit per 5 exported items — included in both the Free plan (100 monthly credits) and Pro plan (1,500 monthly credits).',
     },
     {
       q: 'How do I import the .tsv file into Anki?',
@@ -222,8 +222,8 @@ const zh: YouTubeAnkiLandingCopy = {
     '不用再一边暂停视频、一边手动复制粘贴进表格。看 YouTube 时双击生词即自动记录原句与时间戳，随时一键导出标准 Anki (.tsv) 文件直接导入复习。',
   secondaryCta: '了解 YouTube 双语字幕',
   trustItems: [
-    'Anki (.tsv) 一键导出免费',
-    '完整保留原句语境与视频时间戳',
+    '站内闪卡免费复习 · Anki (.tsv) 按每 5 条 1 积分导出',
+    '卡片背面支持点击播放 YouTube 原声片段与跳转时间戳',
     '免费支持本地离线 MDX 词典',
   ],
   heroCaption:
@@ -280,8 +280,8 @@ const zh: YouTubeAnkiLandingCopy = {
   compareNewItems: [
     '看 YouTube 字幕时双击生词查释义，自动沉淀到个人学习库',
     '每条记录完整保留原句、释义、AI 精解与可点击跳转的视频时间点',
-    '随时一键导出标准 Anki (.tsv) 文件，免费使用、无需配置复杂插件',
-    '还可直接在学习库用闪卡/听写/填空复习，或一键生成通勤 AI 复习播客',
+    '随时按类型与来源筛选并一键导出标准 Anki (.tsv)（每 5 条 1 积分），无需配置复杂插件',
+    '还可直接在 Tubitle 站内免费用闪卡/听写/填空复习，或一键生成通勤 AI 复习播客',
   ],
   stepsEyebrow: '3 步完成挖句制卡',
   stepsTitle: '从刷 YouTube 到导入 Anki，全程不打断观影节奏',
@@ -333,8 +333,8 @@ const zh: YouTubeAnkiLandingCopy = {
   faqTitle: '关于 YouTube 导出 Anki 的常见疑问',
   faqs: [
     {
-      q: 'Tubitle 的 Anki (.tsv) 导出功能免费吗？',
-      a: '是的。看 YouTube 双击查词、本地离线 MDX 词典、收藏生词原句以及导出 Anki (.tsv) 均可在免费版使用。',
+      q: 'Tubitle 的 Anki (.tsv) 导出如何消耗积分？',
+      a: '在 Tubitle 站内直接复习闪卡、听写、完形填空，以及看 YouTube 双击查词与本地离线 MDX 词典均完全免费。导出 Anki (.tsv) 按每 5 条记录消耗 1 积分（不足 5 条按 1 积分计），免费版每月自带 100 积分、Pro 会员每月自带 1500 积分均可直接使用。',
     },
     {
       q: '导出的 .tsv 文件怎么导入到 Anki？',
@@ -372,8 +372,8 @@ const zhTW: YouTubeAnkiLandingCopy = {
     '不用再一邊暫停影片、一邊手動複製貼上進試算表。看 YouTube 時雙擊單字即自動記錄原句與時間戳，隨時一鍵匯出標準 Anki (.tsv) 檔案直接匯入複習。',
   secondaryCta: '了解 YouTube 雙語字幕',
   trustItems: [
-    'Anki (.tsv) 一鍵匯出免費',
-    '完整保留原句語境與影片時間戳',
+    '站內閃卡免費複習 · Anki (.tsv) 每 5 條消耗 1 積分匯出',
+    '卡片背面支援點擊播放 YouTube 原聲片段與跳轉時間戳',
     '免費支援本地離線 MDX 詞典',
   ],
   relatedLabel: '探索更多 Tubitle 頁面',
@@ -397,8 +397,8 @@ const ja: YouTubeAnkiLandingCopy = {
     '手作業のコピペは不要。YouTube 字幕の単語をダブルクリックして辞書を引くだけで、原文とタイムスタンプを自動保存し、いつでも Anki (.tsv) へ出力できます。',
   secondaryCta: 'YouTube バイリンガル字幕を見る',
   trustItems: [
-    'Anki (.tsv) 出力は無料',
-    '原文と動画タイムスタンプを自動保持',
+    'Tubitle 内のフラッシュカード復習は無料 · Anki (.tsv) は 5 件ごとに 1 クレジット',
+    '原文と動画クリップ再生・タイムスタンプを自動保持',
     'オフライン MDX 辞書に無料対応',
   ],
   frontLabel: 'Anki 表面 · 単語 + 動画の原文',
@@ -456,8 +456,8 @@ const ko: YouTubeAnkiLandingCopy = {
     '일일이 복사해 붙여 넣지 마세요. 유튜브 자막에서 단어를 더블클릭하면 원문과 타임스탬프가 자동 저장되어 언제든 Anki(.tsv) 덱으로 내보낼 수 있습니다.',
   secondaryCta: '유튜브 이중 자막 보기',
   trustItems: [
-    'Anki (.tsv) 내보내기 무료',
-    '원문 예문 & 유튜브 타임스탬프 자동 포함',
+    'Tubitle 내 플래시카드 복습 무료 · Anki (.tsv)는 5개당 1크레딧',
+    '원문 예문 & 유튜브 구간 재생·타임스탬프 자동 포함',
     '오프라인 MDX 사전 무료 지원',
   ],
   frontLabel: 'Anki 앞면 · 단어 + 영상 원문',

@@ -4,7 +4,10 @@ import { authorizeExtension } from '@/server/learning/extension-auth';
 import { z } from 'zod';
 
 import { getAuth } from '@/core/auth';
+import { ankiExportCredits } from '@/config/learning-plans';
 import { getHistory } from '@/modules/credits/service';
+import { exportRecords } from '@/modules/learning/service';
+import { LEARNING_SOURCE_TYPES } from '@/lib/learning';
 import {
   acknowledgeMembershipReset,
   getMembershipCredits,
@@ -15,9 +18,19 @@ import { enforceMinIntervalRateLimit } from '@/lib/rate-limit';
 import { respData, respErr, respJson } from '@/lib/resp';
 
 const headers = { 'cache-control': 'private, no-store' };
+const ankiExportFilter = z
+  .object({
+    start: z.iso.datetime(),
+    end: z.iso.datetime(),
+    kinds: z.array(z.enum(['word', 'sentence'])).min(1).max(2),
+    sources: z.array(z.enum(LEARNING_SOURCE_TYPES)).min(1).max(4),
+  })
+  .strict();
 const pdfInput = z
   .object({
     requestId: z.string().uuid(),
+    action: z.enum(['pdf', 'anki']).optional(),
+    exportFilter: ankiExportFilter.optional(),
     videos: z
       .array(
         z
@@ -83,14 +96,37 @@ export async function chargePdfDownload(request: Request) {
   } catch {
     return respErr('Invalid PDF download request', { status: 400, headers });
   }
+  const action = input.action ?? 'pdf';
+  let credits: number | undefined;
+  if (action === 'anki') {
+    if (!input.exportFilter) {
+      return respErr('Missing Anki export filter', { status: 400, headers });
+    }
+    const start = new Date(input.exportFilter.start);
+    const end = new Date(input.exportFilter.end);
+    if (start >= end) {
+      return respErr('Invalid export range', { status: 400, headers });
+    }
+    const matched = await exportRecords(access.userId!, {
+      start,
+      end,
+      kinds: input.exportFilter.kinds,
+      sources: input.exportFilter.sources,
+    });
+    if (!matched.length) {
+      return respErr('No matching records to export', { status: 400, headers });
+    }
+    credits = ankiExportCredits(matched.length);
+  }
   try {
     await withMembershipCharge({
       userId: access.userId!,
-      action: 'pdf',
+      action,
+      credits,
       videos: input.videos,
       requestId: input.requestId,
     });
-    return respData({ charged: true }, { headers });
+    return respData({ charged: true, credits: credits ?? 1 }, { headers });
   } catch (error) {
     if (error instanceof MembershipCreditsError)
       return respJson(
