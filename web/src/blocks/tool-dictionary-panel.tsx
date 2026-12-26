@@ -726,8 +726,6 @@ export function ToolDictionaryPanel({
                 hideHeading
               />
             </div>
-          ) : !extensionChecked ? (
-            <DictionarySectionSkeleton />
           ) : extensionState ? (
             <div className="flex flex-col items-start justify-between gap-4 rounded-xl bg-primary/5 p-4 sm:flex-row sm:items-center">
               <div className="space-y-1">
@@ -799,7 +797,7 @@ export function ToolDictionaryPanel({
             <a
               href={freeDict.result.sourceUrl}
               target="_blank"
-              rel="noopener noreferrer"
+              rel="nofollow noopener noreferrer"
               className="inline-flex items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-primary"
             >
               Wiktionary{' '}
@@ -885,7 +883,7 @@ export function ToolDictionaryPanel({
             <a
               href={FREE_DICTIONARY_SITE}
               target="_blank"
-              rel="noopener noreferrer"
+              rel="nofollow noopener noreferrer"
               className="underline-offset-4 hover:underline"
             >
               {FREE_DICTIONARY_NAME}
@@ -894,7 +892,7 @@ export function ToolDictionaryPanel({
             <a
               href={FREE_DICTIONARY_LICENSE}
               target="_blank"
-              rel="noopener noreferrer"
+              rel="nofollow noopener noreferrer"
               className="underline-offset-4 hover:underline"
             >
               CC BY-SA 4.0
@@ -930,7 +928,7 @@ export function ToolDictionaryPanel({
           <a
             href={WORDNET_TERMS}
             target="_blank"
-            rel="noopener noreferrer"
+            rel="nofollow noopener noreferrer"
             className="text-xs text-muted-foreground transition-colors hover:text-primary"
           >
             CC BY 4.0
@@ -1001,7 +999,7 @@ export function ToolDictionaryPanel({
             <a
               href={WORDNET_TERMS}
               target="_blank"
-              rel="noopener noreferrer"
+              rel="nofollow noopener noreferrer"
               className="underline-offset-4 hover:underline"
             >
               {WORDNET_NAME}
@@ -1010,7 +1008,7 @@ export function ToolDictionaryPanel({
             <a
               href={PRINCETON_LICENSE}
               target="_blank"
-              rel="noopener noreferrer"
+              rel="nofollow noopener noreferrer"
               className="underline-offset-4 hover:underline"
             >
               Princeton WordNet
@@ -1019,7 +1017,7 @@ export function ToolDictionaryPanel({
             <a
               href={WORDNET_LICENSE}
               target="_blank"
-              rel="noopener noreferrer"
+              rel="nofollow noopener noreferrer"
               className="underline-offset-4 hover:underline"
             >
               CC BY 4.0
@@ -1052,7 +1050,7 @@ export function ToolDictionaryPanel({
                 <a
                   href={state.externalUrl}
                   target="_blank"
-                  rel="noopener noreferrer"
+                  rel="nofollow noopener noreferrer"
                   className="inline-flex items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-primary"
                 >
                   {title}{' '}
@@ -1139,7 +1137,7 @@ export function ToolDictionaryPanel({
                 key={item.id}
                 href={item.href}
                 target="_blank"
-                rel="noopener noreferrer"
+                rel="nofollow noopener noreferrer"
                 className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-muted/40 px-3 py-1.5 text-sm font-medium text-foreground transition-colors hover:border-primary hover:bg-primary/5 hover:text-primary"
               >
                 <span>{item.name}</span>
