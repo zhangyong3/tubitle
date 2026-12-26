@@ -2131,12 +2131,22 @@ html[lang='en'] .tt-home-hero h1 {
     grid-template-columns: 1fr;
     gap: 16px;
   }
+  .tt-tour-panels {
+    display: block;
+  }
+  .tt-tour-panel[aria-hidden='true'] {
+    display: none;
+  }
   .tt-tour-panel {
-    gap: 32px;
+    grid-template-columns: 1fr;
+    align-items: start;
+    gap: 24px;
+    min-height: 0;
     padding: 28px;
   }
   .tt-tour-panel.is-wide-media {
     grid-template-columns: 1fr;
+    gap: 24px;
   }
   .tt-library-evidence {
     gap: 30px;
@@ -2152,6 +2162,9 @@ html[lang='en'] .tt-home-hero h1 {
   }
 }
 @media (max-width: 640px) {
+  .tt-section {
+    padding-block: 36px 40px;
+  }
   .tt-home-hero {
     padding-top: 28px;
   }
@@ -2159,7 +2172,7 @@ html[lang='en'] .tt-home-hero h1 {
   .tt-tour-panel,
   .tt-library-evidence {
     grid-template-columns: 1fr;
-    gap: 26px;
+    gap: 20px;
   }
   .tt-home-hero h1 {
     font-size: clamp(26px, 7.5vw, 34px);
@@ -2212,22 +2225,33 @@ html[lang='en'] .tt-home-hero h1 {
     height: 28px;
   }
   .tt-tour-tabs {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    display: flex;
+    flex-wrap: nowrap;
+    overflow-x: auto;
     gap: 4px;
     padding: 4px;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    scroll-snap-type: x proximity;
+  }
+  .tt-tour-tabs::-webkit-scrollbar {
+    display: none;
   }
   .tt-tour-tabs button {
+    flex: 0 0 auto;
+    white-space: nowrap;
+    scroll-snap-align: center;
     justify-content: center;
-    font-size: 12px;
+    font-size: 13px;
     gap: 6px;
-    min-height: 44px;
-    padding: 8px 10px;
+    min-height: 40px;
+    padding: 8px 14px;
   }
   .tt-tour-tabs button:last-child {
-    grid-column: 1 / -1;
+    grid-column: auto;
   }
   .tt-tour-panel {
-    padding: 22px 18px;
+    padding: 20px 16px;
     min-height: 0;
   }
   .tt-tour-copy h3 {

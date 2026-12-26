@@ -348,6 +348,8 @@
   "未获得词典域名访问权限": "Access to the dictionary domain was not granted",
   "必应词典": "Bing Dictionary",
   "有道词典": "Youdao Dictionary",
+  "选区过长（最多 800 字）": "Selection too long (max 800 chars)",
+  "仅分析前两句": "Analyze first 2 sentences",
   "Open English WordNet": "Open English WordNet",
   "未启用在线词典，可在{0}中多选词典。": "No online dictionaries are enabled. Choose dictionaries in {0}.",
   "无法确定词条语言，请先选择语言。": "The word language is unknown. Select a language first.",

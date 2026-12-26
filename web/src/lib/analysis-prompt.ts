@@ -15,7 +15,39 @@ const languageNames = {
   vi: 'Vietnamese',
 };
 
-export const MAX_ANALYSIS_TEXT_LENGTH = 20_000;
+export const MAX_ANALYSIS_TEXT_LENGTH = 2_000;
+export const SOFT_ANALYSIS_SELECTION_LIMIT = 800;
+export const MAX_SELECTION_POPUP_LENGTH = 3_000;
+
+/**
+ * Extracts up to the first two complete sentences within `maxChars`
+ * for long text selections, falling back to a clean word boundary.
+ */
+export function truncateToFirstTwoSentences(
+  text: string,
+  maxChars = SOFT_ANALYSIS_SELECTION_LIMIT
+): string {
+  const normalized = text.replace(/\s+/g, ' ').trim();
+  if (normalized.length <= maxChars) return normalized;
+
+  const sentences = normalized.match(/[^.!?。！？]+[.!?。！？]+|[^.!?。！？]+$/g);
+  if (sentences && sentences.length > 0) {
+    let acc = '';
+    for (const raw of sentences.slice(0, 2)) {
+      const candidate = acc ? `${acc} ${raw.trim()}` : raw.trim();
+      if (candidate.length <= maxChars) {
+        acc = candidate;
+      } else {
+        break;
+      }
+    }
+    if (acc.length >= 16) return acc;
+  }
+
+  const sliced = normalized.slice(0, maxChars);
+  const lastSpace = sliced.lastIndexOf(' ');
+  return (lastSpace > maxChars * 0.6 ? sliced.slice(0, lastSpace) : sliced).trim();
+}
 
 export const PROFICIENCY_LEVELS = ['A', 'B', 'C'] as const;
 export type ProficiencyLevel = (typeof PROFICIENCY_LEVELS)[number];

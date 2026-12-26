@@ -591,5 +591,7 @@
   "收藏到学习库": "Save to Learning Library",
   "请先登录 Tubitle": "Please sign in to Tubitle first",
   "已收藏": "Saved",
-  "未获得该网站访问权限": "Permission for this website was not granted"
+  "未获得该网站访问权限": "Permission for this website was not granted",
+  "选区过长（最多 800 字）": "Selección muy larga (máx. 800 car.)",
+  "仅分析前两句": "Analizar solo las 2 primeras frases"
 }

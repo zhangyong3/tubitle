@@ -1,3 +1,8 @@
+import {
+  MAX_SELECTION_POPUP_LENGTH,
+  SOFT_ANALYSIS_SELECTION_LIMIT,
+  truncateToFirstTwoSentences,
+} from "../../../web/src/lib/analysis-prompt";
 import { analysisSections } from "../shared/analysis-layout";
 import { dictionaryWordAtOffset } from "../shared/dictionary-lookup";
 import { speakDictionaryWord } from "../shared/dictionary-speech";
@@ -33,6 +38,7 @@ const LOOKUP_STYLES = `
 const BADGE_STYLES = `
   :host{all:initial;position:fixed;z-index:2147483647;display:block;font-family:system-ui,-apple-system,"PingFang SC",sans-serif}
   .bar{display:inline-flex;align-items:center;gap:4px;padding:4px;border-radius:10px;background:#191b24;border:1px solid #3c3f55;box-shadow:0 10px 28px #0007}
+  .hint{padding:0 6px;font:500 11px/1.3 system-ui,-apple-system,sans-serif;color:#fbbf24;white-space:nowrap}
   button{border:0;border-radius:7px;padding:5px 10px;font:600 12px/1.3 system-ui,-apple-system,sans-serif;cursor:pointer;color:#eceef5;background:transparent;white-space:nowrap}
   button:hover{background:#2a2442;color:#d6caff}
   button.primary{background:#6848ce;color:#fff}
@@ -198,6 +204,8 @@ class WebSelectionAnalyzer {
     const bar = document.createElement("div");
     bar.className = "bar";
 
+    const isTooLong = sentence.length > SOFT_ANALYSIS_SELECTION_LIMIT;
+
     const lookupBtn = document.createElement("button");
     lookupBtn.type = "button";
     lookupBtn.textContent = t("查词");
@@ -210,16 +218,27 @@ class WebSelectionAnalyzer {
     const analyzeBtn = document.createElement("button");
     analyzeBtn.type = "button";
     analyzeBtn.className = "primary";
-    analyzeBtn.textContent = t("难句分析");
+    analyzeBtn.textContent = isTooLong ? t("仅分析前两句") : t("难句分析");
     analyzeBtn.addEventListener("mousedown", (e) => {
       e.preventDefault();
       this.hideBadge();
-      this.openAnalysisCard(sentence, paragraph, rect);
+      const targetSentence = isTooLong
+        ? truncateToFirstTwoSentences(sentence)
+        : sentence;
+      this.openAnalysisCard(targetSentence, paragraph, rect);
     });
 
-    bar.append(lookupBtn, analyzeBtn);
+    if (isTooLong) {
+      const hint = document.createElement("span");
+      hint.className = "hint";
+      hint.textContent = t("选区过长（最多 800 字）");
+      bar.append(hint, analyzeBtn, lookupBtn);
+    } else {
+      bar.append(lookupBtn, analyzeBtn);
+    }
     root.append(style, bar);
-    host.style.left = `${Math.max(10, Math.min(rect.left + rect.width / 2 - 70, window.innerWidth - 170))}px`;
+    const estWidth = isTooLong ? 300 : 160;
+    host.style.left = `${Math.max(10, Math.min(rect.left + rect.width / 2 - estWidth / 2, window.innerWidth - estWidth - 10))}px`;
     host.style.top = `${Math.max(10, rect.top - 40)}px`;
     document.documentElement.append(host);
     this.badgeHost = host;
@@ -453,7 +472,7 @@ if (!window.__tubitleWebReader) {
           const text = sel?.toString().trim() ?? "";
           if (
             text.length < 12 ||
-            text.length > 1500 ||
+            text.length > MAX_SELECTION_POPUP_LENGTH ||
             !text.includes(" ") ||
             !sel?.rangeCount
           ) {

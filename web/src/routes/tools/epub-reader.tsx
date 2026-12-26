@@ -97,11 +97,11 @@ function EpubReaderToolPage() {
   const [drawerTab, setDrawerTab] = useState<
     'dictionary' | 'analysis' | 'notes'
   >('dictionary');
-  const [activeWord, setActiveWord] = useState('ubiquitous');
+  const [activeWord, setActiveWord] = useState('');
   const [activeContext, setActiveContext] = useState<ActiveEpubContext>({
-    sentence: SAMPLE_EPUB_BOOK.chapters[0]!.paragraphs[0]!.text,
-    paragraph: SAMPLE_EPUB_BOOK.chapters[0]!.paragraphs[0]!.text,
-    cfi: SAMPLE_EPUB_BOOK.chapters[0]!.paragraphs[0]!.cfi,
+    sentence: '',
+    paragraph: '',
+    cfi: '',
     paraIndex: 0,
   });
   const [highlightedParaId, setHighlightedParaId] = useState<string | null>(
@@ -118,6 +118,8 @@ function EpubReaderToolPage() {
   const [savingRecord, setSavingRecord] = useState(false);
   const [savedKeys, setSavedKeys] = useState<Set<string>>(() => new Set());
   const [notes, setNotes] = useState<EpubSessionNote[]>([]);
+  const [isDraggingEpub, setIsDraggingEpub] = useState(false);
+  const dragCounterRef = useRef(0);
 
   const { data: extensionState = null, isFetched: extensionChecked } = useQuery(
     {
@@ -572,8 +574,36 @@ function EpubReaderToolPage() {
           </div>
         )}
 
-        {/* Continue Reading / Local Bookshelf */}
-        <section className="mb-7 rounded-2xl border border-border bg-card p-6 shadow-xs">
+        {/* Continue Reading / Local Bookshelf (supports drag-and-drop .epub anywhere in section) */}
+        <section
+          className={`mb-7 rounded-2xl border bg-card p-6 shadow-xs transition-colors ${
+            isDraggingEpub
+              ? 'border-primary ring-2 ring-primary/25'
+              : 'border-border'
+          }`}
+          onDragEnter={(e) => {
+            e.preventDefault();
+            dragCounterRef.current += 1;
+            setIsDraggingEpub(true);
+          }}
+          onDragOver={(e) => {
+            e.preventDefault();
+            e.dataTransfer.dropEffect = 'copy';
+          }}
+          onDragLeave={(e) => {
+            e.preventDefault();
+            dragCounterRef.current = Math.max(0, dragCounterRef.current - 1);
+            if (dragCounterRef.current === 0) setIsDraggingEpub(false);
+          }}
+          onDrop={(e) => {
+            e.preventDefault();
+            dragCounterRef.current = 0;
+            setIsDraggingEpub(false);
+            if (e.dataTransfer.files?.length) {
+              void handleImportEpub(e.dataTransfer.files);
+            }
+          }}
+        >
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-sm font-semibold text-foreground">
               {m['tubitle.tools.epub.continueReading']()}
@@ -608,20 +638,28 @@ function EpubReaderToolPage() {
                     onClick={() => openBookAtSavedProgress(book)}
                     className="flex min-w-0 flex-1 items-center gap-3.5 text-left"
                   >
-                    <div
-                      className={`flex h-[68px] w-[50px] shrink-0 flex-col justify-between rounded-lg p-1.5 font-serif text-[9px] leading-tight text-white shadow-xs ${
-                        idx % 2 === 0
-                          ? 'bg-gradient-to-br from-primary to-indigo-900'
-                          : 'bg-gradient-to-br from-teal-700 to-emerald-900'
-                      }`}
-                    >
-                      <span className="opacity-80">
-                        {book.isSample ? 'SAMPLE' : 'EPUB'}
-                      </span>
-                      <span className="line-clamp-2 font-semibold">
-                        {book.title.slice(0, 14)}
-                      </span>
-                    </div>
+                    {book.coverDataUrl ? (
+                      <img
+                        src={book.coverDataUrl}
+                        alt={book.title}
+                        className="h-[72px] w-[52px] shrink-0 rounded-lg border border-border/60 object-cover shadow-xs"
+                      />
+                    ) : (
+                      <div
+                        className={`flex h-[72px] w-[52px] shrink-0 flex-col justify-between rounded-lg p-1.5 font-serif text-[9px] leading-tight text-white shadow-xs ${
+                          idx % 2 === 0
+                            ? 'bg-gradient-to-br from-primary to-indigo-900'
+                            : 'bg-gradient-to-br from-teal-700 to-emerald-900'
+                        }`}
+                      >
+                        <span className="opacity-80">
+                          {book.isSample ? 'SAMPLE' : 'EPUB'}
+                        </span>
+                        <span className="line-clamp-2 font-semibold">
+                          {book.title.slice(0, 14)}
+                        </span>
+                      </div>
+                    )}
                     <div className="min-w-0 flex-1">
                       <div className="truncate text-sm font-semibold text-foreground">
                         {book.title}
@@ -659,9 +697,22 @@ function EpubReaderToolPage() {
               );
             })}
 
-            <label className="flex min-h-[96px] cursor-pointer flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed border-border bg-muted/20 p-4 text-center text-xs font-medium text-muted-foreground transition-colors hover:border-primary hover:bg-primary/5 hover:text-primary">
+            <label
+              className={`flex min-h-[96px] cursor-pointer flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed p-4 text-center text-xs font-medium transition-colors ${
+                isDraggingEpub
+                  ? 'border-primary bg-primary/10 text-primary'
+                  : 'border-border bg-muted/20 text-muted-foreground hover:border-primary hover:bg-primary/5 hover:text-primary'
+              }`}
+            >
               <Upload className="size-4" aria-hidden="true" />
-              <span>{m['tubitle.tools.epub.importBtn']()}</span>
+              <span>
+                {isDraggingEpub
+                  ? m['tubitle.tools.epub.dropActive']()
+                  : m['tubitle.tools.epub.importBtn']()}
+              </span>
+              <span className="text-[11px] font-normal opacity-80">
+                {m['tubitle.tools.epub.dropHint']()}
+              </span>
               <input
                 type="file"
                 accept=".epub,application/epub+zip"

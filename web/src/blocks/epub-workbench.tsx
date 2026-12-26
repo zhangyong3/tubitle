@@ -17,6 +17,11 @@ import {
 
 import type { ToolDictionaryState } from '../../../extension/src/shared/review-messages';
 import { localizeAnalysisHeadings } from '@/lib/analysis-headings';
+import {
+  MAX_SELECTION_POPUP_LENGTH,
+  SOFT_ANALYSIS_SELECTION_LIMIT,
+  truncateToFirstTwoSentences,
+} from '@/lib/analysis-prompt';
 import type {
   EpubReadingProgress,
   LocalEpubBook,
@@ -491,7 +496,12 @@ export function EpubWorkbench({
     window.setTimeout(() => {
       const sel = window.getSelection();
       const text = sel?.toString().trim() ?? '';
-      if (text.length < 6 || !text.includes(' ') || !sel?.rangeCount) {
+      if (
+        text.length < 6 ||
+        text.length > MAX_SELECTION_POPUP_LENGTH ||
+        !text.includes(' ') ||
+        !sel?.rangeCount
+      ) {
         setSelectionBar(null);
         return;
       }
@@ -505,8 +515,8 @@ export function EpubWorkbench({
           paraIndex,
         },
         x: Math.max(
-          140,
-          Math.min(rect.left + rect.width / 2, window.innerWidth - 150)
+          160,
+          Math.min(rect.left + rect.width / 2, window.innerWidth - 170)
         ),
         y: Math.max(66, rect.top - 10),
       });
@@ -945,26 +955,35 @@ export function EpubWorkbench({
                     >
                       <button
                         type="button"
-                        className="min-w-0 flex-1 text-left"
+                        className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
                         onClick={() => {
                           onSelectBook(book);
                           setLeftTab('toc');
                         }}
                       >
-                        <div className="truncate text-[13px] font-semibold">
-                          {book.title}
-                        </div>
-                        <div
-                          className="mt-0.5 text-[11px]"
-                          style={{ color: palette.muted }}
-                        >
-                          {book.isSample
-                            ? m['tubitle.tools.epub.sampleBadge']()
-                            : m['tubitle.tools.epub.localBadge']()}{' '}
-                          ·{' '}
-                          {m['tubitle.tools.epub.wbChapterCount']({
-                            count: String(book.chapters.length),
-                          })}
+                        {book.coverDataUrl && (
+                          <img
+                            src={book.coverDataUrl}
+                            alt={book.title}
+                            className="h-11 w-8 shrink-0 rounded border border-black/10 object-cover"
+                          />
+                        )}
+                        <div className="min-w-0 flex-1">
+                          <div className="truncate text-[13px] font-semibold">
+                            {book.title}
+                          </div>
+                          <div
+                            className="mt-0.5 text-[11px]"
+                            style={{ color: palette.muted }}
+                          >
+                            {book.isSample
+                              ? m['tubitle.tools.epub.sampleBadge']()
+                              : m['tubitle.tools.epub.localBadge']()}{' '}
+                            ·{' '}
+                            {m['tubitle.tools.epub.wbChapterCount']({
+                              count: String(book.chapters.length),
+                            })}
+                          </div>
                         </div>
                       </button>
                       {!book.isSample && (
@@ -984,6 +1003,16 @@ export function EpubWorkbench({
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    e.dataTransfer.dropEffect = 'copy';
+                  }}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    if (e.dataTransfer.files?.length) {
+                      onImportFiles(e.dataTransfer.files);
+                    }
+                  }}
                   className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed px-3 py-3 text-xs font-medium transition-colors hover:border-primary hover:text-primary"
                   style={{
                     borderColor: palette.border,
@@ -1233,18 +1262,28 @@ export function EpubWorkbench({
 
           <div className="flex-1 overflow-y-auto p-4">
             {drawerTab === 'dictionary' ? (
-              <ToolDictionaryPanel
-                word={activeWord}
-                locale={locale}
-                extensionState={extensionState}
-                extensionChecked={extensionChecked}
-                onSave={onSaveWord}
-                saved={savedKeys.has(`word:${activeWord.toLowerCase()}`)}
-                saving={savingRecord}
-                contextSentence={activeContext.sentence}
-                compact
-                showOfflineGuidance
-              />
+              !activeWord.trim() ? (
+                <div className="rounded-xl border border-dashed border-border p-6 text-center text-xs leading-relaxed text-muted-foreground">
+                  <Search
+                    className="mx-auto mb-2 size-5 text-primary/70"
+                    aria-hidden="true"
+                  />
+                  <p>{m['tubitle.tools.epub.dblClickHint']()}</p>
+                </div>
+              ) : (
+                <ToolDictionaryPanel
+                  word={activeWord}
+                  locale={locale}
+                  extensionState={extensionState}
+                  extensionChecked={extensionChecked}
+                  onSave={onSaveWord}
+                  saved={savedKeys.has(`word:${activeWord.toLowerCase()}`)}
+                  saving={savingRecord}
+                  contextSentence={activeContext.sentence}
+                  compact
+                  showOfflineGuidance
+                />
+              )
             ) : drawerTab === 'analysis' ? (
               <div className="space-y-3">
                 {!analysisSentence ? (
@@ -1254,17 +1293,19 @@ export function EpubWorkbench({
                       aria-hidden="true"
                     />
                     <p>{m['tubitle.tools.epub.dblClickHint']()}</p>
-                    <Button
-                      type="button"
-                      size="xs"
-                      variant="secondary"
-                      className="mt-3"
-                      onClick={() =>
-                        onRunAnalysis(activeContext.sentence, activeContext)
-                      }
-                    >
-                      {m['tubitle.tools.epub.analyzeSelected']()}
-                    </Button>
+                    {activeContext.sentence && (
+                      <Button
+                        type="button"
+                        size="xs"
+                        variant="secondary"
+                        className="mt-3"
+                        onClick={() =>
+                          onRunAnalysis(activeContext.sentence, activeContext)
+                        }
+                      >
+                        {m['tubitle.tools.epub.analyzeSelected']()}
+                      </Button>
+                    )}
                   </div>
                 ) : (
                   <>
@@ -1356,58 +1397,79 @@ export function EpubWorkbench({
       )}
 
       {/* Floating Selection Action Pill */}
-      {selectionBar && (
-        <div
-          className="fixed z-50 flex -translate-x-1/2 -translate-y-full items-center gap-1 rounded-xl border border-white/10 bg-zinc-900 p-1.5 text-white shadow-2xl"
-          style={{ left: selectionBar.x, top: selectionBar.y }}
-        >
-          <button
-            type="button"
-            className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-2.5 py-1.5 text-xs font-semibold text-primary-foreground hover:bg-primary/90"
-            onClick={() => {
-              const target = selectionBar;
-              setSelectionBar(null);
-              setZenMode(false);
-              setRightOpen(true);
-              onRunAnalysis(target.text, target.context);
-            }}
+      {selectionBar && (() => {
+        const isTooLong =
+          selectionBar.text.length > SOFT_ANALYSIS_SELECTION_LIMIT;
+        return (
+          <div
+            className="fixed z-50 flex -translate-x-1/2 -translate-y-full items-center gap-1 rounded-xl border border-white/10 bg-zinc-900 p-1.5 text-white shadow-2xl"
+            style={{ left: selectionBar.x, top: selectionBar.y }}
           >
-            <Sparkles className="size-3.5" aria-hidden="true" />
-            {m['tubitle.tools.epub.analyzeSelected']()}
-          </button>
-          <button
-            type="button"
-            className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium hover:bg-white/15"
-            onClick={() => {
-              const firstWord =
-                selectionBar.text
-                  .split(/\s+/)[0]
-                  ?.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}'-]+$/gu, '') || '';
-              if (firstWord) {
+            {isTooLong && (
+              <span className="px-2 text-[11px] whitespace-nowrap text-amber-300">
+                {m['tubitle.tools.epub.selectionTooLong']({
+                  count: String(selectionBar.text.length),
+                })}
+              </span>
+            )}
+            <button
+              type="button"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-2.5 py-1.5 text-xs font-semibold whitespace-nowrap text-primary-foreground hover:bg-primary/90"
+              onClick={() => {
+                const target = selectionBar;
+                const sentenceToAnalyze = isTooLong
+                  ? truncateToFirstTwoSentences(target.text)
+                  : target.text;
+                setSelectionBar(null);
                 setZenMode(false);
                 setRightOpen(true);
-                onSelectSentenceLookup(firstWord, selectionBar.context);
-              }
-              setSelectionBar(null);
-            }}
-          >
-            <Search className="size-3.5" aria-hidden="true" />
-            {m['tubitle.tools.epub.lookupWord']()}
-          </button>
-          <button
-            type="button"
-            className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium hover:bg-white/15"
-            onClick={() => {
-              const target = selectionBar;
-              setSelectionBar(null);
-              onSaveQuoteSnippet(target.text, target.context);
-            }}
-          >
-            <Bookmark className="size-3.5" aria-hidden="true" />
-            {m['tubitle.tools.epub.wbSaveSnippet']()}
-          </button>
-        </div>
-      )}
+                onRunAnalysis(sentenceToAnalyze, {
+                  ...target.context,
+                  sentence: sentenceToAnalyze,
+                });
+              }}
+            >
+              <Sparkles className="size-3.5" aria-hidden="true" />
+              {isTooLong
+                ? m['tubitle.tools.epub.analyzeFirstTwo']()
+                : m['tubitle.tools.epub.analyzeSelected']()}
+            </button>
+            <button
+              type="button"
+              className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium whitespace-nowrap hover:bg-white/15"
+              onClick={() => {
+                const firstWord =
+                  selectionBar.text
+                    .split(/\s+/)[0]
+                    ?.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}'-]+$/gu, '') || '';
+                if (firstWord) {
+                  setZenMode(false);
+                  setRightOpen(true);
+                  onSelectSentenceLookup(firstWord, selectionBar.context);
+                }
+                setSelectionBar(null);
+              }}
+            >
+              <Search className="size-3.5" aria-hidden="true" />
+              {m['tubitle.tools.epub.lookupWord']()}
+            </button>
+            {!isTooLong && (
+              <button
+                type="button"
+                className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium whitespace-nowrap hover:bg-white/15"
+                onClick={() => {
+                  const target = selectionBar;
+                  setSelectionBar(null);
+                  onSaveQuoteSnippet(target.text, target.context);
+                }}
+              >
+                <Bookmark className="size-3.5" aria-hidden="true" />
+                {m['tubitle.tools.epub.wbSaveSnippet']()}
+              </button>
+            )}
+          </div>
+        );
+      })()}
     </div>
   );
 }

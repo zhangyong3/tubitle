@@ -13,6 +13,7 @@ export interface LocalEpubBook {
   hash: string;
   title: string;
   author: string;
+  coverDataUrl?: string;
   isSample?: boolean;
   chapters: EpubChapter[];
   lastChapterIndex: number;
@@ -281,6 +282,186 @@ function resolveRelativePath(baseDir: string, href: string): string {
   return resolved.join('/');
 }
 
+function bytesToBase64(bytes: Uint8Array): string {
+  let binary = '';
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+  }
+  return btoa(binary);
+}
+
+async function compressCoverToDataUrl(
+  bytes: Uint8Array,
+  mediaType: string
+): Promise<string | undefined> {
+  if (!bytes.length || bytes.length > 8 * 1024 * 1024) return undefined;
+  const safeMime = /^image\/(jpeg|jpg|png|webp|gif|svg\+xml)$/i.test(mediaType)
+    ? mediaType
+    : 'image/jpeg';
+
+  // Resize raster covers to <= 320px wide so IndexedDB stays lightweight and crisp.
+  if (
+    safeMime !== 'image/svg+xml' &&
+    typeof document !== 'undefined' &&
+    typeof createImageBitmap === 'function'
+  ) {
+    try {
+      const blob = new Blob([bytes as BlobPart], { type: safeMime });
+      const bitmap = await createImageBitmap(blob);
+      const maxW = 320;
+      const scale = bitmap.width > maxW ? maxW / bitmap.width : 1;
+      const w = Math.max(1, Math.round(bitmap.width * scale));
+      const h = Math.max(1, Math.round(bitmap.height * scale));
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d');
+      if (ctx) {
+        ctx.drawImage(bitmap, 0, 0, w, h);
+        bitmap.close();
+        return canvas.toDataURL('image/jpeg', 0.82);
+      }
+      bitmap.close();
+    } catch {
+      // Fall back to raw data URL below
+    }
+  }
+
+  if (bytes.length > 1.5 * 1024 * 1024) return undefined;
+  return `data:${safeMime};base64,${bytesToBase64(bytes)}`;
+}
+
+async function extractCoverDataUrl(
+  opfDoc: Document,
+  opfDir: string,
+  manifestItems: Array<{
+    id: string;
+    href: string;
+    mediaType: string;
+    properties: string;
+  }>,
+  entries: Map<string, ZipEntry>
+): Promise<string | undefined> {
+  const isImage = (mt: string, href: string) =>
+    mt.toLowerCase().startsWith('image/') ||
+    /\.(jpe?g|png|webp|gif|svg)$/i.test(href);
+
+  // 1. EPUB 3 properties="cover-image"
+  let coverItem = manifestItems.find(
+    (item) =>
+      /\bcover-image\b/i.test(item.properties) &&
+      isImage(item.mediaType, item.href)
+  );
+
+  // 2. EPUB 2 <meta name="cover" content="item-id" />
+  if (!coverItem) {
+    const coverMeta = Array.from(opfDoc.querySelectorAll('meta')).find(
+      (meta) => meta.getAttribute('name')?.toLowerCase() === 'cover'
+    );
+    const coverId = coverMeta?.getAttribute('content')?.trim();
+    if (coverId) {
+      const byId = manifestItems.find((item) => item.id === coverId);
+      if (byId && isImage(byId.mediaType, byId.href)) {
+        coverItem = byId;
+      }
+    }
+  }
+
+  // 3. Heuristic fallback: image item with "cover" in id or href
+  if (!coverItem) {
+    coverItem = manifestItems.find(
+      (item) =>
+        isImage(item.mediaType, item.href) &&
+        (/cover/i.test(item.id) || /cover/i.test(item.href))
+    );
+  }
+
+  if (!coverItem) return undefined;
+  const resolved = resolveRelativePath(opfDir, coverItem.href);
+  const entry =
+    entries.get(resolved) ?? entries.get(decodeURIComponent(resolved));
+  if (!entry) return undefined;
+
+  try {
+    const imgBytes = await entry.read();
+    return await compressCoverToDataUrl(imgBytes, coverItem.mediaType);
+  } catch {
+    return undefined;
+  }
+}
+
+async function extractTocTitleMap(
+  opfDir: string,
+  manifestItems: Array<{
+    id: string;
+    href: string;
+    mediaType: string;
+    properties: string;
+  }>,
+  readText: (path: string) => Promise<string>,
+  parser: DOMParser
+): Promise<Map<string, string>> {
+  const tocMap = new Map<string, string>();
+
+  // 1. EPUB 3 Navigation Document (properties="nav")
+  const navItem = manifestItems.find((item) => /\bnav\b/i.test(item.properties));
+  if (navItem) {
+    const navPath = resolveRelativePath(opfDir, navItem.href);
+    const navDir = navPath.includes('/')
+      ? navPath.slice(0, navPath.lastIndexOf('/') + 1)
+      : '';
+    const navHtml = await readText(navPath);
+    if (navHtml) {
+      const navDoc = parser.parseFromString(navHtml, 'text/html');
+      const tocNav =
+        navDoc.querySelector('nav[*|type="toc"], nav[epub\\:type="toc"], nav') ??
+        navDoc.body;
+      tocNav?.querySelectorAll('a[href]').forEach((a) => {
+        const href = a.getAttribute('href')?.trim();
+        const label = (a.textContent ?? '').replace(/\s+/g, ' ').trim();
+        if (!href || !label) return;
+        const resolved = resolveRelativePath(navDir, href);
+        if (resolved && !tocMap.has(resolved)) {
+          tocMap.set(resolved, label);
+        }
+      });
+    }
+  }
+
+  // 2. EPUB 2 NCX Table of Contents (toc.ncx)
+  const ncxItem = manifestItems.find(
+    (item) =>
+      item.mediaType.toLowerCase() === 'application/x-dtbncx+xml' ||
+      /\.ncx$/i.test(item.href)
+  );
+  if (ncxItem) {
+    const ncxPath = resolveRelativePath(opfDir, ncxItem.href);
+    const ncxDir = ncxPath.includes('/')
+      ? ncxPath.slice(0, ncxPath.lastIndexOf('/') + 1)
+      : '';
+    const ncxXml = await readText(ncxPath);
+    if (ncxXml) {
+      const ncxDoc = parser.parseFromString(ncxXml, 'application/xml');
+      ncxDoc.querySelectorAll('navPoint').forEach((point) => {
+        const label = (
+          point.querySelector('navLabel > text')?.textContent ?? ''
+        )
+          .replace(/\s+/g, ' ')
+          .trim();
+        const src = point.querySelector('content')?.getAttribute('src')?.trim();
+        if (!label || !src) return;
+        const resolved = resolveRelativePath(ncxDir, src);
+        if (resolved && !tocMap.has(resolved)) {
+          tocMap.set(resolved, label);
+        }
+      });
+    }
+  }
+
+  return tocMap;
+}
+
 export async function parseLocalEpubFile(file: File): Promise<LocalEpubBook> {
   if (file.size > 150 * 1024 * 1024) {
     throw new Error('EPUB file exceeds 150 MB browser safety limit.');
@@ -327,11 +508,30 @@ export async function parseLocalEpubFile(file: File): Promise<LocalEpubBook> {
     opfDoc.querySelector('creator')?.textContent?.trim() || 'Local EPUB';
 
   const manifest = new Map<string, string>();
+  const manifestItems: Array<{
+    id: string;
+    href: string;
+    mediaType: string;
+    properties: string;
+  }> = [];
   opfDoc.querySelectorAll('manifest > item').forEach((item) => {
     const id = item.getAttribute('id');
     const href = item.getAttribute('href');
-    if (id && href) manifest.set(id, href);
+    if (id && href) {
+      manifest.set(id, href);
+      manifestItems.push({
+        id,
+        href,
+        mediaType: item.getAttribute('media-type') ?? '',
+        properties: item.getAttribute('properties') ?? '',
+      });
+    }
   });
+
+  const [coverDataUrl, tocTitleMap] = await Promise.all([
+    extractCoverDataUrl(opfDoc, opfDir, manifestItems, entries),
+    extractTocTitleMap(opfDir, manifestItems, readText, parser),
+  ]);
 
   const chapters: EpubChapter[] = [];
   const spineRefs = Array.from(opfDoc.querySelectorAll('spine > itemref')).slice(
@@ -343,15 +543,25 @@ export async function parseLocalEpubFile(file: File): Promise<LocalEpubBook> {
     const idref = spineRefs[i]?.getAttribute('idref');
     const href = idref ? manifest.get(idref) : undefined;
     if (!href) continue;
-    const html = await readText(resolveRelativePath(opfDir, href));
+    const resolvedPath = resolveRelativePath(opfDir, href);
+    const html = await readText(resolvedPath);
     if (!html) continue;
     const doc = parser.parseFromString(html, 'text/html');
     doc.querySelectorAll('script, style, nav, iframe, object').forEach((n) =>
       n.remove()
     );
+    const tocTitle = tocTitleMap.get(resolvedPath);
+    const bodyHeading = (
+      doc.body?.querySelector('h1, h2, h3, h4')?.textContent ?? ''
+    )
+      .replace(/\s+/g, ' ')
+      .trim();
+    const usableBodyHeading =
+      bodyHeading && bodyHeading.toLowerCase() !== title.toLowerCase()
+        ? bodyHeading
+        : '';
     const heading =
-      doc.querySelector('h1, h2, h3, title')?.textContent?.trim() ||
-      `Section ${chapters.length + 1}`;
+      tocTitle || usableBodyHeading || `Section ${chapters.length + 1}`;
     const rawBlocks = Array.from(
       doc.querySelectorAll('p, blockquote, li')
     )
@@ -377,6 +587,7 @@ export async function parseLocalEpubFile(file: File): Promise<LocalEpubBook> {
     hash,
     title,
     author,
+    ...(coverDataUrl ? { coverDataUrl } : {}),
     chapters,
     lastChapterIndex: 0,
     addedAt: Date.now(),

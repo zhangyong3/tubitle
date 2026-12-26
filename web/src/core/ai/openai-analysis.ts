@@ -58,7 +58,7 @@ export async function generateAnalysis(
     { role: 'system', content: analysisPrompt(targetLanguage, proficiencyLevel) },
     { role: 'user', content: sentence },
   ];
-  const maxTokens = 4096;
+  const maxTokens = 2048;
   const request = async (stream: boolean, onText?: typeof onDelta) => {
     const settle = await reserveTextBudget(
       base.href,

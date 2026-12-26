@@ -174,7 +174,14 @@ export function ProductTour() {
               aria-selected={active === i}
               aria-controls={`tour-panel-${i}`}
               tabIndex={active === i ? 0 : -1}
-              onClick={() => setActive(i)}
+              onClick={(e) => {
+                setActive(i);
+                e.currentTarget.scrollIntoView({
+                  behavior: 'smooth',
+                  inline: 'center',
+                  block: 'nearest',
+                });
+              }}
               onKeyDown={(e) => {
                 let next = i;
                 if (e.key === 'ArrowRight') next = (i + 1) % items.length;
