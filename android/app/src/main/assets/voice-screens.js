@@ -1,5 +1,10 @@
 "use strict";
 
+const VOICE_MODES_LIST = [
+  ["standard", "标准模式 · 4 积分/分"],
+  ["live", "Live 纠音 · 20 积分/分 · Pro"],
+];
+
 const VOICE_ACTORS = [
   ["Kore", "Kore · 清晰自然女声"],
   ["Aoede", "Aoede · 温和亲切女声"],
@@ -7,6 +12,20 @@ const VOICE_ACTORS = [
   ["Charon", "Charon · 沉稳低沉男声"],
   ["Zephyr", "Zephyr · 轻快柔和女声"],
 ];
+
+const VOICE_STYLES = [
+  ["patient", "耐心（默认）· 清晰稳重、循序渐进"],
+  ["gentle", "温柔鼓励 · 语气温和、降低开口压力"],
+  ["humorous", "幽默风趣 · 轻松俏皮、生活化比喻"],
+  ["sarcastic", "毒舌吐槽 · 嘴硬心软、专治中式表达"],
+];
+
+const VOICE_STYLE_SHORT = {
+  patient: "耐心（默认）",
+  gentle: "温柔鼓励",
+  humorous: "幽默风趣",
+  sarcastic: "毒舌吐槽",
+};
 
 const VOICE_REPLY_LANGUAGES = [
   ["auto", "跟随我说的语言（自动）"],
@@ -18,10 +37,13 @@ const VOICE_REPLY_LANGUAGES = [
 ];
 
 const PROFICIENCY_CHOICES = [
-  ["A", "初级 (A1–A2) · 放慢语速、多给提示"],
-  ["B", "中级 (B1–B2) · 自然交流、地道改写"],
-  ["C", "进阶 (C1–C2) · 高阶表达与精准纠错"],
+  ["A", "初级（A 档 · A1–A2）· 放慢语速、多给提示"],
+  ["B", "中级（B 档 · B1–B2）· 自然交流、地道改写"],
+  ["C", "高级（C 档 · C1–C2）· 高阶表达与精准纠错"],
 ];
+
+const VOICE_HISTORY_KEY = "tubitle-voice-history-v1";
+const MAX_VOICE_HISTORY = 50;
 
 const SUPPORTED_VOICE_LANGS = new Set([
   "zh", "zh-TW", "en", "ja", "ko", "fr", "de", "es", "pt", "ru", "it", "ar", "th", "vi",
@@ -51,10 +73,31 @@ function voicePrefs() {
     voice: VOICE_ACTORS.some(([id]) => id === preferences.voiceActor)
       ? preferences.voiceActor
       : "Kore",
+    style: VOICE_STYLES.some(([id]) => id === preferences.voiceStyle)
+      ? preferences.voiceStyle
+      : "patient",
     replyLanguage: preferences.voiceReplyLanguage || "auto",
     proficiency: normalizeProficiency(preferences.proficiencyLevel),
     pushToTalk: preferences.voicePushToTalk !== false, // default PTT on mobile to avoid speaker echo
+    saveHistory: preferences.voiceSaveHistory !== false,
+    confirmLive: preferences.voiceConfirmLive !== false,
   };
+}
+
+function readVoiceHistory() {
+  const list = read(VOICE_HISTORY_KEY, []);
+  return Array.isArray(list) ? list : [];
+}
+
+function appendVoiceHistory(record) {
+  if (!record?.lines?.length) return;
+  const list = readVoiceHistory();
+  const next = [record, ...list.filter((item) => item?.id !== record.id)].slice(0, MAX_VOICE_HISTORY);
+  write(VOICE_HISTORY_KEY, next);
+}
+
+function clearVoiceHistory() {
+  write(VOICE_HISTORY_KEY, []);
 }
 
 function saveVoicePref(key, value) {
@@ -73,14 +116,54 @@ function stopActiveVoice() {
   }
 }
 
-function formatVoiceTimer(ms) {
-  const sec = Math.max(0, Math.ceil((ms || 0) / 1000));
-  const m = Math.floor(sec / 60);
-  const s = sec % 60;
-  return `${m}:${String(s).padStart(2, "0")}`;
+function formatElapsedSeconds(sec) {
+  const safe = Math.max(0, Math.floor(sec || 0));
+  const m = Math.floor(safe / 60);
+  const s = safe % 60;
+  return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
 }
 
-function openVoiceChat(lesson, focusCue = null) {
+function buildVoiceSubtitles(cues, focusCue) {
+  if (!Array.isArray(cues) || !cues.length) {
+    return { subtitles: [], partialTranscript: false };
+  }
+  const focusIdx = focusCue ? cues.indexOf(focusCue) : -1;
+  const anchor = focusIdx >= 0 ? focusIdx : Math.max(0, activeCue);
+  const indexes = new Set();
+  for (let i = Math.max(0, anchor - 18); i < Math.min(cues.length, anchor + 19); i++) {
+    indexes.add(i);
+  }
+  const stride = cues.length <= 120 ? 1 : Math.ceil(cues.length / 84);
+  for (let i = 0; i < cues.length; i += stride) {
+    indexes.add(i);
+  }
+  const sorted = [...indexes].sort((a, b) => a - b).slice(0, 120);
+  const subtitles = sorted.flatMap((idx) => {
+    const cue = cues[idx];
+    const text = String(cue?.text || "").trim();
+    if (!text) return [];
+    const cleaned = text.replace(/\[[^\]]*\]|\([^)]*\)|【[^】]*】|[♪♫]/gu, "").trim();
+    const startMs = Math.max(0, Math.round((Number(cue.start) || 0) * 1000) - 150);
+    const endMs = Math.round((Number(cue.end) || 0) * 1000) + 150;
+    const dur = endMs - startMs;
+    const canClip = Boolean(cleaned) && Number.isFinite(dur) && dur >= 500 && dur <= 18000;
+    return [
+      {
+        timeSeconds: Math.max(0, Math.round(Number(cue.start) || 0)),
+        text: text.slice(0, 160),
+        ...(canClip ? { clipId: idx, clipDurationMs: dur } : {}),
+      },
+    ];
+  });
+  return {
+    subtitles,
+    partialTranscript:
+      sorted.length < cues.length ||
+      cues.some((c) => String(c?.text || "").length > 160),
+  };
+}
+
+function openVoiceChat(lesson, focusCue = null, options = {}) {
   if (!account) {
     showAuth({ fromApp: true });
     return;
@@ -88,143 +171,183 @@ function openVoiceChat(lesson, focusCue = null) {
   stopActiveVoice();
   if (typeof window.pauseVideo === "function") window.pauseVideo();
 
-  const body = openSheet("AI 语音陪练", "voice-chat");
-  body.classList.add("study-content", "voice-sheet");
+  const currentMode =
+    options.mode === "live" || options.mode === "standard"
+      ? options.mode
+      : voicePrefs().mode;
+  saveVoicePref("voiceMode", currentMode);
 
-  let currentMode = voicePrefs().mode;
-  let currentFocus = focusCue?.text?.trim() || "";
+  const currentFocus = focusCue?.text?.trim() || "";
+  const scope =
+    options.scope ||
+    (options.guided ? "highlights" : currentFocus ? "sentence" : "topic");
+  const useGuided = Boolean(options.guided || scope === "highlights") && !currentFocus;
+  const autoStart = options.autoStart !== false;
+
+  const body = openSheet("AI 语音聊天", "voice-chat");
+  body.classList.add("voice-call-body");
+
   let currentPtt = voicePrefs().pushToTalk;
-  let membershipInfo = null;
   let phase = "idle"; // idle | connecting | ready | active | ended
   let isSpeaking = false;
+  let isListening = false;
+  let inputState = "listening";
+  let isReplayingClip = false;
+  let elapsedSeconds = 0;
+  let elapsedTimer = null;
+  let stopClipPlayback = null;
   let transcriptEntries = [];
+  let sessionSaved = false;
+  const callStartedAt = Date.now();
+  const callRecordId = crypto.randomUUID ? crypto.randomUUID() : String(callStartedAt);
 
-  // Mode Switcher (Standard 4 credits/min vs Live 20 credits/min)
-  const modeBar = node("div", null, "voice-mode-grid");
-  modeBar.setAttribute("role", "radiogroup");
-  modeBar.setAttribute("aria-label", visibleLabel("语音通话模式"));
-
-  const standardBtn = button("", () => selectMode("standard"), "voice-mode-card");
-  standardBtn.setAttribute("role", "radio");
-  const liveBtn = button("", () => selectMode("live"), "voice-mode-card");
-  liveBtn.setAttribute("role", "radio");
-
-  function paintModeCards() {
-    const stdHead = node("div", null, "voice-mode-head");
-    stdHead.append(
-      node("strong", "标准语聊"),
-      node("span", "4 积分/分", "voice-rate-pill")
-    );
-    standardBtn.replaceChildren(
-      stdHead,
-      node("small", "日常高频练造句 · 支持母语混说")
-    );
-    standardBtn.setAttribute("aria-checked", String(currentMode === "standard"));
-    standardBtn.classList.toggle("active", currentMode === "standard");
-    standardBtn.disabled = phase === "connecting" || phase === "active";
-
-    const liveHead = node("div", null, "voice-mode-head");
-    liveHead.append(
-      node("strong", "Live 纠音"),
-      node("span", "20 积分/分 · Pro", "voice-rate-pill voice-rate-pro")
-    );
-    liveBtn.replaceChildren(
-      liveHead,
-      node("small", "原生音频实时纠正发音、重音与连读")
-    );
-    liveBtn.setAttribute("aria-checked", String(currentMode === "live"));
-    liveBtn.classList.toggle("active", currentMode === "live");
-    liveBtn.disabled = phase === "connecting" || phase === "active";
+  function persistTranscriptIfEnabled() {
+    if (sessionSaved || !voicePrefs().saveHistory) return;
+    const lines = transcriptEntries
+      .map((entry) => ({
+        role: entry.role,
+        text: String(entry.text || "").trim(),
+      }))
+      .filter((entry) => entry.text);
+    if (!lines.length) return;
+    sessionSaved = true;
+    appendVoiceHistory({
+      id: callRecordId,
+      startedAt: callStartedAt,
+      durationSeconds: elapsedSeconds,
+      videoId: lesson?.id || "",
+      videoTitle: lesson?.title || "YouTube",
+      mode: currentMode,
+      style: voicePrefs().style,
+      scope,
+      focusSentence: currentFocus || "",
+      lines,
+    });
   }
 
-  function selectMode(nextMode) {
-    if (phase === "connecting" || phase === "active") return;
-    currentMode = nextMode;
-    saveVoicePref("voiceMode", nextMode);
-    paintModeCards();
-    paintNotice();
+  const scopeLabels = {
+    sentence: "聊这一句",
+    topic: "聊整个主题",
+    highlights: "带我聊重点",
+  };
+  const modeLabel = currentMode === "live" ? "Live 纠音" : "标准语聊";
+
+  // --- Minimal Top Bar inside dialog header ---
+  const sheetHeader = sheet.querySelector("header");
+  const topPill = node("div", null, "voice-top-pill");
+  const liveDot = node("span", null, "voice-live-dot");
+  const topLabel = node(
+    "span",
+    `${visibleLabel(modeLabel)} · ${visibleLabel(scopeLabels[scope] || "语聊")}`,
+    "voice-top-label"
+  );
+  topPill.append(liveDot, topLabel);
+
+  const topActions = node("div", null, "voice-top-actions");
+
+  const pttToggleBtn = button("", () => {
+    currentPtt = !currentPtt;
+    saveVoicePref("voicePushToTalk", currentPtt);
+    activeVoiceSession?.setPushToTalk(currentPtt);
+    paintPttAndControls();
+  }, "voice-ptt-chip");
+  const pttToggleText = node("span", "");
+  pttToggleBtn.append(icon("mic"), pttToggleText);
+
+  const gearBtn = iconButton("settings", visibleLabel("语聊偏好"), (event) => {
+    event.stopPropagation();
+    const willOpen = settingsPopover.hidden;
+    settingsPopover.hidden = !willOpen;
+    gearBtn.classList.toggle("active", willOpen);
+    if (willOpen) paintSettingsPopover();
+  });
+  gearBtn.classList.add("voice-gear-btn");
+  topActions.append(pttToggleBtn, gearBtn);
+
+  if (sheetHeader) {
+    sheetHeader.classList.add("voice-call-header");
+    sheetHeader.replaceChildren(topPill, topActions);
   }
 
-  modeBar.append(standardBtn, liveBtn);
+  // --- Lightweight In-Call Settings Popover (no sheet teardown!) ---
+  const settingsPopover = node("div", null, "voice-settings-popover");
+  settingsPopover.hidden = true;
 
-  // Focus context banner (compact horizontal layout)
-  const contextCard = node("div", null, "voice-context-card");
-  function paintContext() {
-    contextCard.replaceChildren();
-    const head = node("div", null, "voice-context-head");
-    head.append(
-      node(
-        "span",
-        currentFocus ? "聚焦当前字幕" : "结合本视频语境对话",
-        "voice-context-label"
-      )
+  function paintSettingsPopover() {
+    const vp = voicePrefs();
+    settingsPopover.replaceChildren();
+
+    const makeSelectRow = (label, list, currentValue, prefKey) => {
+      const wrap = node("label", null, "voice-pop-row");
+      wrap.append(node("span", label, "voice-pop-label"));
+      const sel = node("select", null, "voice-pop-select");
+      for (const [id, text] of list) {
+        const opt = document.createElement("option");
+        opt.value = id;
+        opt.textContent = visibleLabel(text);
+        if (id === currentValue) opt.selected = true;
+        sel.append(opt);
+      }
+      sel.addEventListener("change", () => {
+        saveVoicePref(prefKey, sel.value);
+        toast("已保存，将在下次通话生效");
+      });
+      wrap.append(sel);
+      return wrap;
+    };
+
+    settingsPopover.append(
+      makeSelectRow("AI 音色", VOICE_ACTORS, vp.voice, "voiceActor"),
+      makeSelectRow("AI 语气风格", VOICE_STYLES, vp.style, "voiceStyle"),
+      makeSelectRow("回复语言", VOICE_REPLY_LANGUAGES, vp.replyLanguage, "voiceReplyLanguage")
     );
-    if (currentFocus) {
-      const clearBtn = button("切回整片", () => {
-        currentFocus = "";
-        paintContext();
-        activeVoiceSession?.focusOn(null);
-      }, "voice-context-action");
-      head.append(clearBtn);
-    }
-    const quote = contentNode(
-      "p",
-      currentFocus || lesson?.title || "YouTube 视频",
-      "voice-context-text"
-    );
-    quote.dir = "auto";
-    contextCard.append(head, quote);
   }
-  paintContext();
 
-  // Membership / Pro notice strip
-  const noticeStrip = node("div", null, "voice-notice");
+  // --- Notice Strip (only visible on errors / Pro gating) ---
+  const noticeStrip = node("div", null, "voice-notice voice-call-notice");
   noticeStrip.hidden = true;
   function paintNotice(customMessage, customAction) {
     noticeStrip.replaceChildren();
-    if (customMessage) {
-      noticeStrip.hidden = false;
-      noticeStrip.append(node("p", customMessage));
-      if (customAction) noticeStrip.append(customAction);
+    if (!customMessage) {
+      noticeStrip.hidden = true;
       return;
     }
-    if (
-      currentMode === "live" &&
-      membershipInfo &&
-      membershipInfo.plan === "free"
-    ) {
-      noticeStrip.hidden = false;
-      const msg = membershipInfo.trialOffer?.eligible
-        ? "Live 实时发音纠错为 Pro 专享，可免绑卡领取 7 天 Pro 试用（含 300 积分）。"
-        : "Live 实时发音纠错为 Pro 会员专享，升级 Pro 后即可使用。";
-      noticeStrip.append(
-        node("p", msg),
-        studyAction("查看会员方案", () => {
-          closeSheet();
-          openStudy("membership");
-        }, "primary")
-      );
-      return;
-    }
-    noticeStrip.hidden = true;
+    noticeStrip.hidden = false;
+    noticeStrip.append(node("p", customMessage));
+    if (customAction) noticeStrip.append(customAction);
   }
 
-  // Status + timer bar
-  const statusBar = node("div", null, "voice-status-bar");
-  const statusDot = node("span", null, "voice-status-dot");
-  const statusText = node("span", "准备就绪，点击下方按钮开始通话", "voice-status-text");
-  const timerBadge = node("span", "", "voice-timer");
-  statusBar.append(statusDot, statusText, timerBadge);
+  // --- Pure Conversation Transcript Stream (~80% screen) ---
+  const stream = node("div", null, "voice-chat-stream");
+  stream.setAttribute("role", "log");
+  stream.setAttribute("aria-live", "polite");
 
-  // Live transcript stream
-  const transcriptBox = node("div", null, "voice-transcript");
-  transcriptBox.setAttribute("aria-live", "polite");
+  const topicChip = node("div", null, "voice-topic-chip");
+  const topicStrong = node(
+    "strong",
+    scope === "sentence"
+      ? "当前字幕"
+      : scope === "highlights"
+        ? "AI 精选重点"
+        : "整片主题"
+  );
+  const topicText = contentNode(
+    "span",
+    scope === "sentence" && currentFocus
+      ? `：“${currentFocus}”`
+      : scope === "highlights"
+        ? " · AI 将自动带你听并练习关键表达"
+        : `：${lesson?.title || "YouTube 视频"}`
+  );
+  topicText.dir = "auto";
+  topicChip.append(topicStrong, topicText);
+
   const emptyHint = node(
     "p",
-    "开启通话后，AI 老师会结合当前视频内容主动开场，你可以随时打断或围绕字幕造句练习。",
+    "正在连接 AI 老师，连接成功后会自动开场…",
     "voice-empty-hint"
   );
-  transcriptBox.append(emptyHint);
+  stream.append(topicChip, emptyHint);
 
   function appendOrUpdateTranscript(role, text, finished) {
     if (!text && !finished) return;
@@ -235,100 +358,175 @@ function openVoiceChat(lesson, focusCue = null) {
       if (finished) last.finished = true;
       last.node.textContent = last.text;
     } else if (text) {
-      const bubble = node(
+      const rowEl = node(
         "div",
         null,
-        `voice-bubble ${role === "user" ? "voice-bubble-user" : "voice-bubble-ai"}`
+        `voice-msg-row ${role === "user" ? "user" : "ai"}`
       );
-      const who = node("span", role === "user" ? "我" : "AI 老师", "voice-bubble-role");
-      const content = contentNode("p", text, "voice-bubble-body");
-      content.dir = "auto";
-      bubble.append(who, content);
-      transcriptBox.append(bubble);
-      transcriptEntries.push({ role, text, finished: Boolean(finished), node: content });
+      const who = node("span", role === "user" ? "我" : "AI 老师", "voice-msg-label");
+      const bubble = contentNode("div", text, "voice-msg-bubble");
+      bubble.dir = "auto";
+      rowEl.append(who, bubble);
+      stream.append(rowEl);
+      transcriptEntries.push({
+        role,
+        text,
+        finished: Boolean(finished),
+        node: bubble,
+      });
     }
-    transcriptBox.scrollTop = transcriptBox.scrollHeight;
+    stream.scrollTop = stream.scrollHeight;
   }
 
-  // Controls dock
-  const dock = node("div", null, "voice-dock");
-  const secondaryRow = node("div", null, "voice-secondary-controls");
+  // --- Minimal Bottom Bar: Elapsed Duration + (Optional Hold-to-Speak) + Red Hang-up ---
+  const bottomBar = node("div", null, "voice-bottom-bar");
 
-  const pttToggleBtn = button("", () => {
-    currentPtt = !currentPtt;
-    saveVoicePref("voicePushToTalk", currentPtt);
-    activeVoiceSession?.setPushToTalk(currentPtt);
-    paintControls();
-  }, "voice-pill-btn");
+  const metaRow = node("div", null, "voice-call-meta");
+  const waveform = node("div", null, "voice-waveform idle");
+  waveform.setAttribute("aria-hidden", "true");
+  for (let i = 0; i < 4; i++) waveform.append(node("span"));
+  const timerEl = node("span", "00:00", "voice-call-timer");
+  const statusEl = node("span", "正在连接…", "voice-call-status");
+  metaRow.append(waveform, timerEl, statusEl);
 
-  const interruptBtn = button("打断 AI", () => {
-    activeVoiceSession?.interrupt();
-  }, "voice-pill-btn");
+  const actionRow = node("div", null, "voice-action-row");
 
-  const settingsBtn = button("语聊设置", () => {
-    openVoiceSettingsSheet(() => {
-      currentPtt = voicePrefs().pushToTalk;
-      activeVoiceSession?.setPushToTalk(currentPtt);
-      paintControls();
-    });
-  }, "voice-pill-btn");
+  const holdSpeakBtn = button("", () => {}, "voice-hold-btn");
+  const holdSpeakLabel = node("span", "按住说话");
+  holdSpeakBtn.append(icon("mic"), holdSpeakLabel);
+  holdSpeakBtn.setAttribute("aria-label", visibleLabel("按住说话"));
 
-  secondaryRow.append(pttToggleBtn, interruptBtn, settingsBtn);
-
-  const primaryRow = node("div", null, "voice-primary-controls");
-  const callBtn = button("", () => {
-    if (phase === "connecting" || phase === "active" || phase === "ready") {
-      stopActiveVoice();
-    } else {
-      void startCall();
-    }
-  }, "voice-main-btn");
-
-  const holdSpeakBtn = button("按住说话", () => {}, "voice-ptt-btn");
   const startHold = (event) => {
-    event.preventDefault();
-    if (phase !== "active" || !currentPtt) return;
-    holdSpeakBtn.classList.add("pressed");
-    holdSpeakBtn.textContent = visibleLabel("松开发送…");
+    event?.preventDefault?.();
+    if (phase !== "active" || !currentPtt || isReplayingClip) return;
+    if (holdSpeakBtn.classList.contains("holding")) return;
+    holdSpeakBtn.classList.add("holding");
+    holdSpeakLabel.textContent = visibleLabel("松开发送…");
+    waveform.classList.remove("idle");
+    waveform.classList.add("recording");
+    statusEl.textContent = visibleLabel("正在收音，松开发送…");
     activeVoiceSession?.setPttPressed(true);
   };
   const endHold = (event) => {
-    event.preventDefault();
-    if (!holdSpeakBtn.classList.contains("pressed")) return;
-    holdSpeakBtn.classList.remove("pressed");
-    holdSpeakBtn.textContent = visibleLabel("按住说话");
+    event?.preventDefault?.();
+    if (!holdSpeakBtn.classList.contains("holding")) return;
+    holdSpeakBtn.classList.remove("holding");
+    holdSpeakLabel.textContent = visibleLabel("按住说话");
+    waveform.classList.remove("recording");
     activeVoiceSession?.setPttPressed(false);
+    paintPttAndControls();
   };
   holdSpeakBtn.addEventListener("pointerdown", startHold);
   holdSpeakBtn.addEventListener("pointerup", endHold);
   holdSpeakBtn.addEventListener("pointercancel", endHold);
   holdSpeakBtn.addEventListener("pointerleave", endHold);
 
-  primaryRow.append(holdSpeakBtn, callBtn);
-  dock.append(secondaryRow, primaryRow);
+  const retryBtn = button("重新连接", () => {
+    void startCall();
+  }, "voice-retry-btn");
+  retryBtn.hidden = true;
 
-  function paintControls() {
-    pttToggleBtn.textContent = visibleLabel(
-      currentPtt ? "模式：按住说话" : "模式：自由对话"
-    );
+  const hangupBtn = iconButton("phoneOff", visibleLabel("挂断通话"), () => {
+    stopClipPlayback?.();
+    stopActiveVoice();
+    closeSheet();
+  });
+  hangupBtn.classList.add("voice-hangup-btn");
+
+  actionRow.append(retryBtn, holdSpeakBtn, hangupBtn);
+  bottomBar.append(metaRow, actionRow);
+
+  // Spacebar PTT support for iPad / external keyboards
+  const onKeyDown = (event) => {
+    if (event.code !== "Space" || event.repeat || !sheet.open || sheet.dataset.kind !== "voice-chat") return;
+    if (["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName)) return;
+    if (phase === "active" && currentPtt) startHold(event);
+  };
+  const onKeyUp = (event) => {
+    if (event.code !== "Space" || !sheet.open || sheet.dataset.kind !== "voice-chat") return;
+    if (holdSpeakBtn.classList.contains("holding")) endHold(event);
+  };
+  const onBodyClick = (event) => {
+    if (!settingsPopover.hidden && !settingsPopover.contains(event.target) && !gearBtn.contains(event.target)) {
+      settingsPopover.hidden = true;
+      gearBtn.classList.remove("active");
+    }
+  };
+  document.addEventListener("keydown", onKeyDown);
+  document.addEventListener("keyup", onKeyUp);
+  body.addEventListener("click", onBodyClick);
+
+  function startElapsedClock() {
+    clearInterval(elapsedTimer);
+    elapsedSeconds = 0;
+    timerEl.textContent = "00:00";
+    elapsedTimer = setInterval(() => {
+      elapsedSeconds += 1;
+      timerEl.textContent = formatElapsedSeconds(elapsedSeconds);
+    }, 1000);
+  }
+
+  function stopElapsedClock() {
+    clearInterval(elapsedTimer);
+    elapsedTimer = null;
+  }
+
+  function paintPttAndControls() {
+    pttToggleBtn.classList.toggle("active", currentPtt);
     pttToggleBtn.setAttribute("aria-pressed", String(currentPtt));
+    pttToggleText.textContent = visibleLabel(currentPtt ? "按住说话" : "自由对话");
 
     const live = phase === "active";
-    const busy = phase === "connecting" || phase === "ready" || phase === "active";
-    interruptBtn.hidden = !live || !isSpeaking;
-    holdSpeakBtn.hidden = !live || !currentPtt;
+    const holding = holdSpeakBtn.classList.contains("holding");
+    const showHold = live && currentPtt && !isReplayingClip;
 
-    callBtn.classList.toggle("voice-main-end", busy);
-    callBtn.textContent = visibleLabel(
-      phase === "connecting"
-        ? "正在连接…"
-        : busy
-          ? "结束通话"
-          : currentMode === "live"
-            ? "开始 Live 纠音"
-            : "开始标准语聊"
-    );
-    callBtn.disabled = phase === "connecting";
+    holdSpeakBtn.hidden = !showHold;
+    retryBtn.hidden = phase !== "ended";
+    actionRow.classList.toggle("ptt-active", showHold || phase === "ended");
+
+    liveDot.className =
+      "voice-live-dot " +
+      (phase === "active"
+        ? "live"
+        : phase === "connecting" || phase === "ready"
+          ? "connecting"
+          : "ended");
+
+    if (holding) {
+      waveform.className = "voice-waveform recording";
+      statusEl.textContent = visibleLabel("正在收音，松开发送…");
+    } else if (isReplayingClip) {
+      waveform.className = "voice-waveform";
+      statusEl.textContent = visibleLabel("正在回放视频片段…");
+    } else if (phase === "connecting") {
+      waveform.className = "voice-waveform";
+      statusEl.textContent = visibleLabel("正在连接 AI 老师…");
+    } else if (phase === "ready") {
+      waveform.className = "voice-waveform";
+      statusEl.textContent = visibleLabel("已连接，AI 正在开场…");
+    } else if (phase === "active") {
+      if (isSpeaking) {
+        waveform.className = "voice-waveform";
+        statusEl.textContent = visibleLabel("AI 正在说话…");
+      } else if (inputState === "transcribing") {
+        waveform.className = "voice-waveform";
+        statusEl.textContent = visibleLabel("正在识别语音…");
+      } else if (inputState === "thinking") {
+        waveform.className = "voice-waveform";
+        statusEl.textContent = visibleLabel("正在准备回复…");
+      } else if (inputState === "retry") {
+        waveform.className = "voice-waveform idle";
+        statusEl.textContent = visibleLabel("没听清，请再说一次");
+      } else if (currentPtt) {
+        waveform.className = "voice-waveform idle";
+        statusEl.textContent = visibleLabel("按住下方按钮说话");
+      } else {
+        waveform.className = "voice-waveform" + (isListening ? " recording" : "");
+        statusEl.textContent = visibleLabel(isListening ? "正在聆听…" : "请直接开口说话");
+      }
+    } else if (phase === "ended") {
+      waveform.className = "voice-waveform idle";
+    }
   }
 
   async function startCall() {
@@ -336,76 +534,63 @@ function openVoiceChat(lesson, focusCue = null) {
       toast("语音模块加载中，请稍后再试");
       return;
     }
+    stopActiveVoice();
+    stopClipPlayback?.();
+    stopClipPlayback = null;
+    isReplayingClip = false;
     paintNotice();
     transcriptEntries = [];
-    transcriptBox.replaceChildren(emptyHint);
+    stream.replaceChildren(topicChip, emptyHint);
     emptyHint.hidden = false;
+    emptyHint.textContent = visibleLabel("正在连接 AI 老师，连接成功后会自动开场…");
 
     const vp = voicePrefs();
     const cues = Array.isArray(lesson?.cues) ? lesson.cues : [];
-    const subtitles = cues.slice(0, 120).map((c) => ({
-      timeSeconds: Math.max(0, Math.round(Number(c.start) || 0)),
-      text: String(c.text || "").slice(0, 160),
-    }));
+    const { subtitles, partialTranscript } = buildVoiceSubtitles(cues, focusCue);
 
     const session = new window.TubitleVoice.MobileVoiceSession({
       accountId: account.userId,
       mode: currentMode,
       voice: vp.voice,
+      style: vp.style,
       language: vp.replyLanguage,
+      targetLanguage: normalizeLearningLanguage(preferences.target || "zh"),
       learningLanguage: normalizeLearningLanguage(
         lesson?.sourceLanguage || preferences.source
       ),
       proficiencyLevel: vp.proficiency,
       pushToTalk: currentPtt,
+      guided: useGuided,
       video: {
         videoId: lesson?.id || "dQw4w9WgXcQ",
         title: lesson?.title || "YouTube",
         subtitleLanguage: lesson?.sourceLanguage || preferences.source || "en",
         focusSentence: currentFocus || undefined,
         subtitles,
-        partialTranscript: cues.length > 120,
+        partialTranscript,
       },
       onStatus(st) {
+        const wasActive = phase === "active";
         phase = st.phase;
         isSpeaking = Boolean(st.speaking);
-        statusDot.className =
-          "voice-status-dot " +
-          (st.phase === "active"
-            ? st.speaking
-              ? "speaking"
-              : st.listening
-                ? "listening"
-                : "ready"
-            : st.phase === "connecting"
-              ? "connecting"
-              : "");
-        if (st.phase === "connecting") {
-          statusText.textContent = visibleLabel("正在连接 AI 语音老师…");
-        } else if (st.phase === "ready") {
-          statusText.textContent = visibleLabel("已连接，正在开启对话…");
-        } else if (st.phase === "active") {
-          statusText.textContent = visibleLabel(
-            st.speaking
-              ? "AI 老师正在回复…"
-              : st.listening
-                ? "正在聆听你的发音…"
-                : currentPtt
-                  ? "按住下方按钮说话"
-                  : "请直接开口说英语"
-          );
-          timerBadge.textContent = st.remainingMs
-            ? formatVoiceTimer(st.remainingMs)
-            : "";
+        isListening = Boolean(st.listening);
+        if (st.inputState) inputState = st.inputState;
+
+        if (st.phase === "active" && !wasActive) {
+          startElapsedClock();
         } else if (st.phase === "ended") {
+          stopElapsedClock();
+          persistTranscriptIfEnabled();
+          stopClipPlayback?.();
+          stopClipPlayback = null;
+          isReplayingClip = false;
           if (activeVoiceSession === session) activeVoiceSession = null;
-          timerBadge.textContent = "";
           const isError =
             st.reason &&
             st.reason !== "USER_REQUESTED_END" &&
             st.reason !== "TIME_LIMIT";
           if (isError) {
-            statusText.textContent = visibleLabel("未连接 · 点击下方按钮可重试");
+            statusEl.textContent = visibleLabel("通话未连接");
             const needsUpgrade = [
               "PRO_REQUIRED",
               "INSUFFICIENT_CREDITS",
@@ -415,60 +600,129 @@ function openVoiceChat(lesson, focusCue = null) {
             paintNotice(
               st.message,
               needsUpgrade
-                ? studyAction("查看会员方案", () => {
-                    closeSheet();
-                    openStudy("membership");
-                  }, "primary")
+                ? studyAction(
+                    "查看会员方案",
+                    () => {
+                      closeSheet();
+                      openStudy("membership");
+                    },
+                    "primary"
+                  )
                 : null
             );
           } else {
-            statusText.textContent = visibleLabel(st.message || "通话已结束");
+            statusEl.textContent = visibleLabel(st.message || "通话已结束");
             paintNotice();
           }
         }
-        paintModeCards();
-        paintControls();
+        paintPttAndControls();
       },
       onTranscript({ role, text, finished }) {
         appendOrUpdateTranscript(role, text, finished);
+      },
+      onGuidedReplay(requestId, clipId) {
+        const cue = cues[clipId];
+        if (!cue || typeof window.playVoiceGuideClip !== "function") {
+          session.reportGuidedPlayback(requestId, "skipped");
+          return;
+        }
+        isReplayingClip = true;
+        paintPttAndControls();
+        session.reportGuidedPlayback(requestId, "playing");
+        stopClipPlayback = window.playVoiceGuideClip(cue, (status) => {
+          stopClipPlayback = null;
+          isReplayingClip = false;
+          paintPttAndControls();
+          session.reportGuidedPlayback(requestId, status === "completed" ? "completed" : "skipped");
+        });
+      },
+      onGuidedReplayClosed() {
+        stopClipPlayback?.();
+        stopClipPlayback = null;
+        isReplayingClip = false;
+        paintPttAndControls();
       },
     });
     activeVoiceSession = session;
     await session.start();
   }
 
-  paintModeCards();
-  paintControls();
-  body.append(modeBar, contextCard, noticeStrip, statusBar, transcriptBox, dock);
+  paintPttAndControls();
+  body.append(settingsPopover, noticeStrip, stream, bottomBar);
 
-  // Clean up active voice session if the user dismisses the sheet.
   const onSheetClose = () => {
+    stopElapsedClock();
+    persistTranscriptIfEnabled();
+    stopClipPlayback?.();
     stopActiveVoice();
+    document.removeEventListener("keydown", onKeyDown);
+    document.removeEventListener("keyup", onKeyUp);
   };
   sheet.addEventListener("close", onSheetClose, { once: true });
 
-  // Fetch membership info to show accurate Pro / Trial banner.
-  void studyJson(membershipPath, "GET")
-    .then((data) => {
-      membershipInfo = data;
-      paintNotice();
-    })
-    .catch(() => {});
+  if (autoStart) {
+    void startCall();
+  }
+}
+
+function openVoiceHistorySheet(onBack) {
+  const body = openSheet("本机语聊记录", "voice-history");
+  body.classList.add("study-content");
+
+  const list = readVoiceHistory();
+  if (!list.length) {
+    body.append(
+      studyNote("暂无已保存的语聊记录。开启「保存对话记录」后，每次挂断会自动保存在本机。")
+    );
+    return;
+  }
+
+  for (const item of list) {
+    const dateStr = new Date(item.startedAt || Date.now()).toLocaleString(preferences.uiLanguage);
+    const modeStr = item.mode === "live" ? "Live 纠音" : "标准模式";
+    const durStr = formatElapsedSeconds(item.durationSeconds || 0);
+    const card = node("section", null, "voice-history-card");
+    const head = node("div", null, "voice-history-head");
+    head.append(
+      contentNode("strong", item.videoTitle || "YouTube"),
+      node("span", `${visibleLabel(modeStr)} · ${durStr}`, "voice-history-meta")
+    );
+    const time = node("p", dateStr, "voice-history-time");
+    const turns = node("div", null, "voice-history-lines");
+    for (const line of (item.lines || []).slice(0, 12)) {
+      const p = contentNode(
+        "p",
+        `${line.role === "user" ? "我" : "AI"}：${line.text}`,
+        line.role === "user" ? "vh-line-user" : "vh-line-ai"
+      );
+      p.dir = "auto";
+      turns.append(p);
+    }
+    card.append(head, time, turns);
+    body.append(card);
+  }
+
+  const clearBtn = button("清空本机记录", () => {
+    clearVoiceHistory();
+    toast("已清空本机语聊记录");
+    openVoiceSettingsSheet(onBack);
+  }, "outline voice-history-clear");
+  body.append(clearBtn);
 }
 
 function openVoiceSettingsSheet(onChanged) {
   const vp = voicePrefs();
-  const body = openSheet("AI 语聊设置", "voice-settings");
+  const body = openSheet("AI 语音聊天设置", "voice-settings");
   body.classList.add("study-content");
 
+  const modeShort = vp.mode === "live" ? "Live 纠音" : "标准模式";
   const actorLabel =
     VOICE_ACTORS.find(([id]) => id === vp.voice)?.[1] || vp.voice;
+  const styleLabel = VOICE_STYLE_SHORT[vp.style] || "耐心（默认）";
   const replyLabel =
     VOICE_REPLY_LANGUAGES.find(([id]) => id === vp.replyLanguage)?.[1] ||
     vp.replyLanguage;
-  const levelLabel =
-    PROFICIENCY_CHOICES.find(([id]) => id === vp.proficiency)?.[1] ||
-    vp.proficiency;
+  const historyCount = readVoiceHistory().length;
 
   const choose = (title, list, current, key) => {
     selectStudyOption(title, [["", list]], current, (value) => {
@@ -479,38 +733,62 @@ function openVoiceSettingsSheet(onChanged) {
   };
 
   body.append(
+    studyHeading("对话偏好"),
     studyCard(
-      studyRow("AI 老师音色", () => choose("AI 老师音色", VOICE_ACTORS, vp.voice, "voiceActor"), {
+      studyRow("语聊模式", () => choose("语聊模式", VOICE_MODES_LIST, vp.mode, "voiceMode"), {
+        value: modeShort,
+      }),
+      studyRow("AI 音色", () => choose("AI 音色", VOICE_ACTORS, vp.voice, "voiceActor"), {
         value: actorLabel,
       }),
+      studyRow("AI 语气风格", () => choose("AI 语气风格", VOICE_STYLES, vp.style, "voiceStyle"), {
+        value: styleLabel,
+      }),
       studyRow(
-        "讲解与回复语言",
+        "回复语言",
         () =>
           choose(
-            "讲解与回复语言",
+            "回复语言",
             VOICE_REPLY_LANGUAGES,
             vp.replyLanguage,
             "voiceReplyLanguage"
           ),
         { value: replyLabel }
-      ),
-      studyRow(
-        "学习语言水平",
-        () =>
-          choose(
-            "学习语言水平",
-            PROFICIENCY_CHOICES,
-            vp.proficiency,
-            "proficiencyLevel"
-          ),
-        { value: levelLabel }
-      ),
+      )
+    ),
+    studyHeading("通话与记录"),
+    studyCard(
       studyToggle(
         "按住说话（防外放回声）",
         "手机外放时建议开启，按住按钮讲话、松手发送",
         vp.pushToTalk,
         (checked) => {
           saveVoicePref("voicePushToTalk", checked);
+          onChanged?.();
+        }
+      ),
+      studyToggle(
+        "保存对话记录",
+        "开启后，挂断时自动将文字对话保存到本机，便于回顾",
+        vp.saveHistory,
+        (checked) => {
+          saveVoicePref("voiceSaveHistory", checked);
+          onChanged?.();
+        }
+      ),
+      studyRow(
+        "已保存的语聊记录",
+        () => openVoiceHistorySheet(onChanged),
+        {
+          value: historyCount ? visibleLabel("{0} 条", localeNumber(historyCount)) : "暂无",
+        }
+      ),
+      studyToggle(
+        "Live 纠音前确认费率",
+        "切换到 Live 实时纠音（20 积分/分）时提示费率说明",
+        vp.confirmLive,
+        (checked) => {
+          saveVoicePref("voiceConfirmLive", checked);
           onChanged?.();
         }
       )

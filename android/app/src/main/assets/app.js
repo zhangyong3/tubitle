@@ -50,9 +50,12 @@ let video,
   playbackSeconds = 0,
   playing = false;
 let detailTransport;
+let watchTransport;
+let watchMenuCleanup;
 let playerBack, playerBackTimer, playerBackUntil = 0;
 let autoplayRetry;
 let filter = "",
+  sourceFilter = "",
   query = "",
   epoch = 0,
   lookupEpoch = 0,
@@ -172,6 +175,10 @@ const glyphs = {
   translate: "M3 5h12M9 3v2m4 0c0 5-4 9-9 11m2-8c1 4 4 6 7 8m0 5 4-10 4 10m-6-3h4",
   book: "M12 6C8 3 4 4 3 4v14c3-1 6-1 9 2 3-3 6-3 9-2V4c-1 0-5-1-9 2Zm0 0v14",
   signout: "M10 4H5v16h5m4-12 4 4-4 4m-5-4h9",
+  moreDots: "M5 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2ZM12 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2ZM19 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2Z",
+  loop: "m17 2 4 4-4 4M3 11v-1a4 4 0 0 1 4-4h14M7 22l-4-4 4-4M21 13v1a4 4 0 0 1-4 4H3",
+  chat: "M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2Z",
+  phoneOff: "M10.68 13.31a16 16 0 0 0 3.41 2.6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7 2 2 0 0 1 1.72 2v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.42 19.42 0 0 1-3.33-2.67m-2.67-3.34a19.79 19.79 0 0 1-3.07-8.63A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91M23 1 1 23",
 };
 
 function icon(name) {
@@ -335,6 +342,12 @@ let disposeWatchStage;
 function navigate(where, { data, keepHistory = false, scroll = 0 } = {}) {
   stopStudyPage();
   disposeWatchStage?.();
+  watchMenuCleanup?.();
+  watchMenuCleanup = null;
+  watchTransport = null;
+  if ("speechSynthesis" in window) {
+    try { window.speechSynthesis.cancel(); } catch {}
+  }
   if (!keepHistory) studyHistory.length = 0;
   studyRouteData = data;
   if (where !== "watch") video?.ai?.reset();
@@ -1020,6 +1033,7 @@ function mountPlayer(id, seconds = 0, autoplay = false, appFullscreen = false, c
   lastPlaybackSample = undefined;
   heardCues.clear();
   detailTransport = null;
+  watchTransport = null;
   activeCue = -1;
   playbackSeconds = seconds;
   frame = null;
@@ -1117,6 +1131,7 @@ window.addEventListener("message", (event) => {
   const data = event.data;
   if (data?.type === "ready") {
     detailTransport?.ready(data);
+    watchTransport?.ready?.(data);
     frame.dataset.playerReady = "true";
     if (screen === "watch") syncPlayerCaptions();
     startRequestedPlayback();
@@ -1139,12 +1154,17 @@ window.addEventListener("message", (event) => {
     playing = data.playing === true;
     if (playing) clearTimeout(autoplayRetry);
     detailTransport?.state(data);
+    watchTransport?.state?.(data);
     updatePlayerBack();
   }
-  if (data?.type === "rate") detailTransport?.updateRate?.(data.rate);
+  if (data?.type === "rate") {
+    detailTransport?.updateRate?.(data.rate);
+    watchTransport?.updateRate?.(data.rate);
+  }
   if (data?.type === "time") {
     if (Number.isFinite(data.seconds)) playbackSeconds = data.seconds;
     detailTransport?.time?.(data);
+    watchTransport?.time?.(data);
     recordPlayback(data);
     if (screen === "watch" && video) {
       const playerCaptions = data.captions === true;
@@ -1320,8 +1340,30 @@ function watchStage(lesson, stage, area, overlay, surface, actions) {
   fullscreen.classList.add("watch-fullscreen");
   const mode = iconButton("subtitles", visibleLabel("字幕显示"), () => changeWatchSubtitleMode(lesson));
   mode.classList.add("watch-fullscreen-subtitles");
+  const voiceBtn = iconButton("mic", visibleLabel("围绕当前字幕语聊"), () => {
+    if (typeof openVoiceChat !== "function") return;
+    let cue = activeCue >= 0 ? lesson.cues[activeCue] : null;
+    if (!cue && lesson.cues.length) {
+      let low = 0;
+      let high = lesson.cues.length - 1;
+      while (low <= high) {
+        const mid = (low + high) >> 1;
+        if (lesson.cues[mid].start <= playbackSeconds) low = mid + 1;
+        else high = mid - 1;
+      }
+      cue = lesson.cues[Math.max(0, high)] || null;
+    }
+    const lastMode = preferences.voiceMode === "live" ? "live" : "standard";
+    openVoiceChat(lesson, cue, {
+      mode: lastMode,
+      scope: "sentence",
+      autoStart: true,
+    });
+  });
+  voiceBtn.classList.add("watch-fullscreen-voice");
+  voiceBtn.hidden = true;
   const controls = node("div", null, "watch-stage-controls");
-  controls.append(mode, fullscreen);
+  controls.append(mode, fullscreen, voiceBtn);
   area.append(controls);
   lesson.paintFullscreenMode = () => {
     const label = { bilingual: "双语字幕", source: "仅原文", hidden: "隐藏字幕" }[lesson.mode];
@@ -1352,12 +1394,16 @@ function watchStage(lesson, stage, area, overlay, surface, actions) {
       }
       updatePlayerBack();
     }
-    const container = active ? controls : actions;
-    if (fullscreen.parentElement !== container) container.append(fullscreen);
+    if (active) {
+      controls.append(mode, fullscreen, voiceBtn);
+    } else if (fullscreen.parentElement !== actions) {
+      actions.append(fullscreen);
+    }
     setIconLabel(fullscreen, active ? "exitFullscreen" : "fullscreen");
     fullscreen.setAttribute("aria-label", visibleLabel(active ? "退出全屏" : "全屏"));
     fullscreen.setAttribute("aria-pressed", String(active));
     mode.hidden = !active;
+    voiceBtn.hidden = !active;
     paintPosition();
   }
 
@@ -1463,21 +1509,9 @@ function renderWatch() {
   original.dir = "auto";
   const translation = node("p", null, "video-subtitle-translation");
   translation.dir = "auto";
-  const overlayVoice = iconButton("mic", visibleLabel("围绕当前字幕语聊"), () => {
-    const cue = lesson.cues[activeCue];
-    if (cue && video === lesson && typeof openVoiceChat === "function") openVoiceChat(lesson, cue);
-  });
-  overlayVoice.classList.add("video-subtitle-wand");
-  const wand = iconButton("wand", visibleLabel("解析视频字幕"), () => {
-    const cue = lesson.cues[activeCue];
-    if (cue && video === lesson) void openAnalysis(cue);
-  });
-  wand.classList.add("video-subtitle-wand");
-  const overlayActions = node("div", null, "video-subtitle-actions");
-  overlayActions.append(overlayVoice, wand);
   const text = node("div", null, "video-subtitle-text");
   text.append(original, translation);
-  surface.append(text, overlayActions);
+  surface.append(text);
   overlay.append(surface);
   area.append(mountPlayer(lesson.id, 0, lesson.autoplay, true), overlay);
   addPlayerBack(area);
@@ -1543,6 +1577,7 @@ function renderWatch() {
   panel.append(cueList);
   lesson.cueListResize = new ResizeObserver(scheduleCueFollow);
   lesson.cueListResize.observe(cueList);
+  watchPlayerDock(lesson);
   void requestAutomaticCaptions(lesson);
 }
 
@@ -1743,17 +1778,50 @@ function changeWatchSubtitleMode(lesson) {
 }
 
 function watchToolbar(lesson) {
-  const toolbar = node("div", null, "watch-toolbar");
+  const toolbar = node("div", null, "watch-toolbar watch-more-wrap");
   const status = node("p", "", "watch-tool-status muted");
   status.setAttribute("role", "status");
-  const ai = iconButton("sparkle", "AI 智能翻译", async () => {
+
+  const moreBtn = iconButton("moreDots", visibleLabel("字幕工具菜单"), (event) => {
+    event.stopPropagation();
+    const nextOpen = menu.hidden;
+    menu.hidden = !nextOpen;
+    moreBtn.classList.toggle("open", nextOpen);
+    moreBtn.setAttribute("aria-expanded", String(nextOpen));
+  });
+  moreBtn.classList.add("watch-tool", "watch-more-btn");
+  moreBtn.setAttribute("aria-haspopup", "menu");
+  moreBtn.setAttribute("aria-expanded", "false");
+
+  const menu = node("div", null, "watch-more-menu");
+  menu.setAttribute("role", "menu");
+  menu.hidden = true;
+
+  const closeMenu = () => {
+    menu.hidden = true;
+    moreBtn.classList.remove("open");
+    moreBtn.setAttribute("aria-expanded", "false");
+  };
+
+  const makeMenuItem = (glyphName, labelText, onClick) => {
+    const item = button("", () => onClick(), "watch-more-item");
+    item.setAttribute("role", "menuitem");
+    const left = node("span", null, "watch-more-left");
+    left.append(icon(glyphName), node("span", labelText));
+    const badge = node("span", "", "watch-more-badge");
+    item.append(left, badge);
+    return { item, badge };
+  };
+
+  const aiRow = makeMenuItem("sparkle", "AI 智能字幕翻译", async () => {
+    closeMenu();
     if (!account) return requireWatchAccount("登录后可使用 AI 字幕翻译");
     if (lesson.ai.state.status === "completed") {
       void lesson.ai.toggle(lesson.aiInput);
       return;
     }
     const owner = account.userId;
-    ai.disabled = true;
+    aiRow.item.disabled = true;
     try {
       if (await reuseWatchAi(lesson)) return;
     } catch (error) {
@@ -1771,49 +1839,73 @@ function watchToolbar(lesson) {
       if (video === lesson && screen === "watch") void lesson.ai.toggle(lesson.aiInput);
     });
   });
-  const mode = iconButton("subtitles", "字幕显示", () => changeWatchSubtitleMode(lesson));
-  const pdf = iconButton("download", "下载 PDF", () => {
+
+  const modeRow = makeMenuItem("subtitles", "字幕显示模式", () => {
+    changeWatchSubtitleMode(lesson);
+  });
+
+  const pdfRow = makeMenuItem("download", "下载字幕 PDF", () => {
+    closeMenu();
     if (!account) return requireWatchAccount("登录后可下载旁批 PDF");
     confirmWatchAction("下载字幕 PDF", "导出原文、已加载译文和本视频的学习旁批，消耗 1 积分。", "确认下载", () => void exportWatchPdf(lesson));
   });
-  const follow = iconButton("follow", "自动跟随", () => {
+
+  const followRow = makeMenuItem("follow", "光标自动跟随", () => {
     preferences.autoFollow = preferences.autoFollow === false;
     write("preferences", preferences);
     lesson.paintToolbar();
     followActiveCue();
   });
-  const voiceTool = button("", () => {
-    const cue = activeCue >= 0 ? lesson.cues[activeCue] : null;
-    if (typeof openVoiceChat === "function") openVoiceChat(lesson, cue);
-  }, "watch-tool watch-voice-tool");
-  voiceTool.setAttribute("aria-label", visibleLabel("AI 语聊"));
-  voiceTool.append(icon("mic"), node("span", "语聊"));
-  for (const control of [ai, mode, pdf, follow]) control.classList.add("watch-tool");
-  toolbar.append(voiceTool, ai, mode, pdf, follow);
+
+  menu.append(aiRow.item, modeRow.item, pdfRow.item, followRow.item);
+  toolbar.append(moreBtn, menu);
+
+  const onOutsidePointer = (event) => {
+    if (!menu.hidden && !toolbar.contains(event.target)) closeMenu();
+  };
+  const onEscape = (event) => {
+    if (event.key === "Escape" && !menu.hidden) closeMenu();
+  };
+  document.addEventListener("pointerdown", onOutsidePointer);
+  document.addEventListener("keydown", onEscape);
+  watchMenuCleanup?.();
+  watchMenuCleanup = () => {
+    document.removeEventListener("pointerdown", onOutsidePointer);
+    document.removeEventListener("keydown", onEscape);
+  };
+
   lesson.paintToolbar = () => {
     const aiState = lesson.ai.state;
     const busy = TubitleWatchTools.isAiSubtitleBusy(aiState.status);
     const translating = busy && aiState.status !== "checking";
     const available = Boolean(lesson.aiInput);
     const followOn = preferences.autoFollow !== false;
-    ai.disabled = busy || !available;
-    ai.setAttribute("aria-pressed", String(aiState.status === "completed" && aiState.enabled));
-    ai.setAttribute("aria-busy", String(translating));
-    ai.title = visibleLabel(available ? "AI 智能翻译" : "AI 翻译最多支持 10 万有效字符");
-    const modes = { bilingual: "双语字幕", source: "仅原文", hidden: "隐藏字幕" };
-    mode.title = visibleLabel("当前：{0}，点击切换", visibleLabel(modes[lesson.mode]));
-    mode.setAttribute("aria-label", mode.title);
-    mode.setAttribute("aria-pressed", String(lesson.mode === "bilingual"));
-    if (mode.dataset.mode !== lesson.mode) {
-      mode.dataset.mode = lesson.mode;
-      const glyph = { bilingual: "subtitles", source: "subtitleSource", hidden: "subtitleHidden" };
-      setIconLabel(mode, glyph[lesson.mode]);
-    }
-    pdf.disabled = !lesson.cues.length || lesson.exporting === true;
-    pdf.setAttribute("aria-busy", String(lesson.exporting === true));
-    follow.setAttribute("aria-pressed", String(followOn));
-    follow.title = visibleLabel(followOn ? "关闭自动跟随" : "开启自动跟随");
-    follow.setAttribute("aria-label", follow.title);
+
+    aiRow.item.disabled = busy || !available;
+    aiRow.item.setAttribute("aria-busy", String(translating));
+    const aiEnabled = aiState.status === "completed" && aiState.enabled;
+    aiRow.badge.textContent = visibleLabel(
+      translating
+        ? "翻译中…"
+        : aiEnabled
+          ? "已开启"
+          : aiState.status === "completed"
+            ? "已暂停"
+            : "去优化"
+    );
+    aiRow.badge.className = "watch-more-badge" + (aiEnabled ? " on" : "");
+
+    const modes = { bilingual: "双语", source: "仅原文", hidden: "隐藏" };
+    modeRow.badge.textContent = visibleLabel(modes[lesson.mode] || "双语");
+    modeRow.badge.className = "watch-more-badge" + (lesson.mode === "hidden" ? " off" : " on");
+
+    pdfRow.item.disabled = !lesson.cues.length || lesson.exporting === true;
+    pdfRow.badge.textContent = visibleLabel(lesson.exporting ? "生成中…" : "1 积分");
+    pdfRow.badge.className = "watch-more-badge";
+
+    followRow.badge.textContent = visibleLabel(followOn ? "开" : "关");
+    followRow.badge.className = "watch-more-badge " + (followOn ? "on" : "off");
+
     status.textContent = visibleLabel(lesson.exporting ? "正在生成 PDF…" : translating
       ? visibleLabel("AI 翻译 {0}/{1}", localeNumber(aiState.progress), localeNumber(aiState.total))
       : "");
@@ -1822,6 +1914,349 @@ function watchToolbar(lesson) {
   };
   lesson.paintToolbar();
   return { toolbar, status };
+}
+
+function watchPlayerDock(lesson) {
+  const shell = node("div", null, "watch-dock-shell");
+  const toastPill = node("div", "", "watch-dock-toast");
+  toastPill.setAttribute("aria-live", "polite");
+  const dock = node("div", null, "watch-control-dock");
+
+  let rate = 1;
+  let rates = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
+  let loopCue = false;
+  let autoPause = false;
+  let autoPausedCue = -1;
+  let dockVoiceMode = false;
+  let selectedVoiceType = preferences.voiceMode === "live" ? "live" : "standard";
+  let toastHideTimer;
+  let guidedClip = null;
+
+  const showDockToast = (label) => {
+    toastPill.textContent = visibleLabel(label);
+    toastPill.classList.add("show");
+    clearTimeout(toastHideTimer);
+    toastHideTimer = setTimeout(() => {
+      toastPill.classList.remove("show");
+    }, 1150);
+  };
+
+  const formatRate = (value) => `${Number(value.toFixed(2))}×`;
+
+  // --- Mode A: Playback Controls ---
+  const playbackPanel = node("div", null, "watch-dock-playback");
+  const utilRow = node("div", null, "watch-dock-util");
+
+  const speedPill = node("div", null, "watch-speed-pill");
+  speedPill.setAttribute("aria-label", visibleLabel("播放倍速"));
+  const slowerBtn = iconButton("minus", visibleLabel("调慢"), () => stepRate(-1));
+  slowerBtn.classList.add("watch-speed-btn");
+  const speedValBtn = button("1×", () => setRate(1, true), "watch-speed-val");
+  speedValBtn.title = visibleLabel("恢复原速");
+  const fasterBtn = iconButton("plus", visibleLabel("调快"), () => stepRate(1));
+  fasterBtn.classList.add("watch-speed-btn");
+  speedPill.append(slowerBtn, speedValBtn, fasterBtn);
+
+  const utilRight = node("div", null, "watch-util-right");
+  const paintModeChips = () => {
+    loopBtn.classList.toggle("active", loopCue);
+    loopBtn.setAttribute("aria-pressed", String(loopCue));
+    apBtn.classList.toggle("active", autoPause);
+    apBtn.setAttribute("aria-pressed", String(autoPause));
+  };
+  const apBtn = button("", () => {
+    autoPause = !autoPause;
+    if (autoPause) loopCue = false;
+    autoPausedCue = -1;
+    paintModeChips();
+    showDockToast(autoPause ? "已开启每句自动暂停 (AP)" : "已关闭自动暂停");
+  }, "watch-loop-chip");
+  apBtn.setAttribute("aria-pressed", "false");
+  apBtn.append(icon("pause"), node("span", "AP 自动暂停"));
+  const loopBtn = button("", () => {
+    loopCue = !loopCue;
+    if (loopCue) autoPause = false;
+    autoPausedCue = -1;
+    paintModeChips();
+    showDockToast(loopCue ? "已开启单句循环" : "已关闭单句循环");
+  }, "watch-loop-chip");
+  loopBtn.setAttribute("aria-pressed", "false");
+  loopBtn.append(icon("loop"), node("span", "单句循环"));
+  utilRight.append(apBtn, loopBtn);
+  utilRow.append(speedPill, utilRight);
+
+  const transportRow = node("div", null, "watch-transport-row");
+  const prevBtn = iconButton("previousRecord", visibleLabel("上一句"), () => {
+    if (!lesson.cues.length) {
+      const target = Math.max(0, playbackSeconds - 5);
+      playerMessage({ type: "seek", seconds: target, play: true });
+      showDockToast("后退 5 秒");
+      return;
+    }
+    const base = activeCue >= 0 ? activeCue : findNearestCueIndex(lesson.cues, playbackSeconds);
+    const targetIdx = Math.max(0, base - 1);
+    const cue = lesson.cues[targetIdx];
+    autoPausedCue = -1;
+    playerMessage({ type: "seek", seconds: cue.start, play: true });
+    updateCue(cue.start);
+    showDockToast(`上一句 · ${formatTime(cue.start)}`);
+  });
+  prevBtn.classList.add("watch-t-btn", "subtle");
+
+  const replayBtn = iconButton("replay", visibleLabel("重播当前句"), () => {
+    if (!lesson.cues.length) {
+      const target = Math.max(0, playbackSeconds - 3);
+      playerMessage({ type: "seek", seconds: target, play: true });
+      return;
+    }
+    const idx = activeCue >= 0 ? activeCue : findNearestCueIndex(lesson.cues, playbackSeconds);
+    const cue = lesson.cues[idx];
+    if (!cue) return;
+    autoPausedCue = -1;
+    playerMessage({ type: "seek", seconds: cue.start, play: true });
+    updateCue(cue.start);
+    showDockToast(`重播 · ${formatTime(cue.start)}`);
+  });
+  replayBtn.classList.add("watch-t-btn", "soft");
+
+  const playPauseBtn = iconButton("play", visibleLabel("播放"), () => {
+    playerMessage({ type: "toggle" });
+  });
+  playPauseBtn.classList.add("watch-t-btn", "play-main");
+
+  const nextBtn = iconButton("nextRecord", visibleLabel("下一句"), () => {
+    if (!lesson.cues.length) {
+      const target = playbackSeconds + 5;
+      playerMessage({ type: "seek", seconds: target, play: true });
+      showDockToast("前进 5 秒");
+      return;
+    }
+    const base = activeCue >= 0 ? activeCue : findNearestCueIndex(lesson.cues, playbackSeconds);
+    const targetIdx = Math.min(lesson.cues.length - 1, base + 1);
+    const cue = lesson.cues[targetIdx];
+    autoPausedCue = -1;
+    playerMessage({ type: "seek", seconds: cue.start, play: true });
+    updateCue(cue.start);
+    showDockToast(`下一句 · ${formatTime(cue.start)}`);
+  });
+  nextBtn.classList.add("watch-t-btn", "subtle");
+
+  const enterVoiceBtn = button("", () => setDockVoiceMode(true), "watch-t-btn watch-voice-switch");
+  enterVoiceBtn.setAttribute("aria-label", visibleLabel("切换到语音模式"));
+  enterVoiceBtn.append(icon("mic"), node("span", "语聊"));
+
+  transportRow.append(replayBtn, prevBtn, playPauseBtn, nextBtn, enterVoiceBtn);
+  playbackPanel.append(utilRow, transportRow);
+
+  // --- Mode B: Voice Launch Controls ---
+  const voicePanel = node("div", null, "watch-dock-voice");
+  const voiceTop = node("div", null, "watch-voice-top");
+
+  const modeSeg = node("div", null, "watch-mode-seg");
+  modeSeg.setAttribute("role", "radiogroup");
+  modeSeg.setAttribute("aria-label", visibleLabel("语音通话模式"));
+
+  const stdOpt = button("", () => setVoiceType("standard"), "watch-seg-opt");
+  stdOpt.setAttribute("role", "radio");
+  stdOpt.append(node("span", "标准"), node("span", "4分/分", "watch-seg-badge"));
+
+  const liveOpt = button("", () => setVoiceType("live"), "watch-seg-opt");
+  liveOpt.setAttribute("role", "radio");
+  liveOpt.append(node("span", "Live 纠音"), node("span", "Pro", "watch-seg-badge pro"));
+
+  modeSeg.append(stdOpt, liveOpt);
+
+  const exitVoiceBtn = button("", () => setDockVoiceMode(false), "watch-back-play");
+  exitVoiceBtn.append(icon("play"), node("span", "播放"));
+  voiceTop.append(modeSeg, exitVoiceBtn);
+
+  const launchGrid = node("div", null, "watch-voice-launch-grid");
+
+  const makeLaunchBtn = (glyphName, titleText, subText, primary, onClick) => {
+    const btn = button("", onClick, "watch-launch-btn" + (primary ? " primary-launch" : ""));
+    const title = node("span", null, "watch-launch-title");
+    title.append(icon(glyphName), node("span", titleText));
+    const sub = node("span", subText, "watch-launch-sub");
+    btn.append(title, sub);
+    return btn;
+  };
+
+  const launchVoice = (scope) => {
+    if (typeof openVoiceChat !== "function") return;
+    const idx = activeCue >= 0 ? activeCue : findNearestCueIndex(lesson.cues, playbackSeconds);
+    const focusCue = scope === "sentence" ? lesson.cues[idx] || null : null;
+    const startNow = () => {
+      openVoiceChat(lesson, focusCue, {
+        mode: selectedVoiceType,
+        scope,
+        guided: scope === "highlights",
+        autoStart: true,
+      });
+    };
+    if (selectedVoiceType === "live" && preferences.voiceConfirmLive !== false) {
+      confirmWatchAction(
+        "开启 Live 实时纠音",
+        "Live 实时纠音支持发音与重音纠错及自然打断，消耗 20 积分/分钟（Pro 专享）。可在「AI 语音聊天设置」中关闭此提示。",
+        "开始通话",
+        startNow
+      );
+      return;
+    }
+    startNow();
+  };
+
+  const sentenceBtn = makeLaunchBtn("chat", "聊这一句", "聚焦当前句", true, () => launchVoice("sentence"));
+  const topicBtn = makeLaunchBtn("globe", "聊整个主题", "结合全片探讨", false, () => launchVoice("topic"));
+  const highlightsBtn = makeLaunchBtn("sparkle", "带我聊重点", "AI 精选关键句", false, () => launchVoice("highlights"));
+
+  launchGrid.append(sentenceBtn, topicBtn, highlightsBtn);
+  voicePanel.append(voiceTop, launchGrid);
+
+  dock.append(playbackPanel, voicePanel);
+  shell.append(toastPill, dock);
+  $("footer").replaceChildren(shell);
+
+  function findNearestCueIndex(cues, seconds) {
+    if (!cues.length) return -1;
+    let low = 0;
+    let high = cues.length - 1;
+    while (low <= high) {
+      const mid = (low + high) >> 1;
+      if (cues[mid].start <= seconds) low = mid + 1;
+      else high = mid - 1;
+    }
+    return Math.max(0, high);
+  }
+
+  function paintVoiceType() {
+    stdOpt.classList.toggle("active", selectedVoiceType === "standard");
+    stdOpt.setAttribute("aria-checked", String(selectedVoiceType === "standard"));
+    liveOpt.classList.toggle("active", selectedVoiceType === "live");
+    liveOpt.setAttribute("aria-checked", String(selectedVoiceType === "live"));
+  }
+
+  function setVoiceType(next) {
+    selectedVoiceType = next === "live" ? "live" : "standard";
+    preferences.voiceMode = selectedVoiceType;
+    write("preferences", preferences);
+    paintVoiceType();
+  }
+
+  function setDockVoiceMode(next) {
+    dockVoiceMode = next;
+    dock.classList.toggle("voice-mode", dockVoiceMode);
+    if (dockVoiceMode) {
+      selectedVoiceType = preferences.voiceMode === "live" ? "live" : "standard";
+      paintVoiceType();
+      window.pauseVideo();
+    }
+  }
+
+  function paintPlayState() {
+    setIconLabel(playPauseBtn, playing ? "pause" : "play");
+    playPauseBtn.dataset.action = playing ? "pause" : "play";
+    playPauseBtn.setAttribute("aria-label", visibleLabel(playing ? "暂停" : "播放"));
+    enterVoiceBtn.classList.toggle("pulse-hint", !playing);
+  }
+
+  function paintRate() {
+    speedValBtn.textContent = formatRate(rate);
+    slowerBtn.disabled = !rates.some((v) => v < rate);
+    fasterBtn.disabled = !rates.some((v) => v > rate);
+  }
+
+  function setRate(target, announce = true) {
+    if (!Number.isFinite(target)) return;
+    rate = target;
+    playerMessage({ type: "rate", rate: target });
+    paintRate();
+    if (announce) showDockToast(target === 1 ? "已恢复 1× 原速" : `播放速度 ${formatRate(target)}`);
+  }
+
+  function stepRate(direction) {
+    const target = direction < 0
+      ? rates.findLast((v) => v < rate)
+      : rates.find((v) => v > rate);
+    if (target == null) return;
+    setRate(target, true);
+  }
+
+  paintVoiceType();
+  paintPlayState();
+  paintRate();
+
+  window.playVoiceGuideClip = (cue, onDone) => {
+    if (!cue || screen !== "watch" || video !== lesson) {
+      onDone?.("skipped");
+      return () => {};
+    }
+    const startSec = Math.max(0, Number(cue.start) - 0.15);
+    const endSec = Math.max(startSec + 0.6, Number(cue.end) + 0.15);
+    let finished = false;
+    const finish = (status) => {
+      if (finished) return;
+      finished = true;
+      if (guidedClip?.finish === finish) guidedClip = null;
+      window.pauseVideo();
+      onDone?.(status);
+    };
+    const timeout = setTimeout(() => finish("completed"), Math.min(25000, Math.round((endSec - startSec) * 1000) + 4000));
+    guidedClip = {
+      endSec,
+      finish: (status) => {
+        clearTimeout(timeout);
+        finish(status);
+      },
+    };
+    playerMessage({ type: "seek", seconds: startSec, play: true });
+    updateCue(cue.start);
+    return () => guidedClip?.finish("skipped");
+  };
+
+  watchTransport = {
+    ready(data) {
+      if (Array.isArray(data.rates) && data.rates.length) {
+        rates = data.rates.filter(Number.isFinite);
+      }
+      if (Number.isFinite(data.rate)) rate = data.rate;
+      paintRate();
+      paintPlayState();
+    },
+    state(data) {
+      if (Array.isArray(data.rates) && data.rates.length) {
+        rates = data.rates.filter(Number.isFinite);
+      }
+      paintRate();
+      paintPlayState();
+    },
+    updateRate(nextRate) {
+      if (!Number.isFinite(nextRate)) return;
+      rate = nextRate;
+      paintRate();
+    },
+    time(data) {
+      if (Number.isFinite(data.seconds)) {
+        if (guidedClip && data.seconds >= guidedClip.endSec) {
+          guidedClip.finish("completed");
+          return;
+        }
+        if (playing && activeCue >= 0) {
+          const cue = lesson.cues[activeCue];
+          if (cue && data.seconds >= cue.end - 0.08) {
+            if (loopCue) {
+              playerMessage({ type: "seek", seconds: cue.start, play: true });
+            } else if (autoPause && autoPausedCue !== activeCue) {
+              autoPausedCue = activeCue;
+              window.pauseVideo();
+              showDockToast("AP 自动暂停 · 点播放继续");
+            }
+          } else if (autoPausedCue !== -1 && autoPausedCue !== activeCue) {
+            autoPausedCue = -1;
+          }
+        }
+      }
+    },
+  };
 }
 
 function requireWatchAccount(message) {
@@ -2085,30 +2520,36 @@ function renderCues() {
     return;
   }
   video.cues.forEach((cue, index) => {
-    const content = node("div");
-    const sentence = node("p");
+    const content = node("div", null, "cue-body");
+    const sentence = contentNode("p", cue.text, "cue-original");
     sentence.dir = "auto";
-    sentence.append(...cueWords(cue));
-    content.append(sentence, node("p", translationFor(cue, index), "cue-translation"));
+    const translated = node("p", translationFor(cue, index), "cue-translation");
+    translated.dir = "auto";
+    content.append(sentence, translated);
     const item = node(
       "li",
       null,
       "cue" + (index === activeCue ? " current" : ""),
     );
-    const timestamp = button(formatTime(cue.start), () => {
+    item.dataset.index = String(index);
+    item.setAttribute("role", "button");
+    item.tabIndex = 0;
+    const seekToCue = () => {
       playerMessage({ type: "seek", seconds: cue.start, play: true });
       updateCue(cue.start);
+    };
+    item.addEventListener("click", (event) => {
+      if (event.target.closest("button")) return;
+      seekToCue();
     });
-    item.dataset.index = String(index);
-    const cueVoice = iconButton("mic", "围绕这条字幕语聊", () => {
-      if (typeof openVoiceChat === "function") openVoiceChat(video, cue);
+    item.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        seekToCue();
+      }
     });
-    cueVoice.classList.add("cue-analysis", "cue-voice");
-    const analysis = iconButton("wand", "解析这条字幕", () => void openAnalysis(cue));
-    analysis.classList.add("cue-analysis");
-    const cueActions = node("div", null, "cue-actions");
-    cueActions.append(cueVoice, analysis);
-    item.append(timestamp, content, cueActions);
+    const timestamp = node("span", formatTime(cue.start), "cue-time");
+    item.append(timestamp, content);
     cueList.append(item);
   });
   void translateVisibleCues(Math.max(0, activeCue));
@@ -3181,6 +3622,78 @@ function librarySwipe(control, record) {
   container.append(remove, control);
   return container;
 }
+function safeHttpUrl(raw) {
+  if (typeof raw !== "string" || !raw.trim()) return "";
+  try {
+    const parsed = new URL(raw.trim());
+    return parsed.protocol === "https:" || parsed.protocol === "http:" ? parsed.href : "";
+  } catch {
+    return "";
+  }
+}
+
+function recordSourceType(record) {
+  const raw = String(record?.sourceType || "").toLowerCase();
+  if (["youtube", "epub", "web", "dictionary"].includes(raw)) return raw;
+  return code.test(record?.videoId || "") ? "youtube" : "dictionary";
+}
+
+function recordSourceMeta(record) {
+  const type = recordSourceType(record);
+  if (type === "epub") {
+    let chapter = "";
+    if (typeof record?.sourceAnchor === "string" && record.sourceAnchor.startsWith("{")) {
+      try {
+        const parsed = JSON.parse(record.sourceAnchor);
+        chapter = String(parsed.chapterTitle || parsed.chapter || "").trim();
+      } catch {}
+    }
+    return {
+      type,
+      short: "EPUB",
+      label: "EPUB 书籍",
+      badgeClass: "is-epub",
+      subtitle: [record?.sourceTitle || "EPUB 书籍", chapter].filter(Boolean).join(" · "),
+      href: "",
+    };
+  }
+  if (type === "web") {
+    const href = safeHttpUrl(record?.sourceUrl);
+    let host = "";
+    if (href) {
+      try {
+        host = new URL(href).hostname.replace(/^www\./i, "");
+      } catch {}
+    }
+    return {
+      type,
+      short: "网页",
+      label: "网页摘录",
+      badgeClass: "is-web",
+      subtitle: host ? visibleLabel("来自 {0}", host) : (record?.sourceTitle || visibleLabel("网页摘录")),
+      href,
+    };
+  }
+  if (type === "dictionary") {
+    return {
+      type,
+      short: "词典",
+      label: "词典查词",
+      badgeClass: "is-dict",
+      subtitle: visibleLabel("来自词典查词"),
+      href: "",
+    };
+  }
+  return {
+    type: "youtube",
+    short: "YouTube",
+    label: "YouTube",
+    badgeClass: "is-youtube",
+    subtitle: record?.videoTitle || "",
+    href: "",
+  };
+}
+
 function allRecords() {
   const server = new Set(records.map((record) => record.clientRecordId));
   const local = read(queueKey(), []).filter(
@@ -3190,8 +3703,9 @@ function allRecords() {
     .filter(
       (record) =>
         (!filter || filter === record.kind) &&
+        (!sourceFilter || sourceFilter === recordSourceType(record)) &&
         (!query ||
-          [record.text, record.context, record.translation].some((value) =>
+          [record.text, record.context, record.translation, record.sourceTitle, record.sourceUrl].some((value) =>
             value?.toLowerCase().includes(query.toLowerCase()),
           )),
     )
@@ -3220,20 +3734,44 @@ function renderLibrary() {
   searchBox.append(icon("search"), search, clear);
 
   let timer;
+  const filterRow = node("div", null, "library-filter-row");
   const filters = node("div", null, "library-filters");
   filters.setAttribute("role", "group");
   filters.setAttribute("aria-label", visibleLabel("记录类型"));
-  function applyCriteria(value) {
+
+  const sourceSelect = node("select", null, "library-source-select");
+  sourceSelect.setAttribute("aria-label", visibleLabel("来源筛选"));
+  for (const [value, label] of [
+    ["", "全部来源"],
+    ["youtube", "YouTube"],
+    ["epub", "EPUB 书籍"],
+    ["web", "网页摘录"],
+    ["dictionary", "词典查词"],
+  ]) {
+    const option = document.createElement("option");
+    option.value = value;
+    option.textContent = visibleLabel(label);
+    if (value === sourceFilter) option.selected = true;
+    sourceSelect.append(option);
+  }
+
+  function applyCriteria(value, nextSource = sourceFilter) {
     clearTimeout(timer);
-    if (!search.isConnected || (query === search.value.trim() && filter === value)) return;
+    if (
+      !search.isConnected ||
+      (query === search.value.trim() && filter === value && sourceFilter === nextSource)
+    )
+      return;
     query = search.value.trim();
     filter = value;
+    sourceFilter = nextSource;
     libraryScroll = 0;
     main.scrollTop = 0;
     for (const control of filters.children)
       control.setAttribute("aria-pressed", String(control.dataset.filter === filter));
     void refreshLibrary();
   }
+  sourceSelect.addEventListener("change", () => applyCriteria(filter, sourceSelect.value));
   search.addEventListener("input", () => {
     clear.hidden = !search.value;
     clearTimeout(timer);
@@ -3252,7 +3790,8 @@ function renderLibrary() {
     control.setAttribute("aria-pressed", String(filter === value));
     filters.append(control);
   }
-  toolbar.append(searchBox, filters);
+  filterRow.append(filters, sourceSelect);
+  toolbar.append(searchBox, filterRow);
   main.append(toolbar);
   if (!account) main.append(studyCard(studyRow("登录以同步学习记录", () => showAuth({ fromApp: true }), { glyph: "user" })));
 
@@ -3286,19 +3825,25 @@ function redrawLibrary() {
     }
 
     const word = record.kind === "word";
+    const sourceMeta = recordSourceMeta(record);
     const control = button("", () => {
       libraryScroll = main.scrollTop;
       recordIndex = index;
       navigate("detail");
     }, "library-record");
+    const badges = node("span", null, "library-record-badges");
     const type = node("span", word ? "单词" : "句子", "library-kind" + (word ? " is-word" : ""));
+    badges.append(type);
+    if (sourceMeta.type !== "youtube") {
+      badges.append(node("span", sourceMeta.short, "library-source-badge " + sourceMeta.badgeClass));
+    }
     const content = node("span", null, "library-record-copy");
     const title = node("strong", null, "library-record-title");
     title.textContent = record.text;
     title.dir = "auto";
     content.append(title);
     const preview = [record.translation, ...savedSnapshots(record).slice(0, 1).flatMap((entry) =>
-      entry.senses?.[0]?.definitions?.slice(0, 1) || []), record.context]
+      entry.senses?.[0]?.definitions?.slice(0, 1) || []), record.context, sourceMeta.subtitle]
       .find((value) => typeof value === "string" && value.trim() && value.trim() !== record.text?.trim());
     if (preview) {
       const note = node("span", null, "library-record-preview");
@@ -3313,7 +3858,7 @@ function redrawLibrary() {
       meta.append(time);
     }
     meta.append(icon("chevron"));
-    control.append(type, content, meta);
+    control.append(badges, content, meta);
     entries.append(librarySwipe(control, record));
   }
   if (items.length) libraryList.replaceChildren(groups);
@@ -3322,10 +3867,11 @@ function redrawLibrary() {
     loading.setAttribute("role", "status");
     libraryList.replaceChildren(studyCard(studyInset(loading)));
   } else {
+    const hasFilter = Boolean(query || filter || sourceFilter);
     libraryList.replaceChildren(studyEmpty(
-      libraryLoadFailed ? "info" : query || filter ? "search" : "book",
-      libraryLoadFailed ? "暂时无法加载学习记录" : query || filter ? "没有符合条件的记录" : "暂无学习记录",
-      libraryLoadFailed ? "" : query ? "试试其他关键词" : filter ? "可以切换到全部记录" : "收藏的单词和句子会出现在这里",
+      libraryLoadFailed ? "info" : hasFilter ? "search" : "book",
+      libraryLoadFailed ? "暂时无法加载学习记录" : hasFilter ? "没有符合条件的记录" : "暂无学习记录",
+      libraryLoadFailed ? "" : query ? "试试其他关键词" : filter || sourceFilter ? "可以切换到全部来源或全部记录" : "收藏的单词和句子会出现在这里",
       libraryLoadFailed ? studyAction("重试", () => void loadPage()) : null,
     ));
   }
@@ -3361,6 +3907,7 @@ async function loadPage() {
   try {
     const params = new URLSearchParams({ page: String(libraryPage + 1) });
     if (filter) params.set("kind", filter);
+    if (sourceFilter) params.set("sourceType", sourceFilter);
     if (query) params.set("search", query);
     const data = await json("/api/learning?" + params);
     if (generation !== libraryGeneration || account?.userId !== owner) return;
@@ -3411,18 +3958,38 @@ function renderDetail({ direction = 0, rate = 1, focus } = {}) {
     return;
   }
 
+  const hasVideo = code.test(record.videoId || "");
+  const sourceMeta = recordSourceMeta(record);
   const start = Math.max(0, Number(record.startSeconds) || 0);
   const page = node("div", null, "detail-page");
   main.append(page);
-  const area = node("div", null, "player-viewport");
-  area.append(mountPlayer(record.videoId, start, true));
-  addPlayerBack(area, "返回学习库");
-  page.append(area);
+  if (hasVideo) {
+    const area = node("div", null, "player-viewport");
+    area.append(mountPlayer(record.videoId, start, true));
+    addPlayerBack(area, "返回学习库");
+    page.append(area);
+  } else {
+    frame = null;
+    detailTransport = null;
+    const hero = node("header", null, "detail-source-hero");
+    const backBtn = iconButton("back", visibleLabel("返回学习库"), navigateBack);
+    const metaWrap = node("div", null, "detail-source-meta");
+    const badge = node("span", sourceMeta.label, "library-source-badge " + sourceMeta.badgeClass);
+    const subtitle = contentNode("span", sourceMeta.subtitle, "detail-source-sub");
+    subtitle.dir = "auto";
+    metaWrap.append(badge, subtitle);
+    hero.append(backBtn, metaWrap);
+    if (sourceMeta.href) {
+      const ext = link("打开原网页 ↗", sourceMeta.href, "detail-source-link");
+      hero.append(ext);
+    }
+    page.append(hero);
+  }
 
   const sentence = record.kind === "sentence";
   const details = node("article", null, "detail pane" + (sentence ? " sentence-detail" : ""));
   const end = Number(record.endSeconds);
-  const controls = detailPlayerControls(page, details, record, start, end > start ? end : null, rate);
+  const controls = detailPlayerControls(page, details, record, start, end > start ? end : null, rate, { ttsOnly: !hasVideo });
   detailSwipe(details, controls.move);
   const expression = node("h2", null, "record-expression");
   expression.textContent = record.text;
@@ -3494,26 +4061,61 @@ function renderDetail({ direction = 0, rate = 1, focus } = {}) {
   if (focus) (controls[focus]?.disabled ? details : controls[focus])?.focus({ preventScroll: true });
 }
 
-function detailPlayerControls(page, article, record, start, end, rate) {
+function detailPlayerControls(page, article, record, start, end, rate, { ttsOnly = false } = {}) {
   const shell = node("div", null, "detail-player-shell");
   const controls = node("div", null, "detail-player-controls");
   controls.setAttribute("role", "group");
-  controls.setAttribute("aria-label", visibleLabel("播放器控件"));
+  controls.setAttribute("aria-label", visibleLabel(ttsOnly ? "语音朗读控件" : "播放器控件"));
   const speed = node("output", null, "detail-speed-notice");
   speed.setAttribute("role", "status");
   let rateNotice, rateRequestTimeout;
   let requestedRate = null;
   let savedRate = rate;
-  let rates = [];
-  let ready = false;
+  let rates = ttsOnly ? [0.7, 0.85, 1, 1.15, 1.3, 1.5] : [];
+  let ready = ttsOnly;
   let ended = false;
+  let ttsPlaying = false;
   let seekingToStart = false;
   let switching = false;
+  const stopTts = () => {
+    if ("speechSynthesis" in window) {
+      try { window.speechSynthesis.cancel(); } catch {}
+    }
+    ttsPlaying = false;
+    if (ttsOnly) paintPlayback();
+  };
+  const speakTts = () => {
+    const text = (record.context || record.text || "").trim();
+    if (!text || !("speechSynthesis" in window)) {
+      toast("当前设备暂不支持语音朗读");
+      return;
+    }
+    try { window.speechSynthesis.cancel(); } catch {}
+    const utter = new SpeechSynthesisUtterance(text);
+    utter.lang = record.sourceLanguage || preferences.source || "en-US";
+    utter.rate = Number.isFinite(rate) ? Math.min(2, Math.max(0.5, rate)) : 1;
+    utter.onend = () => {
+      ttsPlaying = false;
+      paintPlayback();
+    };
+    utter.onerror = () => {
+      ttsPlaying = false;
+      paintPlayback();
+    };
+    ttsPlaying = true;
+    paintPlayback();
+    window.speechSynthesis.speak(utter);
+  };
   const previous = iconButton("previousRecord", "上一条", (event) => void move(-1, event.detail === 0 ? "previous" : undefined));
   const next = iconButton("nextRecord", "下一条", (event) => void move(1, event.detail === 0 ? "next" : undefined));
   const slower = iconButton("minus", "减速", () => changeRate(-1));
   const faster = iconButton("plus", "加速", () => changeRate(1));
-  const play = iconButton("play", "播放", () => {
+  const play = iconButton("play", ttsOnly ? "朗读原句" : "播放", () => {
+    if (ttsOnly) {
+      if (ttsPlaying) stopTts();
+      else speakTts();
+      return;
+    }
     if (ended) restart();
     else playerMessage({ type: "toggle" });
   });
@@ -3537,9 +4139,14 @@ function detailPlayerControls(page, article, record, start, end, rate) {
   }
 
   function paintPlayback() {
-    const action = ended ? "replay" : playing ? "pause" : "play";
+    const activePlay = ttsOnly ? ttsPlaying : playing;
+    const action = !ttsOnly && ended ? "replay" : activePlay ? "pause" : "play";
     if (play.dataset.action !== action) {
-      const label = visibleLabel({ play: "播放", pause: "暂停", replay: "重播" }[action]);
+      const label = visibleLabel(
+        ttsOnly
+          ? (action === "pause" ? "停止朗读" : "朗读原句")
+          : { play: "播放", pause: "暂停", replay: "重播" }[action]
+      );
       setIconLabel(play, action);
       play.dataset.action = action;
       play.setAttribute("aria-label", label);
@@ -3555,6 +4162,15 @@ function detailPlayerControls(page, article, record, start, end, rate) {
     const current = requestedRate ?? rate;
     const target = direction < 0 ? rates.findLast((value) => value < current) : rates.find((value) => value > current);
     if (target === undefined) return;
+    if (ttsOnly) {
+      rate = target;
+      speed.textContent = localeNumber(rate, { minimumFractionDigits: 1, maximumFractionDigits: 2 }) + "×";
+      clearTimeout(rateNotice);
+      rateNotice = setTimeout(() => { speed.textContent = ""; }, 1000);
+      paintPlayback();
+      if (ttsPlaying) speakTts();
+      return;
+    }
     savedRate = null;
     requestedRate = target;
     playerMessage({ type: "rate", rate: target });
@@ -3597,7 +4213,7 @@ function detailPlayerControls(page, article, record, start, end, rate) {
     paintPlayback();
   }
 
-  detailTransport = {
+  detailTransport = ttsOnly ? null : {
     ready(data) {
       ready = true;
       rate = Number.isFinite(data.rate) ? data.rate : 1;
@@ -3626,6 +4242,7 @@ function detailPlayerControls(page, article, record, start, end, rate) {
 
   async function move(direction, focus) {
     if (switching) return;
+    if (ttsOnly) stopTts();
     switching = true;
     paintNavigation();
     try {

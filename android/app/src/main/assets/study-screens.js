@@ -580,6 +580,16 @@ function renderCloze(round) {
       const play = setIconLabel(studyAction("", () => openFlashVideo(q.card), "flash-video"), "play", "播放原视频");
       play.append(node("span", formatTime(q.card.startSeconds), "muted"));
       resultBody.append(play);
+    } else if (q.card?.context || q.card?.text) {
+      const ttsBtn = setIconLabel(studyAction("", () => {
+        if ("speechSynthesis" in window) {
+          try { window.speechSynthesis.cancel(); } catch {}
+          const u = new SpeechSynthesisUtterance(q.card.context || q.card.text);
+          u.lang = q.card.sourceLanguage || preferences.source || "en-US";
+          window.speechSynthesis.speak(u);
+        }
+      }, "flash-video"), "audio", "朗读原句 (TTS)");
+      resultBody.append(ttsBtn);
     }
     resultBody.append(studyActions(studyAction(round.index + 1 < round.cards.length ? "下一题" : "查看结果", () => {
       round.index++;
@@ -754,6 +764,18 @@ function renderFlashFace(round, card, face, listening) {
     play.setAttribute("aria-haspopup", "dialog");
     play.append(node("span", formatTime(card.startSeconds), "muted"));
     answer.append(play);
+  } else if (!listening && (card.context || card.text)) {
+    const sourceMeta = typeof recordSourceMeta === "function" ? recordSourceMeta(card) : null;
+    const ttsBtn = setIconLabel(studyAction("", () => {
+      if ("speechSynthesis" in window) {
+        try { window.speechSynthesis.cancel(); } catch {}
+        const u = new SpeechSynthesisUtterance(card.context || card.text);
+        u.lang = card.sourceLanguage || preferences.source || "en-US";
+        window.speechSynthesis.speak(u);
+      }
+    }, "flash-video"), "audio", "朗读原句 (TTS)");
+    if (sourceMeta?.subtitle) ttsBtn.append(node("span", sourceMeta.subtitle, "muted"));
+    answer.append(ttsBtn);
   }
   content.append(answer);
   const ratings = node("div", null, "ratings");

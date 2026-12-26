@@ -566,18 +566,33 @@ function renderAccountSettings() {
     selectStudyOption(label, [["", choices]], preferences[key], (value) => changeStudyPreference(key, value)), {
     value: choices.find(([value]) => value === preferences[key])?.[1] || "",
   });
+  const proficiencyChoices = typeof PROFICIENCY_CHOICES !== "undefined"
+    ? PROFICIENCY_CHOICES
+    : [
+        ["A", "初级（A 档 · A1–A2）"],
+        ["B", "中级（B 档 · B1–B2）"],
+        ["C", "高级（C 档 · C1–C2）"],
+      ];
+  const currentProficiency = typeof normalizeProficiency === "function"
+    ? normalizeProficiency(preferences.proficiencyLevel)
+    : (preferences.proficiencyLevel === "A" || preferences.proficiencyLevel === "C" ? preferences.proficiencyLevel : "B");
+  const proficiencyShort = { A: "初级 (A1–A2)", B: "中级 (B1–B2)", C: "高级 (C1–C2)" };
   const offline = node("span", "…");
   main.append(studyHeading("语言设置"), studyCard(
     language("界面语言", "uiLanguage", config.ui),
     language("学习语言", "source", languages),
     language("目标语言（母语）", "target", languages),
-  ), studyHeading("AI 语音陪练"), studyCard(
-    studyRow("AI 语聊设置", () => {
+    studyRow("学习语言水平", () =>
+      selectStudyOption("学习语言水平", [["", proficiencyChoices]], currentProficiency, (value) => changeStudyPreference("proficiencyLevel", value)), {
+      value: proficiencyShort[currentProficiency] || "中级 (B1–B2)",
+    }),
+  ), studyHeading("AI 语音聊天"), studyCard(
+    studyRow("AI 语音聊天设置", () => {
       if (typeof openVoiceSettingsSheet === "function") openVoiceSettingsSheet(() => reloadStudy());
     }, {
       glyph: "mic",
-      detail: "音色、回复语言、学习水平、按住说话",
-      value: preferences.voiceMode === "live" ? "Live 纠音" : "标准语聊",
+      detail: "模式、音色、语气风格、回复语言、保存记录",
+      value: preferences.voiceMode === "live" ? "Live 纠音" : "标准模式",
     })
   ), studyHeading("翻译引擎"), studyCard(studyRow("字幕翻译 API", () => openStudy("engines"), {
     glyph: "translate", value: engineLabel(),

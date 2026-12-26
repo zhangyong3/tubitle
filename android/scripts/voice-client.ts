@@ -1,9 +1,22 @@
+import { SpeechGate } from "../../extension/src/shared/speech-vad";
+
 export type MobileVoiceMode = "standard" | "live";
 export type MobileVoiceName = "Kore" | "Aoede" | "Puck" | "Charon" | "Zephyr";
+export type MobileVoiceStyle = "patient" | "gentle" | "humorous" | "sarcastic";
+export type MobileVoiceInputState = "listening" | "transcribing" | "thinking" | "retry";
+
+const LIVE_PLAYBACK_RATES: Record<MobileVoiceStyle, number> = {
+  patient: 1,
+  gentle: 0.98,
+  humorous: 1.05,
+  sarcastic: 1.06,
+};
 
 export interface MobileVoiceSubtitle {
   timeSeconds: number;
   text: string;
+  clipId?: number;
+  clipDurationMs?: number;
 }
 
 export interface MobileVoiceVideo {
@@ -19,15 +32,19 @@ export interface MobileVoiceOptions {
   accountId: string;
   mode: MobileVoiceMode;
   voice: MobileVoiceName;
+  style?: MobileVoiceStyle;
   language: string;
+  targetLanguage?: string;
   learningLanguage: string;
   proficiencyLevel?: "A" | "B" | "C";
   pushToTalk: boolean;
+  guided?: boolean;
   video: MobileVoiceVideo;
   onStatus: (status: {
     phase: "connecting" | "ready" | "active" | "ended";
     speaking?: boolean;
     listening?: boolean;
+    inputState?: MobileVoiceInputState;
     remainingMs?: number;
     reason?: string;
     message?: string;
@@ -37,6 +54,8 @@ export interface MobileVoiceOptions {
     text: string;
     finished?: boolean;
   }) => void;
+  onGuidedReplay?: (requestId: string, clipId: number) => void;
+  onGuidedReplayClosed?: (requestId: string) => void;
 }
 
 const TARGET_RATE = 16000;
@@ -107,15 +126,22 @@ export class MobileVoiceSession {
   private nextPlayTime = 0;
   private activeSources = new Set<AudioBufferSourceNode>();
   private pcmBuffer = new Int16Array(0);
+  private speechGate = new SpeechGate();
+  private speechFrames = 0;
+  private sentAudio = false;
+  private responseActive = false;
+  private choicePending = false;
+  private finishing = false;
+  private finishTimer: ReturnType<typeof setTimeout> | null = null;
+  private inputState: MobileVoiceInputState = "listening";
   private pushToTalk: boolean;
   private pttPressed = false;
-  private speechActive = false;
-  private lastVoiceAt = 0;
   private ready = false;
   private closed = false;
   private sessionId = crypto.randomUUID();
   private lastRemainingMs = 0;
   private countdownTimer: ReturnType<typeof setInterval> | null = null;
+  private pendingReplay: { requestId: string; clipId: number } | null = null;
 
   constructor(private readonly options: MobileVoiceOptions) {
     this.pushToTalk = options.pushToTalk;
@@ -123,41 +149,79 @@ export class MobileVoiceSession {
 
   setPushToTalk(enabled: boolean): void {
     this.pushToTalk = enabled;
-    if (enabled && this.speechActive) {
-      this.speechActive = false;
-      this.sendJson({ audioStreamEnd: true });
+    this.speechGate.reset();
+    if (enabled && this.sentAudio) {
+      this.finishSpeech();
     }
   }
 
   setPttPressed(pressed: boolean): void {
-    if (!this.pushToTalk || this.closed || !this.ready) return;
+    if (!this.pushToTalk || this.closed || !this.ready || this.finishing) return;
     if (pressed && !this.pttPressed) {
       this.pttPressed = true;
+      this.sentAudio = false;
+      this.speechFrames = 0;
+      this.pcmBuffer = new Int16Array(0);
       this.interruptPlayback();
       this.sendJson({ interrupt: true });
+      this.inputState = "listening";
       this.options.onStatus({
         phase: "active",
         listening: true,
         speaking: false,
+        inputState: "listening",
         remainingMs: this.lastRemainingMs,
       });
     } else if (!pressed && this.pttPressed) {
       this.pttPressed = false;
-      this.pcmBuffer = new Int16Array(0);
-      this.sendJson({ audioStreamEnd: true });
+      this.flushTailPcm();
+      this.finishSpeech();
       this.options.onStatus({
         phase: "active",
         listening: false,
         speaking: false,
+        inputState: this.inputState,
         remainingMs: this.lastRemainingMs,
       });
     }
   }
 
-  focusOn(sentence: string | null): void {
+  private flushTailPcm(): void {
+    if (this.pcmBuffer.length > 0 && this.ws?.readyState === WebSocket.OPEN) {
+      const padded = new Int16Array(FRAME_SAMPLES);
+      padded.set(this.pcmBuffer.subarray(0, FRAME_SAMPLES), 0);
+      const bytes = new Uint8Array(padded.buffer, padded.byteOffset, padded.byteLength);
+      this.sendJson({ audio: bytesToBase64(bytes) });
+      this.sentAudio = true;
+    }
+    this.pcmBuffer = new Int16Array(0);
+  }
+
+  private finishSpeech(): void {
+    this.speechGate.reset();
+    this.speechFrames = 0;
+    if (this.sentAudio) {
+      this.sentAudio = false;
+      this.sendJson({ audioStreamEnd: true });
+    }
+  }
+
+  focusOn(sentence: string | null, guided = false): void {
     if (this.closed || !this.ready) return;
     this.interruptPlayback();
-    this.sendJson({ focus: sentence ? sentence.slice(0, 1600) : null });
+    const useGuided = !sentence && Boolean(guided);
+    this.sendJson({
+      focus: sentence ? sentence.slice(0, 1600) : null,
+      ...(useGuided ? { guided: true } : {}),
+    });
+  }
+
+  reportGuidedPlayback(
+    requestId: string,
+    status: "playing" | "completed" | "skipped" | "failed"
+  ): void {
+    if (this.closed || !this.ready) return;
+    this.sendJson({ guidedPlayback: { requestId, status } });
   }
 
   interrupt(): void {
@@ -251,14 +315,40 @@ export class MobileVoiceSession {
         .map((item) => ({
           timeSeconds: Math.max(0, Math.round(item.timeSeconds || 0)),
           text: String(item.text || "").slice(0, 160),
+          ...(Number.isInteger(item.clipId) && Number(item.clipDurationMs) >= 500
+            ? {
+                clipId: item.clipId,
+                clipDurationMs: Math.round(Number(item.clipDurationMs)),
+              }
+            : {}),
         }))
         .filter((item) => item.text);
+      const hasClips = subtitles.some((item) => item.clipId !== undefined);
+      const guidedActive = Boolean(
+        this.options.guided && !this.options.video.focusSentence && hasClips
+      );
+      // Match desktop extension exactly:
+      // - Explicit reply language always wins.
+      // - In Standard mode, "auto" resolves to user's native targetLanguage (e.g. "zh")
+      //   so Azure Multilingual STT recognizes Chinese/Korean + English mixed speech
+      //   and the AI teacher explains in the user's native language with learning-language practice.
+      // - In Live mode, "auto" is omitted so Gemini Live detects any language natively.
+      const resolvedLanguage =
+        this.options.language && this.options.language !== "auto"
+          ? this.options.language
+          : this.options.mode === "standard"
+            ? this.options.targetLanguage
+            : undefined;
       this.sendJson({
         ticket,
         mode: this.options.mode,
         voice: this.options.voice,
-        language: this.options.language || "auto",
+        ...(this.options.style && this.options.style !== "patient"
+          ? { style: this.options.style }
+          : {}),
+        ...(resolvedLanguage ? { language: resolvedLanguage } : {}),
         learningLanguage: this.options.learningLanguage || "en",
+        ...(hasClips ? { guided: guidedActive } : {}),
         ...(this.options.proficiencyLevel
           ? { proficiencyLevel: this.options.proficiencyLevel }
           : {}),
@@ -321,8 +411,41 @@ export class MobileVoiceSession {
   }
 
   private handleServerMessage(msg: Record<string, unknown>): void {
+    if (msg.voiceChoicePending !== undefined) {
+      this.choicePending = Boolean(msg.voiceChoicePending);
+    }
+    if (
+      msg.voiceInputState === "transcribing" ||
+      msg.voiceInputState === "thinking" ||
+      msg.voiceInputState === "retry"
+    ) {
+      this.inputState = msg.voiceInputState;
+      this.options.onStatus({
+        phase: "active",
+        speaking: this.activeSources.size > 0,
+        listening: this.pushToTalk ? this.pttPressed : this.speechGate.active,
+        inputState: this.inputState,
+        remainingMs: this.lastRemainingMs,
+      });
+    }
+    if (msg.liveTurnRecovered) {
+      this.speechGate.reset();
+      this.sentAudio = false;
+    }
     if (typeof msg.ended === "string") {
       const reason = msg.ended;
+      if (reason === "USER_REQUESTED_END" && this.activeSources.size > 0) {
+        this.finishing = true;
+        this.stopMicOnly();
+        const remainingAudioMs = Math.max(
+          0,
+          (this.nextPlayTime - (this.playbackCtx?.currentTime ?? 0)) * 1000
+        );
+        this.finishTimer = setTimeout(() => {
+          this.fail(reason, END_MESSAGES[reason]);
+        }, remainingAudioMs + 1500);
+        return;
+      }
       this.fail(reason, END_MESSAGES[reason] || END_MESSAGES.VOICE_FAILED);
       return;
     }
@@ -338,13 +461,35 @@ export class MobileVoiceSession {
         (msg.active as { remainingMs?: number }).remainingMs || 0
       );
       this.lastRemainingMs = remaining;
+      if (this.options.mode === "live") this.responseActive = true;
       this.startCountdown();
       this.options.onStatus({
         phase: "active",
         listening: !this.pushToTalk,
         speaking: false,
+        inputState: "listening",
         remainingMs: remaining,
       });
+      return;
+    }
+    if (msg.guidedReplay && typeof msg.guidedReplay === "object") {
+      const replay = msg.guidedReplay as { requestId?: string; clipId?: number };
+      if (typeof replay.requestId === "string" && Number.isInteger(replay.clipId)) {
+        if (!this.options.onGuidedReplay) {
+          this.sendJson({ guidedPlayback: { requestId: replay.requestId, status: "skipped" } });
+        } else if (this.activeSources.size > 0) {
+          this.pendingReplay = { requestId: replay.requestId, clipId: replay.clipId! };
+        } else {
+          this.options.onGuidedReplay(replay.requestId, replay.clipId!);
+        }
+      }
+      return;
+    }
+    if (typeof msg.guidedReplayClosed === "string") {
+      if (this.pendingReplay?.requestId === msg.guidedReplayClosed) {
+        this.pendingReplay = null;
+      }
+      this.options.onGuidedReplayClosed?.(msg.guidedReplayClosed);
       return;
     }
     const content = msg.serverContent as
@@ -363,8 +508,13 @@ export class MobileVoiceSession {
     if (!content) return;
     if (content.interrupted) {
       this.interruptPlayback();
+      this.responseActive = false;
+    }
+    if (content.turnComplete) {
+      this.responseActive = false;
     }
     if (content.inputTranscription) {
+      if (content.inputTranscription.text) this.inputState = "listening";
       this.options.onTranscript({
         role: "user",
         text: content.inputTranscription.text || "",
@@ -372,6 +522,7 @@ export class MobileVoiceSession {
       });
     }
     if (content.outputTranscription) {
+      this.responseActive = true;
       this.options.onTranscript({
         role: "assistant",
         text: content.outputTranscription.text || "",
@@ -379,6 +530,8 @@ export class MobileVoiceSession {
       });
     }
     if (content.modelTurn?.parts?.length) {
+      this.responseActive = true;
+      this.inputState = "listening";
       for (const part of content.modelTurn.parts) {
         if (part.inlineData?.data) {
           this.enqueuePcm24k(part.inlineData.data);
@@ -395,7 +548,8 @@ export class MobileVoiceSession {
       this.options.onStatus({
         phase: "active",
         speaking: this.activeSources.size > 0,
-        listening: this.pushToTalk ? this.pttPressed : this.speechActive,
+        listening: this.pushToTalk ? this.pttPressed : this.speechGate.active,
+        inputState: this.inputState,
         remainingMs: this.lastRemainingMs,
       });
     }, 1000);
@@ -414,38 +568,10 @@ export class MobileVoiceSession {
     this.processor = processor;
 
     processor.onaudioprocess = (event) => {
-      if (this.closed || !this.ready) return;
+      if (this.closed || !this.ready || this.finishing) return;
       const input = event.inputBuffer.getChannelData(0);
       if (!input.length) return;
-
-      if (this.pushToTalk) {
-        if (!this.pttPressed) return;
-      } else {
-        // Compute simple RMS energy to gate silence and prevent speaker echo loops.
-        let sum = 0;
-        for (let i = 0; i < input.length; i++) sum += input[i] * input[i];
-        const rms = Math.sqrt(sum / input.length);
-        const now = Date.now();
-        const threshold = this.activeSources.size > 0 ? 0.032 : 0.015;
-        const hangoverMs = this.options.mode === "standard" ? 1150 : 650;
-        if (rms >= threshold) {
-          if (!this.speechActive) {
-            this.speechActive = true;
-            if (this.activeSources.size > 0) {
-              this.interruptPlayback();
-              this.sendJson({ interrupt: true });
-            }
-          }
-          this.lastVoiceAt = now;
-        } else if (this.speechActive && now - this.lastVoiceAt >= hangoverMs) {
-          this.speechActive = false;
-          this.pcmBuffer = new Int16Array(0);
-          this.sendJson({ audioStreamEnd: true });
-          return;
-        } else if (!this.speechActive) {
-          return;
-        }
-      }
+      if (this.pushToTalk && !this.pttPressed) return;
 
       const downsampled = downsampleTo16k(input, ctx.sampleRate);
       const merged = new Int16Array(this.pcmBuffer.length + downsampled.length);
@@ -455,13 +581,50 @@ export class MobileVoiceSession {
       let offset = 0;
       while (merged.length - offset >= FRAME_SAMPLES) {
         const frame = merged.subarray(offset, offset + FRAME_SAMPLES);
-        const bytes = new Uint8Array(
-          frame.buffer,
-          frame.byteOffset,
-          frame.byteLength
-        );
-        this.sendJson({ audio: bytesToBase64(bytes) });
+        const frameCopy = new Int16Array(frame);
+        const frameBuf = frameCopy.buffer;
         offset += FRAME_SAMPLES;
+
+        if (this.pushToTalk) {
+          if (this.ws?.readyState === WebSocket.OPEN && this.ws.bufferedAmount <= 128_000) {
+            this.sendJson({ audio: bytesToBase64(new Uint8Array(frameBuf)) });
+            this.sentAudio = true;
+          }
+          continue;
+        }
+
+        // Hands-free mode: use the exact same adaptive SpeechGate as the desktop extension
+        // (240 ms pre-roll, noise floor tracking, echo suppression while AI talks, 1.4 s hangover).
+        const assistantSpeaking = this.activeSources.size > 0 || this.responseActive;
+        const result = this.speechGate.process(frameBuf, assistantSpeaking, this.choicePending);
+        if (result.speechStarted) {
+          this.inputState = "listening";
+          if (assistantSpeaking && this.options.mode === "standard") {
+            this.interruptPlayback();
+            this.responseActive = false;
+            this.sendJson({ interrupt: true });
+          }
+          this.options.onStatus({
+            phase: "active",
+            speaking: this.activeSources.size > 0,
+            listening: true,
+            inputState: "listening",
+            remainingMs: this.lastRemainingMs,
+          });
+        }
+        if (this.ws?.readyState === WebSocket.OPEN) {
+          for (const outBuf of result.framesToSend) {
+            if (this.ws.bufferedAmount > 128_000) break;
+            this.sendJson({ audio: bytesToBase64(new Uint8Array(outBuf)) });
+            this.sentAudio = true;
+          }
+        }
+        if (this.sentAudio && this.options.mode === "standard") {
+          this.speechFrames++;
+        }
+        if (result.speechEnded || (this.options.mode === "standard" && this.speechFrames >= 600)) {
+          this.finishSpeech();
+        }
       }
       this.pcmBuffer = merged.slice(offset);
     };
@@ -484,28 +647,64 @@ export class MobileVoiceSession {
 
     const src = ctx.createBufferSource();
     src.buffer = buffer;
+    const playbackRate =
+      this.options.mode === "live"
+        ? LIVE_PLAYBACK_RATES[this.options.style || "patient"] ?? 1
+        : 1;
+    src.playbackRate.value = playbackRate;
     src.connect(ctx.destination);
     const startAt = Math.max(ctx.currentTime + 0.02, this.nextPlayTime);
-    this.nextPlayTime = startAt + buffer.duration;
+    this.nextPlayTime = startAt + buffer.duration / playbackRate;
     this.activeSources.add(src);
     this.options.onStatus({
       phase: "active",
       speaking: true,
       listening: false,
+      inputState: "listening",
       remainingMs: this.lastRemainingMs,
     });
     src.onended = () => {
       this.activeSources.delete(src);
       if (this.activeSources.size === 0 && !this.closed) {
+        if (this.finishing) {
+          if (this.finishTimer) clearTimeout(this.finishTimer);
+          this.fail("USER_REQUESTED_END", END_MESSAGES.USER_REQUESTED_END);
+          return;
+        }
+        if (this.pendingReplay) {
+          const next = this.pendingReplay;
+          this.pendingReplay = null;
+          this.options.onGuidedReplay?.(next.requestId, next.clipId);
+        }
         this.options.onStatus({
           phase: "active",
           speaking: false,
-          listening: this.pushToTalk ? this.pttPressed : this.speechActive,
+          listening: this.pushToTalk ? this.pttPressed : this.speechGate.active,
+          inputState: this.inputState,
           remainingMs: this.lastRemainingMs,
         });
       }
     };
     src.start(startAt);
+  }
+
+  private stopMicOnly(): void {
+    try {
+      this.processor?.disconnect();
+    } catch {
+      /* ignore */
+    }
+    this.processor = null;
+    try {
+      void this.captureCtx?.close();
+    } catch {
+      /* ignore */
+    }
+    this.captureCtx = null;
+    if (this.stream) {
+      for (const track of this.stream.getTracks()) track.stop();
+      this.stream = null;
+    }
   }
 
   private interruptPlayback(): void {
@@ -544,29 +743,18 @@ export class MobileVoiceSession {
       clearInterval(this.countdownTimer);
       this.countdownTimer = null;
     }
+    if (this.finishTimer) {
+      clearTimeout(this.finishTimer);
+      this.finishTimer = null;
+    }
     this.interruptPlayback();
-    try {
-      this.processor?.disconnect();
-    } catch {
-      /* ignore */
-    }
-    this.processor = null;
-    try {
-      void this.captureCtx?.close();
-    } catch {
-      /* ignore */
-    }
-    this.captureCtx = null;
+    this.stopMicOnly();
     try {
       void this.playbackCtx?.close();
     } catch {
       /* ignore */
     }
     this.playbackCtx = null;
-    if (this.stream) {
-      for (const track of this.stream.getTracks()) track.stop();
-      this.stream = null;
-    }
     try {
       this.ws?.close();
     } catch {
