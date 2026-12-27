@@ -184,6 +184,8 @@ const glyphs = {
   loop: "m17 2 4 4-4 4M3 11v-1a4 4 0 0 1 4-4h14M7 22l-4-4 4-4M21 13v1a4 4 0 0 1-4 4H3",
   chat: "M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2Z",
   history: "M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 2",
+  link: "M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71 M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71",
+  arrowUpLeft: "M17 17 7 7 M7 17V7h10",
   phoneOff: "M10.68 13.31a16 16 0 0 0 3.41 2.6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7 2 2 0 0 1 1.72 2v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.42 19.42 0 0 1-3.33-2.67m-2.67-3.34a19.79 19.79 0 0 1-3.07-8.63A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91M23 1 1 23",
 };
 
@@ -500,7 +502,7 @@ function isSubtitleSheet() {
 }
 
 function isSideLookup() {
-  return sheet.dataset.kind === "dictionary" &&
+  return ["dictionary", "analysis"].includes(sheet.dataset.kind) &&
     document.documentElement.classList.contains("watch-fullscreen-active") &&
     matchMedia("(orientation: landscape)").matches;
 }
@@ -544,9 +546,11 @@ sheet.addEventListener("touchend", (event) => {
 });
 sheet.addEventListener("touchcancel", resetSheetDrag);
 sheet.addEventListener("click", (event) => {
-  if (event.target !== sheet || !isSubtitleSheet()) return;
+  if (event.target !== sheet) return;
+  const kind = sheet.dataset.kind;
+  if (!isSubtitleSheet() && kind !== "study-confirm") return;
   const bounds = sheet.getBoundingClientRect();
-  if (event.clientY < bounds.top || event.clientX < bounds.left || event.clientX > bounds.right) closeSheet();
+  if (event.clientY < bounds.top || event.clientY > bounds.bottom || event.clientX < bounds.left || event.clientX > bounds.right) closeSheet();
 });
 
 function videoId(input) {
@@ -844,112 +848,83 @@ function renderChannels() {
   }
 
   discoverySearch = openDiscovery;
+  const discoveryCurated = [
+    { handle: "@AllEarsEnglish", title: "All Ears English", desc: "美式口语与地道日常表达", color: "#d97706", initials: "AEE" },
+    { handle: "@bbclearningenglish", title: "BBC Learning English", desc: "6 Minute English · 经典英式听力", color: "#dc2626", initials: "BBC" },
+    { handle: "@SpeakEnglishWithVanessa", title: "Speak English With Vanessa", desc: "慢速自然对话与场景词汇", color: "#7c3aed", initials: "SEV" },
+    { handle: "@TEDEd", title: "TED-Ed", desc: "5 分钟科普动画 · 精听首选", color: "#e11d48", initials: "TED" },
+    { handle: "@kurzgesagt", title: "Kurzgesagt – In a Nutshell", desc: "高质量科学动画与地道旁白", color: "#2563eb", initials: "KZ" },
+  ];
+
   function openDiscovery(initialType = "video") {
     const body = openSheet("搜索 YouTube", "discovery");
-    const form = node("form", null, "row discovery-form");
-    const input = node("input", null, "full");
+    const topHeader = node("div", null, "discovery-header");
+    const form = node("form", null, "discovery-search-row");
+    const backBtn = iconButton("back", "返回", closeSheet);
+    const pill = node("div", null, "discovery-pill");
+    pill.append(icon("search"));
+    const input = node("input");
     input.type = "search";
     input.maxLength = 200;
+    input.autocomplete = "off";
     input.placeholder = visibleLabel("搜索频道、视频或粘贴链接");
     input.setAttribute("aria-label", input.placeholder);
-    const search = node("button", "搜索", "primary");
-    form.append(input, search);
-    const filters = node("div", null, "row discovery-filters");
-    const results = node("section", null, "feed discovery-results");
-    const state = node("p", "", "muted");
+    const clearBtn = button("", () => {
+      input.value = "";
+      submitted = "";
+      generation++;
+      clearTimeout(suggestTimer);
+      renderEmpty();
+      input.focus();
+    }, "discovery-clear");
+    clearBtn.setAttribute("aria-label", visibleLabel("清除"));
+    clearBtn.append(icon("close"));
+    clearBtn.hidden = true;
+    pill.append(input, clearBtn);
+
+    const searchBtn = node("button", "搜索", "discovery-submit");
+    searchBtn.type = "submit";
+    form.append(backBtn, pill, searchBtn);
+
+    const filters = node("div", null, "discovery-seg");
+    filters.setAttribute("role", "tablist");
+    topHeader.append(form, filters);
+
+    const scrollArea = node("div", null, "discovery-body");
+    const state = node("p", "", "discovery-state");
     state.setAttribute("role", "status");
-    const suggestions = node("div", null, "discovery-suggestions");
-    suggestions.setAttribute("role", "group");
-    suggestions.setAttribute("aria-label", visibleLabel("搜索建议"));
-    suggestions.hidden = true;
-    body.append(form, filters, suggestions, state, results);
-    let type = initialType;
+    const stage = node("div", null, "discovery-stage");
+    scrollArea.append(state, stage);
+    body.append(topHeader, scrollArea);
+
+    let type = initialType === "channel" ? "channel" : "video";
     let submitted = "";
     let generation = 0;
     let composing = false;
+    let suggestTimer = 0;
     const cache = new Map();
+    const suggestCache = new Map();
+    let recent = read("discoveryRecent", []);
+    if (!Array.isArray(recent)) recent = [];
 
-    function stopSuggestions() {
-      suggestions.replaceChildren();
-      suggestions.hidden = true;
-    }
-    discoveryCleanup = () => { generation++; stopSuggestions(); };
-
-    function showSuggestions(items) {
-      suggestions.replaceChildren(...items.slice(0, 5).map((item) => {
-        const result = button("", () => {
-          stopSuggestions();
-          if (type === "video") {
-            watch(item.id, item.title, item.channel, { ...item, autoplay: true });
-            return;
-          }
-          input.value = item.title;
-          input.blur();
-          submitted = "";
-          generation++;
-          state.textContent = "";
-          results.replaceChildren(channelResult(item));
-        }, "discovery-suggestion");
-        const thumbnail = type === "channel" && !item.thumbnail ? avatar(item) : node("img");
-        if (thumbnail instanceof HTMLImageElement) {
-          thumbnail.alt = "";
-          thumbnail.src = item.thumbnail;
-        }
-        const text = contentNode("span", item.title, "discovery-suggestion-title");
-        if (type === "video" && item.channel) text.append(contentNode("small", item.channel));
-        result.append(thumbnail, text);
-        return result;
-      }));
-      suggestions.hidden = !items.length;
+    function saveRecent(term) {
+      const clean = String(term || "").trim();
+      if (!clean || /^https?:\/\//i.test(clean) || videoId(clean) || findChannelReference(clean)) return;
+      recent = [clean, ...recent.filter((item) => item.toLowerCase() !== clean.toLowerCase())].slice(0, 8);
+      write("discoveryRecent", recent);
     }
 
-    function suggest() {
-      stopSuggestions();
-      const query = input.value.trim();
+    discoveryCleanup = () => {
       generation++;
-      submitted = "";
-      state.textContent = "";
-      results.replaceChildren();
-      if (composing || !query || query.length > 120 || /^https?:\/\//i.test(query) || videoId(query)) return;
-      const category = type;
-      const key = category + ":" + query.toLocaleLowerCase(preferences.uiLanguage);
-      const cached = cache.get(key);
-      if (cached) return showSuggestions(cached.items);
-      const local = (category === "channel" ? channels : channels.flatMap((channel) => channel.videos || []))
-        .filter((item) => [item.title, item.channel].some((value) => value?.toLocaleLowerCase(preferences.uiLanguage).includes(query.toLocaleLowerCase(preferences.uiLanguage))));
-      showSuggestions([...new Map(local.map((item) => [item.id, item])).values()]);
-    }
-    const setType = (value) => {
-      if (type === value) return;
-      type = value;
-      for (const control of filters.children) {
-        const active = control.dataset.type === value;
-        control.classList.toggle("active", active);
-        control.setAttribute("aria-pressed", String(active));
-      }
-      if (submitted) void run(submitted);
-      else suggest();
+      clearTimeout(suggestTimer);
     };
-    input.addEventListener("compositionstart", () => { composing = true; stopSuggestions(); });
-    input.addEventListener("compositionend", () => { composing = false; suggest(); });
-    input.addEventListener("input", suggest);
-    input.addEventListener("keydown", (event) => {
-      if (event.key === "ArrowDown" && !suggestions.hidden) {
-        event.preventDefault();
-        suggestions.querySelector("button")?.focus();
-      }
-    });
-    for (const [value, label] of [["channel", "频道"], ["video", "视频"]]) {
-      const control = button(label, () => setType(value), value === type ? "active" : "");
-      control.dataset.type = value;
-      control.setAttribute("aria-pressed", String(value === type));
-      filters.append(control);
-    }
+
     const follow = (channel) => {
-      const followed = channels.some((item) => item.id === channel.id);
-      return button(followed ? "已关注" : "关注", async (event) => {
+      const isFollowed = () => channels.some((item) => item.id === channel.id);
+      const btn = button(isFollowed() ? "已关注" : "关注", async (event) => {
+        event.stopPropagation();
         const control = event.currentTarget;
-        if (followed || channels.some((item) => item.id === channel.id)) return;
+        if (isFollowed()) return;
         const owner = account?.userId;
         if (!owner) return showAuth({ fromApp: true });
         control.disabled = true;
@@ -959,29 +934,332 @@ function renderChannels() {
           await channelSyncRequest(owner, "POST", [channel]);
           if (account?.userId !== owner) return;
           channelChange++;
-          if (!channels.some((item) => item.id === channel.id))
+          if (!isFollowed())
             channels = [{ ...channelSubscription(channel), videos: [] }, ...channels];
           cacheChannels();
           control.textContent = visibleLabel("已关注");
+          control.className = "discovery-follow following";
           if (view === epoch) await reload(channel.id);
         } catch {
           control.disabled = false;
           if (view === epoch) toast("请求失败");
         }
-      }, followed ? "quiet" : "outline");
+      }, isFollowed() ? "discovery-follow following" : "discovery-follow");
+      return btn;
     };
-    function channelResult(channel) {
-      const item = node("div", null, "channel-result");
-      item.append(avatar(channel), contentNode("strong", channel.title, "full"), follow(channel));
-      return item;
+
+    const followCurated = (item) => {
+      const findExisting = () => channels.find((c) => c.title?.toLowerCase() === item.title.toLowerCase());
+      const already = Boolean(findExisting());
+      const btn = button(already ? "已关注" : "关注", async (event) => {
+        event.stopPropagation();
+        const control = event.currentTarget;
+        if (findExisting()) return;
+        const owner = account?.userId;
+        if (!owner) return showAuth({ fromApp: true });
+        control.disabled = true;
+        try {
+          const resolved = await discoveryRequest("channel", { channel: item.handle, view: "summary" });
+          if (channelLoad?.owner === owner) await channelLoad.task;
+          if (account?.userId !== owner) return;
+          await channelSyncRequest(owner, "POST", [resolved]);
+          if (account?.userId !== owner) return;
+          channelChange++;
+          if (!channels.some((c) => c.id === resolved.id))
+            channels = [{ ...channelSubscription(resolved), videos: [] }, ...channels];
+          cacheChannels();
+          control.textContent = visibleLabel("已关注");
+          control.className = "discovery-follow following";
+          if (view === epoch) await reload(resolved.id);
+        } catch {
+          control.disabled = false;
+          if (view === epoch) toast("请求失败");
+        }
+      }, already ? "discovery-follow following" : "discovery-follow");
+      return btn;
+    };
+
+    function curatedRow(item, showTag = false) {
+      const row = node("div", null, "discovery-ch-row");
+      const av = node("span", item.initials, "discovery-ch-badge");
+      av.style.background = item.color;
+      const meta = node("div", null, "discovery-ch-meta");
+      const nameRow = node("div", null, "discovery-ch-name");
+      nameRow.append(contentNode("span", item.title));
+      if (showTag) nameRow.append(node("span", "频道", "discovery-ch-tag"));
+      meta.append(nameRow, node("div", item.desc, "discovery-ch-sub"));
+      row.append(av, meta, followCurated(item));
+      row.addEventListener("click", () => {
+        input.value = item.title;
+        submitted = item.title;
+        type = "channel";
+        syncTabButtons();
+        void run(item.handle);
+      });
+      return row;
     }
+
+    function channelResult(channel, showTag = false) {
+      const row = node("div", null, "discovery-ch-row");
+      const meta = node("div", null, "discovery-ch-meta");
+      const nameRow = node("div", null, "discovery-ch-name");
+      nameRow.append(contentNode("span", channel.title));
+      if (showTag) nameRow.append(node("span", "频道", "discovery-ch-tag"));
+      meta.append(nameRow);
+      if (channel.handle) meta.append(contentNode("div", channel.handle, "discovery-ch-sub"));
+      row.append(avatar(channel), meta, follow(channel));
+      row.addEventListener("click", () => {
+        if (channels.some((c) => c.id === channel.id)) {
+          selectedChannel = channel.id;
+          closeSheet();
+          paint();
+        } else {
+          input.value = channel.title;
+          type = "video";
+          syncTabButtons();
+          submitted = channel.title;
+          void run(channel.title);
+        }
+      });
+      return row;
+    }
+
+    function discoveryVideoRow(entry) {
+      const card = button("", () => watch(entry.id, entry.title, entry.channel, { ...entry, autoplay: true }), "discovery-video-card");
+      const thumbWrap = node("span", null, "discovery-video-thumb");
+      const img = node("img");
+      img.src = entry.thumbnail || "https://i.ytimg.com/vi/" + entry.id + "/hqdefault.jpg";
+      img.alt = "";
+      img.loading = "lazy";
+      thumbWrap.append(img);
+      const dur = formatDuration(entry.duration);
+      if (dur) thumbWrap.append(node("span", dur, "discovery-video-dur"));
+      const info = node("span", null, "discovery-video-info");
+      info.append(contentNode("strong", entry.title, "discovery-video-title"));
+      if (entry.channel) info.append(contentNode("span", entry.channel, "discovery-video-meta"));
+      card.append(thumbWrap, info);
+      return card;
+    }
+
+    function highlightText(text, query) {
+      const wrap = node("span", null, "discovery-sugg-text");
+      const lowerText = text.toLowerCase();
+      const lowerQuery = query.toLowerCase();
+      const idx = lowerQuery ? lowerText.indexOf(lowerQuery) : -1;
+      if (idx === -1) {
+        wrap.textContent = text;
+        return wrap;
+      }
+      if (idx > 0) wrap.append(document.createTextNode(text.slice(0, idx)));
+      const mark = node("mark");
+      mark.textContent = text.slice(idx, idx + query.length);
+      wrap.append(mark);
+      if (idx + query.length < text.length) wrap.append(document.createTextNode(text.slice(idx + query.length)));
+      return wrap;
+    }
+
+    function renderEmpty() {
+      clearBtn.hidden = true;
+      state.textContent = "";
+      stage.replaceChildren();
+
+      if (recent.length) {
+        const recSec = node("section", null, "discovery-section");
+        const head = node("div", null, "discovery-sec-head");
+        head.append(node("h3", "最近搜索"), button("清空", () => {
+          recent = [];
+          write("discoveryRecent", []);
+          renderEmpty();
+        }, "discovery-sec-action"));
+        const chips = node("div", null, "discovery-chips");
+        for (const term of recent) {
+          const chip = button("", () => {
+            input.value = term;
+            submitted = term;
+            saveRecent(term);
+            input.blur();
+            void run(term);
+          }, "discovery-chip");
+          chip.append(icon("history"), contentNode("span", term));
+          chips.append(chip);
+        }
+        recSec.append(head, chips);
+        stage.append(recSec);
+      }
+
+      const hint = node("div", null, "discovery-paste-hint");
+      hint.append(icon("link"), node("span", "也可直接粘贴 YouTube 视频或频道链接快速打开"));
+      stage.append(hint);
+
+      const curSec = node("section", null, "discovery-section");
+      const curHead = node("div", null, "discovery-sec-head");
+      curHead.append(node("h3", "热门学语言频道"));
+      const curCard = node("div", null, "discovery-card");
+      for (const item of discoveryCurated) curCard.append(curatedRow(item, false));
+      curSec.append(curHead, curCard);
+      stage.append(curSec);
+    }
+
+    function renderSuggestions(query, remoteQueries) {
+      state.textContent = "";
+      stage.replaceChildren();
+      const lower = query.toLowerCase();
+
+      const directChannels = [];
+      const seenTitles = new Set();
+      for (const ch of channels) {
+        if (ch.title?.toLowerCase().includes(lower)) {
+          directChannels.push({ kind: "live", data: ch });
+          seenTitles.add(ch.title.toLowerCase());
+        }
+      }
+      for (const cur of discoveryCurated) {
+        if (!seenTitles.has(cur.title.toLowerCase()) &&
+            (cur.title.toLowerCase().includes(lower) || cur.handle.toLowerCase().includes(lower))) {
+          directChannels.push({ kind: "curated", data: cur });
+          seenTitles.add(cur.title.toLowerCase());
+        }
+      }
+      if (directChannels.length) {
+        const chSec = node("section", null, "discovery-section");
+        const chHead = node("div", null, "discovery-sec-head");
+        chHead.append(node("h3", "相关频道直达"));
+        const chCard = node("div", null, "discovery-card");
+        for (const entry of directChannels.slice(0, 2)) {
+          chCard.append(entry.kind === "live" ? channelResult(entry.data, true) : curatedRow(entry.data, true));
+        }
+        chSec.append(chHead, chCard);
+        stage.append(chSec);
+      }
+
+      const list = [];
+      const seenQ = new Set();
+      const addQuery = (text) => {
+        const clean = String(text || "").trim();
+        const key = clean.toLowerCase();
+        if (!clean || seenQ.has(key)) return;
+        seenQ.add(key);
+        list.push(clean);
+      };
+      for (const r of recent) {
+        if (r.toLowerCase().includes(lower)) addQuery(r);
+      }
+      for (const s of remoteQueries || []) addQuery(s);
+      if (!list.length) addQuery(query);
+
+      const suggSec = node("section", null, "discovery-section");
+      const suggHead = node("div", null, "discovery-sec-head");
+      suggHead.append(node("h3", "搜索联想"));
+      const suggCard = node("div", null, "discovery-card");
+      for (const text of list.slice(0, 7)) {
+        const row = node("div", null, "discovery-sugg-row");
+        const mainBtn = button("", () => {
+          input.value = text;
+          submitted = text;
+          saveRecent(text);
+          input.blur();
+          void run(text);
+        }, "discovery-sugg-main");
+        mainBtn.append(icon("search"), highlightText(text, query));
+        const fillBtn = button("", (event) => {
+          event.stopPropagation();
+          input.value = text;
+          input.focus();
+          suggest();
+        }, "discovery-sugg-fill");
+        fillBtn.setAttribute("aria-label", visibleLabel("填入搜索框"));
+        fillBtn.append(icon("arrowUpLeft"));
+        row.append(mainBtn, fillBtn);
+        suggCard.append(row);
+      }
+      suggSec.append(suggHead, suggCard);
+      stage.append(suggSec);
+    }
+
+    function suggest() {
+      clearTimeout(suggestTimer);
+      const query = input.value.trim();
+      clearBtn.hidden = !query;
+      generation++;
+      submitted = "";
+      if (composing) return;
+      if (!query) {
+        renderEmpty();
+        return;
+      }
+      if (videoId(query) || findChannelReference(query) || /^https?:\/\//i.test(query)) {
+        state.textContent = "";
+        const banner = button("", () => {
+          submitted = query;
+          input.blur();
+          void run(query);
+        }, "discovery-url-banner");
+        const ic = node("span", null, "discovery-url-ic");
+        ic.append(icon("play"));
+        const copy = node("span", null, "discovery-url-copy");
+        copy.append(node("strong", "识别到 YouTube 链接 · 点击直接打开"), contentNode("span", query));
+        banner.append(ic, copy);
+        stage.replaceChildren(banner);
+        return;
+      }
+      if (query.length > 120) return;
+
+      const cacheKey = query.toLowerCase();
+      const cached = suggestCache.get(cacheKey);
+      renderSuggestions(query, cached || []);
+      if (cached) return;
+
+      const current = generation;
+      suggestTimer = setTimeout(async () => {
+        try {
+          const res = await discoveryRequest("suggest", { q: query });
+          const items = Array.isArray(res?.items) ? res.items : [];
+          if (suggestCache.size >= 40) suggestCache.delete(suggestCache.keys().next().value);
+          suggestCache.set(cacheKey, items);
+          if (sheet.open && body.isConnected && current === generation && input.value.trim() === query) {
+            renderSuggestions(query, items);
+          }
+        } catch {
+          // Keep local suggestions silently on network errors.
+        }
+      }, 150);
+    }
+
+    function syncTabButtons() {
+      for (const control of filters.children) {
+        const active = control.dataset.type === type;
+        control.classList.toggle("active", active);
+        control.setAttribute("aria-selected", String(active));
+      }
+    }
+
+    const setType = (value) => {
+      if (type === value) return;
+      type = value;
+      syncTabButtons();
+      if (submitted) void run(submitted);
+      else if (input.value.trim()) suggest();
+    };
+
+    for (const [value, label] of [["video", "视频"], ["channel", "频道"]]) {
+      const control = button(label, () => setType(value), value === type ? "discovery-seg-btn active" : "discovery-seg-btn");
+      control.dataset.type = value;
+      control.setAttribute("role", "tab");
+      control.setAttribute("aria-selected", String(value === type));
+      filters.append(control);
+    }
+
+    input.addEventListener("compositionstart", () => { composing = true; clearTimeout(suggestTimer); });
+    input.addEventListener("compositionend", () => { composing = false; suggest(); });
+    input.addEventListener("input", suggest);
+
     async function run(value, page = "") {
-      stopSuggestions();
+      clearTimeout(suggestTimer);
       const current = ++generation;
       const id = videoId(value);
       const reference = findChannelReference(value);
       const stillCurrent = () => sheet.open && body.isConnected && current === generation;
-      if (!page) results.replaceChildren();
+      if (!page) stage.replaceChildren();
       state.textContent = visibleLabel("正在搜索…");
       try {
         if (id) {
@@ -1001,27 +1279,39 @@ function renderChannels() {
         }
         if (!stillCurrent()) return;
         state.textContent = visibleLabel(data.items.length ? "" : page ? "没有更多结果" : "未找到匹配结果");
-        results.querySelector(".more-results")?.remove();
-        results.append(...data.items.map(reference || type === "channel" ? channelResult : videoCard));
-        if (data.nextPage) results.append(button("加载更多", (event) => {
+        stage.querySelector(".more-results")?.remove();
+        const isChannelMode = Boolean(reference) || type === "channel";
+        let container = stage.querySelector(isChannelMode ? ".discovery-card" : ".discovery-video-list");
+        if (!container && data.items.length) {
+          container = node("div", null, isChannelMode ? "discovery-card" : "discovery-video-list");
+          stage.append(container);
+        }
+        if (container) {
+          container.append(...data.items.map((item) => isChannelMode ? channelResult(item) : discoveryVideoRow(item)));
+        }
+        if (data.nextPage) stage.append(button("加载更多", (event) => {
           event.currentTarget.disabled = true;
           void run(value, data.nextPage);
         }, "more-results"));
       } catch (error) {
         if (stillCurrent()) {
           state.textContent = visibleLabel(error.message);
-          const more = results.querySelector(".more-results");
+          const more = stage.querySelector(".more-results");
           if (more) more.disabled = false;
         }
       }
     }
+
     form.addEventListener("submit", (event) => {
       event.preventDefault();
       submitted = input.value.trim();
       if (!submitted) return;
+      saveRecent(submitted);
       input.blur();
       void run(submitted);
     });
+
+    renderEmpty();
     input.focus();
   }
   const owner = account?.userId;
@@ -1600,6 +1890,22 @@ function renderWatch() {
   subtitleHeader.append(subtitleHeading, toolbar);
   panel.append(subtitleHeader, status);
   cueList = node("ol", null, "transcript");
+  const pauseAutoFollowForManualScroll = () => {
+    if (video !== lesson || preferences.autoFollow === false) return;
+    if (Date.now() < (lesson.programmaticScrollUntil || 0)) return;
+    lesson.manualScrollUntil = Date.now() + 12000;
+    clearTimeout(lesson.manualScrollTimer);
+    lesson.manualScrollTimer = setTimeout(() => {
+      lesson.manualScrollTimer = null;
+      if (video === lesson && Date.now() >= (lesson.manualScrollUntil || 0)) {
+        followActiveCue();
+      }
+    }, 12100);
+  };
+  cueList.addEventListener("touchstart", pauseAutoFollowForManualScroll, { passive: true });
+  cueList.addEventListener("touchmove", pauseAutoFollowForManualScroll, { passive: true });
+  cueList.addEventListener("wheel", pauseAutoFollowForManualScroll, { passive: true });
+  cueList.addEventListener("scroll", pauseAutoFollowForManualScroll, { passive: true });
   panel.append(cueList);
   lesson.cueListResize = new ResizeObserver(scheduleCueFollow);
   lesson.cueListResize.observe(cueList);
@@ -1879,6 +2185,11 @@ function watchToolbar(lesson) {
   const followRow = makeMenuItem("follow", "光标自动跟随", () => {
     preferences.autoFollow = preferences.autoFollow === false;
     write("preferences", preferences);
+    if (preferences.autoFollow !== false) {
+      lesson.manualScrollUntil = 0;
+      clearTimeout(lesson.manualScrollTimer);
+      lesson.manualScrollTimer = null;
+    }
     lesson.paintToolbar();
     followActiveCue();
   });
@@ -2025,7 +2336,7 @@ function watchPlayerDock(lesson) {
     autoPausedCue = -1;
     playerMessage({ type: "seek", seconds: cue.start, play: true });
     updateCue(cue.start);
-    showDockToast(`上一句 · ${formatTime(cue.start)}`);
+    showDockToast(visibleLabel("上一句 · {0}", formatTime(cue.start)));
   });
   prevBtn.classList.add("watch-t-btn", "subtle");
 
@@ -2041,7 +2352,7 @@ function watchPlayerDock(lesson) {
     autoPausedCue = -1;
     playerMessage({ type: "seek", seconds: cue.start, play: true });
     updateCue(cue.start);
-    showDockToast(`重播 · ${formatTime(cue.start)}`);
+    showDockToast(visibleLabel("重播 · {0}", formatTime(cue.start)));
   });
   replayBtn.classList.add("watch-t-btn", "soft");
 
@@ -2063,7 +2374,7 @@ function watchPlayerDock(lesson) {
     autoPausedCue = -1;
     playerMessage({ type: "seek", seconds: cue.start, play: true });
     updateCue(cue.start);
-    showDockToast(`下一句 · ${formatTime(cue.start)}`);
+    showDockToast(visibleLabel("下一句 · {0}", formatTime(cue.start)));
   });
   nextBtn.classList.add("watch-t-btn", "subtle");
 
@@ -2084,30 +2395,36 @@ function watchPlayerDock(lesson) {
 
   const stdOpt = button("", () => setVoiceType("standard"), "watch-seg-opt");
   stdOpt.setAttribute("role", "radio");
-  stdOpt.append(node("span", "标准"), node("span", "4分/分", "watch-seg-badge"));
+  stdOpt.append(node("span", "标准"));
 
   const liveOpt = button("", () => setVoiceType("live"), "watch-seg-opt");
   liveOpt.setAttribute("role", "radio");
-  liveOpt.append(node("span", "Live 纠音"), node("span", "Pro", "watch-seg-badge pro"));
+  liveOpt.append(contentNode("span", "Live"));
 
   modeSeg.append(stdOpt, liveOpt);
 
-  const exitVoiceBtn = button("", () => setDockVoiceMode(false), "watch-back-play");
-  exitVoiceBtn.append(icon("play"), node("span", "播放"));
-  voiceTop.append(modeSeg, exitVoiceBtn);
+  const pttToggleBtn = button("", () => {
+    const next = preferences.voicePushToTalk === false;
+    preferences.voicePushToTalk = next;
+    write("preferences", preferences);
+    paintPttToggle();
+    showDockToast(visibleLabel(next ? "按住说话" : "自由对话"));
+  }, "watch-ptt-toggle");
+  pttToggleBtn.append(icon("mic"), node("span", "按住说话"));
 
-  const launchGrid = node("div", null, "watch-voice-launch-grid");
+  function paintPttToggle() {
+    const pttOn = preferences.voicePushToTalk !== false;
+    pttToggleBtn.classList.toggle("active", pttOn);
+    pttToggleBtn.setAttribute("aria-pressed", String(pttOn));
+    pttToggleBtn.lastChild.textContent = visibleLabel(pttOn ? "按住说话" : "自由对话");
+  }
 
-  const makeLaunchBtn = (glyphName, titleText, subText, primary, onClick) => {
-    const btn = button("", onClick, "watch-launch-btn" + (primary ? " primary-launch" : ""));
-    const title = node("span", null, "watch-launch-title");
-    title.append(icon(glyphName), node("span", titleText));
-    const sub = node("span", subText, "watch-launch-sub");
-    btn.append(title, sub);
-    return btn;
-  };
+  voiceTop.append(modeSeg, pttToggleBtn);
+
+  const launchRow = node("div", null, "watch-voice-launch-row");
 
   const launchVoice = (scope) => {
+    closeScopeMenu();
     if (typeof openVoiceChat !== "function") return;
     const idx = activeCue >= 0 ? activeCue : findNearestCueIndex(lesson.cues, playbackSeconds);
     const focusCue = scope === "sentence" ? lesson.cues[idx] || null : null;
@@ -2131,12 +2448,61 @@ function watchPlayerDock(lesson) {
     startNow();
   };
 
-  const sentenceBtn = makeLaunchBtn("chat", "聊这一句", "聚焦当前句", true, () => launchVoice("sentence"));
-  const topicBtn = makeLaunchBtn("globe", "聊整个主题", "结合全片探讨", false, () => launchVoice("topic"));
-  const highlightsBtn = makeLaunchBtn("sparkle", "带我聊重点", "AI 精选关键句", false, () => launchVoice("highlights"));
+  const startVoiceBtn = button("", () => launchVoice("sentence"), "watch-launch-primary");
+  startVoiceBtn.append(icon("chat"), node("span", "开始语音对话"));
 
-  launchGrid.append(sentenceBtn, topicBtn, highlightsBtn);
-  voicePanel.append(voiceTop, launchGrid);
+  const scopeWrap = node("div", null, "watch-voice-more-wrap");
+  const scopeMenu = node("div", null, "watch-voice-more-menu");
+  scopeMenu.setAttribute("role", "menu");
+  scopeMenu.hidden = true;
+
+  const closeScopeMenu = () => {
+    scopeMenu.hidden = true;
+    scopeMoreBtn.setAttribute("aria-expanded", "false");
+  };
+
+  const scopeMoreBtn = button("", (event) => {
+    event.stopPropagation();
+    const opening = scopeMenu.hidden;
+    scopeMenu.hidden = !opening;
+    scopeMoreBtn.setAttribute("aria-expanded", String(opening));
+  }, "watch-voice-more-btn");
+  scopeMoreBtn.setAttribute("aria-haspopup", "menu");
+  scopeMoreBtn.setAttribute("aria-expanded", "false");
+  scopeMoreBtn.setAttribute("aria-label", visibleLabel("更多语聊方式"));
+  scopeMoreBtn.append(icon("subscriptions"), icon("chevron"));
+
+  const makeScopeItem = (glyphName, labelText, scope) => {
+    const item = button("", () => launchVoice(scope), "watch-voice-more-item");
+    item.setAttribute("role", "menuitem");
+    item.append(icon(glyphName), node("span", labelText));
+    return item;
+  };
+  scopeMenu.append(
+    makeScopeItem("globe", "聊整个主题", "topic"),
+    makeScopeItem("sparkle", "带我聊重点", "highlights")
+  );
+  scopeWrap.append(scopeMoreBtn, scopeMenu);
+
+  const onDockOutsidePointer = (event) => {
+    if (!scopeMenu.hidden && !scopeWrap.contains(event.target)) closeScopeMenu();
+  };
+  document.addEventListener("pointerdown", onDockOutsidePointer);
+  const prevCleanup = lesson.cleanupToolbar;
+  lesson.cleanupToolbar = () => {
+    document.removeEventListener("pointerdown", onDockOutsidePointer);
+    prevCleanup?.();
+  };
+
+  const exitVoiceBtn = button("", () => {
+    closeScopeMenu();
+    setDockVoiceMode(false);
+  }, "watch-t-btn watch-voice-switch watch-play-switch");
+  exitVoiceBtn.setAttribute("aria-label", visibleLabel("播放"));
+  exitVoiceBtn.append(icon("play"), node("span", "播放"));
+
+  launchRow.append(startVoiceBtn, scopeWrap, exitVoiceBtn);
+  voicePanel.append(voiceTop, launchRow);
 
   dock.append(playbackPanel, voicePanel);
   shell.append(toastPill, dock);
@@ -2174,7 +2540,10 @@ function watchPlayerDock(lesson) {
     if (dockVoiceMode) {
       selectedVoiceType = preferences.voiceMode === "live" ? "live" : "standard";
       paintVoiceType();
+      paintPttToggle();
       window.pauseVideo();
+    } else {
+      closeScopeMenu();
     }
   }
 
@@ -2196,7 +2565,7 @@ function watchPlayerDock(lesson) {
     rate = target;
     playerMessage({ type: "rate", rate: target });
     paintRate();
-    if (announce) showDockToast(target === 1 ? "已恢复 1× 原速" : `播放速度 ${formatRate(target)}`);
+    if (announce) showDockToast(target === 1 ? visibleLabel("已恢复 1× 原速") : visibleLabel("播放速度 {0}", formatRate(target)));
   }
 
   function stepRate(direction) {
@@ -2208,6 +2577,7 @@ function watchPlayerDock(lesson) {
   }
 
   paintVoiceType();
+  paintPttToggle();
   paintPlayState();
   paintRate();
 
@@ -2510,10 +2880,6 @@ function cueWords(cue) {
 function renderVideoSubtitles() {
   const overlay = video?.overlay;
   if (screen !== "watch" || !overlay?.root.isConnected) return;
-  if (video.playerCaptions) {
-    overlay.root.hidden = true;
-    return;
-  }
   if (video.isDraggingSubtitle?.()) return;
   const cue = video.cues[activeCue];
   overlay.root.hidden = !cue || video.mode === "hidden";
@@ -2720,6 +3086,7 @@ function followActiveCue() {
     cueList.classList.remove("center-current");
     return;
   }
+  if (Date.now() < (video?.manualScrollUntil || 0)) return;
   const line = cueList.children[activeCue];
   const height = cueList.clientHeight;
   if (!line || cueList.hidden || !height || sheet.open) return;
@@ -2730,7 +3097,10 @@ function followActiveCue() {
   const item = line.getBoundingClientRect();
   const offset = item.top + item.height / 2 - viewport.top - height / 2;
   const target = Math.max(0, cueList.scrollTop + offset);
-  if (Math.abs(target - cueList.scrollTop) > 1) cueList.scrollTop = target;
+  if (Math.abs(target - cueList.scrollTop) > 1) {
+    if (video) video.programmaticScrollUntil = Date.now() + 180;
+    cueList.scrollTop = target;
+  }
 }
 
 function scheduleCueFollow() {

@@ -43,6 +43,7 @@
           start: Math.floor(start),
           ...(end > start ? { end } : {}),
           playsinline: 1,
+          cc_load_policy: 0,
           autoplay: params.get("autoplay") === "1" ? 1 : 0,
           hl: language,
           fs: params.get("fs") === "0" ? 0 : 1,

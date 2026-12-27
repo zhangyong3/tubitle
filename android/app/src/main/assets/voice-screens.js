@@ -257,7 +257,7 @@ function buildVoiceSubtitles(cues, focusCue) {
     const startMs = Math.max(0, Math.round((Number(cue.start) || 0) * 1000) - 150);
     const endMs = Math.round((Number(cue.end) || 0) * 1000) + 150;
     const dur = endMs - startMs;
-    const canClip = Boolean(cleaned) && Number.isFinite(dur) && dur >= 500 && dur <= 18000;
+    const canClip = Boolean(cleaned) && Number.isFinite(dur) && dur >= 500 && dur <= 15000;
     return [
       {
         timeSeconds: Math.max(0, Math.round(Number(cue.start) || 0)),
@@ -458,7 +458,7 @@ function openVoiceChat(lesson, focusCue = null, options = {}) {
       ? `：“${currentFocus}”`
       : scope === "highlights"
         ? " · AI 将自动带你听并练习关键表达"
-        : `：${lesson?.title || "YouTube 视频"}`
+        : (": " + (lesson?.title || visibleLabel("YouTube 视频")))
   );
   topicText.dir = "auto";
   topicChip.append(topicStrong, topicText);
@@ -720,7 +720,7 @@ function openVoiceChat(lesson, focusCue = null, options = {}) {
               "VOICE_TRIAL_OFFER",
             ].includes(st.reason);
             paintNotice(
-              st.message,
+              visibleLabel(st.message || "AI 语音服务已断开，请重试。"),
               needsUpgrade
                 ? studyAction(
                     "查看会员方案",
@@ -917,7 +917,7 @@ function openHistoryDetailSheet(tab, item) {
 
   // Voice chat detail + sticky audio recording player
   const modeLabel = item.mode === "live" ? "Live 纠音" : "标准语聊";
-  const body = openSheet(`${visibleLabel(modeLabel)}回看`, "history-voice-detail");
+  const body = openSheet(visibleLabel("{0} · 回看", visibleLabel(modeLabel)), "history-voice-detail", undefined, { rawTitle: true });
   body.classList.add("history-voice-body");
 
   let audioUrl = "";

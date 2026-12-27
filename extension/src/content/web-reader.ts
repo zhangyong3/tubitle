@@ -19,6 +19,12 @@ import {
   extractSentenceAtOffset,
 } from "../shared/web-anchor";
 import { panelOrigin } from "./panel-origin";
+import {
+  applySavedPopupSize,
+  attachPopupResize,
+  clampPopupSize,
+  POPUP_RESIZE_STYLES,
+} from "./popup-resize";
 
 declare global {
   interface Window {
@@ -30,9 +36,13 @@ declare global {
   }
 }
 
+const DEFAULT_LOOKUP_WIDTH = 468;
+const DEFAULT_LOOKUP_HEIGHT = 700;
+
 const LOOKUP_STYLES = `
-  :host{all:initial;position:fixed;z-index:2147483647;display:block;width:min(468px,calc(100vw - 20px));height:min(700px,calc(100dvh - 20px))}
+  :host{all:initial;position:fixed;z-index:2147483647;display:block;width:min(${DEFAULT_LOOKUP_WIDTH}px,calc(100vw - 20px));height:min(${DEFAULT_LOOKUP_HEIGHT}px,calc(100dvh - 20px))}
   iframe{display:block;box-sizing:border-box;width:100%;height:100%;border:1px solid #393c4b;border-radius:13px;background:#111219;box-shadow:0 12px 36px #0006}
+  ${POPUP_RESIZE_STYLES}
 `;
 
 const BADGE_STYLES = `
@@ -115,6 +125,13 @@ class WebLookupPopup {
       const listeners = new AbortController();
       const popup = { host, frame, listeners, ready: false };
       this.popup = popup;
+      attachPopupResize(host, root, listeners.signal);
+      applySavedPopupSize(
+        host,
+        DEFAULT_LOOKUP_WIDTH,
+        DEFAULT_LOOKUP_HEIGHT,
+        () => this.position()
+      );
 
       window.addEventListener(
         "message",
@@ -174,7 +191,18 @@ class WebLookupPopup {
   private position(): void {
     if (!this.popup || !this.anchor) return;
     const { host } = this.popup;
-    const { width, height } = host.getBoundingClientRect();
+    const rect = host.getBoundingClientRect();
+    const clamped = clampPopupSize(
+      {
+        width: rect.width || DEFAULT_LOOKUP_WIDTH,
+        height: rect.height || DEFAULT_LOOKUP_HEIGHT,
+      },
+      window.innerWidth,
+      window.innerHeight
+    );
+    if (rect.width > clamped.width) host.style.width = `${clamped.width}px`;
+    if (rect.height > clamped.height) host.style.height = `${clamped.height}px`;
+    const { width, height } = clamped;
     const { left, top, bottom } = this.anchor;
     const below = bottom + 8;
     const above = top - height - 8;

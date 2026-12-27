@@ -95,8 +95,8 @@ function renderAuth(focus = false) {
   const page = node("div", null, "auth-page");
   const top = node("div", null, "auth-top");
   const brand = node("div", null, "auth-brand");
-  const mark = node("span", null, "auth-mark");
-  mark.append(icon("brand"));
+  const mark = node("img", null, "auth-mark");
+  Object.assign(mark, { src: ios?.logo ?? "tubitle-logo.svg", alt: "", width: 36, height: 36 });
   brand.append(mark, node("span", "Tubitle"));
   top.append(brand);
   if (flow.fromApp || step !== "email")

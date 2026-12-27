@@ -216,7 +216,7 @@ final class MobileBridge: NSObject, WKScriptMessageHandlerWithReply {
             return try await json(captionReader.load(video: id, language: params["language"] ?? "en", in: view))
         case "youtube-caption-tracks", "youtube-caption-download":
             return try await json(cloudCaptions(action, params, token: headers["X-Tubitle-YouTube-OAuth"] ?? ""))
-        case "youtube-channel", "youtube-search", "youtube-video", "youtube-comments":
+        case "youtube-channel", "youtube-search", "youtube-video", "youtube-comments", "youtube-suggest":
             return try await json(youtube(action, params))
         case "translate":
             return try await json(["translation": translate(params, headers)])
@@ -441,6 +441,30 @@ final class MobileBridge: NSObject, WKScriptMessageHandlerWithReply {
     private func youtube(_ action: String, _ params: [String: String]) async throws -> [String: Any] {
         let page = params["page"] ?? ""
         switch action {
+        case "youtube-suggest":
+            let query = (params["q"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !query.isEmpty, query.count <= 120 else { return ["items": []] }
+            var comps = URLComponents(string: "https://suggestqueries.google.com/complete/search")!
+            comps.queryItems = [
+                URLQueryItem(name: "client", value: "firefox"),
+                URLQueryItem(name: "ds", value: "yt"),
+                URLQueryItem(name: "q", value: query),
+            ]
+            guard let url = comps.url else { return ["items": []] }
+            var req = URLRequest(url: url)
+            req.timeoutInterval = 5
+            do {
+                let (data, status) = try await request(req)
+                guard status == 200,
+                      let root = try JSONSerialization.jsonObject(with: data) as? [Any],
+                      root.count > 1,
+                      let raw = root[1] as? [Any] else { return ["items": []] }
+                let suggestions = raw.compactMap { ($0 as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) }
+                    .filter { !$0.isEmpty }
+                return ["items": Array(suggestions.prefix(8))]
+            } catch {
+                return ["items": []]
+            }
         case "youtube-video":
             let id = try videoID(params["id"])
             guard let video = try await videos([id]).first else { throw BridgeError(404, "未找到公开视频") }

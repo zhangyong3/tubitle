@@ -44,7 +44,7 @@ enum MobileAssets {
 
 }
 
-final class TubitleViewController: UIViewController, WKNavigationDelegate, WKUIDelegate, UIGestureRecognizerDelegate, ASWebAuthenticationPresentationContextProviding {
+final class TubitleViewController: UIViewController, WKNavigationDelegate, WKUIDelegate, UIGestureRecognizerDelegate, UIScrollViewDelegate, ASWebAuthenticationPresentationContextProviding {
     static let start: URL = {
         let host = Bundle.main.infoDictionary?["TubitleSiteHost"] as? String ?? ""
         var url = URLComponents()
@@ -98,6 +98,11 @@ final class TubitleViewController: UIViewController, WKNavigationDelegate, WKUID
         web.navigationDelegate = self
         web.uiDelegate = self
         web.scrollView.contentInsetAdjustmentBehavior = .never
+        web.scrollView.delegate = self
+        web.scrollView.bouncesZoom = false
+        web.scrollView.minimumZoomScale = 1.0
+        web.scrollView.maximumZoomScale = 1.0
+        web.scrollView.pinchGestureRecognizer?.isEnabled = false
         let playerTap = UITapGestureRecognizer(target: self, action: #selector(reportPlayerTap(_:)))
         playerTap.cancelsTouchesInView = false
         playerTap.delaysTouchesEnded = false
@@ -120,6 +125,14 @@ final class TubitleViewController: UIViewController, WKNavigationDelegate, WKUID
         ]
         NSLayoutConstraint.activate(safeAreaConstraints)
         loadApp()
+    }
+
+    func viewForZooming(in scrollView: UIScrollView) -> UIView? {
+        nil
+    }
+
+    func scrollViewWillBeginZooming(_ scrollView: UIScrollView, with view: UIView?) {
+        scrollView.pinchGestureRecognizer?.isEnabled = false
     }
 
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,

@@ -1,10 +1,20 @@
 import { panelOrigin } from "./panel-origin";
+import {
+  applySavedPopupSize,
+  attachPopupResize,
+  clampPopupSize,
+  POPUP_RESIZE_STYLES,
+} from "./popup-resize";
 import { t } from "../shared/i18n";
 import type { SubtitleLookupSource, TranscriptPanelFrameMessage, TranscriptPanelHostMessage } from "../shared/types";
 
+const DEFAULT_WIDTH = 468;
+const DEFAULT_HEIGHT = 720;
+
 const STYLES = `
-  :host{all:initial;position:fixed;z-index:2147483647;display:block;width:min(468px,calc(100vw - 20px));height:min(720px,calc(100dvh - 20px))}
+  :host{all:initial;position:fixed;z-index:2147483647;display:block;width:min(${DEFAULT_WIDTH}px,calc(100vw - 20px));height:min(${DEFAULT_HEIGHT}px,calc(100dvh - 20px))}
   iframe{display:block;box-sizing:border-box;width:100%;height:100%;border:1px solid #393c4b;border-radius:13px;background:#111219;box-shadow:0 12px 36px #0006}
+  ${POPUP_RESIZE_STYLES}
 `;
 
 export class CommentDictionary {
@@ -33,6 +43,8 @@ export class CommentDictionary {
       const options = { signal: listeners.signal };
       const popup = { host, frame, listeners, ready: false };
       this.popup = popup;
+      attachPopupResize(host, root, listeners.signal);
+      applySavedPopupSize(host, DEFAULT_WIDTH, DEFAULT_HEIGHT, () => this.position());
       window.addEventListener("message", (event: MessageEvent<TranscriptPanelFrameMessage>) => {
         if (event.source !== frame.contentWindow || panelOrigin(event.origin) !== origin || event.data?.source !== "tubitle-panel") return;
         if (event.data.type === "PANEL_READY") {
@@ -78,7 +90,15 @@ export class CommentDictionary {
   private position(): void {
     if (!this.popup || !this.anchor) return;
     const { host } = this.popup;
-    const { width, height } = host.getBoundingClientRect();
+    const rect = host.getBoundingClientRect();
+    const clamped = clampPopupSize(
+      { width: rect.width || DEFAULT_WIDTH, height: rect.height || DEFAULT_HEIGHT },
+      window.innerWidth,
+      window.innerHeight
+    );
+    if (rect.width > clamped.width) host.style.width = `${clamped.width}px`;
+    if (rect.height > clamped.height) host.style.height = `${clamped.height}px`;
+    const { width, height } = clamped;
     const { left, top, bottom } = this.anchor;
     const below = bottom + 8;
     const above = top - height - 8;

@@ -259,9 +259,17 @@ export class MobileVoiceSession {
         window.AudioContext ||
         (window as unknown as { webkitAudioContext: typeof AudioContext })
           .webkitAudioContext;
-      this.playbackCtx = new AudioCtx({ sampleRate: PLAYBACK_RATE });
+      try {
+        this.playbackCtx = new AudioCtx({ sampleRate: PLAYBACK_RATE });
+      } catch {
+        this.playbackCtx = new AudioCtx();
+      }
       if (this.playbackCtx.state === "suspended") {
         await this.playbackCtx.resume().catch(() => undefined);
+      }
+      this.captureCtx = new AudioCtx();
+      if (this.captureCtx.state === "suspended") {
+        await this.captureCtx.resume().catch(() => undefined);
       }
     } catch {
       this.fail("VOICE_UNAVAILABLE", "请允许 Tubitle 使用麦克风权限后再试。");
@@ -322,7 +330,9 @@ export class MobileVoiceSession {
         .map((item) => ({
           timeSeconds: Math.max(0, Math.round(item.timeSeconds || 0)),
           text: String(item.text || "").slice(0, 160),
-          ...(Number.isInteger(item.clipId) && Number(item.clipDurationMs) >= 500
+          ...(Number.isInteger(item.clipId) &&
+          Number(item.clipDurationMs) >= 500 &&
+          Number(item.clipDurationMs) <= 15000
             ? {
                 clipId: item.clipId,
                 clipDurationMs: Math.round(Number(item.clipDurationMs)),
@@ -569,8 +579,11 @@ export class MobileVoiceSession {
       window.AudioContext ||
       (window as unknown as { webkitAudioContext: typeof AudioContext })
         .webkitAudioContext;
-    const ctx = new AudioCtx();
+    const ctx = this.captureCtx || new AudioCtx();
     this.captureCtx = ctx;
+    if (ctx.state === "suspended") {
+      void ctx.resume().catch(() => undefined);
+    }
     const source = ctx.createMediaStreamSource(this.stream);
     const processor = ctx.createScriptProcessor(2048, 1, 1);
     this.processor = processor;

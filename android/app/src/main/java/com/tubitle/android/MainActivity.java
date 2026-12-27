@@ -94,6 +94,9 @@ public final class MainActivity extends Activity {
         web.setBackgroundColor(Color.rgb(252, 251, 254));
         web.getSettings().setJavaScriptEnabled(true);
         web.getSettings().setDomStorageEnabled(true);
+        web.getSettings().setSupportZoom(false);
+        web.getSettings().setBuiltInZoomControls(false);
+        web.getSettings().setDisplayZoomControls(false);
         web.getSettings().setMediaPlaybackRequiresUserGesture(false);
         web.getSettings().setAllowFileAccess(false);
         web.getSettings().setAllowContentAccess(true);
@@ -541,6 +544,7 @@ public final class MainActivity extends Activity {
             try {
                 return switch (name) {
                     case "youtube-channel", "youtube-search", "youtube-video", "youtube-comments" -> youtubeRequest(name, uri);
+                    case "youtube-suggest" -> requestYouTubeSuggest(uri);
                     case "youtube-captions" -> requestYouTubeCaptions(uri);
                     case "youtube-caption-tracks", "youtube-caption-download" -> {
                         try {
@@ -624,6 +628,30 @@ public final class MainActivity extends Activity {
         } catch (YouTubeDataApi.Failure error) {
             return json(error.status, new JSONObject().put("message", error.getMessage()).toString());
         }
+    }
+
+    private WebResourceResponse requestYouTubeSuggest(Uri uri) throws Exception {
+        String query = uri.getQueryParameter("q");
+        if (query == null || query.trim().isEmpty() || query.length() > 120) {
+            return json(200, "{\"items\":[]}");
+        }
+        String url = "https://suggestqueries.google.com/complete/search?client=firefox&ds=yt&q=" + Uri.encode(query.trim());
+        Remote result = request(url, null, 65536);
+        org.json.JSONArray items = new org.json.JSONArray();
+        if (result.status == 200 && result.body != null) {
+            try {
+                org.json.JSONArray root = new org.json.JSONArray(result.body);
+                org.json.JSONArray list = root.optJSONArray(1);
+                if (list != null) {
+                    for (int i = 0; i < list.length() && items.length() < 8; i++) {
+                        String text = list.optString(i, "").trim();
+                        if (!text.isEmpty()) items.put(text);
+                    }
+                }
+            } catch (Exception ignored) {
+            }
+        }
+        return json(200, new JSONObject().put("items", items).toString());
     }
 
     private WebResourceResponse dictionary(Uri uri) throws Exception {

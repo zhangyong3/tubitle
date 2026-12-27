@@ -218,12 +218,26 @@ async function studySubmit(control, request, done, fallback) {
   }
 }
 
-function studyConfirm(title, description, confirmLabel, submit) {
+function studyConfirm(title, description, confirmLabel, submit, options = {}) {
   const area = openSheet(title, "study-confirm");
-  area.classList.add("study-content");
-  if (description) area.append(studyNote(description));
-  const confirm = studyAction(confirmLabel, () => submit(confirm), "primary");
-  area.append(studyActions(studyAction("取消", closeSheet), confirm));
+  area.classList.add("study-confirm-body");
+  const destructive = Boolean(options.destructive);
+
+  const heading = node("h2", title, "study-confirm-title");
+  area.append(heading);
+  if (description) {
+    area.append(node("p", description, "study-confirm-desc"));
+  }
+
+  const cancel = studyAction("取消", closeSheet, "study-confirm-cancel");
+  const confirm = studyAction(
+    confirmLabel,
+    () => submit(confirm),
+    destructive ? "study-confirm-danger" : "primary"
+  );
+  const actions = node("div", null, "study-confirm-actions");
+  actions.append(cancel, confirm);
+  area.append(actions);
 }
 
 function studyDate(value, options = { month: "numeric", day: "numeric" }) {
@@ -546,7 +560,7 @@ function renderCloze(round) {
     input.autocomplete = "off";
     input.autocapitalize = "off";
     input.spellcheck = false;
-    input.placeholder = "输入缺失的单词或短语…";
+    input.placeholder = visibleLabel("输入缺失的单词或短语…");
     input.value = round.inputValue || "";
     input.addEventListener("input", () => { round.inputValue = input.value; });
 

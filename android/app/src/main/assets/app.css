@@ -678,14 +678,10 @@ dialog[data-kind="watch-confirm"] .row {
 .auth-mark {
   width: 36px;
   height: 36px;
-  display: grid;
-  place-items: center;
-  border-radius: 11px;
-  color: var(--paper);
-  background: var(--brand);
+  display: block;
+  flex: none;
+  border-radius: 10px;
 }
-.auth-mark .icon { width: 21px; height: 21px; }
-.auth-mark .icon path { fill: currentColor; stroke: none; fill-rule: evenodd; }
 .auth-content { margin-block: clamp(26px, 6dvh, 54px) 20px; }
 .auth-content h1 {
   font-size: clamp(28px, 8vw, 37px);

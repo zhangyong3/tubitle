@@ -81,11 +81,16 @@ function renderMe() {
     }).catch(() => {});
   }
   if (!account) return;
-  const logout = studyCard(studyRow("退出登录", () => studyConfirm("退出登录", "退出当前 Tubitle 账号？", "退出登录",
+  const logout = studyCard(studyRow("退出登录", () => studyConfirm(
+    "退出登录",
+    "退出当前 Tubitle 账号？",
+    "退出登录",
     (confirm) => studySubmit(confirm, () => studyJson("/api/auth/sign-out", "POST", {}), () => {
       closeSheet();
       applyAccount(null);
-    }, "退出失败，请重试")), { glyph: "signout" }));
+    }, "退出失败，请重试"),
+    { destructive: true }
+  ), { glyph: "signout" }));
   logout.classList.add("account-actions");
   main.append(logout);
   const signal = studyRequest.signal;
