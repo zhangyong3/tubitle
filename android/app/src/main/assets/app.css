@@ -573,9 +573,18 @@ dialog[data-kind="watch-confirm"] .row {
   border-radius: 12px;
   margin-bottom: 2px;
   cursor: pointer;
-  transition: background-color 140ms ease, border-color 140ms ease;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  transition: background-color 140ms ease, border-color 140ms ease, transform 120ms ease;
 }
-.watch-subtitles .cue:active { background: var(--pale); }
+.watch-subtitles .cue:active,
+.watch-subtitles .cue.pressing {
+  background: var(--pale);
+}
+.watch-subtitles .cue.pressing {
+  transform: scale(0.988);
+}
 .watch-subtitles .cue.current {
   background: #f1eafd;
   border-color: #dfd3f4;

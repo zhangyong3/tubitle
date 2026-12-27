@@ -39,6 +39,7 @@ export interface MobileVoiceOptions {
   proficiencyLevel?: "A" | "B" | "C";
   pushToTalk: boolean;
   guided?: boolean;
+  record?: boolean;
   video: MobileVoiceVideo;
   onStatus: (status: {
     phase: "connecting" | "ready" | "active" | "ended";
@@ -54,6 +55,7 @@ export interface MobileVoiceOptions {
     text: string;
     finished?: boolean;
   }) => void;
+  onRecorded?: (blob: Blob | null) => void;
   onGuidedReplay?: (requestId: string, clipId: number) => void;
   onGuidedReplayClosed?: (requestId: string) => void;
 }
@@ -123,6 +125,11 @@ export class MobileVoiceSession {
   private captureCtx: AudioContext | null = null;
   private processor: ScriptProcessorNode | null = null;
   private playbackCtx: AudioContext | null = null;
+  private recDest: MediaStreamAudioDestinationNode | null = null;
+  private recMicSource: MediaStreamAudioSourceNode | null = null;
+  private recorder: MediaRecorder | null = null;
+  private recChunks: Blob[] = [];
+  private recMimeType = "";
   private nextPlayTime = 0;
   private activeSources = new Set<AudioBufferSourceNode>();
   private pcmBuffer = new Int16Array(0);
@@ -462,6 +469,7 @@ export class MobileVoiceSession {
       );
       this.lastRemainingMs = remaining;
       if (this.options.mode === "live") this.responseActive = true;
+      if (this.options.record) this.startRecording();
       this.startCountdown();
       this.options.onStatus({
         phase: "active",
@@ -653,6 +661,13 @@ export class MobileVoiceSession {
         : 1;
     src.playbackRate.value = playbackRate;
     src.connect(ctx.destination);
+    if (this.recDest) {
+      try {
+        src.connect(this.recDest);
+      } catch {
+        /* ignore */
+      }
+    }
     const startAt = Math.max(ctx.currentTime + 0.02, this.nextPlayTime);
     this.nextPlayTime = startAt + buffer.duration / playbackRate;
     this.activeSources.add(src);
@@ -738,6 +753,72 @@ export class MobileVoiceSession {
     });
   }
 
+  private startRecording(): void {
+    if (this.recorder || !this.playbackCtx || !this.stream) return;
+    if (typeof MediaRecorder === "undefined") return;
+    try {
+      const dest = this.playbackCtx.createMediaStreamDestination();
+      const micSource = this.playbackCtx.createMediaStreamSource(this.stream);
+      micSource.connect(dest);
+      this.recDest = dest;
+      this.recMicSource = micSource;
+
+      const candidates = [
+        "audio/webm;codecs=opus",
+        "audio/webm",
+        "audio/mp4",
+      ];
+      const mimeType =
+        candidates.find((t) => MediaRecorder.isTypeSupported?.(t)) || "";
+      this.recMimeType = mimeType;
+      this.recChunks = [];
+      const recorder = mimeType
+        ? new MediaRecorder(dest.stream, { mimeType })
+        : new MediaRecorder(dest.stream);
+      recorder.ondataavailable = (event) => {
+        if (event.data && event.data.size > 0) this.recChunks.push(event.data);
+      };
+      recorder.start(1000);
+      this.recorder = recorder;
+    } catch {
+      this.recDest = null;
+      this.recMicSource = null;
+      this.recorder = null;
+    }
+  }
+
+  private finalizeRecording(): Promise<Blob | null> {
+    const recorder = this.recorder;
+    this.recorder = null;
+    if (!recorder) return Promise.resolve(null);
+    return new Promise((resolve) => {
+      const emit = () => {
+        const blob = this.recChunks.length
+          ? new Blob(this.recChunks, {
+              type: this.recMimeType || recorder.mimeType || "audio/webm",
+            })
+          : null;
+        this.recChunks = [];
+        resolve(blob);
+      };
+      if (recorder.state === "inactive") {
+        emit();
+        return;
+      }
+      const timeout = setTimeout(emit, 1500);
+      recorder.onstop = () => {
+        clearTimeout(timeout);
+        emit();
+      };
+      try {
+        recorder.stop();
+      } catch {
+        clearTimeout(timeout);
+        emit();
+      }
+    });
+  }
+
   private cleanup(): void {
     if (this.countdownTimer) {
       clearInterval(this.countdownTimer);
@@ -748,18 +829,32 @@ export class MobileVoiceSession {
       this.finishTimer = null;
     }
     this.interruptPlayback();
-    this.stopMicOnly();
+    const recPromise = this.finalizeRecording();
+    const ctxToClose = this.playbackCtx;
+    this.playbackCtx = null;
     try {
-      void this.playbackCtx?.close();
+      this.recMicSource?.disconnect();
     } catch {
       /* ignore */
     }
-    this.playbackCtx = null;
+    this.recMicSource = null;
+    this.recDest = null;
+    this.stopMicOnly();
     try {
       this.ws?.close();
     } catch {
       /* ignore */
     }
     this.ws = null;
+    void recPromise.then((blob) => {
+      try {
+        void ctxToClose?.close();
+      } catch {
+        /* ignore */
+      }
+      if (blob && blob.size > 0) {
+        this.options.onRecorded?.(blob);
+      }
+    });
   }
 }

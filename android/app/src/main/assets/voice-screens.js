@@ -44,6 +44,117 @@ const PROFICIENCY_CHOICES = [
 
 const VOICE_HISTORY_KEY = "tubitle-voice-history-v1";
 const MAX_VOICE_HISTORY = 50;
+const MOBILE_HISTORY_DB = "tubitle-mobile-history-v1";
+const MOBILE_HISTORY_STORE = "entries";
+let mobileHistoryDbPromise = null;
+let legacyMigrated = false;
+
+function openMobileHistoryDb() {
+  if (mobileHistoryDbPromise) return mobileHistoryDbPromise;
+  mobileHistoryDbPromise = new Promise((resolve) => {
+    if (!window.indexedDB) return resolve(null);
+    const req = indexedDB.open(MOBILE_HISTORY_DB, 1);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(MOBILE_HISTORY_STORE)) {
+        const store = db.createObjectStore(MOBILE_HISTORY_STORE, { keyPath: "id" });
+        store.createIndex("category", "category", { unique: false });
+        store.createIndex("createdAt", "createdAt", { unique: false });
+      }
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = req.onblocked = () => resolve(null);
+  }).catch(() => null);
+  return mobileHistoryDbPromise;
+}
+
+async function migrateLegacyVoiceHistory() {
+  if (legacyMigrated) return;
+  legacyMigrated = true;
+  const legacy = read(VOICE_HISTORY_KEY, []);
+  if (!Array.isArray(legacy) || !legacy.length) return;
+  for (const item of legacy) {
+    if (!item?.id) continue;
+    await saveMobileHistory({
+      ...item,
+      category: "voice",
+      createdAt: Number(item.startedAt) || Date.now(),
+    });
+  }
+  write(VOICE_HISTORY_KEY, []);
+}
+
+async function saveMobileHistory(entry) {
+  if (!entry?.id || !entry?.category) return;
+  const db = await openMobileHistoryDb();
+  if (!db) return;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(MOBILE_HISTORY_STORE, "readwrite");
+      const store = tx.objectStore(MOBILE_HISTORY_STORE);
+      const getReq = store.get(entry.id);
+      getReq.onsuccess = () => {
+        const prev = getReq.result;
+        const merged = {
+          ...(prev || {}),
+          ...entry,
+          // Never erase a saved recording Blob when a text-only update arrives later.
+          recording: entry.recording || prev?.recording || null,
+        };
+        store.put(merged);
+      };
+      tx.oncomplete = () => resolve();
+      tx.onerror = tx.onabort = () => resolve();
+    } catch {
+      resolve();
+    }
+  });
+}
+
+async function listMobileHistory(category) {
+  await migrateLegacyVoiceHistory();
+  const db = await openMobileHistoryDb();
+  if (!db) return [];
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(MOBILE_HISTORY_STORE, "readonly");
+      const store = tx.objectStore(MOBILE_HISTORY_STORE);
+      const req = category
+        ? store.index("category").getAll(category)
+        : store.getAll();
+      req.onsuccess = () => {
+        const items = Array.isArray(req.result) ? req.result : [];
+        items.sort((a, b) => (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0));
+        resolve(items);
+      };
+      req.onerror = () => resolve([]);
+    } catch {
+      resolve([]);
+    }
+  });
+}
+
+async function countMobileHistory() {
+  const items = await listMobileHistory();
+  return items.length;
+}
+
+async function deleteMobileHistory(ids) {
+  if (!Array.isArray(ids) || !ids.length) return;
+  const db = await openMobileHistoryDb();
+  if (!db) return;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(MOBILE_HISTORY_STORE, "readwrite");
+      const store = tx.objectStore(MOBILE_HISTORY_STORE);
+      for (const id of ids) store.delete(id);
+      tx.oncomplete = () => resolve();
+      tx.onerror = tx.onabort = () => resolve();
+    } catch {
+      resolve();
+    }
+  });
+}
 
 const SUPPORTED_VOICE_LANGS = new Set([
   "zh", "zh-TW", "en", "ja", "ko", "fr", "de", "es", "pt", "ru", "it", "ar", "th", "vi",
@@ -201,18 +312,26 @@ function openVoiceChat(lesson, focusCue = null, options = {}) {
   const callStartedAt = Date.now();
   const callRecordId = crypto.randomUUID ? crypto.randomUUID() : String(callStartedAt);
 
-  function persistTranscriptIfEnabled() {
-    if (sessionSaved || !voicePrefs().saveHistory) return;
+  function persistTranscriptIfEnabled(recordingBlob = null) {
+    if (!voicePrefs().saveHistory) return;
     const lines = transcriptEntries
       .map((entry) => ({
         role: entry.role,
         text: String(entry.text || "").trim(),
       }))
       .filter((entry) => entry.text);
-    if (!lines.length) return;
+    if (!lines.length && !recordingBlob) return;
+    if (sessionSaved && !recordingBlob) return;
     sessionSaved = true;
-    appendVoiceHistory({
+    const title =
+      currentFocus ||
+      lines.find((l) => l.role === "user")?.text ||
+      lesson?.title ||
+      "AI 语音聊天";
+    void saveMobileHistory({
       id: callRecordId,
+      category: "voice",
+      createdAt: callStartedAt,
       startedAt: callStartedAt,
       durationSeconds: elapsedSeconds,
       videoId: lesson?.id || "",
@@ -220,8 +339,10 @@ function openVoiceChat(lesson, focusCue = null, options = {}) {
       mode: currentMode,
       style: voicePrefs().style,
       scope,
+      title: String(title).slice(0, 180),
       focusSentence: currentFocus || "",
       lines,
+      ...(recordingBlob ? { recording: recordingBlob } : {}),
     });
   }
 
@@ -561,6 +682,7 @@ function openVoiceChat(lesson, focusCue = null, options = {}) {
       proficiencyLevel: vp.proficiency,
       pushToTalk: currentPtt,
       guided: useGuided,
+      record: vp.saveHistory,
       video: {
         videoId: lesson?.id || "dQw4w9WgXcQ",
         title: lesson?.title || "YouTube",
@@ -620,6 +742,11 @@ function openVoiceChat(lesson, focusCue = null, options = {}) {
       onTranscript({ role, text, finished }) {
         appendOrUpdateTranscript(role, text, finished);
       },
+      onRecorded(blob) {
+        if (blob && blob.size > 0) {
+          persistTranscriptIfEnabled(blob);
+        }
+      },
       onGuidedReplay(requestId, clipId) {
         const cue = cues[clipId];
         if (!cue || typeof window.playVoiceGuideClip !== "function") {
@@ -665,49 +792,536 @@ function openVoiceChat(lesson, focusCue = null, options = {}) {
   }
 }
 
-function openVoiceHistorySheet(onBack) {
-  const body = openSheet("本机语聊记录", "voice-history");
-  body.classList.add("study-content");
+function historyDayLabel(ts) {
+  const date = new Date(ts || Date.now());
+  if (!Number.isFinite(date.getTime())) return visibleLabel("日期未知");
+  const nowDate = new Date();
+  const today = new Date(nowDate.getFullYear(), nowDate.getMonth(), nowDate.getDate()).getTime();
+  const target = new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+  const diffDays = Math.round((today - target) / 86400000);
+  if (diffDays === 0) return visibleLabel("今天");
+  if (diffDays === 1) return visibleLabel("昨天");
+  return new Intl.DateTimeFormat(document.documentElement.lang || "zh-CN", {
+    month: "long",
+    day: "numeric",
+  }).format(date);
+}
 
-  const list = readVoiceHistory();
-  if (!list.length) {
-    body.append(
-      studyNote("暂无已保存的语聊记录。开启「保存对话记录」后，每次挂断会自动保存在本机。")
-    );
+function jumpToHistoryVideo(videoId, videoTitle, startSeconds) {
+  if (!code.test(videoId || "")) return;
+  closeSheet();
+  openWatch({
+    id: videoId,
+    title: videoTitle || "YouTube",
+    startSeconds: Math.max(0, Number(startSeconds) || 0),
+  });
+}
+
+function openHistoryDetailSheet(tab, item) {
+  if (tab === "words") {
+    const body = openSheet("查词历史", "history-detail");
+    body.classList.add("study-content", "history-detail-body");
+    const card = node("section", null, "history-detail-card");
+    const head = node("div", null, "history-word-head");
+    const titleWrap = node("div");
+    const wordEl = contentNode("h2", item.word || "", "history-word-title");
+    wordEl.dir = "auto";
+    titleWrap.append(wordEl);
+    if (item.phonetic) titleWrap.append(contentNode("p", item.phonetic, "history-word-phonetic"));
+    const status = node("p", "", "dictionary-speech-status muted");
+    const speakBtn = iconButton("audio", visibleLabel("朗读单词"), () => {
+      speakDictionaryWord(item.word || "", item.sourceLanguage || preferences.source || "en", status);
+    });
+    speakBtn.classList.add("history-tts-btn");
+    head.append(titleWrap, speakBtn);
+    card.append(head, status);
+    if (Array.isArray(item.snapshots) && item.snapshots.length) {
+      for (const entry of item.snapshots) {
+        const sec = dictionarySection(card, entry.name);
+        showSenses(sec, entry, item.word, { showTranslations: entry.provider === "free-dictionary" });
+      }
+    } else if (item.preview) {
+      card.append(contentNode("p", item.preview, "history-plain-preview"));
+    }
+    body.append(card);
+
+    if (item.context) {
+      const ctxCard = node("section", null, "history-detail-card");
+      ctxCard.append(node("span", "所在原句", "history-sec-label"));
+      const quote = node("div", null, "history-quote");
+      quote.dir = "auto";
+      quote.append(highlightedExpression(item.context, item.word || ""));
+      ctxCard.append(quote);
+      if (item.videoTitle) {
+        ctxCard.append(
+          contentNode(
+            "p",
+            [item.videoTitle, item.startSeconds ? formatTime(item.startSeconds) : ""].filter(Boolean).join(" · "),
+            "history-source-foot"
+          )
+        );
+      }
+      body.append(ctxCard);
+    }
+
+    if (code.test(item.videoId || "")) {
+      body.append(
+        studyAction(
+          visibleLabel("回到原视频 {0} 观看", formatTime(item.startSeconds || 0)),
+          () => jumpToHistoryVideo(item.videoId, item.videoTitle, item.startSeconds),
+          "primary history-jump-btn"
+        )
+      );
+    }
     return;
   }
 
-  for (const item of list) {
-    const dateStr = new Date(item.startedAt || Date.now()).toLocaleString(preferences.uiLanguage);
-    const modeStr = item.mode === "live" ? "Live 纠音" : "标准模式";
-    const durStr = formatElapsedSeconds(item.durationSeconds || 0);
-    const card = node("section", null, "voice-history-card");
-    const head = node("div", null, "voice-history-head");
-    head.append(
-      contentNode("strong", item.videoTitle || "YouTube"),
-      node("span", `${visibleLabel(modeStr)} · ${durStr}`, "voice-history-meta")
-    );
-    const time = node("p", dateStr, "voice-history-time");
-    const turns = node("div", null, "voice-history-lines");
-    for (const line of (item.lines || []).slice(0, 12)) {
-      const p = contentNode(
-        "p",
-        `${line.role === "user" ? "我" : "AI"}：${line.text}`,
-        line.role === "user" ? "vh-line-user" : "vh-line-ai"
+  if (tab === "sentences") {
+    const body = openSheet("AI 难句分析", "history-detail");
+    body.classList.add("study-content", "history-detail-body");
+    const ctxCard = node("section", null, "history-detail-card");
+    ctxCard.append(node("span", "原句", "history-sec-label"));
+    const quote = contentNode("div", item.sentence || "", "history-quote");
+    quote.dir = "auto";
+    ctxCard.append(quote);
+    if (item.videoTitle) {
+      ctxCard.append(
+        contentNode(
+          "p",
+          [item.videoTitle, item.startSeconds ? formatTime(item.startSeconds) : ""].filter(Boolean).join(" · "),
+          "history-source-foot"
+        )
       );
-      p.dir = "auto";
-      turns.append(p);
     }
-    card.append(head, time, turns);
-    body.append(card);
+    body.append(ctxCard);
+
+    if (item.analysis) {
+      const analysisCard = node("section", null, "history-detail-card");
+      const wrap = node("div", null, "sentence-explanation");
+      showAnalysis(wrap, item.analysis, item.targetLanguage || preferences.target);
+      analysisCard.append(wrap);
+      body.append(analysisCard);
+    }
+
+    if (code.test(item.videoId || "")) {
+      body.append(
+        studyAction(
+          visibleLabel("回到原视频 {0} 精听", formatTime(item.startSeconds || 0)),
+          () => jumpToHistoryVideo(item.videoId, item.videoTitle, item.startSeconds),
+          "primary history-jump-btn"
+        )
+      );
+    }
+    return;
   }
 
-  const clearBtn = button("清空本机记录", () => {
-    clearVoiceHistory();
-    toast("已清空本机语聊记录");
-    openVoiceSettingsSheet(onBack);
-  }, "outline voice-history-clear");
-  body.append(clearBtn);
+  // Voice chat detail + sticky audio recording player
+  const modeLabel = item.mode === "live" ? "Live 纠音" : "标准语聊";
+  const body = openSheet(`${visibleLabel(modeLabel)}回看`, "history-voice-detail");
+  body.classList.add("history-voice-body");
+
+  let audioUrl = "";
+  let audioEl = null;
+
+  if (item.recording instanceof Blob && item.recording.size > 0) {
+    audioUrl = URL.createObjectURL(item.recording);
+    audioEl = new Audio(audioUrl);
+    const SPEEDS = [0.75, 1, 1.25, 1.5];
+    let speedIdx = 1;
+
+    const playerCard = node("div", null, "history-audio-card");
+    const top = node("div", null, "history-audio-top");
+    const titleSpan = node("span", null, "history-audio-title");
+    titleSpan.append(icon("mic"), node("span", "本机语聊录音回听"));
+    const topRight = node("div", null, "history-audio-actions");
+    const speedBtn = button("1.0×", () => {
+      speedIdx = (speedIdx + 1) % SPEEDS.length;
+      const next = SPEEDS[speedIdx];
+      audioEl.playbackRate = next;
+      speedBtn.textContent = `${next.toFixed(next % 1 === 0 ? 1 : 2)}×`;
+    }, "history-speed-btn");
+    const exportBtn = button("导出", () => {
+      const a = document.createElement("a");
+      a.href = audioUrl;
+      const ext = item.recording.type.includes("mp4") ? "m4a" : "webm";
+      a.download = `tubitle-voice-${formatElapsedSeconds(item.durationSeconds || 0).replace(":", "-")}.${ext}`;
+      document.body.append(a);
+      a.click();
+      a.remove();
+    }, "history-speed-btn");
+    topRight.append(speedBtn, exportBtn);
+    top.append(titleSpan, topRight);
+
+    const controls = node("div", null, "history-audio-controls");
+    const playBtn = iconButton("play", visibleLabel("播放录音"), () => {
+      if (audioEl.paused) {
+        void audioEl.play().catch(() => toast("无法播放该录音"));
+      } else {
+        audioEl.pause();
+      }
+    });
+    playBtn.classList.add("history-audio-play");
+
+    const trackWrap = node("div", null, "history-audio-track");
+    const range = node("input", null, "history-audio-range");
+    range.type = "range";
+    range.min = "0";
+    range.max = String(Math.max(1, Number(item.durationSeconds) || 1));
+    range.value = "0";
+    const times = node("div", null, "history-audio-times");
+    const curEl = node("span", "00:00");
+    const durEl = node("span", formatElapsedSeconds(item.durationSeconds || 0));
+    times.append(curEl, durEl);
+    trackWrap.append(range, times);
+    controls.append(playBtn, trackWrap);
+
+    playerCard.append(top, controls);
+    body.append(playerCard);
+
+    audioEl.addEventListener("loadedmetadata", () => {
+      if (Number.isFinite(audioEl.duration) && audioEl.duration > 0) {
+        range.max = String(Math.ceil(audioEl.duration));
+        durEl.textContent = formatElapsedSeconds(audioEl.duration);
+      }
+    });
+    audioEl.addEventListener("timeupdate", () => {
+      range.value = String(Math.floor(audioEl.currentTime || 0));
+      curEl.textContent = formatElapsedSeconds(audioEl.currentTime || 0);
+    });
+    audioEl.addEventListener("play", () => setIconLabel(playBtn, "pause"));
+    audioEl.addEventListener("pause", () => setIconLabel(playBtn, "play"));
+    audioEl.addEventListener("ended", () => {
+      setIconLabel(playBtn, "play");
+      range.value = "0";
+      curEl.textContent = "00:00";
+    });
+    range.addEventListener("input", () => {
+      const target = Number(range.value) || 0;
+      if (audioEl) audioEl.currentTime = target;
+      curEl.textContent = formatElapsedSeconds(target);
+    });
+  }
+
+  const stream = node("div", null, "history-voice-stream");
+  const subInfo = [
+    item.videoTitle || "",
+    historyDayLabel(item.createdAt),
+    formatElapsedSeconds(item.durationSeconds || 0),
+  ].filter(Boolean).join(" · ");
+  if (subInfo) stream.append(contentNode("p", subInfo, "history-voice-meta-line"));
+
+  for (const line of item.lines || []) {
+    const rowEl = node("div", null, `voice-msg-row ${line.role === "user" ? "user" : "ai"}`);
+    const who = node("span", line.role === "user" ? "我" : "AI 老师", "voice-msg-label");
+    const bubble = contentNode("div", line.text || "", "voice-msg-bubble");
+    bubble.dir = "auto";
+    rowEl.append(who, bubble);
+    stream.append(rowEl);
+  }
+  body.append(stream);
+
+  sheet.addEventListener(
+    "close",
+    () => {
+      if (audioEl) {
+        audioEl.pause();
+        audioEl.removeAttribute("src");
+        audioEl = null;
+      }
+      if (audioUrl) {
+        URL.revokeObjectURL(audioUrl);
+        audioUrl = "";
+      }
+    },
+    { once: true }
+  );
+}
+
+function renderHistory() {
+  const initialTab =
+    studyRouteData?.tab && ["words", "sentences", "voice"].includes(studyRouteData.tab)
+      ? studyRouteData.tab
+      : "words";
+  let currentTab = initialTab;
+  let bulkMode = false;
+  let searchQuery = "";
+  let allEntries = { words: [], sentences: [], voice: [] };
+  const selectedIds = new Set();
+
+  // Add bulk-manage button to top header bar
+  const bar = $("bar");
+  const bulkBtn = button("批量管理", () => {
+    bulkMode = !bulkMode;
+    selectedIds.clear();
+    bulkBtn.classList.toggle("active", bulkMode);
+    bulkBtn.textContent = visibleLabel(bulkMode ? "完成" : "批量管理");
+    page.classList.toggle("bulk-mode", bulkMode);
+    paintList();
+  }, "history-bulk-btn");
+  bar.append(bulkBtn);
+
+  const page = node("div", null, "history-page-wrap");
+
+  // Search + 3-Tab Segmented Control
+  const controls = node("div", null, "history-controls");
+  const searchBox = node("div", null, "library-search-field");
+  const searchInput = node("input");
+  searchInput.type = "search";
+  searchInput.placeholder = visibleLabel("搜索查词、难句或语聊内容…");
+  searchInput.setAttribute("aria-label", visibleLabel("搜索历史记录"));
+  const clearBtn = iconButton("close", visibleLabel("清空搜索"), () => {
+    searchInput.value = "";
+    searchQuery = "";
+    clearBtn.hidden = true;
+    paintList();
+  });
+  clearBtn.hidden = true;
+  searchBox.append(icon("search"), searchInput, clearBtn);
+
+  const tabsRow = node("div", null, "history-seg-tabs");
+  tabsRow.setAttribute("role", "tablist");
+  const tabBtns = {};
+  const tabCounts = {};
+  for (const [key, label] of [
+    ["words", "词汇"],
+    ["sentences", "句子"],
+    ["voice", "语音聊天"],
+  ]) {
+    const btn = button("", () => {
+      if (currentTab === key) return;
+      currentTab = key;
+      selectedIds.clear();
+      paintTabs();
+      paintList();
+    }, "history-seg-tab");
+    btn.setAttribute("role", "tab");
+    const countSpan = node("span", "0", "history-seg-count");
+    btn.append(node("span", label), countSpan);
+    tabBtns[key] = btn;
+    tabCounts[key] = countSpan;
+    tabsRow.append(btn);
+  }
+  controls.append(searchBox, tabsRow);
+
+  const listWrap = node("div", null, "history-timeline");
+
+  // Bulk bottom bar
+  const bulkBar = node("div", null, "history-bulk-bar");
+  const selectAllBtn = button("全选当前分类", () => {
+    const items = filteredCurrent();
+    const allChecked = items.length > 0 && items.every((i) => selectedIds.has(i.id));
+    if (allChecked) selectedIds.clear();
+    else items.forEach((i) => selectedIds.add(i.id));
+    paintList();
+  }, "history-select-all");
+  const deleteBtn = button("删除所选", async () => {
+    const ids = [...selectedIds];
+    if (!ids.length) return;
+    await deleteMobileHistory(ids);
+    const idSet = new Set(ids);
+    allEntries[currentTab] = allEntries[currentTab].filter((item) => !idSet.has(item.id));
+    selectedIds.clear();
+    toast("已删除所选记录");
+    paintTabs();
+    paintList();
+  }, "history-delete-btn");
+  deleteBtn.disabled = true;
+  bulkBar.append(selectAllBtn, deleteBtn);
+
+  page.append(controls, listWrap);
+  main.append(page);
+  $("footer").replaceChildren(bulkBar);
+
+  searchInput.addEventListener("input", () => {
+    searchQuery = searchInput.value.trim().toLowerCase();
+    clearBtn.hidden = !searchQuery;
+    paintList();
+  });
+
+  function filteredCurrent() {
+    const list = allEntries[currentTab] || [];
+    if (!searchQuery) return list;
+    return list.filter((item) => {
+      const hay = [
+        item.word,
+        item.preview,
+        item.sentence,
+        item.translation,
+        item.title,
+        item.focusSentence,
+        item.videoTitle,
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
+      return hay.includes(searchQuery);
+    });
+  }
+
+  function paintTabs() {
+    for (const key of ["words", "sentences", "voice"]) {
+      const active = key === currentTab;
+      tabBtns[key].classList.toggle("active", active);
+      tabBtns[key].setAttribute("aria-selected", String(active));
+      tabCounts[key].textContent = localeNumber(allEntries[key].length);
+    }
+  }
+
+  function paintList() {
+    const items = filteredCurrent();
+    bulkBar.hidden = !bulkMode;
+    const selectedCount = items.filter((i) => selectedIds.has(i.id)).length;
+    deleteBtn.disabled = selectedCount === 0;
+    deleteBtn.textContent = visibleLabel(
+      selectedCount ? "删除所选 ({0})" : "删除所选",
+      localeNumber(selectedCount)
+    );
+    selectAllBtn.textContent = visibleLabel(
+      selectedCount === items.length && items.length > 0 ? "取消全选" : "全选当前分类"
+    );
+
+    if (!items.length) {
+      listWrap.replaceChildren(
+        studyEmpty(
+          searchQuery ? "search" : "history",
+          searchQuery ? "没有匹配的历史记录" : "暂无历史记录",
+          searchQuery
+            ? "试试其他关键词"
+            : currentTab === "words"
+              ? "在视频字幕中点词查询后会自动保存在这里"
+              : currentTab === "sentences"
+                ? "长按字幕使用 AI 难句分析后会保存在这里"
+                : "开启「保存对话记录」后，AI 语聊文字与录音会保存在这里"
+        )
+      );
+      return;
+    }
+
+    const locale = document.documentElement.lang || "zh-CN";
+    const timeFmt = new Intl.DateTimeFormat(locale, {
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+    });
+    const groups = new Map();
+    for (const item of items) {
+      const day = historyDayLabel(item.createdAt);
+      if (!groups.has(day)) groups.set(day, []);
+      groups.get(day).push(item);
+    }
+
+    const frag = document.createDocumentFragment();
+    for (const [day, list] of groups.entries()) {
+      const sec = node("section", null, "history-group");
+      const head = node("div", null, "history-group-head");
+      head.append(
+        contentNode("span", day),
+        contentNode("span", visibleLabel("{0} 条", localeNumber(list.length)))
+      );
+      const box = node("div", null, "history-group-list");
+
+      for (const item of list) {
+        const card = button(
+          "",
+          () => {
+            if (bulkMode) {
+              if (selectedIds.has(item.id)) selectedIds.delete(item.id);
+              else selectedIds.add(item.id);
+              paintList();
+              return;
+            }
+            openHistoryDetailSheet(currentTab, item);
+          },
+          "history-card" + (selectedIds.has(item.id) ? " selected" : "")
+        );
+
+        const check = node("span", null, "history-check");
+        check.append(icon("check"));
+
+        const body = node("div", null, "history-card-body");
+        const topRow = node("div", null, "history-card-top");
+        const titleEl = contentNode(
+          "strong",
+          currentTab === "words"
+            ? item.word || ""
+            : currentTab === "sentences"
+              ? item.sentence || ""
+              : item.title || item.focusSentence || visibleLabel("AI 语音聊天"),
+          "history-card-title"
+        );
+        titleEl.dir = "auto";
+        const timeEl = contentNode(
+          "time",
+          Number.isFinite(Number(item.createdAt)) ? timeFmt.format(new Date(item.createdAt)) : "",
+          "history-card-time"
+        );
+        topRow.append(titleEl, timeEl);
+        body.append(topRow);
+
+        const previewText =
+          currentTab === "words"
+            ? [item.phonetic, item.preview].filter(Boolean).join(" · ")
+            : currentTab === "sentences"
+              ? item.translation || ""
+              : item.lines?.[0]?.text || "";
+        if (previewText) {
+          const prevEl = contentNode("p", previewText, "history-card-preview");
+          prevEl.dir = "auto";
+          body.append(prevEl);
+        }
+
+        const metaRow = node("div", null, "history-card-meta");
+        if (currentTab === "voice") {
+          const isLive = item.mode === "live";
+          metaRow.append(
+            node("span", isLive ? "Live 纠音" : "标准语聊", "history-pill " + (isLive ? "live" : "std"))
+          );
+          if (item.recording instanceof Blob && item.recording.size > 0) {
+            const audioPill = node("span", null, "history-pill audio");
+            audioPill.append(
+              icon("mic"),
+              contentNode("span", `${visibleLabel("含录音")} · ${formatElapsedSeconds(item.durationSeconds || 0)}`)
+            );
+            metaRow.append(audioPill);
+          } else if (item.durationSeconds) {
+            metaRow.append(
+              contentNode("span", formatElapsedSeconds(item.durationSeconds), "history-pill std")
+            );
+          }
+        }
+        const srcText = [
+          item.videoTitle || "",
+          currentTab !== "voice" && item.startSeconds ? formatTime(item.startSeconds) : "",
+        ]
+          .filter(Boolean)
+          .join(" · ");
+        if (srcText) metaRow.append(contentNode("span", srcText, "history-pill src"));
+        if (metaRow.childElementCount) body.append(metaRow);
+
+        card.append(check, body);
+        box.append(card);
+      }
+
+      sec.append(head, box);
+      frag.append(sec);
+    }
+    listWrap.replaceChildren(frag);
+  }
+
+  paintTabs();
+  listWrap.replaceChildren(studyCard(studyInset(studyNote("正在加载历史记录…"))));
+
+  void listMobileHistory().then((items) => {
+    if (!page.isConnected) return;
+    allEntries = { words: [], sentences: [], voice: [] };
+    for (const item of items) {
+      if (item.category === "words") allEntries.words.push(item);
+      else if (item.category === "sentences") allEntries.sentences.push(item);
+      else if (item.category === "voice") allEntries.voice.push(item);
+    }
+    paintTabs();
+    paintList();
+  });
 }
 
 function openVoiceSettingsSheet(onChanged) {
@@ -722,7 +1336,7 @@ function openVoiceSettingsSheet(onChanged) {
   const replyLabel =
     VOICE_REPLY_LANGUAGES.find(([id]) => id === vp.replyLanguage)?.[1] ||
     vp.replyLanguage;
-  const historyCount = readVoiceHistory().length;
+  const voiceCountEl = node("span", "…");
 
   const choose = (title, list, current, key) => {
     selectStudyOption(title, [["", list]], current, (value) => {
@@ -768,8 +1382,8 @@ function openVoiceSettingsSheet(onChanged) {
         }
       ),
       studyToggle(
-        "保存对话记录",
-        "开启后，挂断时自动将文字对话保存到本机，便于回顾",
+        "保存对话记录与录音",
+        "开启后，挂断时自动保存文字对话与本机录音到「历史记录」",
         vp.saveHistory,
         (checked) => {
           saveVoicePref("voiceSaveHistory", checked);
@@ -777,11 +1391,12 @@ function openVoiceSettingsSheet(onChanged) {
         }
       ),
       studyRow(
-        "已保存的语聊记录",
-        () => openVoiceHistorySheet(onChanged),
-        {
-          value: historyCount ? visibleLabel("{0} 条", localeNumber(historyCount)) : "暂无",
-        }
+        "查看语聊历史与录音",
+        () => {
+          closeSheet();
+          openStudy("history", { tab: "voice" });
+        },
+        { value: voiceCountEl }
       ),
       studyToggle(
         "Live 纠音前确认费率",
@@ -794,4 +1409,9 @@ function openVoiceSettingsSheet(onChanged) {
       )
     )
   );
+
+  void listMobileHistory("voice").then((list) => {
+    if (!voiceCountEl.isConnected) return;
+    voiceCountEl.textContent = list.length ? visibleLabel("{0} 条", localeNumber(list.length)) : visibleLabel("暂无");
+  });
 }

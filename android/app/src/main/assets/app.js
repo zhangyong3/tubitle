@@ -52,6 +52,11 @@ let video,
 let detailTransport;
 let watchTransport;
 let watchMenuCleanup;
+let cueMenuCleanup;
+let libraryCleanup;
+let librarySummary = null;
+let librarySummaryEl = null;
+let libraryFooterEl = null;
 let playerBack, playerBackTimer, playerBackUntil = 0;
 let autoplayRetry;
 let filter = "",
@@ -178,6 +183,7 @@ const glyphs = {
   moreDots: "M5 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2ZM12 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2ZM19 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2Z",
   loop: "m17 2 4 4-4 4M3 11v-1a4 4 0 0 1 4-4h14M7 22l-4-4 4-4M21 13v1a4 4 0 0 1-4 4H3",
   chat: "M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2Z",
+  history: "M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 2",
   phoneOff: "M10.68 13.31a16 16 0 0 0 3.41 2.6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7 2 2 0 0 1 1.72 2v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.42 19.42 0 0 1-3.33-2.67m-2.67-3.34a19.79 19.79 0 0 1-3.07-8.63A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91M23 1 1 23",
 };
 
@@ -344,6 +350,10 @@ function navigate(where, { data, keepHistory = false, scroll = 0 } = {}) {
   disposeWatchStage?.();
   watchMenuCleanup?.();
   watchMenuCleanup = null;
+  cueMenuCleanup?.();
+  cueMenuCleanup = null;
+  libraryCleanup?.();
+  libraryCleanup = null;
   watchTransport = null;
   if ("speechSynthesis" in window) {
     try { window.speechSynthesis.cancel(); } catch {}
@@ -1338,21 +1348,23 @@ function watchStage(lesson, stage, area, overlay, surface, actions) {
     }).finally(() => { requestPending = false; });
   });
   fullscreen.classList.add("watch-fullscreen");
+  const currentCueForWatch = () => {
+    if (activeCue >= 0 && lesson.cues[activeCue]) return lesson.cues[activeCue];
+    if (!lesson.cues.length) return null;
+    let low = 0;
+    let high = lesson.cues.length - 1;
+    while (low <= high) {
+      const mid = (low + high) >> 1;
+      if (lesson.cues[mid].start <= playbackSeconds) low = mid + 1;
+      else high = mid - 1;
+    }
+    return lesson.cues[Math.max(0, high)] || null;
+  };
   const mode = iconButton("subtitles", visibleLabel("字幕显示"), () => changeWatchSubtitleMode(lesson));
   mode.classList.add("watch-fullscreen-subtitles");
   const voiceBtn = iconButton("mic", visibleLabel("围绕当前字幕语聊"), () => {
     if (typeof openVoiceChat !== "function") return;
-    let cue = activeCue >= 0 ? lesson.cues[activeCue] : null;
-    if (!cue && lesson.cues.length) {
-      let low = 0;
-      let high = lesson.cues.length - 1;
-      while (low <= high) {
-        const mid = (low + high) >> 1;
-        if (lesson.cues[mid].start <= playbackSeconds) low = mid + 1;
-        else high = mid - 1;
-      }
-      cue = lesson.cues[Math.max(0, high)] || null;
-    }
+    const cue = currentCueForWatch();
     const lastMode = preferences.voiceMode === "live" ? "live" : "standard";
     openVoiceChat(lesson, cue, {
       mode: lastMode,
@@ -1362,9 +1374,22 @@ function watchStage(lesson, stage, area, overlay, surface, actions) {
   });
   voiceBtn.classList.add("watch-fullscreen-voice");
   voiceBtn.hidden = true;
+  const analysisBtn = iconButton("analysis", visibleLabel("AI 难句分析"), () => {
+    const cue = currentCueForWatch();
+    if (!cue) {
+      toast("当前暂无可分析的字幕");
+      return;
+    }
+    window.pauseVideo();
+    void openAnalysis(cue);
+  });
+  analysisBtn.classList.add("watch-fullscreen-analysis");
+  analysisBtn.hidden = true;
+  const topControls = node("div", null, "watch-stage-top-controls");
+  topControls.append(voiceBtn, analysisBtn);
   const controls = node("div", null, "watch-stage-controls");
-  controls.append(mode, fullscreen, voiceBtn);
-  area.append(controls);
+  controls.append(mode, fullscreen);
+  area.append(topControls, controls);
   lesson.paintFullscreenMode = () => {
     const label = { bilingual: "双语字幕", source: "仅原文", hidden: "隐藏字幕" }[lesson.mode];
     const glyph = { bilingual: "subtitles", source: "subtitleSource", hidden: "subtitleHidden" }[lesson.mode];
@@ -1395,7 +1420,7 @@ function watchStage(lesson, stage, area, overlay, surface, actions) {
       updatePlayerBack();
     }
     if (active) {
-      controls.append(mode, fullscreen, voiceBtn);
+      controls.append(mode, fullscreen);
     } else if (fullscreen.parentElement !== actions) {
       actions.append(fullscreen);
     }
@@ -1404,6 +1429,7 @@ function watchStage(lesson, stage, area, overlay, surface, actions) {
     fullscreen.setAttribute("aria-pressed", String(active));
     mode.hidden = !active;
     voiceBtn.hidden = !active;
+    analysisBtn.hidden = !active;
     paintPosition();
   }
 
@@ -2503,6 +2529,68 @@ function renderVideoSubtitles() {
   video.paintSubtitlePosition?.();
 }
 
+function openCueActionMenu(cue) {
+  cueMenuCleanup?.();
+  cueMenuCleanup = null;
+  if (!cue || screen !== "watch" || !video) return;
+
+  const lesson = video;
+  const backdrop = node("div", null, "cue-action-backdrop");
+  const card = node("div", null, "cue-action-card");
+  card.setAttribute("role", "menu");
+  card.setAttribute("aria-label", visibleLabel("字幕快捷操作"));
+
+  const quote = contentNode("p", cue.text, "cue-action-quote");
+  quote.dir = "auto";
+
+  const close = () => {
+    cueMenuCleanup?.();
+    cueMenuCleanup = null;
+  };
+
+  const analyzeBtn = button("", () => {
+    close();
+    window.pauseVideo();
+    void openAnalysis(cue);
+  }, "cue-action-item");
+  analyzeBtn.setAttribute("role", "menuitem");
+  analyzeBtn.append(icon("wand"), node("span", "AI 难句分析"));
+
+  const voiceBtn = button("", () => {
+    close();
+    window.pauseVideo();
+    if (typeof openVoiceChat !== "function") return;
+    const lastMode = preferences.voiceMode === "live" ? "live" : "standard";
+    openVoiceChat(lesson, cue, {
+      mode: lastMode,
+      scope: "sentence",
+      autoStart: true,
+    });
+  }, "cue-action-item");
+  voiceBtn.setAttribute("role", "menuitem");
+  voiceBtn.append(icon("mic"), node("span", "聊这一句"));
+
+  const cancelBtn = button("取消", close, "cue-action-cancel");
+
+  card.append(quote, analyzeBtn, voiceBtn, cancelBtn);
+  backdrop.append(card);
+  document.body.append(backdrop);
+
+  const onBackdropClick = (event) => {
+    if (event.target === backdrop) close();
+  };
+  const onKeyDown = (event) => {
+    if (event.key === "Escape") close();
+  };
+  backdrop.addEventListener("click", onBackdropClick);
+  document.addEventListener("keydown", onKeyDown);
+  cueMenuCleanup = () => {
+    backdrop.removeEventListener("click", onBackdropClick);
+    document.removeEventListener("keydown", onKeyDown);
+    backdrop.remove();
+  };
+}
+
 function renderCues() {
   if (!cueList?.isConnected || screen !== "watch") return;
   syncPlayerCaptions();
@@ -2534,12 +2622,61 @@ function renderCues() {
     item.dataset.index = String(index);
     item.setAttribute("role", "button");
     item.tabIndex = 0;
+
+    let pressTimer = null;
+    let startX = 0;
+    let startY = 0;
+    let longPressed = false;
+
+    const cancelPress = () => {
+      if (pressTimer) {
+        clearTimeout(pressTimer);
+        pressTimer = null;
+      }
+      item.classList.remove("pressing");
+    };
+
+    item.addEventListener("pointerdown", (event) => {
+      if (event.target.closest("button")) return;
+      if (event.pointerType === "mouse" && event.button !== 0) return;
+      startX = event.clientX;
+      startY = event.clientY;
+      longPressed = false;
+      item.classList.add("pressing");
+      pressTimer = setTimeout(() => {
+        pressTimer = null;
+        longPressed = true;
+        item.classList.remove("pressing");
+        navigator.vibrate?.(12);
+        openCueActionMenu(cue);
+      }, 450);
+    });
+    item.addEventListener("pointermove", (event) => {
+      if (!pressTimer) return;
+      if (Math.hypot(event.clientX - startX, event.clientY - startY) > 10) {
+        cancelPress();
+      }
+    });
+    item.addEventListener("pointerup", cancelPress);
+    item.addEventListener("pointercancel", cancelPress);
+    item.addEventListener("pointerleave", cancelPress);
+    item.addEventListener("contextmenu", (event) => {
+      event.preventDefault();
+      cancelPress();
+      longPressed = true;
+      openCueActionMenu(cue);
+    });
+
     const seekToCue = () => {
       playerMessage({ type: "seek", seconds: cue.start, play: true });
       updateCue(cue.start);
     };
     item.addEventListener("click", (event) => {
       if (event.target.closest("button")) return;
+      if (longPressed) {
+        longPressed = false;
+        return;
+      }
       seekToCue();
     });
     item.addEventListener("keydown", (event) => {
@@ -3265,6 +3402,31 @@ async function lookupWord(word, cue, { pronounce = false } = {}) {
     }
     saveRecord(record, owner);
   }
+  if (typeof saveMobileHistory === "function") {
+    const firstSense = snapshots
+      .flatMap((entry) => entry.senses || [])
+      .find((s) => s?.definitions?.length);
+    const preview =
+      firstSense?.translations?.[0] ||
+      firstSense?.definitions?.[0] ||
+      translationFor(cue) ||
+      "";
+    const phonetic = snapshots.find((e) => e.phonetics?.length)?.phonetics?.[0]?.text || "";
+    void saveMobileHistory({
+      id: (record?.clientRecordId || globalThis.crypto.randomUUID()) + ":word",
+      category: "words",
+      createdAt: Date.now(),
+      word: String(word || "").trim(),
+      phonetic,
+      preview: String(preview).slice(0, 180),
+      context: String(cue?.text || "").slice(0, 800),
+      snapshots: snapshots.slice(0, 4),
+      sourceLanguage: sourceLocale(),
+      videoId: video?.id || "",
+      videoTitle: video?.title || "",
+      startSeconds: Math.max(0, Math.floor(Number(cue?.start) || 0)),
+    });
+  }
 }
 
 function makeRecord(
@@ -3529,6 +3691,26 @@ async function openAnalysis(cue) {
     if (!completed || !terminal || !result.trim())
       throw new Error("解析未完整完成");
     progress.textContent = visibleLabel("解析完成");
+    if (typeof saveMobileHistory === "function") {
+      const parsedTrans =
+        analysisSections(result, targetLanguage)
+          .find((part) => part.heading === "翻译")
+          ?.lines.join(" ") ||
+        translationFor(cue) ||
+        "";
+      void saveMobileHistory({
+        id: globalThis.crypto.randomUUID() + ":sentence",
+        category: "sentences",
+        createdAt: Date.now(),
+        sentence: String(cue?.text || "").slice(0, 1000),
+        translation: String(parsedTrans).slice(0, 500),
+        analysis: result,
+        targetLanguage,
+        videoId: lesson?.id || "",
+        videoTitle: lesson?.title || "",
+        startSeconds: Math.max(0, Math.floor(Number(cue?.start) || 0)),
+      });
+    }
     if (!owner || cue.origin === "comment") return;
     const record = makeRecord(
       "sentence",
@@ -3712,9 +3894,57 @@ function allRecords() {
     .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
 }
 
+function paintLibrarySummary() {
+  if (!librarySummaryEl?.isConnected) return;
+  let total = 0;
+  let words = 0;
+  let sentences = 0;
+  let mastered = 0;
+  if (librarySummary) {
+    total = Number(librarySummary.total) || 0;
+    words = Number(librarySummary.words) || 0;
+    sentences = Number(librarySummary.sentences) || 0;
+    mastered = Number(librarySummary.mastered) || 0;
+  } else {
+    const local = read(queueKey(), []);
+    total = local.length;
+    words = local.filter((r) => r.kind === "word").length;
+    sentences = local.filter((r) => r.kind === "sentence").length;
+    mastered = local.filter((r) => r.status === "mastered").length;
+  }
+  const metrics = [
+    [total, "已收藏表达"],
+    [words, "单词"],
+    [sentences, "句子"],
+    [mastered, "已掌握"],
+  ];
+  librarySummaryEl.replaceChildren(
+    ...metrics.map(([value, label]) => {
+      const cell = node("div", null, "library-stat");
+      cell.append(
+        contentNode("strong", localeNumber(value), "library-stat-num"),
+        node("span", label, "library-stat-label")
+      );
+      return cell;
+    })
+  );
+}
+
 function renderLibrary() {
   renderHeader("学习库", false);
   $("bar").classList.add("study-bar");
+
+  // Pull-to-refresh indicator
+  const pullIndicator = node("div", null, "library-pull-indicator");
+  const pullText = node("span", "下拉刷新", "library-pull-text");
+  pullIndicator.append(pullText);
+  main.append(pullIndicator);
+
+  // 4-Metric Summary Card (matching Web Learning Library)
+  librarySummaryEl = node("section", null, "library-summary");
+  librarySummaryEl.setAttribute("aria-label", visibleLabel("学习统计"));
+  paintLibrarySummary();
+  main.append(librarySummaryEl);
 
   const toolbar = node("div", null, "library-toolbar");
   const searchBox = node("div", null, "library-search-field");
@@ -3796,8 +4026,102 @@ function renderLibrary() {
   if (!account) main.append(studyCard(studyRow("登录以同步学习记录", () => showAuth({ fromApp: true }), { glyph: "user" })));
 
   libraryList = node("div", null, "library-records");
-  libraryMore = button("加载更多", () => void loadPage(), "library-more");
-  main.append(libraryList, libraryMore);
+  libraryFooterEl = node("div", null, "library-load-footer");
+  libraryMore = button("点击重试", () => void loadPage(), "library-more");
+  libraryMore.hidden = true;
+  const loadHint = node("span", "", "library-load-hint");
+  libraryFooterEl.append(loadHint, libraryMore);
+  main.append(libraryList, libraryFooterEl);
+
+  // Pull-to-refresh gesture on #main
+  let pullStartY = null;
+  let pullDistance = 0;
+  let refreshing = false;
+  const PULL_THRESHOLD = 52;
+
+  const resetPull = () => {
+    pullStartY = null;
+    pullDistance = 0;
+    pullIndicator.style.height = "0px";
+    pullIndicator.classList.remove("ready", "refreshing");
+  };
+
+  const onTouchStart = (event) => {
+    if (screen !== "library" || refreshing || event.touches.length !== 1) return;
+    if (main.scrollTop <= 0) {
+      pullStartY = event.touches[0].clientY;
+      pullDistance = 0;
+    } else {
+      pullStartY = null;
+    }
+  };
+  const onTouchMove = (event) => {
+    if (pullStartY === null || refreshing || screen !== "library") return;
+    const dy = event.touches[0].clientY - pullStartY;
+    if (dy <= 0 || main.scrollTop > 0) {
+      resetPull();
+      return;
+    }
+    pullDistance = Math.min(76, dy * 0.45);
+    pullIndicator.style.height = `${Math.round(pullDistance)}px`;
+    const ready = pullDistance >= PULL_THRESHOLD;
+    pullIndicator.classList.toggle("ready", ready);
+    pullText.textContent = visibleLabel(ready ? "松开刷新" : "下拉刷新");
+  };
+  const onTouchEnd = () => {
+    if (pullStartY === null || refreshing) return;
+    const shouldRefresh = pullDistance >= PULL_THRESHOLD;
+    pullStartY = null;
+    pullDistance = 0;
+    if (!shouldRefresh) {
+      resetPull();
+      return;
+    }
+    refreshing = true;
+    pullIndicator.style.height = "40px";
+    pullIndicator.classList.remove("ready");
+    pullIndicator.classList.add("refreshing");
+    pullText.textContent = visibleLabel("正在刷新…");
+    void refreshLibrary().finally(() => {
+      refreshing = false;
+      resetPull();
+    });
+  };
+
+  // Infinite scroll (auto-load next page when scrolling near bottom)
+  const maybeLoadMore = () => {
+    if (screen !== "library" || !account || libraryBusy || libraryLoadFailed) return;
+    if (libraryPage > 0 && records.length >= libraryTotal) return;
+    const remaining = main.scrollHeight - main.scrollTop - main.clientHeight;
+    if (remaining <= 180) void loadPage();
+  };
+
+  let observer = null;
+  if ("IntersectionObserver" in window) {
+    observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) maybeLoadMore();
+      },
+      { root: main, rootMargin: "180px 0px" }
+    );
+    observer.observe(libraryFooterEl);
+  }
+  main.addEventListener("scroll", maybeLoadMore, { passive: true });
+  main.addEventListener("touchstart", onTouchStart, { passive: true });
+  main.addEventListener("touchmove", onTouchMove, { passive: true });
+  main.addEventListener("touchend", onTouchEnd);
+  main.addEventListener("touchcancel", onTouchEnd);
+
+  libraryCleanup?.();
+  libraryCleanup = () => {
+    observer?.disconnect();
+    main.removeEventListener("scroll", maybeLoadMore);
+    main.removeEventListener("touchstart", onTouchStart);
+    main.removeEventListener("touchmove", onTouchMove);
+    main.removeEventListener("touchend", onTouchEnd);
+    main.removeEventListener("touchcancel", onTouchEnd);
+  };
+
   redrawLibrary();
   main.scrollTop = libraryScroll;
   if (!libraryPage && account) void refreshLibrary();
@@ -3875,10 +4199,25 @@ function redrawLibrary() {
       libraryLoadFailed ? studyAction("重试", () => void loadPage()) : null,
     ));
   }
-  libraryMore.hidden = !account || (!items.length && (libraryBusy || libraryLoadFailed))
-    || (libraryPage > 0 && records.length >= libraryTotal);
+  paintLibrarySummary();
+  const loadHint = libraryFooterEl?.querySelector(".library-load-hint");
+  const hasMore = Boolean(account) && (libraryPage === 0 || records.length < libraryTotal);
+  if (libraryFooterEl) {
+    libraryFooterEl.hidden = !account || !items.length;
+  }
+  if (loadHint) {
+    loadHint.textContent = visibleLabel(
+      libraryBusy
+        ? "正在加载更多…"
+        : libraryLoadFailed
+          ? ""
+          : hasMore
+            ? "上拉加载更多"
+            : "已加载全部记录"
+    );
+  }
+  libraryMore.hidden = !account || !libraryLoadFailed || !items.length;
   libraryMore.disabled = libraryBusy;
-  libraryMore.textContent = visibleLabel(libraryBusy ? "正在加载…" : libraryLoadFailed ? "重试" : "加载更多");
 }
 
 async function refreshLibrary() {
@@ -3911,6 +4250,7 @@ async function loadPage() {
     if (query) params.set("search", query);
     const data = await json("/api/learning?" + params);
     if (generation !== libraryGeneration || account?.userId !== owner) return;
+    if (data.summary) librarySummary = data.summary;
     records = [...records, ...data.items];
     libraryTotal = data.total;
     libraryPage++;

@@ -54,15 +54,32 @@ function renderMe() {
   } else profile.append(studyAction("登录", () => showAuth({ fromApp: true }), "primary"));
   main.append(profile);
   const membership = studyRow("会员套餐", () => openStudy("membership"), { glyph: "crown" });
+  const historyCountBadge = node("span", "", "history-count-pill");
+  historyCountBadge.hidden = true;
+  const historyRow = studyRow("历史记录", () => openStudy("history"), {
+    glyph: "history",
+    detail: "查词、AI 难句分析与语聊录音",
+    value: historyCountBadge,
+  });
   const creditsValue = node("span", null, "study-value");
   const credits = studyRow("积分", () => openStudy("credits"), { glyph: "coins", value: creditsValue });
   if (account) main.append(studyCard(membership));
   main.append(studyCard(
-    studyRow("设置", () => openStudy("settings"), { glyph: "settings", detail: "语言、翻译引擎、词典" }),
+    historyRow,
+    studyRow("设置", () => openStudy("settings"), { glyph: "settings", detail: "语言、AI 语音聊天、翻译引擎、词典" }),
     credits,
     studyRow("工单支持", () => openStudy("tickets"), { glyph: "ticket" }),
     studyRow("关于", () => openStudy("about"), { glyph: "info" }),
   ));
+  if (typeof countMobileHistory === "function") {
+    void countMobileHistory().then((total) => {
+      if (!historyCountBadge.isConnected) return;
+      if (total > 0) {
+        historyCountBadge.textContent = visibleLabel("{0} 条", localeNumber(total));
+        historyCountBadge.hidden = false;
+      }
+    }).catch(() => {});
+  }
   if (!account) return;
   const logout = studyCard(studyRow("退出登录", () => studyConfirm("退出登录", "退出当前 Tubitle 账号？", "退出登录",
     (confirm) => studySubmit(confirm, () => studyJson("/api/auth/sign-out", "POST", {}), () => {

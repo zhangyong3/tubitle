@@ -2,6 +2,7 @@
 
 const studyRoutes = {
   me: ["我的", () => renderMe()],
+  history: ["历史记录", () => typeof renderHistory === "function" && renderHistory()],
   settings: ["设置", () => renderAccountSettings()],
   engines: ["字幕翻译 API", () => renderEngineSettings()],
   dictionaries: ["词典", () => renderDictionarySettings()],
