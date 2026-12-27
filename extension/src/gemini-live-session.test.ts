@@ -87,7 +87,7 @@ it("waits before streaming, handles barge-in, and releases recording on disconne
   expect(getToken).toHaveBeenCalledWith({ type: "VOICE_TICKET" });
   socket.onopen();
   expect(JSON.parse(socket.send.mock.calls[0]![0])).toEqual({
-    ticket: "signed-ticket", mode: "standard", video, learningLanguage: "en", proficiencyLevel: "B", language: "zh"
+    ticket: "signed-ticket", mode: "standard", video, learningLanguage: "en", targetLanguage: "zh", proficiencyLevel: "B", language: "zh"
   });
   receive({ setupComplete: {} });
   expect(events.ready).toHaveBeenCalledOnce();
@@ -191,7 +191,7 @@ it("waits before streaming, handles barge-in, and releases recording on disconne
   }));
   socket.onopen();
   expect(JSON.parse(socket.send.mock.lastCall![0])).toEqual({
-    ticket: "signed-ticket", mode: "live", video: guidedVideo, guided: false, voice: "Kore", language: "ja", learningLanguage: "fr", proficiencyLevel: "B"
+    ticket: "signed-ticket", mode: "live", video: guidedVideo, guided: false, voice: "Kore", language: "ja", learningLanguage: "fr", targetLanguage: "zh", proficiencyLevel: "B"
   });
   receive({ setupComplete: {} });
   next.startCapture();
@@ -239,7 +239,7 @@ it("waits before streaming, handles barge-in, and releases recording on disconne
   await first.connect(video);
   socket.onopen();
   expect(JSON.parse(socket.send.mock.lastCall![0])).toEqual({
-    ticket: "signed-ticket", mode: "live", video, voice: "Kore", learningLanguage: "ko", proficiencyLevel: "B"
+    ticket: "signed-ticket", mode: "live", video, voice: "Kore", learningLanguage: "ko", targetLanguage: "zh", proficiencyLevel: "B"
   });
   expect(getUserMedia).toHaveBeenLastCalledWith(expect.objectContaining({
     audio: expect.objectContaining({ deviceId: { exact: "internal" } })

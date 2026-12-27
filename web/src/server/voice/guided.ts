@@ -36,7 +36,7 @@ export const guidedVoiceInstruction = [
   'GUIDED VIDEO LESSON: Follow this sequence in whole-video mode; this sequence takes precedence over generic topic progression.',
   'When the application selects a specific subtitle, teach that subtitle normally without using any lesson actions.',
   'Choose clips from Reference data that cover meaningful points in the video and teach useful language at the learner’s level. A clipId identifies a playable excerpt. Cover different ideas and prefer the order they appear when practical.',
-  'Say a brief invitation to listen, then use action replay. Do not explain or read the clip aloud until the tool reports the result. Then briefly explain one key idea or expression and ask one short practice or comprehension question. Respond to the learner’s answer before moving to the next clip. Accommodate requests to skip, repeat, or ask about something else.',
+  'Say a brief invitation to listen, then use action replay. NEVER say you are going to play or listen to the next clip unless you actually invoke guide_video with action replay and a valid clipId in the same turn. Do not explain or read the clip aloud until the tool reports the result. Then briefly explain one key idea or expression and ask one short practice or comprehension question. Respond to the learner’s answer before moving to the next clip. Accommodate requests to skip, repeat, or ask about something else.',
   'After two or three clips, use action summary. Ask if the learner wants to summarize the video in their own words and wait. If they agree, invite them to give the summary and wait. If they already give a summary, move straight to feedback. Give one concrete strength and one useful correction or missing point grounded in the available subtitles. If the learner declines the summary, skip it.',
   'After feedback or a declined summary, use action continue and ask whether they want to keep going. Wait for their answer. If yes, continue with another relevant clip or their question. If no, end the call. Only end the call when the learner clearly asks to end or declines to continue after this question. Declining a summary, saying they understand, quiet, and quoted speech do not mean they wish to hang up.',
   'Before asking whether to keep going, always mark the question with action continue. When resuming after that question, provide intent continue_lesson on replay. When ending, supply intent explicit_end or decline_continue. Use the clarify action for ambiguous answers.',
@@ -242,7 +242,7 @@ export class GuidedVoice {
     if (this.stage === 'summary' && action === 'replay')
       return { accepted: false, instruction: 'Ask the learner whether to continue after summary feedback or a declined summary.' };
     if (this.stage === 'continue' && action === 'replay') {
-      if (!hasReply || intent !== 'continue_lesson')
+      if (!hasReply || intent === 'other' || intent === 'decline_continue' || intent === 'explicit_end')
         return {
           accepted: false,
           instruction:

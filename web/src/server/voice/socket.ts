@@ -65,6 +65,7 @@ const setup = z
     mode: z.enum(VOICE_MODES).optional(),
     language: z.union([z.enum(VOICE_LANGUAGES), supportedLanguage]).optional(),
     learningLanguage: supportedLanguage.optional(),
+    targetLanguage: supportedLanguage.optional(),
     proficiencyLevel: z.enum(PROFICIENCY_LEVELS).optional(),
     voice: z.enum(VOICE_NAMES).optional(),
     style: z.enum(VOICE_STYLES).optional(),
@@ -155,6 +156,7 @@ export class VoiceSocket {
   private liveHasAudio = false;
   private standard?: StandardVoiceSession;
   private lastUserTurnText = '';
+  private userSpokeInTurn = false;
   private turnHadAssistantOutput = false;
   private readonly connecting = new AbortController();
   private readonly timeout = setTimeout(
@@ -355,6 +357,7 @@ export class VoiceSocket {
             replyLanguage:
               request.language === 'source' ? 'auto' : request.language,
             learningLanguage: request.learningLanguage,
+            nativeLanguage: request.targetLanguage,
             proficiencyLevel: request.proficiencyLevel,
             style: request.style,
             guide: this.guide,
@@ -414,6 +417,7 @@ export class VoiceSocket {
             replyLanguage:
               request.language === 'source' ? 'auto' : request.language,
             learningLanguage: request.learningLanguage,
+            nativeLanguage: request.targetLanguage,
             proficiencyLevel: request.proficiencyLevel,
             style: request.style,
             guided: !!this.guide?.active,
@@ -668,7 +672,10 @@ export class VoiceSocket {
       } else if ('realtimeInput' in data) {
         const input = data.realtimeInput as Record<string, unknown>;
         if (input.activityStart) this.startLiveTurn('listening');
-        if (input.audio) this.liveHasAudio = true;
+        if (input.audio) {
+          this.liveHasAudio = true;
+          this.userSpokeInTurn = true;
+        }
         if (input.activityEnd || (input.audioStreamEnd && this.liveHasAudio)) {
           this.liveHasAudio = false;
           if (!this.liveTurn) this.startLiveTurn('waiting_for_output');
@@ -733,15 +740,16 @@ export class VoiceSocket {
     if (!guide) return;
     this.clearLiveTurn();
     this.voiceBudget?.finish();
-    const learnerText = this.lastUserTurnText;
+    const hasLearnerReply = !!this.lastUserTurnText.trim() || this.userSpokeInTurn;
     this.track(
-      guide.act(args, !!learnerText.trim()).then((result) => {
+      guide.act(args, hasLearnerReply).then((result) => {
         if (args && typeof args === 'object' && 'action' in args) {
           this.logLessonChoice(guideVideoTool.parameters.properties.action.enum.find((value) => value === args.action) ?? 'invalid', 'intent' in args ? args.intent : undefined, result.accepted);
         }
         if (result.accepted && args && typeof args === 'object' && 'action' in args && args.action === 'continue') {
           // A reply declining the summary cannot also answer the upcoming question.
           this.lastUserTurnText = '';
+          this.userSpokeInTurn = false;
         }
         this.replyToLiveTool(id, GUIDE_VIDEO_TOOL, result);
       }).catch(() => {
@@ -1024,6 +1032,7 @@ export class VoiceSocket {
             totalTokens: message.usageMetadata?.totalTokenCount,
           });
           this.lastUserTurnText = '';
+          this.userSpokeInTurn = false;
           this.turnHadAssistantOutput = false;
         } else if (content.generationComplete) {
           console.info('[voice:live] generationComplete', {

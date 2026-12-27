@@ -268,6 +268,7 @@ export class GeminiLiveSession {
         video,
         ...(this.guided ? { guided: this.guidedActive } : {}),
         learningLanguage,
+        ...(targetLanguage ? { targetLanguage } : {}),
         ...(proficiencyLevel ? { proficiencyLevel } : {}),
         ...(resolvedLanguage ? { language: resolvedLanguage } : {}),
         ...(preferences.voice ? { voice: preferences.voice } : {}),

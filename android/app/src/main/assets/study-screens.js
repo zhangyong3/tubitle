@@ -169,15 +169,36 @@ function studySignIn() {
   return studyEmpty("user", "登录后查看", "", studyAction("登录或注册", () => showAuth({ fromApp: true }), "primary"));
 }
 
-function studyJson(path, method, payload, signal) {
+function studyJson(path, method, payload, signal, timeoutMs = 15000) {
+  const controller = new AbortController();
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, timeoutMs);
+  const onParentAbort = () => controller.abort();
+  if (signal) {
+    if (signal.aborted) controller.abort();
+    else signal.addEventListener("abort", onParentAbort, { once: true });
+  }
   return json(path, {
     method,
-    signal,
+    signal: controller.signal,
     cache: "no-store",
     ...(payload === undefined ? {} : {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
     }),
+  }).catch((error) => {
+    if (timedOut) {
+      const err = new Error("请求超时，请检查网络后重试");
+      err.name = "TimeoutError";
+      throw err;
+    }
+    throw error;
+  }).finally(() => {
+    clearTimeout(timer);
+    signal?.removeEventListener("abort", onParentAbort);
   });
 }
 
@@ -254,12 +275,23 @@ function podcastEntry(detail) {
   return entry;
 }
 
+let practiceCacheMem = null;
+
 function renderPractice() {
   if (!account) {
     main.append(studySignIn());
     return;
   }
-  studyLoad(studyJson(practicePath, "GET", undefined, studyRequest.signal), (overview) => {
+  const owner = account.userId;
+  const cacheKey = "practiceCache:" + owner;
+  const cached =
+    practiceCacheMem?.owner === owner
+      ? practiceCacheMem.data
+      : read(cacheKey, null);
+  const container = node("div", null, "practice-root");
+  main.append(container);
+
+  const paintOverview = (overview) => {
     const cards = overview.due ? overview.queue : overview.extra;
     const choiceItems = Array.isArray(overview.choice) ? overview.choice : [];
     const listenItems = Array.isArray(overview.listening) ? overview.listening : [];
@@ -346,12 +378,43 @@ function renderPractice() {
         detail: matchItems.length ? visibleLabel("{0} 对词汇", localeNumber(matchItems.length)) : "保存 4 个以上词汇即可开始配对",
       })
     );
-    main.append(tabs, todayCard, podcastEntry("用收藏的词句生成和收听播客"), studyHeading("专项练习"), quickDrills, studyHeading("近 7 天"), metrics,
+    const savedScroll = main.scrollTop;
+    container.replaceChildren(
+      tabs, todayCard, podcastEntry("用收藏的词句生成和收听播客"), studyHeading("专项练习"), quickDrills, studyHeading("近 7 天"), metrics,
       practiceChart(overview.days), studyHeading("容易忘记的表达"),
       studyCard(...(overview.difficult.length ? overview.difficult.map(({ card, forgotten, attempts }) => studyRow(card.text,
         () => start("flash", [card]), { detail: visibleLabel("近 {0} 次有 {1} 次没想起来", localeNumber(attempts), localeNumber(forgotten)), value: "再练", rawLabel: true }))
-        : [studyInset(studyNote("暂时没有反复忘记的表达。"))])));
-  }, () => navigate("practice"));
+        : [studyInset(studyNote("暂时没有反复忘记的表达。"))]))
+    );
+    if (savedScroll) main.scrollTop = savedScroll;
+  };
+
+  let lastJson = "";
+  if (cached && Array.isArray(cached.days)) {
+    lastJson = JSON.stringify(cached);
+    paintOverview(cached);
+    if (studyScroll) {
+      main.scrollTop = studyScroll;
+      studyScroll = 0;
+    }
+    const current = epoch;
+    void studyJson(practicePath, "GET", undefined, studyRequest.signal).then((fresh) => {
+      if (current !== epoch || !container.isConnected || account?.userId !== owner) return;
+      practiceCacheMem = { owner, data: fresh };
+      write(cacheKey, fresh);
+      const nextJson = JSON.stringify(fresh);
+      if (nextJson !== lastJson) paintOverview(fresh);
+    }).catch(() => {});
+    return;
+  }
+
+  studyLoad(studyJson(practicePath, "GET", undefined, studyRequest.signal), (overview) => {
+    if (account?.userId === owner) {
+      practiceCacheMem = { owner, data: overview };
+      write(cacheKey, overview);
+    }
+    paintOverview(overview);
+  }, () => navigate("practice"), container);
 }
 
 function practiceChart(days) {

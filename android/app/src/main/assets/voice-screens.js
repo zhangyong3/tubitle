@@ -298,6 +298,22 @@ function openVoiceChat(lesson, focusCue = null, options = {}) {
   const body = openSheet("AI 语音聊天", "voice-chat");
   body.classList.add("voice-call-body");
 
+  const syncGuidedTop = () => {
+    if (!useGuided) return;
+    const stageEl = document.querySelector(".watch-player-stage");
+    const bottom = stageEl ? Math.round(stageEl.getBoundingClientRect().bottom) : 0;
+    if (bottom > 60 && bottom < window.innerHeight - 220) {
+      sheet.style.setProperty("--voice-guided-top", bottom + "px");
+    } else {
+      sheet.style.removeProperty("--voice-guided-top");
+    }
+  };
+  if (useGuided) {
+    sheet.dataset.guided = "true";
+    syncGuidedTop();
+    window.addEventListener("resize", syncGuidedTop);
+  }
+
   let currentPtt = voicePrefs().pushToTalk;
   let phase = "idle"; // idle | connecting | ready | active | ended
   let isSpeaking = false;
@@ -457,7 +473,7 @@ function openVoiceChat(lesson, focusCue = null, options = {}) {
     scope === "sentence" && currentFocus
       ? `：“${currentFocus}”`
       : scope === "highlights"
-        ? " · AI 将自动带你听并练习关键表达"
+        ? visibleLabel(" · AI 将自动带你听并练习关键表达")
         : (": " + (lesson?.title || visibleLabel("YouTube 视频")))
   );
   topicText.dir = "auto";
@@ -547,6 +563,12 @@ function openVoiceChat(lesson, focusCue = null, options = {}) {
   }, "voice-retry-btn");
   retryBtn.hidden = true;
 
+  const skipClipBtn = button("", () => {
+    stopClipPlayback?.();
+  }, "voice-skip-btn");
+  skipClipBtn.append(icon("forward"), node("span", "跳过片段"));
+  skipClipBtn.hidden = true;
+
   const hangupBtn = iconButton("phoneOff", visibleLabel("挂断通话"), () => {
     stopClipPlayback?.();
     stopActiveVoice();
@@ -554,7 +576,7 @@ function openVoiceChat(lesson, focusCue = null, options = {}) {
   });
   hangupBtn.classList.add("voice-hangup-btn");
 
-  actionRow.append(retryBtn, holdSpeakBtn, hangupBtn);
+  actionRow.append(retryBtn, skipClipBtn, holdSpeakBtn, hangupBtn);
   bottomBar.append(metaRow, actionRow);
 
   // Spacebar PTT support for iPad / external keyboards
@@ -599,11 +621,13 @@ function openVoiceChat(lesson, focusCue = null, options = {}) {
 
     const live = phase === "active";
     const holding = holdSpeakBtn.classList.contains("holding");
+    const showSkip = live && isReplayingClip;
     const showHold = live && currentPtt && !isReplayingClip;
 
+    skipClipBtn.hidden = !showSkip;
     holdSpeakBtn.hidden = !showHold;
     retryBtn.hidden = phase !== "ended";
-    actionRow.classList.toggle("ptt-active", showHold || phase === "ended");
+    actionRow.classList.toggle("ptt-active", showHold || showSkip || phase === "ended");
 
     liveDot.className =
       "voice-live-dot " +
@@ -755,13 +779,18 @@ function openVoiceChat(lesson, focusCue = null, options = {}) {
         }
         isReplayingClip = true;
         paintPttAndControls();
-        session.reportGuidedPlayback(requestId, "playing");
-        stopClipPlayback = window.playVoiceGuideClip(cue, (status) => {
-          stopClipPlayback = null;
-          isReplayingClip = false;
-          paintPttAndControls();
-          session.reportGuidedPlayback(requestId, status === "completed" ? "completed" : "skipped");
-        });
+        stopClipPlayback = window.playVoiceGuideClip(
+          cue,
+          (status) => {
+            stopClipPlayback = null;
+            isReplayingClip = false;
+            paintPttAndControls();
+            session.reportGuidedPlayback(requestId, status === "completed" ? "completed" : "skipped");
+          },
+          () => {
+            session.reportGuidedPlayback(requestId, "playing");
+          }
+        );
       },
       onGuidedReplayClosed() {
         stopClipPlayback?.();
@@ -778,6 +807,15 @@ function openVoiceChat(lesson, focusCue = null, options = {}) {
   body.append(settingsPopover, noticeStrip, stream, bottomBar);
 
   const onSheetClose = () => {
+    // Ignore any stale queued "close" event fired from a previous dialog (e.g. watch-confirm)
+    // that closed synchronously right before openVoiceChat re-opened #sheet.
+    if (sheet.open && sheet.dataset.kind === "voice-chat" && body.isConnected) return;
+    sheet.removeEventListener("close", onSheetClose);
+    if (useGuided) {
+      window.removeEventListener("resize", syncGuidedTop);
+      delete sheet.dataset.guided;
+      sheet.style.removeProperty("--voice-guided-top");
+    }
     stopElapsedClock();
     persistTranscriptIfEnabled();
     stopClipPlayback?.();
@@ -785,7 +823,7 @@ function openVoiceChat(lesson, focusCue = null, options = {}) {
     document.removeEventListener("keydown", onKeyDown);
     document.removeEventListener("keyup", onKeyUp);
   };
-  sheet.addEventListener("close", onSheetClose, { once: true });
+  sheet.addEventListener("close", onSheetClose);
 
   if (autoStart) {
     void startCall();

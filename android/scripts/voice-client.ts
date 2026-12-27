@@ -241,82 +241,90 @@ export class MobileVoiceSession {
     if (this.closed) return;
     this.options.onStatus({ phase: "connecting" });
 
-    // 1. Request microphone permission early while inside user gesture.
-    try {
+    // 1. Request microphone permission (inside user gesture) and voice admission ticket in parallel.
+    const micTask = (async () => {
       if (!navigator.mediaDevices?.getUserMedia) {
-        this.fail("VOICE_UNAVAILABLE", "当前设备不支持麦克风录音。");
-        return;
+        return { error: "当前设备不支持麦克风录音。" };
       }
-      this.stream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true,
-          channelCount: 1,
-        },
-      });
-      const AudioCtx =
-        window.AudioContext ||
-        (window as unknown as { webkitAudioContext: typeof AudioContext })
-          .webkitAudioContext;
       try {
-        this.playbackCtx = new AudioCtx({ sampleRate: PLAYBACK_RATE });
+        this.stream = await navigator.mediaDevices.getUserMedia({
+          audio: {
+            echoCancellation: true,
+            noiseSuppression: true,
+            autoGainControl: true,
+            channelCount: 1,
+          },
+        });
+        const AudioCtx =
+          window.AudioContext ||
+          (window as unknown as { webkitAudioContext: typeof AudioContext })
+            .webkitAudioContext;
+        try {
+          this.playbackCtx = new AudioCtx({ sampleRate: PLAYBACK_RATE });
+        } catch {
+          this.playbackCtx = new AudioCtx();
+        }
+        if (this.playbackCtx.state === "suspended") {
+          await this.playbackCtx.resume().catch(() => undefined);
+        }
+        this.captureCtx = new AudioCtx();
+        if (this.captureCtx.state === "suspended") {
+          await this.captureCtx.resume().catch(() => undefined);
+        }
+        return { error: null as string | null };
       } catch {
-        this.playbackCtx = new AudioCtx();
+        return { error: "请允许 Tubitle 使用麦克风权限后再试。" };
       }
-      if (this.playbackCtx.state === "suspended") {
-        await this.playbackCtx.resume().catch(() => undefined);
-      }
-      this.captureCtx = new AudioCtx();
-      if (this.captureCtx.state === "suspended") {
-        await this.captureCtx.resume().catch(() => undefined);
-      }
-    } catch {
-      this.fail("VOICE_UNAVAILABLE", "请允许 Tubitle 使用麦克风权限后再试。");
-      return;
-    }
+    })();
 
+    const ticketTask = (async () => {
+      try {
+        const response = await fetch("/api/extension/voice", {
+          method: "POST",
+          credentials: "include",
+          headers: {
+            "Content-Type": "application/json",
+            "x-tubitle-extension": "1",
+            "x-tubitle-account": this.options.accountId,
+          },
+          body: JSON.stringify({
+            sessionId: this.sessionId,
+            mode: this.options.mode,
+          }),
+        });
+        const payload = (await response.json().catch(() => ({}))) as {
+          code?: number;
+          message?: string;
+          data?: { ticket?: string; reason?: string };
+        };
+        if (!response.ok || payload.code !== 0 || !payload.data?.ticket) {
+          const reason = payload.data?.reason || "VOICE_UNAVAILABLE";
+          return { ticket: "", reason, message: END_MESSAGES[reason] || payload.message };
+        }
+        return { ticket: payload.data.ticket, reason: "", message: "" };
+      } catch {
+        return {
+          ticket: "",
+          reason: "VOICE_UNAVAILABLE",
+          message: "无法连接语音服务，请检查网络后重试。",
+        };
+      }
+    })();
+
+    const [micResult, ticketResult] = await Promise.all([micTask, ticketTask]);
     if (this.closed) {
       this.cleanup();
       return;
     }
-
-    // 2. Request voice admission ticket.
-    let ticket = "";
-    try {
-      const response = await fetch("/api/extension/voice", {
-        method: "POST",
-        credentials: "include",
-        headers: {
-          "Content-Type": "application/json",
-          "x-tubitle-extension": "1",
-          "x-tubitle-account": this.options.accountId,
-        },
-        body: JSON.stringify({
-          sessionId: this.sessionId,
-          mode: this.options.mode,
-        }),
-      });
-      const payload = (await response.json().catch(() => ({}))) as {
-        code?: number;
-        message?: string;
-        data?: { ticket?: string; reason?: string };
-      };
-      if (!response.ok || payload.code !== 0 || !payload.data?.ticket) {
-        const reason = payload.data?.reason || "VOICE_UNAVAILABLE";
-        this.fail(reason, END_MESSAGES[reason] || payload.message);
-        return;
-      }
-      ticket = payload.data.ticket;
-    } catch {
-      this.fail("VOICE_UNAVAILABLE", "无法连接语音服务，请检查网络后重试。");
+    if (micResult.error) {
+      this.fail("VOICE_UNAVAILABLE", micResult.error);
       return;
     }
-
-    if (this.closed) {
-      this.cleanup();
+    if (!ticketResult.ticket) {
+      this.fail(ticketResult.reason || "VOICE_UNAVAILABLE", ticketResult.message);
       return;
     }
+    const ticket = ticketResult.ticket;
 
     // 3. Connect WebSocket.
     const protocol = location.protocol === "https:" ? "wss://" : "ws://";
@@ -365,6 +373,9 @@ export class MobileVoiceSession {
           : {}),
         ...(resolvedLanguage ? { language: resolvedLanguage } : {}),
         learningLanguage: this.options.learningLanguage || "en",
+        ...(this.options.targetLanguage
+          ? { targetLanguage: this.options.targetLanguage }
+          : {}),
         ...(hasClips ? { guided: guidedActive } : {}),
         ...(this.options.proficiencyLevel
           ? { proficiencyLevel: this.options.proficiencyLevel }
@@ -833,6 +844,13 @@ export class MobileVoiceSession {
   }
 
   private cleanup(): void {
+    // Close WebSocket first so the server releases the concurrent voice slot immediately.
+    try {
+      this.ws?.close();
+    } catch {
+      /* ignore */
+    }
+    this.ws = null;
     if (this.countdownTimer) {
       clearInterval(this.countdownTimer);
       this.countdownTimer = null;
@@ -853,12 +871,6 @@ export class MobileVoiceSession {
     this.recMicSource = null;
     this.recDest = null;
     this.stopMicOnly();
-    try {
-      this.ws?.close();
-    } catch {
-      /* ignore */
-    }
-    this.ws = null;
     void recPromise.then((blob) => {
       try {
         void ctxToClose?.close();

@@ -1714,14 +1714,17 @@ input, textarea, select {
   left: 50%;
   bottom: calc(100% + 2px);
   transform: translateX(-50%) translateY(4px);
-  padding: 5px 11px;
-  border-radius: 999px;
+  width: max-content;
+  max-width: calc(100% - 24px);
+  padding: 6px 12px;
+  border-radius: 14px;
   background: #38264c;
   color: #fff;
   font-size: 12px;
-  font-weight: 680;
+  font-weight: 660;
+  line-height: 1.35;
+  text-align: center;
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
   pointer-events: none;
   opacity: 0;
   z-index: 15;
@@ -2001,6 +2004,21 @@ input, textarea, select {
 #sheet[data-kind="voice-chat"] {
   background: linear-gradient(180deg, #faf7ff 0%, #fff 36%, #faf7ff 100%);
 }
+#sheet[data-kind="voice-chat"][data-guided="true"] {
+  top: var(--voice-guided-top, min(48dvh, 56.25vw));
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: auto;
+  max-height: none;
+  margin: 0 auto;
+  border-top: 1px solid #dfd3f2;
+  border-radius: 16px 16px 0 0;
+  box-shadow: 0 -6px 24px rgba(32, 16, 56, 0.14);
+}
+#sheet[data-kind="voice-chat"][data-guided="true"]::backdrop {
+  background: transparent;
+}
 #sheet[data-kind="voice-chat"] > header.voice-call-header {
   min-height: 52px;
   padding: max(8px, env(safe-area-inset-top)) 14px 8px;
@@ -2008,6 +2026,25 @@ input, textarea, select {
   background: rgba(255, 255, 255, 0.9);
   border-bottom: 1px solid var(--line);
 }
+#sheet[data-kind="voice-chat"][data-guided="true"] > header.voice-call-header {
+  min-height: 46px;
+  padding: 8px 14px;
+}
+.voice-skip-btn {
+  flex: 1;
+  min-height: 48px;
+  padding: 0 18px;
+  border-radius: 999px;
+  border: 1px solid #d6c5f2;
+  background: #f5effd;
+  color: #622fac;
+  font-size: 14.5px;
+  font-weight: 700;
+  gap: 7px;
+}
+.voice-skip-btn:active { background: #e9dcfa; }
+.voice-skip-btn .icon { width: 16px; height: 16px; }
+.voice-skip-btn[hidden] { display: none; }
 .voice-top-pill {
   display: inline-flex;
   align-items: center;

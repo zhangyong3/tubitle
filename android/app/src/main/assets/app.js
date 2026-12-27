@@ -432,6 +432,8 @@ function openSheet(title, kind, action, { rawTitle = false } = {}) {
   lookupEpoch++;
   resetSheetDrag();
   sheet.dataset.kind = kind;
+  delete sheet.dataset.guided;
+  sheet.style.removeProperty("--voice-guided-top");
   sheet.setAttribute("aria-label", rawTitle ? title : visibleLabel(title));
   sheet.removeAttribute("aria-describedby");
   const heading = node("header");
@@ -2269,13 +2271,13 @@ function watchPlayerDock(lesson) {
   let toastHideTimer;
   let guidedClip = null;
 
-  const showDockToast = (label) => {
+  const showDockToast = (label, duration = 1150) => {
     toastPill.textContent = visibleLabel(label);
     toastPill.classList.add("show");
     clearTimeout(toastHideTimer);
     toastHideTimer = setTimeout(() => {
       toastPill.classList.remove("show");
-    }, 1150);
+    }, duration);
   };
 
   const formatRate = (value) => `${Number(value.toFixed(2))}×`;
@@ -2408,7 +2410,14 @@ function watchPlayerDock(lesson) {
     preferences.voicePushToTalk = next;
     write("preferences", preferences);
     paintPttToggle();
-    showDockToast(visibleLabel(next ? "按住说话" : "自由对话"));
+    const tip = next
+      ? (selectedVoiceType === "live"
+          ? "已开启按住说话 · Live 模式建议关闭以随时打断"
+          : "已开启按住说话 · 适合标准模式，收音更稳")
+      : (selectedVoiceType === "live"
+          ? "已切换自由对话 · Live 模式可随时打断 AI"
+          : "已切换自由对话 · 标准模式建议开启「按住说话」");
+    showDockToast(tip, 3200);
   }, "watch-ptt-toggle");
   pttToggleBtn.append(icon("mic"), node("span", "按住说话"));
 
@@ -2532,6 +2541,12 @@ function watchPlayerDock(lesson) {
     preferences.voiceMode = selectedVoiceType;
     write("preferences", preferences);
     paintVoiceType();
+    showDockToast(
+      selectedVoiceType === "live"
+        ? "Live 模式：建议关闭「按住说话」，随时自然打断"
+        : "标准模式：建议开启「按住说话」，收音更准确",
+      3200
+    );
   }
 
   function setDockVoiceMode(next) {
@@ -2581,24 +2596,35 @@ function watchPlayerDock(lesson) {
   paintPlayState();
   paintRate();
 
-  window.playVoiceGuideClip = (cue, onDone) => {
+  window.playVoiceGuideClip = (cue, onDone, onPlaying) => {
     if (!cue || screen !== "watch" || video !== lesson) {
       onDone?.("skipped");
       return () => {};
     }
     const startSec = Math.max(0, Number(cue.start) - 0.15);
-    const endSec = Math.max(startSec + 0.6, Number(cue.end) + 0.15);
+    const endSec = Math.max(startSec + 0.5, Number(cue.end));
     let finished = false;
+    let endTimer = 0;
     const finish = (status) => {
       if (finished) return;
       finished = true;
+      clearTimeout(endTimer);
       if (guidedClip?.finish === finish) guidedClip = null;
       window.pauseVideo();
       onDone?.(status);
     };
-    const timeout = setTimeout(() => finish("completed"), Math.min(25000, Math.round((endSec - startSec) * 1000) + 4000));
+    const timeout = setTimeout(() => finish("completed"), Math.min(25000, Math.round((endSec - startSec) * 1000) + 6000));
     guidedClip = {
+      startSec,
       endSec,
+      started: false,
+      markPlaying(currentSec) {
+        if (this.started || finished) return;
+        this.started = true;
+        onPlaying?.();
+        const remainingMs = Math.max(350, Math.round((endSec - currentSec) * 1000));
+        endTimer = setTimeout(() => finish("completed"), remainingMs);
+      },
       finish: (status) => {
         clearTimeout(timeout);
         finish(status);
@@ -2632,8 +2658,14 @@ function watchPlayerDock(lesson) {
     },
     time(data) {
       if (Number.isFinite(data.seconds)) {
-        if (guidedClip && data.seconds >= guidedClip.endSec) {
-          guidedClip.finish("completed");
+        if (guidedClip) {
+          if (!guidedClip.started) {
+            if (playing && data.seconds >= guidedClip.startSec - 0.5 && data.seconds <= guidedClip.endSec + 0.5) {
+              guidedClip.markPlaying(data.seconds);
+            }
+          } else if (data.seconds >= guidedClip.endSec - 0.08) {
+            guidedClip.finish("completed");
+          }
           return;
         }
         if (playing && activeCue >= 0) {
@@ -4492,6 +4524,18 @@ function renderLibrary() {
     main.removeEventListener("touchcancel", onTouchEnd);
   };
 
+  if (!libraryPage && account && !filter && !sourceFilter && !query) {
+    const cachedLib = read("libraryCache:" + account.userId, null);
+    if (cachedLib && Array.isArray(cachedLib.items)) {
+      records = cachedLib.items;
+      libraryTotal = Number(cachedLib.total) || cachedLib.items.length;
+      if (cachedLib.summary) librarySummary = cachedLib.summary;
+      redrawLibrary();
+      main.scrollTop = libraryScroll;
+      void refreshLibrary({ background: true });
+      return;
+    }
+  }
   redrawLibrary();
   main.scrollTop = libraryScroll;
   if (!libraryPage && account) void refreshLibrary();
@@ -4590,46 +4634,62 @@ function redrawLibrary() {
   libraryMore.disabled = libraryBusy;
 }
 
-async function refreshLibrary() {
+async function refreshLibrary({ background = false } = {}) {
   libraryGeneration++;
   libraryBusy = false;
   libraryLoadFailed = false;
-  records = [];
-  libraryPage = 0;
-  libraryTotal = 0;
-  if (account) await loadPage();
+  if (!background) {
+    records = [];
+    libraryPage = 0;
+    libraryTotal = 0;
+  }
+  if (account) await loadPage({ replace: background });
   else redrawLibrary();
 }
 
-async function loadPage() {
+async function loadPage({ replace = false } = {}) {
   if (
     !account ||
     libraryBusy ||
-    (libraryPage > 0 && records.length >= libraryTotal)
+    (!replace && libraryPage > 0 && records.length >= libraryTotal)
   )
     return;
   const generation = libraryGeneration;
   const owner = account.userId;
+  const nextPage = replace ? 1 : libraryPage + 1;
   libraryBusy = true;
   libraryLoadFailed = false;
-  redrawLibrary();
+  if (!replace) redrawLibrary();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 15000);
   try {
-    const params = new URLSearchParams({ page: String(libraryPage + 1) });
+    const params = new URLSearchParams({ page: String(nextPage) });
     if (filter) params.set("kind", filter);
     if (sourceFilter) params.set("sourceType", sourceFilter);
     if (query) params.set("search", query);
-    const data = await json("/api/learning?" + params);
+    const data = await json("/api/learning?" + params, {
+      signal: controller.signal,
+      cache: "no-store",
+    });
     if (generation !== libraryGeneration || account?.userId !== owner) return;
     if (data.summary) librarySummary = data.summary;
-    records = [...records, ...data.items];
+    records = replace ? data.items : [...records, ...data.items];
     libraryTotal = data.total;
-    libraryPage++;
+    libraryPage = nextPage;
+    if (nextPage === 1 && !filter && !sourceFilter && !query) {
+      write("libraryCache:" + owner, {
+        items: data.items,
+        total: data.total,
+        summary: data.summary || librarySummary,
+      });
+    }
   } catch (error) {
     if (generation === libraryGeneration) {
       libraryLoadFailed = true;
-      if (allRecords().length) toast(error.message || "学习库加载失败");
+      if (!replace && allRecords().length) toast(error.message || "学习库加载失败");
     }
   } finally {
+    clearTimeout(timer);
     if (generation === libraryGeneration) {
       libraryBusy = false;
       redrawLibrary();
