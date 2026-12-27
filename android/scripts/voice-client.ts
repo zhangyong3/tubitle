@@ -228,6 +228,11 @@ export class MobileVoiceSession {
     status: "playing" | "completed" | "skipped" | "failed"
   ): void {
     if (this.closed || !this.ready) return;
+    if (status === "playing") {
+      this.pauseRecording();
+    } else if (status === "completed" || status === "skipped" || status === "failed") {
+      this.resumeRecording();
+    }
     this.sendJson({ guidedPlayback: { requestId, status } });
   }
 
@@ -509,6 +514,7 @@ export class MobileVoiceSession {
         } else if (this.activeSources.size > 0) {
           this.pendingReplay = { requestId: replay.requestId, clipId: replay.clipId! };
         } else {
+          this.pauseRecording();
           this.options.onGuidedReplay(replay.requestId, replay.clipId!);
         }
       }
@@ -518,6 +524,7 @@ export class MobileVoiceSession {
       if (this.pendingReplay?.requestId === msg.guidedReplayClosed) {
         this.pendingReplay = null;
       }
+      this.resumeRecording();
       this.options.onGuidedReplayClosed?.(msg.guidedReplayClosed);
       return;
     }
@@ -713,6 +720,7 @@ export class MobileVoiceSession {
         if (this.pendingReplay) {
           const next = this.pendingReplay;
           this.pendingReplay = null;
+          this.pauseRecording();
           this.options.onGuidedReplay?.(next.requestId, next.clipId);
         }
         this.options.onStatus({
@@ -775,6 +783,26 @@ export class MobileVoiceSession {
       reason,
       message: message || END_MESSAGES[reason] || END_MESSAGES.VOICE_FAILED,
     });
+  }
+
+  private pauseRecording(): void {
+    try {
+      if (this.recorder && this.recorder.state === "recording") {
+        this.recorder.pause();
+      }
+    } catch {
+      /* ignore */
+    }
+  }
+
+  private resumeRecording(): void {
+    try {
+      if (this.recorder && this.recorder.state === "paused") {
+        this.recorder.resume();
+      }
+    } catch {
+      /* ignore */
+    }
   }
 
   private startRecording(): void {

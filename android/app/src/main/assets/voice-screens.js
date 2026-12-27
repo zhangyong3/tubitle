@@ -334,6 +334,12 @@ function openVoiceChat(lesson, focusCue = null, options = {}) {
       .map((entry) => ({
         role: entry.role,
         text: String(entry.text || "").trim(),
+        ...(entry.role === "clip"
+          ? {
+              translation: String(entry.translation || "").trim(),
+              timeSeconds: Number.isFinite(entry.timeSeconds) ? entry.timeSeconds : 0,
+            }
+          : {}),
       }))
       .filter((entry) => entry.text);
     if (!lines.length && !recordingBlob) return;
@@ -512,6 +518,38 @@ function openVoiceChat(lesson, focusCue = null, options = {}) {
         node: bubble,
       });
     }
+    stream.scrollTop = stream.scrollHeight;
+  }
+
+  function appendClipCard(cue, clipIndex) {
+    if (!cue?.text) return;
+    emptyHint.hidden = true;
+    const timeSeconds = Math.max(0, Math.floor(Number(cue.start) || 0));
+    const trans = typeof translationFor === "function" ? translationFor(cue, clipIndex) : "";
+    const card = node("div", null, "voice-clip-card");
+    const head = node("div", null, "voice-clip-head");
+    const badge = node("span", null, "voice-clip-badge");
+    badge.append(icon("play"), node("span", "原片片段"));
+    const meta = node("span", null, "voice-clip-meta");
+    meta.append(contentNode("span", formatTime(timeSeconds)));
+    head.append(badge, meta);
+    const bodyText = contentNode("div", cue.text, "voice-clip-text");
+    bodyText.dir = "auto";
+    card.append(head, bodyText);
+    if (trans) {
+      const trEl = contentNode("div", trans, "voice-clip-trans");
+      trEl.dir = "auto";
+      card.append(trEl);
+    }
+    stream.append(card);
+    transcriptEntries.push({
+      role: "clip",
+      text: cue.text,
+      translation: trans,
+      timeSeconds,
+      finished: true,
+      node: card,
+    });
     stream.scrollTop = stream.scrollHeight;
   }
 
@@ -779,6 +817,7 @@ function openVoiceChat(lesson, focusCue = null, options = {}) {
         }
         isReplayingClip = true;
         paintPttAndControls();
+        appendClipCard(cue, clipId);
         stopClipPlayback = window.playVoiceGuideClip(
           cue,
           (status) => {
@@ -848,10 +887,9 @@ function historyDayLabel(ts) {
 function jumpToHistoryVideo(videoId, videoTitle, startSeconds) {
   if (!code.test(videoId || "")) return;
   closeSheet();
-  openWatch({
-    id: videoId,
-    title: videoTitle || "YouTube",
+  watch(videoId, videoTitle || "", "", {
     startSeconds: Math.max(0, Number(startSeconds) || 0),
+    autoplay: true,
   });
 }
 
@@ -1004,7 +1042,9 @@ function openHistoryDetailSheet(tab, item) {
     const range = node("input", null, "history-audio-range");
     range.type = "range";
     range.min = "0";
-    range.max = String(Math.max(1, Number(item.durationSeconds) || 1));
+    range.step = "0.1";
+    let totalDuration = Math.max(1, Number(item.durationSeconds) || 1);
+    range.max = String(totalDuration);
     range.value = "0";
     const times = node("div", null, "history-audio-times");
     const curEl = node("span", "00:00");
@@ -1013,30 +1053,40 @@ function openHistoryDetailSheet(tab, item) {
     trackWrap.append(range, times);
     controls.append(playBtn, trackWrap);
 
+    function syncProgress(cur, dur) {
+      const safeDur = Math.max(0.1, Number(dur) || totalDuration || 1);
+      const clamped = Math.max(0, Math.min(safeDur, Number(cur) || 0));
+      const pct = (clamped / safeDur) * 100;
+      range.value = String(clamped);
+      range.style.setProperty("--progress", `${pct.toFixed(2)}%`);
+      curEl.textContent = formatElapsedSeconds(clamped);
+    }
+    syncProgress(0, totalDuration);
+
     playerCard.append(top, controls);
     body.append(playerCard);
 
     audioEl.addEventListener("loadedmetadata", () => {
       if (Number.isFinite(audioEl.duration) && audioEl.duration > 0) {
-        range.max = String(Math.ceil(audioEl.duration));
-        durEl.textContent = formatElapsedSeconds(audioEl.duration);
+        totalDuration = audioEl.duration;
+        range.max = String(totalDuration);
+        durEl.textContent = formatElapsedSeconds(totalDuration);
+        syncProgress(audioEl.currentTime || 0, totalDuration);
       }
     });
     audioEl.addEventListener("timeupdate", () => {
-      range.value = String(Math.floor(audioEl.currentTime || 0));
-      curEl.textContent = formatElapsedSeconds(audioEl.currentTime || 0);
+      syncProgress(audioEl.currentTime || 0, totalDuration);
     });
     audioEl.addEventListener("play", () => setIconLabel(playBtn, "pause"));
     audioEl.addEventListener("pause", () => setIconLabel(playBtn, "play"));
     audioEl.addEventListener("ended", () => {
       setIconLabel(playBtn, "play");
-      range.value = "0";
-      curEl.textContent = "00:00";
+      syncProgress(0, totalDuration);
     });
     range.addEventListener("input", () => {
       const target = Number(range.value) || 0;
       if (audioEl) audioEl.currentTime = target;
-      curEl.textContent = formatElapsedSeconds(target);
+      syncProgress(target, totalDuration);
     });
   }
 
@@ -1049,6 +1099,29 @@ function openHistoryDetailSheet(tab, item) {
   if (subInfo) stream.append(contentNode("p", subInfo, "history-voice-meta-line"));
 
   for (const line of item.lines || []) {
+    if (line.role === "clip") {
+      const canJump = code.test(item.videoId || "");
+      const card = canJump
+        ? button("", () => jumpToHistoryVideo(item.videoId, item.videoTitle, line.timeSeconds || 0), "voice-clip-card clickable")
+        : node("div", null, "voice-clip-card");
+      const head = node("div", null, "voice-clip-head");
+      const badge = node("span", null, "voice-clip-badge");
+      badge.append(icon("play"), node("span", "原片片段"));
+      const meta = node("span", null, "voice-clip-meta");
+      meta.append(contentNode("span", formatTime(line.timeSeconds || 0)));
+      if (canJump) meta.append(icon("chevron"));
+      head.append(badge, meta);
+      const bodyText = contentNode("div", line.text || "", "voice-clip-text");
+      bodyText.dir = "auto";
+      card.append(head, bodyText);
+      if (line.translation) {
+        const trEl = contentNode("div", line.translation, "voice-clip-trans");
+        trEl.dir = "auto";
+        card.append(trEl);
+      }
+      stream.append(card);
+      continue;
+    }
     const rowEl = node("div", null, `voice-msg-row ${line.role === "user" ? "user" : "ai"}`);
     const who = node("span", line.role === "user" ? "我" : "AI 老师", "voice-msg-label");
     const bubble = contentNode("div", line.text || "", "voice-msg-bubble");

@@ -333,6 +333,10 @@ export class GeminiLiveSession {
 
   reportReplay(requestId: string, status: GuidedPlaybackStatus): void {
     if (this.replay?.requestId !== requestId) return;
+    if (status === "playing") this.recording?.pause();
+    else if (status === "completed" || status === "skipped" || status === "failed") {
+      this.recording?.resume();
+    }
     this.send({ guidedPlayback: { requestId, status } });
   }
 
@@ -340,6 +344,7 @@ export class GeminiLiveSession {
     const replay = this.replay;
     if (!replay || replay.requested || this.playback.size || this.closed) return;
     replay.requested = true;
+    this.recording?.pause();
     this.events.replay?.(replay);
   }
 
@@ -575,6 +580,7 @@ export class GeminiLiveSession {
     }
     if (this.replay && message.guidedReplayClosed === this.replay.requestId) {
       this.replay = undefined;
+      this.recording?.resume();
       this.events.replayClosed?.(message.guidedReplayClosed);
       this.setMuted(this.pushToTalkMode);
       this.scheduleIdleTimerIfWaiting();

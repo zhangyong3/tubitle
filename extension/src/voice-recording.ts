@@ -31,6 +31,24 @@ export class VoiceRecording {
     if (!this.finished) source.connect(this.destination);
   }
 
+  pause(): void {
+    if (this.finished) return;
+    try {
+      if (this.recorder.state === "recording") this.recorder.pause();
+    } catch {
+      /* ignore */
+    }
+  }
+
+  resume(): void {
+    if (this.finished) return;
+    try {
+      if (this.recorder.state === "paused") this.recorder.resume();
+    } catch {
+      /* ignore */
+    }
+  }
+
   stop(): Promise<Blob | undefined> {
     if (!this.finished && this.finishTimeout === undefined) {
       this.finishTimeout = setTimeout(() => this.finish(), 3000);

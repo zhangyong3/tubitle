@@ -1831,7 +1831,7 @@ function renderWatch() {
   text.append(original, translation);
   surface.append(text);
   overlay.append(surface);
-  area.append(mountPlayer(lesson.id, 0, lesson.autoplay, true), overlay);
+  area.append(mountPlayer(lesson.id, Math.max(0, Number(lesson.startSeconds) || 0), lesson.autoplay, true), overlay);
   addPlayerBack(area);
   stage.append(area);
   main.append(stage);
