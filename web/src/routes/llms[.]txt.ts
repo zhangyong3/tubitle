@@ -81,7 +81,7 @@ const STATIC_PAGES: { path: string; title: string; description: string }[] = [
     path: '/blog',
     title: 'Blog & Comparisons',
     description:
-      'In-depth comparisons (Language Reactor, Trancy) and guides for studying English with YouTube.',
+      'In-depth comparisons (Language Reactor, Trancy, Speak, SpeakBuddy, VoiceTube) and guides for studying English with YouTube.',
   },
 ];
 

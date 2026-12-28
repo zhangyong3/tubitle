@@ -53,9 +53,9 @@ YouTube AI 英语口语陪练 · 实时双语字幕 · AI 难句分析 · 原声
 - 单词都认识、整句却读不懂时，一键让 AI 流式拆解句子结构、重点词汇与地道短语，并给出例句。遇到人物、俚语或文化典故时，还会补充语境背景。
 - 支持把完整字幕导出为带旁批的 PDF 脚本。查过的词会自动高亮，已保存的释义随文附上，旁批优先展示已完成的 AI 解析，其余句子可显示译文，方便看完视频后逐句精读。
 
-4. 即时查词与离线 MDX 词典
+4. 即时查词与离线 MDict / MDX 词典
 - 双击字幕里的生词，直接在视频旁看释义，查完接着看。
-- 支持导入常用的本地 MDX 词典离线查词。配套 MDD 文件包含发音时，还能直接试听。
+- 支持导入常用的本地 MDict / MDX 词典离线查词。配套 MDD 文件包含发音时，还能直接试听。
 - 也可配置自己常用的在线词典，一键跳转查词结果。
 
 5. YouTube 评论区翻译、语义解析与查词
@@ -111,9 +111,9 @@ YouTube AI 英文口說教練 · 即時雙語字幕 · AI 難句分析 · 原聲
 - 單字都認識、整句卻讀不懂時，一鍵讓 AI 串流拆解句子結構、重點詞彙與道地片語，並提供例句。遇到人物、俚語或文化典故時，還會補充語境背景。
 - 支援將完整字幕匯出為帶旁批的 PDF 腳本。查過的字會自動標亮，已儲存的釋義隨文附上，旁批優先顯示已完成的 AI 解析，其餘句子可顯示譯文，方便看完影片後逐句精讀。
 
-4. 即時查詞與離線 MDX 辭典
+4. 即時查詞與離線 MDict / MDX 辭典
 - 在字幕中的生詞上連點兩下，就能在影片旁直接看釋義，查完接著看。
-- 支援匯入常用的本地 MDX 辭典離線查詞。配套 MDD 檔包含發音時，也能直接試聽。
+- 支援匯入常用的本地 MDict / MDX 辭典離線查詞。配套 MDD 檔包含發音時，也能直接試聽。
 - 亦可設定自己常用的線上辭典，一鍵開啟查詞結果。
 
 5. YouTube 留言區翻譯、語意解析與查詞
@@ -169,9 +169,9 @@ Stop just watching YouTube. Start speaking English. Turn any YouTube video you e
 - Know every word individually but still cannot parse the sentence? Trigger streaming AI analysis to break down grammar, vocabulary, idioms, examples, and cultural or slang references.
 - Export full subtitles as a margin-annotated PDF script. Looked-up words are highlighted with your saved definitions, and margin notes show completed AI analyses first (with translations for other lines) for structured post-video review.
 
-4. Instant Word Lookup & Offline MDX Dictionaries
+4. Instant Word Lookup & Offline MDict / MDX Dictionaries
 - Double-click any word in the subtitles to view definitions right next to the video without losing your place.
-- Import your own local MDX dictionaries for offline lookup, including built-in audio playback when matching MDD pronunciation files are present.
+- Import your own local MDict / MDX dictionaries for offline lookup, including built-in audio playback when matching MDD pronunciation files are present.
 - Configure custom online dictionaries for one-click lookups.
 
 5. YouTube Comment Translation, AI Nuance Analysis & Lookup
@@ -187,7 +187,7 @@ Stop just watching YouTube. Start speaking English. Turn any YouTube video you e
 - Pro members can enable automatic scheduled generation whenever enough new study items and credits are available.
 
 💡 Free Access, Credits & Membership
-- No login required to start: Install and immediately use basic bilingual subtitles, instant word lookup, and 2 AI sentence analyses per day on captioned YouTube videos.
+- No login required to start: Install and immediately use basic dual subtitles, instant word lookup, and 2 AI sentence analyses per day on captioned YouTube videos.
 - Free account: Sign in to receive 100 free credits every month, 1 Standard AI voice session per day (up to 3 minutes), up to 5 AI sentence analyses per day, web library sync, and personalized podcasts.
 - 7-day Pro free trial: Eligible free users can claim a 7-day Pro trial (includes 300 credits) with no credit card required. Try Live pronunciation coaching and full Pro features; it returns automatically to Free with no auto-charge.
 - Pro membership: Includes 1,500 credits per month, Live real-time pronunciation coaching, higher limits, automatic review podcasts, and optional credit top-up packs.
@@ -203,7 +203,7 @@ Email: support@tubitle.com
 <a id="ja"></a>
 ## 4. 日本語 (`ja`)
 
-YouTube AI英会話チューター · 二言語字幕 · AI難文解析 · 元動画での復習＆復習ポッドキャスト
+YouTube AI英会話チューター · 動画翻訳・二重字幕 · AI難文解析 · 元動画での復習＆復習ポッドキャスト
 
 YouTubeを「見るだけ」で終わらせず、英語を口に出して話しましょう。好きなYouTube動画をそのままAI英会話レッスンに変えて、動画の文脈に沿って話しながら自然な表現を自分のものにできます。
 
@@ -217,7 +217,7 @@ YouTubeを「見るだけ」で終わらせず、英語を口に出して話し�
 - リアルタイム音声モード Live（20クレジット/分・Proおよび7日間トライアル限定）：音声を直接理解し、発音、アクセント、リンキング、イントネーションをリアルタイムで指導。発話途中の割り込みにも自然に対応します。
 - 学習者にやさしい操作感：考える間の沈黙に余裕を持たせて話しやすく調整。設定で「スペースキー長押しで話す」モードも選べます。
 
-2. リアルタイム二言語字幕＆シャドーイング機能
+2. リアルタイム動画翻訳・二重字幕＆シャドーイング機能
 - 字幕付きYouTube動画で原文と翻訳を同時表示。リスニングを鍛えたいときは翻訳を隠し、聞き終えてから答え合わせができます。
 - AIスマート翻訳が動画全体の文脈と前後の字幕を踏まえて訳すため、より自然で読みやすい訳になります。
 - 聞き逃したセリフはショートカットですぐ確認。現在の文をリピート（S）、前後の文へ移動（A/D）、再生速度の変更（Q/W/E）を自分のペースで操作できます。
@@ -227,9 +227,9 @@ YouTubeを「見るだけ」で終わらせず、英語を口に出して話し�
 - 単語は分かるのに文全体の意味がつかめないとき、ワンクリックでAIが文構造、重要語彙、フレーズ、例文をストリーミング解説。人物、スラング、文化背景まで補足します。
 - 字幕全体を注釈付きPDFスクリプトとして書き出し可能。調べた単語はハイライトされ、保存した意味も併記。余白にはAI解析結果（未解析の文は翻訳）を表示でき、視聴後の精読に役立ちます。
 
-4. ワンタッチ辞書引き＆オフラインMDX辞書対応
+4. ワンタッチ辞書引き＆オフラインMDict / MDX辞書対応
 - 字幕の分からない単語をダブルクリックするだけで、動画の横に意味を表示。視聴の流れを止めずに調べられます。
-- お手持ちのローカルMDX辞書を読み込んでオフライン検索が可能。対応するMDD音声ファイルがあれば発音も再生できます。
+- お手持ちのローカルMDict / MDX辞書を読み込んでオフライン検索が可能。対応するMDD音声ファイルがあれば発音も再生できます。
 - よく使うオンライン辞書を登録してワンクリックで開くこともできます。
 
 5. YouTubeコメント欄の翻訳・AIニュアンス解説・辞書引き
@@ -245,7 +245,7 @@ YouTubeを「見るだけ」で終わらせず、英語を口に出して話し�
 - Proプランでは定期自動生成をオンにでき、新しい素材とクレジットが揃うと自動で次回エピソードを作成します。
 
 💡 無料利用・クレジット・プランについて
-- ログイン不要ですぐ体験：インストールするだけで、基本の二言語字幕、辞書引き、1日2回までのAI難文解析を無料で利用できます。
+- ログイン不要ですぐ体験：インストールするだけで、基本の動画翻訳・二重字幕、辞書引き、1日2回までのAI難文解析を無料で利用できます。
 - 無料アカウント：ログインすると毎月100クレジットを付与。1日1回の標準AI音声英会話（最大3分）、1日最大5回のAI難文解析、学習ライブラリ同期、パーソナライズ復習ポッドキャストが使えます。
 - 7日間Pro無料トライアル：条件を満たす無料ユーザーはクレジットカード登録不要で7日間Proトライアル（300クレジット付き）を利用可能。Live発音指導を含むPro機能を試せ、期間終了後は自動課金なく無料プランへ戻ります。
 - Proプラン：毎月1,500クレジットを付与。リアルタイムLive発音指導、利用上限の拡大、自動ポッドキャスト生成を解放し、必要に応じて追加クレジットパックも購入できます。
@@ -285,9 +285,9 @@ YouTubeを「見るだけ」で終わらせず、英語を口に出して話し�
 - 단어는 다 아는데 문장이 해석되지 않을 때, 클릭 한 번으로 AI가 문장 구조, 핵심 어휘, 관용 표현, 예문을 실시간 스트리밍으로 풀어 줍니다. 인물, 슬랭, 문화적 배경까지 함께 설명합니다.
 - 전체 자막을 여백 주석이 포함된 PDF 스크립트로 내보낼 수 있습니다. 찾아본 단어는 하이라이트되고 저장된 뜻이 함께 표시되며, 여백에는 완료된 AI 분석(미분석 문장은 번역)이 정리되어 영상 시청 후 복습하기 좋습니다.
 
-4. 즉시 단어 검색 및 오프라인 MDX 사전
+4. 즉시 단어 검색 및 오프라인 MDict / MDX 사전
 - 자막 속 모르는 단어를 더블클릭하면 영상 옆에서 바로 뜻을 확인할 수 있습니다.
-- 로컬 MDX 사전을 불러와 오프라인으로 검색할 수 있으며, 발음 파일(MDD)이 함께 있으면 바로 원어민 발음도 들어볼 수 있습니다.
+- 로컬 MDict / MDX 사전을 불러와 오프라인으로 검색할 수 있으며, 발음 파일(MDD)이 함께 있으면 바로 원어민 발음도 들어볼 수 있습니다.
 - 자주 쓰는 온라인 사전을 등록해 클릭 한 번으로 바로 열 수도 있습니다.
 
 5. 유튜브 댓글 번역, AI 뉘앙스 분석 및 단어 검색
@@ -343,9 +343,9 @@ No te limites a ver YouTube: empieza a hablar inglés. Convierte cualquier víde
 - Si conoces las palabras sueltas pero no entiendes la frase completa, pide un análisis en tiempo real con IA para desglosar estructura, vocabulario, modismos, ejemplos y referencias culturales o jerga.
 - Exporta los subtítulos completos como un guion PDF con notas al margen: las palabras consultadas se resaltan con sus definiciones y el margen muestra primero los análisis de IA completados (y traducciones en el resto) para repasar con calma.
 
-4. Consulta instantánea de vocabulario y diccionarios MDX sin conexión
+4. Consulta instantánea de vocabulario y diccionarios MDict / MDX sin conexión
 - Haz doble clic en cualquier palabra de los subtítulos para ver su significado junto al vídeo sin perder el hilo.
-- Importa tus propios diccionarios locales MDX para consultar sin conexión, con reproducción de audio integrada cuando incluyan archivos MDD.
+- Importa tus propios diccionarios locales MDict / MDX para consultar sin conexión, con reproducción de audio integrada cuando incluyan archivos MDD.
 - Configura tus diccionarios en línea favoritos para abrirlos con un clic.
 
 5. Traducción, análisis de matices y búsqueda de palabras en comentarios de YouTube
@@ -401,9 +401,9 @@ Ne vous contentez plus de regarder YouTube : parlez anglais. Transformez chaque 
 - Vous connaissez tous les mots mais le sens global vous échappe ? Lancez une analyse IA en streaming pour décomposer la grammaire, le vocabulaire, les expressions idiomatiques, des exemples et les références culturelles ou argotiques.
 - Exportez les sous-titres complets en script PDF avec notes en marge : les mots recherchés sont surlignés avec leurs définitions, et la marge affiche en priorité vos analyses IA terminées (ou la traduction pour les autres phrases) afin de réviser sereinement après la vidéo.
 
-4. Recherche instantanée de mots et dictionnaires MDX hors ligne
+4. Recherche instantanée de mots et dictionnaires MDict / MDX hors ligne
 - Double-cliquez sur un mot des sous-titres pour afficher sa définition juste à côté de la vidéo, sans casser votre rythme.
-- Importez vos propres dictionnaires locaux MDX pour consulter hors ligne, avec lecture audio intégrée si les fichiers MDD de prononciation sont présents.
+- Importez vos propres dictionnaires locaux MDict / MDX pour consulter hors ligne, avec lecture audio intégrée si les fichiers MDD de prononciation sont présents.
 - Configurez vos dictionnaires en ligne favoris pour les ouvrir en un clic.
 
 5. Traduction, analyse de nuance et dictionnaire dans les commentaires YouTube
@@ -459,9 +459,9 @@ Schau YouTube nicht nur an, sondern sprich selbst Englisch. Mach jedes YouTube-V
 - Du kennst jedes einzelne Wort, aber der ganze Satz ergibt keinen Sinn? Lass dir per Klick von der KI Satzbau, Vokabeln, Redewendungen, Beispielsätze sowie Slang oder kulturelle Anspielungen live erklären.
 - Exportiere komplette Untertitel als PDF-Skript mit Randnotizen: Nachgeschlagene Wörter werden markiert, gespeicherte Bedeutungen eingebunden und am Rand erscheinen zuerst fertige KI-Analysen (für übrige Sätze optional die Übersetzung).
 
-4. Sofort-Wörterbuch & Offline-MDX-Wörterbücher
+4. Sofort-Wörterbuch & Offline-MDict / MDX-Wörterbücher
 - Doppelklicke auf ein unbekanntes Wort im Untertitel, um die Bedeutung direkt neben dem Video zu sehen.
-- Importiere eigene lokale MDX-Wörterbücher für die Offline-Suche, inklusive Aussprachewiedergabe bei passenden MDD-Dateien.
+- Importiere eigene lokale MDict / MDX-Wörterbücher für die Offline-Suche, inklusive Aussprachewiedergabe bei passenden MDD-Dateien.
 - Hinterlege deine bevorzugten Online-Wörterbücher für die Suche mit einem Klick.
 
 5. YouTube-Kommentare übersetzen, mit KI analysieren & Wörter nachschlagen
@@ -517,9 +517,9 @@ Non limitarti a guardare YouTube: inizia a parlare inglese. Trasforma ogni video
 - Conosci le singole parole ma il senso della frase ti sfugge? Avvia l’analisi IA in streaming per scomporre struttura, lessico, modi di dire, esempi e riferimenti culturali o slang.
 - Esporta i sottotitoli completi come script PDF con note a margine: le parole cercate sono evidenziate con le definizioni salvate e il margine mostra prima le analisi IA completate (e le traduzioni per le altre frasi) per un ripasso ordinato.
 
-4. Ricerca istantanea di parole e dizionari MDX offline
+4. Ricerca istantanea di parole e dizionari MDict / MDX offline
 - Fai doppio clic su qualsiasi parola nei sottotitoli per vederne il significato accanto al video senza perdere il ritmo.
-- Importa i tuoi dizionari locali MDX per consultare offline, con riproduzione audio integrata se sono presenti i file MDD di pronuncia.
+- Importa i tuoi dizionari locali MDict / MDX per consultare offline, con riproduzione audio integrata se sono presenti i file MDD di pronuncia.
 - Configura i tuoi dizionari online preferiti per aprirli con un clic.
 
 5. Traduzione, analisi del tono e ricerca parole nei commenti di YouTube
@@ -575,9 +575,9 @@ Não fique só assistindo ao YouTube: comece a falar inglês. Transforme qualque
 - Conhece todas as palavras isoladas, mas não entendeu a frase inteira? Peça uma análise de IA em streaming para detalhar estrutura, vocabulário, expressões idiomáticas, exemplos e referências culturais ou gírias.
 - Exporte as legendas completas como um roteiro PDF com notas na margem: palavras consultadas ficam destacadas com suas definições salvas, e a margem mostra primeiro as análises de IA concluídas (e traduções nas demais linhas) para revisar com calma.
 
-4. Consulta instantânea de palavras e dicionários MDX offline
+4. Consulta instantânea de palavras e dicionários MDict / MDX offline
 - Dê um clique duplo em qualquer palavra das legendas para ver o significado ao lado do vídeo, sem quebrar o ritmo.
-- Importe seus próprios dicionários locais MDX para consultar offline, com reprodução de áudio integrada quando houver arquivos MDD de pronúncia.
+- Importe seus próprios dicionários locais MDict / MDX para consultar offline, com reprodução de áudio integrada quando houver arquivos MDD de pronúncia.
 - Configure seus dicionários online favoritos para abrir com um clique.
 
 5. Tradução, análise de nuances e dicionário nos comentários do YouTube
@@ -633,9 +633,9 @@ Não se fique apenas por ver YouTube: comece a falar inglês. Transforme qualque
 - Conhece todas as palavras isoladas mas não compreende a frase inteira? Peça uma análise de IA em streaming para decompor a estrutura, o vocabulário, as expressões idiomáticas, os exemplos e o contexto cultural ou calão.
 - Exporte as legendas completas como um guião PDF com notas à margem: as palavras consultadas ficam realçadas com as definições guardadas e a margem apresenta primeiro as análises de IA concluídas (e traduções nas restantes linhas) para rever com calma.
 
-4. Consulta instantânea de palavras e dicionários MDX offline
+4. Consulta instantânea de palavras e dicionários MDict / MDX offline
 - Faça duplo clique em qualquer palavra das legendas para ver o significado ao lado do vídeo sem interromper o ritmo.
-- Importe os seus próprios dicionários locais MDX para consulta offline, com reprodução de áudio integrada quando existirem ficheiros MDD de pronúncia.
+- Importe os seus próprios dicionários locais MDict / MDX para consulta offline, com reprodução de áudio integrada quando existirem ficheiros MDD de pronúncia.
 - Configure os seus dicionários online favoritos para abrir com um clique.
 
 5. Tradução, análise de nuances e dicionário nos comentários do YouTube
@@ -691,9 +691,9 @@ E-mail: support@tubitle.com
 - Все слова знакомы, но смысл фразы ускользает? Запустите потоковый ИИ-разбор: он объяснит грамматику, лексику, идиомы, приведет примеры и раскроет сленг или культурные отсылки.
 - Экспортируйте полные субтитры в PDF-скрипт с заметками на полях: просмотренные слова подсвечиваются вместе с сохраненными значениями, а на полях в первую очередь отображаются готовые ИИ-разборы (для остальных строк можно вывести перевод).
 
-4. Мгновенный словарь и офлайн-словари MDX
+4. Мгновенный словарь и офлайн-словари MDict / MDX
 - Дважды кликните по незнакомому слову в субтитрах, чтобы увидеть значение прямо рядом с видео.
-- Импортируйте собственные локальные словари MDX для офлайн-поиска, включая прослушивание произношения при наличии файлов MDD.
+- Импортируйте собственные локальные словари MDict / MDX для офлайн-поиска, включая прослушивание произношения при наличии файлов MDD.
 - Настройте любимые онлайн-словари для открытия в один клик.
 
 5. Перевод, ИИ-разбор оттенков и словарь в комментариях YouTube
@@ -749,9 +749,9 @@ Email: support@tubitle.com
 - إذا كنت تعرف كل كلمة وحدها لكن معنى الجملة الكاملة غير واضح، اطلب تحليلًا فوريًا بالذكاء الاصطناعي لتفكيك البنية والمفردات والتعبيرات الاصطلاحية مع أمثلة وشرح للعامية أو الخلفية الثقافية.
 - صدّر الترجمة الكاملة كملف PDF مع ملاحظات هامشية: تُميَّز الكلمات التي بحثت عنها مع معانيها المحفوظة، وتعرض الهوامش تحليلات الذكاء الاصطناعي المكتملة أولًا (أو الترجمة لبقية الجمل) لتسهيل المراجعة بعد المشاهدة.
 
-4. البحث الفوري عن الكلمات وقواميس MDX دون إنترنت
+4. البحث الفوري عن الكلمات وقواميس MDict / MDX دون إنترنت
 - انقر نقرًا مزدوجًا على أي كلمة في الترجمة لعرض معناها بجانب الفيديو دون قطع المشاهدة.
-- استورد قواميس MDX المحلية للبحث دون اتصال بالإنترنت، مع تشغيل النطق الصوتي مباشرة عند توفر ملفات MDD المرافقة.
+- استورد قواميس MDict / MDX المحلية للبحث دون اتصال بالإنترنت، مع تشغيل النطق الصوتي مباشرة عند توفر ملفات MDD المرافقة.
 - يمكنك أيضًا إعداد قواميسك المفضلة عبر الإنترنت لفتحها بنقرة واحدة.
 
 5. ترجمة تعليقات YouTube وتحليل المعنى والبحث عن الكلمات
@@ -807,9 +807,9 @@ Email: support@tubitle.com
 - รู้ทุกคำศัพท์แต่ยังไม่เข้าใจความหมายทั้งประโยค? กดให้ AI วิเคราะห์แบบสตรีมมิงเพื่อแยกโครงสร้างประโยค คำศัพท์ สำนวน ตัวอย่างประโยค รวมถึงสแลงและบริบททางวัฒนธรรม
 - ส่งออกซับไตเติลทั้งหมดเป็นสคริปต์ PDF ที่มีหมายเหตุด้านข้าง คำศัพท์ที่เคยค้นจะถูกไฮไลต์พร้อมคำแปลที่บันทึกไว้ และด้านข้างจะแสดงผลการวิเคราะห์ AI ที่ทำไว้แล้ว (หรือคำแปลสำหรับประโยคอื่น) เพื่อใช้อ่านทบทวนหลังดูจบ
 
-4. ค้นคำศัพท์ทันทีและพจนานุกรมออฟไลน์ MDX
+4. ค้นคำศัพท์ทันทีและพจนานุกรมออฟไลน์ MDict / MDX
 - ดับเบิลคลิกที่คำศัพท์ในซับไตเติลเพื่อดูความหมายข้างวิดีโอได้ทันทีโดยไม่สะดุด
-- นำเข้าไฟล์พจนานุกรม MDX ของคุณเองเพื่อค้นหาแบบออฟไลน์ พร้อมฟังเสียงออกเสียงได้ทันทีหากมีไฟล์ MDD คู่กัน
+- นำเข้าไฟล์พจนานุกรม MDict / MDX ของคุณเองเพื่อค้นหาแบบออฟไลน์ พร้อมฟังเสียงออกเสียงได้ทันทีหากมีไฟล์ MDD คู่กัน
 - ตั้งค่าพจนานุกรมออนไลน์ที่ใช้ประจำเพื่อเปิดดูได้ในคลิกเดียว
 
 5. แปลคอมเมนต์ YouTube วิเคราะห์น้ำเสียงด้วย AI และค้นคำศัพท์
@@ -865,9 +865,9 @@ Gia sư tiếng Anh AI cho YouTube · Phụ đề song ngữ · Phân tích câu
 - Biết từng từ nhưng vẫn không hiểu cả câu? Nhấn một lần để AI phân tích trực tuyến cấu trúc câu, từ vựng, cụm từ, ví dụ minh họa cùng tiếng lóng hoặc bối cảnh văn hóa.
 - Xuất toàn bộ phụ đề thành bản PDF có ghi chú bên lề: từ đã tra được tô sáng kèm nghĩa đã lưu, phần lề ưu tiên hiển thị phân tích AI đã hoàn thành (và bản dịch cho các câu còn lại) để bạn đọc kỹ sau khi xem.
 
-4. Tra từ tức thì & từ điển MDX ngoại tuyến
+4. Tra từ tức thì & từ điển MDict / MDX ngoại tuyến
 - Nhấp đúp vào từ mới trong phụ đề để xem nghĩa ngay bên cạnh video mà không làm gián đoạn trải nghiệm xem.
-- Nhập từ điển MDX cục bộ của riêng bạn để tra cứu ngoại tuyến, hỗ trợ nghe phát âm trực tiếp khi có tệp MDD đi kèm.
+- Nhập từ điển MDict / MDX cục bộ của riêng bạn để tra cứu ngoại tuyến, hỗ trợ nghe phát âm trực tiếp khi có tệp MDD đi kèm.
 - Hỗ trợ cấu hình các từ điển trực tuyến quen dùng để mở chỉ với một cú nhấp.
 
 5. Dịch bình luận YouTube, phân tích sắc thái AI & tra từ
