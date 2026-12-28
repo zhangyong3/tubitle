@@ -2,6 +2,7 @@ import { panelOrigin } from "./panel-origin";
 import {
   applySavedPopupSize,
   attachPopupResize,
+  moveLookupPopup,
   clampPopupSize,
   POPUP_RESIZE_STYLES,
 } from "./popup-resize";
@@ -50,6 +51,8 @@ export class CommentDictionary {
         if (event.data.type === "PANEL_READY") {
           popup.ready = true;
           this.sendLookup();
+        } else if (event.data.type === "MOVE_LOOKUP") {
+          moveLookupPopup(host, event.data.dx, event.data.dy);
         } else if (event.data.type === "COLLAPSE_PANEL") this.close();
       }, options);
       window.addEventListener("resize", () => this.position(), options);

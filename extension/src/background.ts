@@ -17,6 +17,103 @@ import { MAX_ANALYSIS_TEXT_LENGTH } from "../../web/src/lib/analysis-prompt";
 import { openVoiceSignIn, returnToVoice } from "./voice-sign-in";
 import { webReaderScriptId } from "./shared/web-anchor";
 
+const PENDING_WEB_READER_KEY = "tubitle_pending_web_reader_enable";
+const WEB_READER_SITES_KEY = "webReaderAutoSites";
+
+async function readSavedWebReaderSites(): Promise<string[]> {
+  const stored = await chrome.storage.local.get(WEB_READER_SITES_KEY).catch(() => ({} as Record<string, unknown>));
+  const raw = stored[WEB_READER_SITES_KEY];
+  if (!Array.isArray(raw)) return [];
+  return [...new Set(raw.filter((item): item is string => typeof item === "string" && /^https?:\/\//i.test(item)))];
+}
+
+async function writeSavedWebReaderSites(origins: string[]): Promise<void> {
+  await chrome.storage.local.set({ [WEB_READER_SITES_KEY]: [...new Set(origins)] }).catch(() => undefined);
+}
+
+async function enableWebReaderForTab(tabId: number): Promise<void> {
+  const reply = await chrome.tabs.sendMessage(tabId, { type: "WEB_READER_SET_ACTIVE", active: true }).catch(() => null);
+  if (!reply?.ok) {
+    await chrome.scripting.executeScript({
+      target: { tabId },
+      files: ["web-reader.js"],
+    });
+  }
+}
+
+async function registerWebReaderScript(origin: string): Promise<boolean> {
+  const id = webReaderScriptId(origin);
+  const pattern = `${origin}/*`;
+  const allowed = await chrome.permissions?.contains?.({ origins: [pattern] }).catch(() => false);
+  if (!allowed) return false;
+  const existing = await chrome.scripting?.getRegisteredContentScripts?.({ ids: [id] }).catch(() => []) ?? [];
+  if (!existing.length) {
+    await chrome.scripting?.registerContentScripts?.([{
+      id,
+      matches: [pattern],
+      js: ["web-reader.js"],
+      runAt: "document_idle",
+      persistAcrossSessions: true,
+    }]);
+  }
+  return true;
+}
+
+async function setWebReaderSiteAuto(origin: string, enabled: boolean): Promise<void> {
+  const id = webReaderScriptId(origin);
+  const saved = await readSavedWebReaderSites();
+  if (enabled) {
+    const ok = await registerWebReaderScript(origin);
+    if (!ok) throw new Error("未获得该网站访问权限");
+    if (!saved.includes(origin)) {
+      await writeSavedWebReaderSites([...saved, origin]);
+    }
+  } else {
+    await chrome.scripting?.unregisterContentScripts?.({ ids: [id] }).catch(() => undefined);
+    if (saved.includes(origin)) {
+      await writeSavedWebReaderSites(saved.filter((item) => item !== origin));
+    }
+  }
+}
+
+async function restoreWebReaderSites(): Promise<void> {
+  if (!chrome.scripting?.registerContentScripts || !chrome.permissions?.contains) return;
+  const saved = await readSavedWebReaderSites();
+  if (!saved.length) return;
+  const kept: string[] = [];
+  for (const origin of saved) {
+    try {
+      if (await registerWebReaderScript(origin)) kept.push(origin);
+    } catch {
+      // Keep origin if registration transiently fails; only drop when permission is gone.
+      const stillAllowed = await chrome.permissions.contains({ origins: [`${origin}/*`] }).catch(() => false);
+      if (stillAllowed) kept.push(origin);
+    }
+  }
+  if (kept.length !== saved.length) {
+    await writeSavedWebReaderSites(kept);
+  }
+}
+
+chrome.permissions?.onAdded?.addListener((permissions) => {
+  const origins = permissions.origins ?? [];
+  if (!origins.length) return;
+  void (async () => {
+    const stored = await chrome.storage.local.get(PENDING_WEB_READER_KEY).catch(() => ({} as Record<string, unknown>));
+    const pending = stored[PENDING_WEB_READER_KEY] as { origin?: string; tabId?: number; requestedAt?: number } | undefined;
+    if (!pending?.origin || typeof pending.tabId !== "number") return;
+    if (Date.now() - Number(pending.requestedAt || 0) > 120_000) {
+      await chrome.storage.local.remove(PENDING_WEB_READER_KEY).catch(() => undefined);
+      return;
+    }
+    const expected = `${pending.origin}/*`;
+    if (!origins.some((item) => item === expected || item.startsWith(`${pending.origin}/`))) return;
+    await chrome.storage.local.remove(PENDING_WEB_READER_KEY).catch(() => undefined);
+    await setWebReaderSiteAuto(pending.origin, true).catch(() => undefined);
+    await enableWebReaderForTab(pending.tabId).catch(() => undefined);
+  })();
+});
+
 const learningTabs = new Set<number>();
 
 chrome.runtime.onMessageExternal?.addListener(handleInstallStatus);
@@ -366,13 +463,7 @@ chrome.runtime.onMessage.addListener((message: ExtensionMessage, _sender, sendRe
           break;
         }
         case "ENABLE_WEB_READER": {
-          const reply = await chrome.tabs.sendMessage(message.tabId, { type: "WEB_READER_SET_ACTIVE", active: true }).catch(() => null);
-          if (!reply?.ok) {
-            await chrome.scripting.executeScript({
-              target: { tabId: message.tabId },
-              files: ["web-reader.js"],
-            });
-          }
+          await enableWebReaderForTab(message.tabId);
           sendResponse({ ok: true, data: { active: true } });
           break;
         }
@@ -385,27 +476,18 @@ chrome.runtime.onMessage.addListener((message: ExtensionMessage, _sender, sendRe
           const ping = await chrome.tabs.sendMessage(message.tabId, { type: "WEB_READER_PING" }).catch(() => null);
           const id = webReaderScriptId(message.origin);
           const scripts = await chrome.scripting?.getRegisteredContentScripts?.({ ids: [id] }).catch(() => []) ?? [];
-          sendResponse({ ok: true, data: { active: Boolean(ping?.active), autoSite: scripts.length > 0 } });
+          let autoSite = scripts.length > 0;
+          if (!autoSite) {
+            const saved = await readSavedWebReaderSites();
+            if (saved.includes(message.origin)) {
+              autoSite = await registerWebReaderScript(message.origin).catch(() => false);
+            }
+          }
+          sendResponse({ ok: true, data: { active: Boolean(ping?.active), autoSite } });
           break;
         }
         case "SET_WEB_READER_SITE_AUTO": {
-          const id = webReaderScriptId(message.origin);
-          const pattern = `${message.origin}/*`;
-          if (message.enabled) {
-            const allowed = await chrome.permissions.contains({ origins: [pattern] });
-            if (!allowed) throw new Error("未获得该网站访问权限");
-            const existing = await chrome.scripting.getRegisteredContentScripts({ ids: [id] }).catch(() => []);
-            if (!existing.length) {
-              await chrome.scripting.registerContentScripts([{
-                id,
-                matches: [pattern],
-                js: ["web-reader.js"],
-                runAt: "document_idle",
-              }]);
-            }
-          } else {
-            await chrome.scripting.unregisterContentScripts({ ids: [id] }).catch(() => undefined);
-          }
+          await setWebReaderSiteAuto(message.origin, message.enabled);
           sendResponse({ ok: true, data: { autoSite: message.enabled } });
           break;
         }
@@ -505,15 +587,20 @@ chrome.alarms.onAlarm.addListener((alarm) => {
   void flushTargetLanguage().catch(() => undefined);
   void flushProficiencyLevel().catch(() => undefined);
 });
-chrome.runtime.onStartup.addListener(() => { void scheduleLearningSync(true).catch(() => undefined); });
+chrome.runtime.onStartup.addListener(() => {
+  void scheduleLearningSync(true).catch(() => undefined);
+  void restoreWebReaderSites().catch(() => undefined);
+});
 chrome.runtime.onInstalled.addListener(({ reason }) => {
   void getSettings().catch(() => undefined);
   void scheduleLearningSync(true).catch(() => undefined);
+  void restoreWebReaderSites().catch(() => undefined);
   if (reason === "install") {
     void chrome.tabs.create({ url: chrome.runtime.getURL("welcome.html") }).catch(() => undefined);
   }
 });
 void scheduleLearningSync().catch(() => undefined);
+void restoreWebReaderSites().catch(() => undefined);
 
 chrome.alarms.onAlarm.addListener((alarm) => { if (alarm.name === "history-retention") void cleanHistory().catch(() => undefined); });
 chrome.storage.onChanged.addListener((changes, area) => {

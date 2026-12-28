@@ -593,5 +593,9 @@
   "已收藏": "Saved",
   "未获得该网站访问权限": "Permission for this website was not granted",
   "选区过长（最多 800 字）": "Sélection trop longue (max 800 car.)",
-  "仅分析前两句": "Analyser les 2 premières phrases"
+  "仅分析前两句": "Analyser les 2 premières phrases",
+  "启用AI查词与句子分析": "Activer dictionnaire et analyse IA",
+  "按住 {0} 双击查词或划选句子": "Maintenez {0} + double-clic ou sélection",
+  "网页AI查词与句子分析触发键": "Touche d’activation pour le dictionnaire et l’analyse IA web",
+  "当前生效：按住 {0} 双击单词查词，或按住并划选句子进行AI分析（支持多键组合，至少保留一个键）。": "Actif : maintenez {0} et double-cliquez sur un mot ou sélectionnez une phrase pour l’analyse IA (combinaisons prises en charge ; gardez au moins une touche)."
 }

@@ -1,3 +1,5 @@
+import type { WebReaderModifier } from "./web-reader-shortcut";
+
 export type TranslationProvider = "microsoft" | "google" | "hy-mt-local" | "edge-free" | "google-free" | "volcengine-free" | "tencent-free" | "chrome-local";
 
 export interface ShortcutSettings {
@@ -73,6 +75,7 @@ export interface ExtensionSettings {
   subtitlePosition: SubtitlePosition;
   subtitleAppearance: SubtitleAppearance;
   shortcuts: ShortcutSettings;
+  webReaderModifiers: WebReaderModifier[];
 }
 
 export interface CaptionTrack {
@@ -160,6 +163,7 @@ export type TranscriptPanelFrameMessage =
   | { source: "tubitle-panel"; type: "VOICE_PLAYER_STATE"; videoId: string; visible: boolean; input: number; pushToTalk?: boolean }
   | { source: "tubitle-panel"; type: "STUDY_CAPTION"; videoId: string; sentenceId: string }
   | { source: "tubitle-panel"; type: "PREFETCH_CAPTIONS"; indexes: number[] }
+  | { source: "tubitle-panel"; type: "MOVE_LOOKUP"; dx: number; dy: number }
   | { source: "tubitle-panel"; type: "COLLAPSE_PANEL" };
 
 export interface SentenceAnalysis {

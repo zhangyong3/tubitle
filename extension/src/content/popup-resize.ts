@@ -277,3 +277,12 @@ export function attachPopupResize(
     root.append(handle);
   }
 }
+
+export function moveLookupPopup(host: HTMLElement, dx: number, dy: number): void {
+  if (!Number.isFinite(dx) || !Number.isFinite(dy)) return;
+  const rect = host.getBoundingClientRect();
+  const left = Math.max(0, Math.min(rect.left + dx, window.innerWidth - rect.width));
+  const top = Math.max(0, Math.min(rect.top + dy, window.innerHeight - rect.height));
+  host.style.left = `${left}px`;
+  host.style.top = `${top}px`;
+}

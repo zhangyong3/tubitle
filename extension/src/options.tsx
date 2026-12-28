@@ -25,6 +25,13 @@ import { selectDictionaryDirectoryFiles } from "./shared/dictionary-directory";
 import { sendMessage } from "./shared/messaging";
 import { KEYLESS_PROVIDERS, isKeylessProvider } from "./shared/service-mode";
 import { findShortcutConflict, shortcutFromEvent } from "./content/shortcuts";
+import {
+  DEFAULT_WEB_READER_MODIFIERS,
+  formatWebReaderModifiers,
+  toggleWebReaderModifier,
+  WEB_READER_MODIFIER_ORDER,
+  webReaderModifierLabel,
+} from "./shared/web-reader-shortcut";
 
 const categories = [
   { id: "general", label: "常规", icon: "settings", description: "" },
@@ -500,13 +507,52 @@ export function App({ initialCategory = "general", languageSetup = false, extens
               </div>
               <p className="hint" id="shortcut-hint">{t("点击输入框后按下快捷键。按 Backspace 或 Delete 清除。")}</p>
               <p className="hint">{t("这里只检测 Tubitle 内部的快捷键冲突。")}</p>
+              <div className="modifier-field">
+                <div className="modifier-header">
+                  <label>{t("网页AI查词与句子分析触发键")}</label>
+                  <span className="modifier-active-badge">
+                    {formatWebReaderModifiers(form.webReaderModifiers ?? DEFAULT_WEB_READER_MODIFIERS)}
+                  </span>
+                </div>
+                <div className="modifier-grid" role="group" aria-label={t("网页AI查词与句子分析触发键")}>
+                  {WEB_READER_MODIFIER_ORDER.map((key) => {
+                    const active = (form.webReaderModifiers ?? DEFAULT_WEB_READER_MODIFIERS).includes(key);
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        className="modifier-key"
+                        aria-pressed={active}
+                        onClick={() =>
+                          setForm((current) => ({
+                            ...current,
+                            webReaderModifiers: toggleWebReaderModifier(
+                              current.webReaderModifiers ?? DEFAULT_WEB_READER_MODIFIERS,
+                              key
+                            ),
+                          }))
+                        }
+                      >
+                        {webReaderModifierLabel(key)}
+                      </button>
+                    );
+                  })}
+                </div>
+                <span className="hint">
+                  {t("当前生效：按住 {0} 双击单词查词，或按住并划选句子进行AI分析（支持多键组合，至少保留一个键）。", formatWebReaderModifiers(form.webReaderModifiers ?? DEFAULT_WEB_READER_MODIFIERS))}
+                </span>
+              </div>
               <div className="actions">
                 <button type="button" onClick={() => void chrome.tabs.create({ url: "chrome://extensions/shortcuts" })}>
                   {t("查看 Chrome 扩展快捷键")}
                 </button>
                 <button type="button" onClick={() => {
                   setShortcutConflict(undefined);
-                  setForm((current) => ({ ...current, shortcuts: { ...DEFAULT_SETTINGS.shortcuts } }));
+                  setForm((current) => ({
+                    ...current,
+                    shortcuts: { ...DEFAULT_SETTINGS.shortcuts },
+                    webReaderModifiers: [...DEFAULT_WEB_READER_MODIFIERS],
+                  }));
                 }}>
                   {t("恢复默认快捷键")}
                 </button>

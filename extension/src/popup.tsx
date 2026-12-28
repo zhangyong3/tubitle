@@ -6,6 +6,10 @@ import { createRoot } from "react-dom/client";
 import { learningPageUrl, TUBITLE_SITE_URL, type SyncStatus } from "./shared/learning-sync";
 import { sendMessage } from "./shared/messaging";
 import { getSettings, updateSettings } from "./shared/settings";
+import {
+  DEFAULT_WEB_READER_MODIFIERS,
+  formatWebReaderModifiers,
+} from "./shared/web-reader-shortcut";
 import type { ExtensionSettings } from "./shared/types";
 
 function formatDuration(durationMs: number) {
@@ -82,8 +86,7 @@ function App() {
   const [settings, setSettings] = useState<ExtensionSettings>();
   const [status, setStatus] = useState<SyncStatus>();
   const [webTab, setWebTab] = useState<{ id: number; origin: string; host: string }>();
-  const [webReaderActive, setWebReaderActive] = useState(false);
-  const [webAutoSite, setWebAutoSite] = useState(false);
+  const [webSiteEnabled, setWebSiteEnabled] = useState(false);
   const [webBusy, setWebBusy] = useState(false);
 
   useEffect(() => {
@@ -106,8 +109,7 @@ function App() {
             type: "GET_WEB_READER_STATE", tabId: info.id, origin: info.origin,
           }).catch(() => null);
           if (active && state) {
-            setWebReaderActive(state.active);
-            setWebAutoSite(state.autoSite);
+            setWebSiteEnabled(Boolean(state.autoSite || state.active));
           }
         }
       } catch { /* Ignore non-web tabs. */ }
@@ -119,37 +121,46 @@ function App() {
     if (settings) setSettings(await updateSettings({ enabled: !settings.enabled }));
   }
 
-  async function toggleWebReader() {
+  async function toggleWebSite() {
     if (!webTab || webBusy) return;
+    const next = !webSiteEnabled;
     setWebBusy(true);
     try {
-      const res = await sendMessage<{ active: boolean }>({
-        type: webReaderActive ? "DISABLE_WEB_READER" : "ENABLE_WEB_READER",
-        tabId: webTab.id,
-      });
-      setWebReaderActive(res.active);
-    } finally {
-      setWebBusy(false);
-    }
-  }
-
-  async function toggleAutoSite(checked: boolean) {
-    if (!webTab || webBusy) return;
-    setWebBusy(true);
-    try {
-      if (checked) {
+      if (next) {
+        // Save intent before permissions.request because Chrome's native permission
+        // dialog closes the extension popup and drops any code after the await.
+        void chrome.storage?.local?.set({
+          tubitle_pending_web_reader_enable: {
+            origin: webTab.origin,
+            tabId: webTab.id,
+            requestedAt: Date.now(),
+          },
+        }).catch(() => undefined);
         const granted = await chrome.permissions.request({ origins: [`${webTab.origin}/*`] });
+        void chrome.storage?.local?.remove("tubitle_pending_web_reader_enable").catch(() => undefined);
         if (!granted) return;
-      }
-      const res = await sendMessage<{ autoSite: boolean }>({
-        type: "SET_WEB_READER_SITE_AUTO",
-        origin: webTab.origin,
-        enabled: checked,
-      });
-      setWebAutoSite(res.autoSite);
-      if (checked && !webReaderActive) {
-        const enabled = await sendMessage<{ active: boolean }>({ type: "ENABLE_WEB_READER", tabId: webTab.id });
-        setWebReaderActive(enabled.active);
+        const autoRes = await sendMessage<{ autoSite: boolean }>({
+          type: "SET_WEB_READER_SITE_AUTO",
+          origin: webTab.origin,
+          enabled: true,
+        });
+        const activeRes = await sendMessage<{ active: boolean }>({
+          type: "ENABLE_WEB_READER",
+          tabId: webTab.id,
+        });
+        setWebSiteEnabled(Boolean(autoRes.autoSite || activeRes.active));
+      } else {
+        void chrome.storage?.local?.remove("tubitle_pending_web_reader_enable").catch(() => undefined);
+        await sendMessage<{ autoSite: boolean }>({
+          type: "SET_WEB_READER_SITE_AUTO",
+          origin: webTab.origin,
+          enabled: false,
+        });
+        await sendMessage<{ active: boolean }>({
+          type: "DISABLE_WEB_READER",
+          tabId: webTab.id,
+        });
+        setWebSiteEnabled(false);
       }
     } finally {
       setWebBusy(false);
@@ -168,16 +179,18 @@ function App() {
             disabled={!settings} onClick={() => void toggleSubtitles()} aria-label={t("启用字幕插件")}><span /></button>
         </div>
         {webTab && (
-          <div style={{ display: "grid", gap: "8px", paddingTop: "8px", borderTop: "1px solid var(--border, #292c38)" }}>
-            <div className="row">
-              <span>{t("本页双击查词与难句分析")}</span>
-              <button type="button" className="toggle" role="switch" aria-checked={webReaderActive}
-                disabled={webBusy} onClick={() => void toggleWebReader()} aria-label={t("本页双击查词与难句分析")}><span /></button>
+          <div className="row" style={{ paddingTop: "8px", borderTop: "1px solid var(--border, #292c38)", alignItems: "center" }}>
+            <div style={{ display: "grid", gap: "2px", minWidth: 0 }}>
+              <span>{t("启用AI查词与句子分析")}</span>
+              <small style={{ fontSize: "12px", opacity: 0.62, fontWeight: 400, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                {webTab.host}
+              </small>
+              <small style={{ fontSize: "11px", opacity: 0.72, fontWeight: 400, color: "#cbbcff" }}>
+                {t("按住 {0} 双击查词或划选句子", formatWebReaderModifiers(settings?.webReaderModifiers ?? DEFAULT_WEB_READER_MODIFIERS, { compact: true }))}
+              </small>
             </div>
-            <label style={{ display: "flex", alignItems: "center", gap: "6px", fontSize: "12px", opacity: 0.85, cursor: "pointer" }}>
-              <input type="checkbox" checked={webAutoSite} disabled={webBusy} onChange={(e) => void toggleAutoSite(e.target.checked)} />
-              <span>{t("在此网站自动启用")} ({webTab.host})</span>
-            </label>
+            <button type="button" className="toggle" role="switch" aria-checked={webSiteEnabled}
+              disabled={webBusy} onClick={() => void toggleWebSite()} aria-label={t("启用AI查词与句子分析")}><span /></button>
           </div>
         )}
         <div style={{ display: "flex", gap: "8px", fontSize: "12px", justifyContent: "space-between" }}>

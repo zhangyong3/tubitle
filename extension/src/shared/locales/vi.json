@@ -593,5 +593,9 @@
   "已收藏": "Saved",
   "未获得该网站访问权限": "Permission for this website was not granted",
   "选区过长（最多 800 字）": "Đoạn chọn quá dài (tối đa 800 ký tự)",
-  "仅分析前两句": "Chỉ phân tích 2 câu đầu"
+  "仅分析前两句": "Chỉ phân tích 2 câu đầu",
+  "启用AI查词与句子分析": "Bật tra từ & phân tích câu AI",
+  "按住 {0} 双击查词或划选句子": "Giữ {0} + nhấp đúp hoặc bôi đen câu",
+  "网页AI查词与句子分析触发键": "Phím kích hoạt tra từ & phân tích câu AI trên web",
+  "当前生效：按住 {0} 双击单词查词，或按住并划选句子进行AI分析（支持多键组合，至少保留一个键）。": "Đang áp dụng: giữ {0} và nhấp đúp từ để tra từ điển, hoặc bôi đen câu để phân tích AI (hỗ trợ tổ hợp phím; giữ ít nhất một phím)."
 }

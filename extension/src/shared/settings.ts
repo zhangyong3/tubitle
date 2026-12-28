@@ -8,6 +8,7 @@ import { DEFAULT_HISTORY_RETENTION_DAYS, normalizeHistoryDays } from "./history-
 import type { ExtensionSettings, ShortcutSettings } from "./types";
 import { findShortcutConflict } from "../content/shortcuts";
 import { DEFAULT_REVIEW_SHORTCUTS } from "./review-shortcuts";
+import { DEFAULT_WEB_READER_MODIFIERS, normalizeWebReaderModifiers } from "./web-reader-shortcut";
 
 export const MAX_AUTO_RETURN_SECONDS = 3600;
 const LEGACY_NAVIGATION_SHORTCUTS = { previous: "Alt+ArrowLeft", next: "Alt+ArrowRight", repeat: "Alt+R" } as const;
@@ -54,7 +55,8 @@ export const DEFAULT_SETTINGS: ExtensionSettings = {
     toggleTranslation: "Alt+T",
     analyze: "Alt+A",
     askVoice: "Alt+V"
-  }
+  },
+  webReaderModifiers: [...DEFAULT_WEB_READER_MODIFIERS]
 };
 
 const STORAGE_KEY = "settings";
@@ -151,7 +153,8 @@ export async function getSettings(): Promise<ExtensionSettings> {
     offlineDictionaryDirectory: { ...DEFAULT_SETTINGS.offlineDictionaryDirectory, ...saved?.offlineDictionaryDirectory },
     subtitlePosition: { ...DEFAULT_SETTINGS.subtitlePosition, ...saved?.subtitlePosition },
     subtitleAppearance: legacyAppearance,
-    shortcuts: restoreShortcuts(saved)
+    shortcuts: restoreShortcuts(saved),
+    webReaderModifiers: normalizeWebReaderModifiers(saved?.webReaderModifiers)
   };
   if (raw && ((raw.settingsVersion as number | undefined) ?? 0) < DEFAULT_SETTINGS.settingsVersion) {
     settings.settingsVersion = DEFAULT_SETTINGS.settingsVersion;
@@ -186,7 +189,8 @@ export async function updateSettings(
     offlineDictionaryDirectory: { ...current.offlineDictionaryDirectory, ...patch.offlineDictionaryDirectory },
     subtitlePosition: { ...current.subtitlePosition, ...patch.subtitlePosition },
     subtitleAppearance: { ...current.subtitleAppearance, ...patch.subtitleAppearance },
-    shortcuts: { ...current.shortcuts, ...patch.shortcuts }
+    shortcuts: { ...current.shortcuts, ...patch.shortcuts },
+    webReaderModifiers: normalizeWebReaderModifiers(patch.webReaderModifiers ?? current.webReaderModifiers)
   };
   await chrome.storage.local.set({ [STORAGE_KEY]: next });
   return next;

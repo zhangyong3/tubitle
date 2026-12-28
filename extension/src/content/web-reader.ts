@@ -9,6 +9,13 @@ import { speakDictionaryWord } from "../shared/dictionary-speech";
 import { initializeI18n, t } from "../shared/i18n";
 import type { LearningOwner } from "../shared/learning-sync";
 import { sendMessage } from "../shared/messaging";
+import { getSettings } from "../shared/settings";
+import {
+  DEFAULT_WEB_READER_MODIFIERS,
+  matchesWebReaderModifiers,
+  normalizeWebReaderModifiers,
+  type WebReaderModifier,
+} from "../shared/web-reader-shortcut";
 import type {
   SubtitleLookupSource,
   TranscriptPanelFrameMessage,
@@ -22,6 +29,7 @@ import { panelOrigin } from "./panel-origin";
 import {
   applySavedPopupSize,
   attachPopupResize,
+  moveLookupPopup,
   clampPopupSize,
   POPUP_RESIZE_STYLES,
 } from "./popup-resize";
@@ -77,13 +85,279 @@ const ANALYSIS_CARD_STYLES = `
   .saved-msg{font-size:12px;color:#70d7a6}
 `;
 
-function isInteractiveTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof Element)) return true;
-  return Boolean(
-    target.closest(
-      "a, button, input, textarea, select, [contenteditable='true'], [role='button']"
-    )
+function isOwnUiEvent(event: Event): boolean {
+  return event
+    .composedPath()
+    .some(
+      (node) =>
+        node instanceof HTMLElement && node.dataset.tubitleWebReaderUi === "1"
+    );
+}
+
+function isEditableEvent(event: Event): boolean {
+  for (const node of event.composedPath()) {
+    if (
+      node instanceof Element &&
+      node.matches("input, textarea, select, [contenteditable='true']")
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function isVisibleElement(el: Element | null): boolean {
+  if (!el || !(el instanceof HTMLElement)) return false;
+  const rect = el.getBoundingClientRect();
+  // Skip visually hidden / sr-only nodes (e.g. Reddit's 1x1 screen-reader link text).
+  if (rect.width <= 2 || rect.height <= 2) return false;
+  const style = window.getComputedStyle(el);
+  if (
+    style.display === "none" ||
+    style.visibility === "hidden" ||
+    style.opacity === "0"
+  ) {
+    return false;
+  }
+  return true;
+}
+
+function rectContainsPoint(rect: DOMRectReadOnly, x: number, y: number, pad = 3): boolean {
+  return (
+    rect.width > 0 &&
+    rect.height > 0 &&
+    x >= rect.left - pad &&
+    x <= rect.right + pad &&
+    y >= rect.top - pad &&
+    y <= rect.bottom + pad
   );
+}
+
+function charOffsetInTextNodeAtPoint(
+  node: Text,
+  x: number,
+  y: number
+): number {
+  const text = node.textContent ?? "";
+  if (!text.trim()) return -1;
+  const range = document.createRange();
+  range.selectNodeContents(node);
+  const lineRects = Array.from(range.getClientRects());
+  if (!lineRects.some((r) => rectContainsPoint(r, x, y, 4))) return -1;
+
+  // Binary search for the character whose rect matches (x, y) on the target line.
+  let lo = 0;
+  let hi = text.length - 1;
+  let best = -1;
+  let bestDist = Infinity;
+
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    range.setStart(node, mid);
+    range.setEnd(node, mid + 1);
+    const r = range.getBoundingClientRect();
+    if (r.width === 0 && r.height === 0) {
+      // Collapsed whitespace; scan linearly nearby.
+      break;
+    }
+    if (y < r.top - 2) {
+      hi = mid - 1;
+    } else if (y > r.bottom + 2) {
+      lo = mid + 1;
+    } else if (x < r.left) {
+      const dist = r.left - x;
+      if (dist < bestDist) {
+        bestDist = dist;
+        best = mid;
+      }
+      hi = mid - 1;
+    } else if (x > r.right) {
+      const dist = x - r.right;
+      if (dist < bestDist) {
+        bestDist = dist;
+        best = mid;
+      }
+      lo = mid + 1;
+    } else {
+      return mid;
+    }
+  }
+
+  // Refine around best/lo in case of collapsed whitespace or kerning.
+  const start = Math.max(0, (best >= 0 ? best : lo) - 4);
+  const end = Math.min(text.length - 1, (best >= 0 ? best : lo) + 4);
+  for (let i = start; i <= end; i++) {
+    range.setStart(node, i);
+    range.setEnd(node, i + 1);
+    const r = range.getBoundingClientRect();
+    if (rectContainsPoint(r, x, y, 2)) return i;
+    if (r.width > 0 && r.height > 0 && y >= r.top - 4 && y <= r.bottom + 4) {
+      const cx = (r.left + r.right) / 2;
+      const dist = Math.abs(x - cx);
+      if (dist < bestDist) {
+        bestDist = dist;
+        best = i;
+      }
+    }
+  }
+  return bestDist <= 16 ? best : -1;
+}
+
+function collectCandidateElementsAtPoint(x: number, y: number): Element[] {
+  const result: Element[] = [];
+  const seen = new Set<Element>();
+  const seenRoots = new Set<Document | ShadowRoot>();
+
+  const scanned = new Set<Element>();
+  const walkLightDescendantsAtPoint = (parent: Element) => {
+    if (scanned.has(parent)) return;
+    scanned.add(parent);
+    for (const child of parent.children) {
+      const rect = child.getBoundingClientRect();
+      const hit = rectContainsPoint(rect, x, y, 4);
+      const isContents =
+        !hit &&
+        rect.width === 0 &&
+        rect.height === 0 &&
+        window.getComputedStyle(child).display === "contents";
+      if (!hit && !isContents) continue;
+      if (hit && !seen.has(child)) {
+        seen.add(child);
+        result.push(child);
+      }
+      if (child.shadowRoot && !seenRoots.has(child.shadowRoot)) {
+        walkRoot(child.shadowRoot);
+      }
+      walkLightDescendantsAtPoint(child);
+    }
+  };
+
+  const addElement = (el: Element) => {
+    if (seen.has(el)) return;
+    seen.add(el);
+    result.push(el);
+    if (el.shadowRoot) {
+      if (!seenRoots.has(el.shadowRoot)) {
+        walkRoot(el.shadowRoot);
+      }
+      // Slotted light-DOM content (e.g. Reddit <shreddit-post> title/body behind
+      // full-post-link overlay) is not returned by shadowRoot.elementsFromPoint
+      // because <slot> has display: contents. Walk matching light-DOM children too.
+      walkLightDescendantsAtPoint(el);
+    }
+  };
+
+  const walkRoot = (root: Document | ShadowRoot) => {
+    if (seenRoots.has(root)) return;
+    seenRoots.add(root);
+    const els = root.elementsFromPoint?.(x, y) ?? [];
+    for (const el of els) {
+      addElement(el);
+    }
+  };
+
+  walkRoot(document);
+  // Transparent overlays can hide pointer-events:none siblings from hit testing.
+  // Follow the geometry of the hit stack regardless of tag or site.
+  for (const element of [...result]) {
+    walkLightDescendantsAtPoint(element);
+  }
+  return result;
+}
+
+function collectShadowRootsAtPoint(x: number, y: number): ShadowRoot[] {
+  const roots: ShadowRoot[] = [];
+  const seen = new Set<ShadowRoot>();
+  const walk = (root: Document | ShadowRoot) => {
+    const els = root.elementsFromPoint?.(x, y) ?? [];
+    for (const el of els) {
+      if (el.shadowRoot && !seen.has(el.shadowRoot)) {
+        seen.add(el.shadowRoot);
+        roots.push(el.shadowRoot);
+        walk(el.shadowRoot);
+      }
+    }
+  };
+  walk(document);
+  return roots;
+}
+
+function probeTextCaret(
+  x: number,
+  y: number,
+  shadowRoots: ShadowRoot[]
+): { node: Text; offset: number } | null {
+  const docWithCaretPos = document as Document & {
+    caretPositionFromPoint?: (
+      x: number,
+      y: number,
+      options?: { shadowRoots?: ShadowRoot[] }
+    ) => { offsetNode: Node; offset: number } | null;
+  };
+  if (typeof docWithCaretPos.caretPositionFromPoint === "function") {
+    try {
+      const pos = docWithCaretPos.caretPositionFromPoint(
+        x,
+        y,
+        shadowRoots.length ? { shadowRoots } : undefined
+      );
+      if (
+        pos?.offsetNode?.nodeType === Node.TEXT_NODE &&
+        isVisibleElement(pos.offsetNode.parentElement)
+      ) {
+        return { node: pos.offsetNode as Text, offset: pos.offset };
+      }
+    } catch {
+      // Fallback to caretRangeFromPoint below.
+    }
+  }
+  const range = document.caretRangeFromPoint?.(x, y);
+  if (
+    range?.startContainer?.nodeType === Node.TEXT_NODE &&
+    isVisibleElement(range.startContainer.parentElement)
+  ) {
+    return { node: range.startContainer as Text, offset: range.startOffset };
+  }
+  return null;
+}
+
+function textWordHitAtPoint(
+  x: number,
+  y: number
+): { node: Text; token: { word: string; start: number; end: number }; offset: number } | null {
+  // Fast path: native caret hit on a visible text node.
+  const shadowRoots = collectShadowRootsAtPoint(x, y);
+  const caret = probeTextCaret(x, y, shadowRoots);
+  if (caret) {
+    const text = caret.node.textContent ?? "";
+    const token = dictionaryWordAtOffset(text, caret.offset);
+    if (token) {
+      // Verify the caret actually lies near the clicked coordinates (not a distant node).
+      const check = document.createRange();
+      check.setStart(caret.node, token.start);
+      check.setEnd(caret.node, token.end);
+      if (Array.from(check.getClientRects()).some((r) => rectContainsPoint(r, x, y, 8))) {
+        return { node: caret.node, token, offset: caret.offset };
+      }
+    }
+  }
+
+  // Deep fallback: walk every stacked element at (x, y) — piercing transparent
+  // link overlays (Reddit full-post-link), X tweet cards, Shadow DOMs, and slots.
+  const candidates = collectCandidateElementsAtPoint(x, y);
+  for (const el of candidates) {
+    if (!isVisibleElement(el)) continue;
+    for (const child of el.childNodes) {
+      if (child.nodeType !== Node.TEXT_NODE) continue;
+      const textNode = child as Text;
+      const offset = charOffsetInTextNodeAtPoint(textNode, x, y);
+      if (offset < 0) continue;
+      const text = textNode.textContent ?? "";
+      const token = dictionaryWordAtOffset(text, offset);
+      if (token) return { node: textNode, token, offset };
+    }
+  }
+  return null;
 }
 
 class WebLookupPopup {
@@ -107,6 +381,7 @@ class WebLookupPopup {
     this.anchor = anchor;
     if (!this.popup) {
       const host = document.createElement("div");
+      host.dataset.tubitleWebReaderUi = "1";
       host.setAttribute("role", "dialog");
       host.setAttribute("aria-label", t("查词"));
       const root = host.attachShadow({ mode: "closed" });
@@ -145,6 +420,8 @@ class WebLookupPopup {
           if (event.data.type === "PANEL_READY") {
             popup.ready = true;
             this.sendLookup();
+          } else if (event.data.type === "MOVE_LOOKUP") {
+            moveLookupPopup(host, event.data.dx, event.data.dy);
           } else if (event.data.type === "COLLAPSE_PANEL") {
             this.close();
           }
@@ -226,6 +503,7 @@ class WebSelectionAnalyzer {
   ): void {
     this.hideBadge();
     const host = document.createElement("div");
+    host.dataset.tubitleWebReaderUi = "1";
     const root = host.attachShadow({ mode: "closed" });
     const style = document.createElement("style");
     style.textContent = BADGE_STYLES;
@@ -292,6 +570,7 @@ class WebSelectionAnalyzer {
   ): void {
     this.closeAll();
     const host = document.createElement("div");
+    host.dataset.tubitleWebReaderUi = "1";
     host.setAttribute("role", "dialog");
     const root = host.attachShadow({ mode: "closed" });
     const style = document.createElement("style");
@@ -443,9 +722,20 @@ class WebSelectionAnalyzer {
 }
 
 if (!window.__tubitleWebReader) {
-  initializeI18n(true);
+  initializeI18n();
   const lookup = new WebLookupPopup();
   const analyzer = new WebSelectionAnalyzer();
+  let activeModifiers: WebReaderModifier[] = [...DEFAULT_WEB_READER_MODIFIERS];
+  void getSettings()
+    .then((settings) => {
+      activeModifiers = normalizeWebReaderModifiers(settings.webReaderModifiers);
+    })
+    .catch(() => undefined);
+  chrome.storage?.onChanged?.addListener((changes, area) => {
+    if (area !== "local" || !changes.settings?.newValue) return;
+    const next = changes.settings.newValue as { webReaderModifiers?: unknown };
+    activeModifiers = normalizeWebReaderModifiers(next.webReaderModifiers);
+  });
   let controller: AbortController | undefined;
 
   const enable = () => {
@@ -453,48 +743,91 @@ if (!window.__tubitleWebReader) {
     controller = new AbortController();
     const { signal } = controller;
 
-    document.addEventListener(
-      "dblclick",
-      (event: MouseEvent) => {
-        if (isInteractiveTarget(event.target)) return;
-        const caret = document.caretRangeFromPoint?.(
-          event.clientX,
-          event.clientY
-        );
-        if (!caret || caret.startContainer.nodeType !== Node.TEXT_NODE) return;
-        const text = caret.startContainer.textContent ?? "";
-        const token = dictionaryWordAtOffset(text, caret.startOffset);
-        if (!token) return;
-        const range = document.createRange();
-        range.setStart(caret.startContainer, token.start);
-        range.setEnd(caret.startContainer, token.end);
-        const block =
-          caret.startContainer.parentElement?.closest<HTMLElement>(
-            "p, li, blockquote, article, div, section"
-          ) ?? caret.startContainer.parentElement;
-        const paragraph = (block?.innerText ?? text).replace(/\s+/gu, " ").trim();
-        const sentence = extractSentenceAtOffset(text, caret.startOffset);
-        const source: SubtitleLookupSource = {
-          videoId: "",
-          videoTitle: location.hostname.slice(0, 300),
-          startMs: 0,
-          context: sentence.slice(0, 4000),
-          sourceType: "web",
-          sourceUrl: buildWebTextFragmentUrl(location.href, sentence),
-          sourceLocator: JSON.stringify({ domain: location.hostname }),
-          contextParagraph: "",
-        };
-        speakDictionaryWord(token.word);
-        analyzer.hideBadge();
-        lookup.open(token.word, source, range.getBoundingClientRect());
-      },
-      { signal }
-    );
+    const lookupAtPoint = (event: MouseEvent) => {
+      const hit = textWordHitAtPoint(event.clientX, event.clientY);
+      if (!hit) return false;
+      const { node, token, offset } = hit;
+      const text = node.textContent ?? "";
+      const range = document.createRange();
+      range.setStart(node, token.start);
+      range.setEnd(node, token.end);
+      const block =
+        node.parentElement?.closest<HTMLElement>(
+          "p, li, blockquote, article, div, section"
+        ) ?? node.parentElement;
+      const paragraph = (block?.innerText ?? text).replace(/\s+/gu, " ").trim();
+      const sentence = extractSentenceAtOffset(text, offset);
+      const source: SubtitleLookupSource = {
+        videoId: "",
+        videoTitle: location.hostname.slice(0, 300),
+        startMs: 0,
+        context: sentence.slice(0, 4000),
+        sourceType: "web",
+        sourceUrl: buildWebTextFragmentUrl(location.href, sentence),
+        sourceLocator: JSON.stringify({ domain: location.hostname }),
+        contextParagraph: "",
+      };
+      speakDictionaryWord(token.word);
+      analyzer.hideBadge();
+      lookup.open(token.word, source, range.getBoundingClientRect());
+      return true;
+    };
+
+    // A card can swap its overlay between clicks, suppressing native dblclick.
+    let firstClick: MouseEvent | undefined;
+    let handledSecondClick = false;
+    // Capture the second press before a link starts dragging or a card
+    // replaces the target. Keep the click fallback for retargeted presses.
+    let handledPress = false;
+    window.addEventListener("mousedown", (event) => {
+      handledPress = false;
+      if (event.button !== 0 || event.detail !== 2 ||
+          !matchesWebReaderModifiers(event, activeModifiers) ||
+          isOwnUiEvent(event) || isEditableEvent(event)) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      handledPress = lookupAtPoint(event);
+    }, { capture: true, signal });
+
+    const handleLookupClick = (event: MouseEvent) => {
+      if (!matchesWebReaderModifiers(event, activeModifiers) ||
+          isOwnUiEvent(event) || isEditableEvent(event)) {
+        firstClick = undefined;
+        handledSecondClick = false;
+        return;
+      }
+      event.preventDefault();
+      event.stopImmediatePropagation();
+
+      if (event.type === "dblclick") {
+        if (!handledPress && !handledSecondClick) lookupAtPoint(event);
+        handledSecondClick = false;
+        firstClick = undefined;
+        return;
+      }
+
+      const previous = firstClick;
+      handledSecondClick = event.detail === 2 || Boolean(
+        previous && event.detail === 1 &&
+        event.timeStamp - previous.timeStamp <= 450 &&
+        Math.abs(event.clientX - previous.clientX) <= 5 &&
+        Math.abs(event.clientY - previous.clientY) <= 5
+      );
+      firstClick = handledSecondClick ? undefined : event;
+      if (handledSecondClick && !handledPress) lookupAtPoint(event);
+    };
+    window.addEventListener("click", handleLookupClick, { capture: true, signal });
+    window.addEventListener("dblclick", handleLookupClick, { capture: true, signal });
 
     document.addEventListener(
       "mouseup",
       (event: MouseEvent) => {
-        if (isInteractiveTarget(event.target)) return;
+        if (isOwnUiEvent(event)) return;
+        if (!matchesWebReaderModifiers(event, activeModifiers)) {
+          analyzer.hideBadge();
+          return;
+        }
+        if (isEditableEvent(event)) return;
         window.setTimeout(() => {
           const sel = window.getSelection();
           const text = sel?.toString().trim() ?? "";

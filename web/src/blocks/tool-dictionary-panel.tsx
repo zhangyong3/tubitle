@@ -8,7 +8,6 @@ import {
   ExternalLink,
   HardDrive,
   Languages,
-  Settings,
   Volume2,
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -696,7 +695,7 @@ export function ToolDictionaryPanel({
       {(showOfflineGuidance || extensionState?.offlineConfigured) && (
         <section
           id="dict-offline"
-          className="scroll-mt-24 rounded-2xl border border-primary/25 bg-card p-5 shadow-xs sm:px-8 sm:py-6"
+          className="@container scroll-mt-24 rounded-2xl border border-primary/25 bg-card p-4 shadow-xs @[520px]:px-7 @[520px]:py-5"
         >
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-border/80 pb-3">
             <h3 className="flex items-center gap-2 text-sm font-semibold text-foreground">
@@ -708,14 +707,14 @@ export function ToolDictionaryPanel({
                 {extensionState.offlineName ||
                   m['tubitle.tools.dict.offlinePrivacy']()}
               </span>
-            ) : (
+            ) : !extensionState ? (
               <Link
                 href="/offline-dictionary"
                 className="text-xs font-medium text-primary underline-offset-4 hover:underline"
               >
                 {m['tubitle.dictionaryGuide.nav']()} →
               </Link>
-            )}
+            ) : null}
           </div>
 
           {extensionState?.offlineConfigured && extensionState.dictionaryUrl ? (
@@ -727,38 +726,29 @@ export function ToolDictionaryPanel({
               />
             </div>
           ) : extensionState ? (
-            <div className="flex flex-col items-start justify-between gap-4 rounded-xl bg-primary/5 p-4 sm:flex-row sm:items-center">
-              <div className="space-y-1">
+            <div className="flex flex-col items-start justify-between gap-3 rounded-xl bg-primary/5 p-4 @[520px]:flex-row @[520px]:items-center @[520px]:gap-4">
+              <div className="min-w-0 space-y-1">
                 <p className="text-sm font-semibold text-foreground">
                   {m['tubitle.tools.dict.offlineSetupTitle']()}
                 </p>
-                <p className="text-xs leading-relaxed text-muted-foreground sm:text-sm">
+                <p className="text-xs leading-relaxed text-muted-foreground @[520px]:text-sm">
                   {m['tubitle.tools.dict.offlineSetupDesc']()}
                 </p>
               </div>
-              <Button
-                type="button"
-                size="sm"
-                className="shrink-0 gap-1.5"
-                onClick={() => {
-                  void openExtensionDictionarySettings().then((ok) => {
-                    if (!ok) {
-                      toast.info(m['tubitle.tools.dict.offlineSetupDesc']());
-                    }
-                  });
-                }}
+              <Link
+                href="/offline-dictionary"
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-primary px-3.5 py-2 text-xs font-semibold text-primary-foreground shadow-xs transition-colors hover:bg-primary/90"
               >
-                <Settings className="size-4" aria-hidden="true" />
-                {m['tubitle.tools.dict.offlineSetupBtn']()}
-              </Button>
+                {m['tubitle.tools.dict.offlineSetupBtn']()} →
+              </Link>
             </div>
           ) : (
-            <div className="flex flex-col items-start justify-between gap-4 rounded-xl bg-primary/5 p-4 sm:flex-row sm:items-center">
-              <div className="space-y-1">
+            <div className="flex flex-col items-start justify-between gap-3 rounded-xl bg-primary/5 p-4 @[520px]:flex-row @[520px]:items-center @[520px]:gap-4">
+              <div className="min-w-0 space-y-1">
                 <p className="text-sm font-semibold text-foreground">
                   {m['tubitle.tools.dict.offlineInstallTitle']()}
                 </p>
-                <p className="text-xs leading-relaxed text-muted-foreground sm:text-sm">
+                <p className="text-xs leading-relaxed text-muted-foreground @[520px]:text-sm">
                   {m['tubitle.tools.dict.offlineInstallDesc']()}
                 </p>
               </div>

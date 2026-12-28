@@ -45,6 +45,17 @@
       .custom-dictionary-row .dictionary-row-button{margin-top:24px}
       @media(max-width:640px){.custom-dictionary-row{grid-template-columns:minmax(0,1fr) auto}.custom-dictionary-field{grid-column:1}.custom-dictionary-row .dictionary-row-button{grid-area:1/2/3/3;align-self:center;margin-top:0}}
       .compact-settings .field-error{color:#f5aaa4}
+      .modifier-field{display:flex;flex-direction:column;gap:10px;margin-top:14px;padding-top:14px;border-top:1px solid #333}
+      .modifier-header{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+      .modifier-header label{font-size:13px;font-weight:500;color:#ddd}
+      .modifier-active-badge{display:inline-flex;align-items:center;padding:2px 8px;border-radius:6px;background:rgba(167,139,250,.14);border:1px solid rgba(167,139,250,.32);color:#d8c8ff;font-size:12px;font-weight:600;white-space:nowrap}
+      .modifier-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+      .modifier-key{display:inline-flex;align-items:center;justify-content:center;height:34px;padding:0 8px;border-radius:7px;border:1px solid #444;background:#2b2b2b;color:#bbb;font-size:12.5px;font-weight:500;white-space:nowrap;cursor:pointer;transition:background-color .15s ease,border-color .15s ease,color .15s ease}
+      .modifier-key:hover{background:#343434;border-color:#5c5c5c;color:#eee}
+      .modifier-key[aria-pressed=true]{background:rgba(167,139,250,.18);border-color:var(--accent);color:#f3eeff;font-weight:600}
+      .modifier-key:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+      .modifier-field .hint{margin:0}
+      @media(max-width:440px){.modifier-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
       .voice-preset-controls{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
       .voice-preset-controls select{flex:1 1 7rem;width:auto}
       .voice-preset-controls button{padding:5px 10px;max-width:100%;overflow-wrap:anywhere}

@@ -11,7 +11,8 @@
       .transcript-copy strong{white-space:pre-line}
       .export-pdf{color:var(--panel-accent,#d6ccff);white-space:nowrap}.export-pdf:disabled{opacity:.65;cursor:wait}
       .transcript-copy{overflow-wrap:anywhere}.history-translation{cursor:default}.transcript-feedback{margin:0 13px 8px;color:var(--panel-success,#a8d9c4);font-size:12px}.transcript-feedback.error{color:var(--panel-error,#ffb8b8)}.translation-settings-action{padding:1px 4px;border:0;background:transparent;color:inherit;font:inherit;text-decoration:underline;text-underline-offset:2px;cursor:pointer}
-      .popup-dictionary-title{padding:8px 12px;font-size:13px}
+      .popup-dictionary-title:active{cursor:grabbing}
+      .popup-dictionary-title{cursor:grab;touch-action:none;user-select:none;padding:8px 12px;font-size:13px}
       html:has(.popup-dictionary-title){overscroll-behavior-y:contain}
       .lookup-popup-shell{display:flex;flex-direction:column;height:100vh;min-height:0}
       .lookup-popup-shell .dictionary-page{flex:1;min-height:0;overflow-y:auto;padding-bottom:24px}

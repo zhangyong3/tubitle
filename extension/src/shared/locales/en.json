@@ -593,5 +593,9 @@
   "收藏到学习库": "Save to Learning Library",
   "请先登录 Tubitle": "Please sign in to Tubitle first",
   "已收藏": "Saved",
-  "未获得该网站访问权限": "Permission for this website was not granted"
+  "未获得该网站访问权限": "Permission for this website was not granted",
+  "启用AI查词与句子分析": "Enable AI Lookup & Sentence Analysis",
+  "按住 {0} 双击查词或划选句子": "Hold {0} + double-click or select text",
+  "网页AI查词与句子分析触发键": "Web AI lookup & sentence analysis modifier key",
+  "当前生效：按住 {0} 双击单词查词，或按住并划选句子进行AI分析（支持多键组合，至少保留一个键）。": "Active: hold {0} and double-click a word to look up, or drag to select a sentence for AI analysis (combinations supported; keep at least one key)."
 }

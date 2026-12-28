@@ -85,6 +85,7 @@ function postToHost(message: TranscriptPanelFrameMessage): void {
 function App() {
   useI18n();
   const [activeTab, setActiveTab] = useState<SidebarTab>(EMBEDDED && !LOOKUP_POPUP ? "subtitles" : "dictionary");
+  const dragPoint = useRef<{ x: number; y: number } | null>(null);
   const lookupMode = useRef<"dictionary" | "analysis">("dictionary");
   const [hostReady, setHostReady] = useState(!LOOKUP_POPUP);
   const [autoReturnSeconds, setAutoReturnSeconds] = useState(0);
@@ -638,7 +639,25 @@ function App() {
   const pdfExportNeedsSignIn = pdfExportError === TRANSCRIPT_PDF_SIGN_IN_REQUIRED;
   const tabs = <div className="panel-top">
     <header className="panel-header">
-      {LOOKUP_POPUP ? <strong className="side-tabs popup-dictionary-title">{t("查词")}</strong>
+      {LOOKUP_POPUP ? <strong
+        className="side-tabs popup-dictionary-title"
+        onPointerDown={(event) => {
+          if (!event.isPrimary || event.button !== 0) return;
+          event.currentTarget.setPointerCapture(event.pointerId);
+          dragPoint.current = { x: event.screenX, y: event.screenY };
+        }}
+        onPointerMove={(event) => {
+          const previous = dragPoint.current;
+          if (!previous || !event.currentTarget.hasPointerCapture(event.pointerId)) return;
+          // Screen coordinates stay stable as the parent moves this iframe.
+          const dx = event.screenX - previous.x;
+          const dy = event.screenY - previous.y;
+          if (!dx && !dy) return;
+          dragPoint.current = { x: event.screenX, y: event.screenY };
+          postToHost({ source: "tubitle-panel", type: "MOVE_LOOKUP", dx, dy });
+        }}
+        onLostPointerCapture={() => { dragPoint.current = null; }}
+      >{t("查词")}</strong>
         : <SidebarTabs activeTab={activeTab} guideHistory={recordsGuide.visibleTarget === "history"} onSelect={(tab) => {
           if (tab === "history") {
             setHistoryStartsWithSentences(recordsGuide.visibleTarget === "history" && activeTab === "analysis");
