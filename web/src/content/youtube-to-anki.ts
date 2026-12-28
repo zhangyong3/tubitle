@@ -72,9 +72,8 @@ const en: YouTubeAnkiLandingCopy = {
     'Stop copying sentences by hand into spreadsheets. Double-click words while watching YouTube, save full sentences with AI notes and exact timestamps, and export an Anki-ready .tsv deck whenever you are ready.',
   secondaryCta: 'Explore Bilingual Subtitles',
   trustItems: [
-    'Free built-in flashcard review · Anki (.tsv) export at 1 credit / 5 items',
+    'Free built-in flashcard review · One-click Anki (.tsv) export',
     'Click-to-play YouTube clips & timestamps inside Anki cards',
-    'Works with local offline MDX dictionaries',
   ],
   heroCaption:
     'Review saved words in your Tubitle learning library, then export to Anki (.tsv) in one click.',
@@ -222,9 +221,8 @@ const zh: YouTubeAnkiLandingCopy = {
     '不用再一边暂停视频、一边手动复制粘贴进表格。看 YouTube 时双击生词即自动记录原句与时间戳，随时一键导出标准 Anki (.tsv) 文件直接导入复习。',
   secondaryCta: '了解 YouTube 双语字幕',
   trustItems: [
-    '站内闪卡免费复习 · Anki (.tsv) 按每 5 条 1 积分导出',
+    '站内闪卡免费复习 · 一键导出 Anki (.tsv)',
     '卡片背面支持点击播放 YouTube 原声片段与跳转时间戳',
-    '免费支持本地离线 MDX 词典',
   ],
   heroCaption:
     '在 Tubitle 学习库中集中管理查词与收藏句，随时一键导出为 Anki (.tsv) 卡组。',
@@ -372,9 +370,8 @@ const zhTW: YouTubeAnkiLandingCopy = {
     '不用再一邊暫停影片、一邊手動複製貼上進試算表。看 YouTube 時雙擊單字即自動記錄原句與時間戳，隨時一鍵匯出標準 Anki (.tsv) 檔案直接匯入複習。',
   secondaryCta: '了解 YouTube 雙語字幕',
   trustItems: [
-    '站內閃卡免費複習 · Anki (.tsv) 每 5 條消耗 1 積分匯出',
+    '站內閃卡免費複習 · 一鍵匯出 Anki (.tsv)',
     '卡片背面支援點擊播放 YouTube 原聲片段與跳轉時間戳',
-    '免費支援本地離線 MDX 詞典',
   ],
   relatedLabel: '探索更多 Tubitle 頁面',
   relatedLinks: {
@@ -397,9 +394,8 @@ const ja: YouTubeAnkiLandingCopy = {
     '手作業のコピペは不要。YouTube 字幕の単語をダブルクリックして辞書を引くだけで、原文とタイムスタンプを自動保存し、いつでも Anki (.tsv) へ出力できます。',
   secondaryCta: 'YouTube バイリンガル字幕を見る',
   trustItems: [
-    'Tubitle 内のフラッシュカード復習は無料 · Anki (.tsv) は 5 件ごとに 1 クレジット',
+    'Tubitle 内のフラッシュカード復習は無料 · Anki (.tsv) ワンクリック出力',
     '原文と動画クリップ再生・タイムスタンプを自動保持',
-    'オフライン MDX 辞書に無料対応',
   ],
   frontLabel: 'Anki 表面 · 単語 + 動画の原文',
   backLabel: 'Anki 裏面 · 意味・解説・タイムスタンプ',
@@ -456,9 +452,8 @@ const ko: YouTubeAnkiLandingCopy = {
     '일일이 복사해 붙여 넣지 마세요. 유튜브 자막에서 단어를 더블클릭하면 원문과 타임스탬프가 자동 저장되어 언제든 Anki(.tsv) 덱으로 내보낼 수 있습니다.',
   secondaryCta: '유튜브 이중 자막 보기',
   trustItems: [
-    'Tubitle 내 플래시카드 복습 무료 · Anki (.tsv)는 5개당 1크레딧',
+    'Tubitle 내 플래시카드 복습 무료 · Anki (.tsv) 원클릭 내보내기',
     '원문 예문 & 유튜브 구간 재생·타임스탬프 자동 포함',
-    '오프라인 MDX 사전 무료 지원',
   ],
   frontLabel: 'Anki 앞면 · 단어 + 영상 원문',
   backLabel: 'Anki 뒷면 · 뜻, 메모 및 타임스탬프 링크',
