@@ -73,7 +73,7 @@ YouTube AI 英语口语陪练 · 实时双语字幕 · AI 难句分析 · 原声
 💡 免费体验、积分与会员说明
 - 免登录直接用：安装后无需注册，打开带字幕的 YouTube 视频即可免费使用基础双语字幕、随手查词，以及每天 2 次 AI 难句分析。
 - 免费账号：登录后每月赠送 100 积分，每天可使用 1 场标准模式 AI 语音陪练（最长 3 分钟）、最多 5 次 AI 难句分析，并支持学习库同步与个性化播客。
-- 7 天 Pro 免费试用：符合条件的免费用户可免绑卡领取 7 天 Pro 试用（含 300 积分），体验实时 Live 发音纠错与完整 Pro 权益，到期自动回到免费版，不自动扣费。
+- 7 天 Pro 免费试用：符合条件的免费用户可免绑卡领取 7 天 Pro 试用（含 300 积分），体验实时 Live 实时语音对话与完整 Pro 权益，到期自动回到免费版，不自动扣费。
 - Pro 会员：每月赠送 1,500 积分，解锁实时 Live 语音纠错、更高使用额度、自动播客，并支持按需购买积分加油包。
 
 更多详情请前往官网查看：https://tubitle.com
@@ -98,7 +98,7 @@ YouTube AI 英文口說教練 · 即時雙語字幕 · AI 難句分析 · 原聲
 1. 結合影片語境的 AI 即時語音口說練習（雙語音模式）
 - 看影片遇到喜歡的道地表達，隨時暫停，在影片旁直接和 AI 語音老師開口對練。AI 會結合目前影片內容與字幕語境，帶你造句、改寫表達或展開情境對話。
 - 標準語音模式（4 積分/分鐘，所有登入用戶皆可使用）：適合每天高頻開口練造句，原生支援多語種辨識與混說，可以用中文提問、搭配英文造句，減少開口壓力。
-- 即時語音模式 Live（20 積分/分鐘，Pro 與 7 天試用專享）：透過原生音訊理解，直接聽你的原聲糾正發音、重音、連讀與語調，並支援隨時打斷。
+- 即時語音模式 Live（20 積分/分鐘，Pro 與 7 天試用專享）：透過原生音訊理解，提供低延遲原生語音即時對話、隨時打斷與道地表達潤飾，並支援隨時打斷。
 - 為學習者最佳化的通話體驗：思考停頓更寬容，不容易被 AI 搶話；語聊設定中還支援「按住空白鍵說話」，想清楚再放手送出。
 
 2. 即時雙語字幕與精聽跟讀
@@ -131,7 +131,7 @@ YouTube AI 英文口說教練 · 即時雙語字幕 · AI 難句分析 · 原聲
 💡 免費體驗、積分與會員說明
 - 免登入直接用：安裝後無需註冊，開啟帶字幕的 YouTube 影片即可免費使用基礎雙語字幕、隨手查詞，以及每天 2 次 AI 難句分析。
 - 免費帳號：登入後每月贈送 100 積分，每天可使用 1 場標準模式 AI 語音陪練（最長 3 分鐘）、最多 5 次 AI 難句分析，並支援學習庫同步與個人化播客。
-- 7 天 Pro 免費試用：符合條件的免費會員可免綁卡領取 7 天 Pro 試用（含 300 積分），體驗即時 Live 發音糾錯與完整 Pro 權益，到期自動回到免費版，不自動扣款。
+- 7 天 Pro 免費試用：符合條件的免費會員可免綁卡領取 7 天 Pro 試用（含 300 積分），體驗即時 Live 即時語音對話與完整 Pro 權益，到期自動回到免費版，不自動扣款。
 - Pro 會員：每月贈送 1,500 積分，解鎖即時 Live 語音糾錯、更高使用額度、自動播客，並支援按需加購積分加油包。
 
 更多詳情請前往官網查看：https://tubitle.com
@@ -156,7 +156,7 @@ Stop just watching YouTube. Start speaking English. Turn any YouTube video you e
 1. Context-Aware AI Voice Speaking Practice (Dual Voice Modes)
 - Pause any video when you hear an expression you like and practice speaking right next to the player. The AI tutor uses the video and subtitle context to guide sentence building, paraphrasing, and role-play.
 - Standard Voice Mode (4 credits/min, available to all signed-in users): Built for daily high-frequency speaking practice. Supports multilingual speech recognition and code-switching, so you can ask questions in your native language while practicing English sentences.
-- Live Voice Mode (20 credits/min, Pro & 7-day trial): Native end-to-end audio understanding that listens directly to your voice to coach pronunciation, stress, linking, and intonation, with natural real-time interruption.
+- Live Voice Mode (20 credits/min, Pro & 7-day trial): Native end-to-end audio for low-latency real-time English conversation, natural interruption, and phrasing feedback.
 - Learner-friendly controls: Generous pause tolerance so you are not cut off mid-thought, plus an optional Push-to-Talk mode (hold Space to speak) in voice settings.
 
 2. Real-Time Bilingual Subtitles & Shadowing Controls
@@ -189,8 +189,8 @@ Stop just watching YouTube. Start speaking English. Turn any YouTube video you e
 💡 Free Access, Credits & Membership
 - No login required to start: Install and immediately use basic dual subtitles, instant word lookup, and 2 AI sentence analyses per day on captioned YouTube videos.
 - Free account: Sign in to receive 100 free credits every month, 1 Standard AI voice session per day (up to 3 minutes), up to 5 AI sentence analyses per day, web library sync, and personalized podcasts.
-- 7-day Pro free trial: Eligible free users can claim a 7-day Pro trial (includes 300 credits) with no credit card required. Try Live pronunciation coaching and full Pro features; it returns automatically to Free with no auto-charge.
-- Pro membership: Includes 1,500 credits per month, Live real-time pronunciation coaching, higher limits, automatic review podcasts, and optional credit top-up packs.
+- 7-day Pro free trial: Eligible free users can claim a 7-day Pro trial (includes 300 credits) with no credit card required. Try Live real-time voice conversation and full Pro features; it returns automatically to Free with no auto-charge.
+- Pro membership: Includes 1,500 credits per month, Live real-time voice conversation and phrasing feedback, higher limits, automatic review podcasts, and optional credit top-up packs.
 
 Learn more at https://tubitle.com
 
@@ -247,8 +247,8 @@ YouTubeを「見るだけ」で終わらせず、英語を口に出して話し�
 💡 無料利用・クレジット・プランについて
 - ログイン不要ですぐ体験：インストールするだけで、基本の動画翻訳・二重字幕、辞書引き、1日2回までのAI難文解析を無料で利用できます。
 - 無料アカウント：ログインすると毎月100クレジットを付与。1日1回の標準AI音声英会話（最大3分）、1日最大5回のAI難文解析、学習ライブラリ同期、パーソナライズ復習ポッドキャストが使えます。
-- 7日間Pro無料トライアル：条件を満たす無料ユーザーはクレジットカード登録不要で7日間Proトライアル（300クレジット付き）を利用可能。Live発音指導を含むPro機能を試せ、期間終了後は自動課金なく無料プランへ戻ります。
-- Proプラン：毎月1,500クレジットを付与。リアルタイムLive発音指導、利用上限の拡大、自動ポッドキャスト生成を解放し、必要に応じて追加クレジットパックも購入できます。
+- 7日間Pro無料トライアル：条件を満たす無料ユーザーはクレジットカード登録不要で7日間Proトライアル（300クレジット付き）を利用可能。Liveリアルタイム対話を含むPro機能を試せ、期間終了後は自動課金なく無料プランへ戻ります。
+- Proプラン：毎月1,500クレジットを付与。リアルタイムLiveリアルタイム対話、利用上限の拡大、自動ポッドキャスト生成を解放し、必要に応じて追加クレジットパックも購入できます。
 
 詳細は公式サイトをご覧ください：https://tubitle.com
 
@@ -305,8 +305,8 @@ YouTubeを「見るだけ」で終わらせず、英語を口に出して話し�
 💡 무료 이용, 크레딧 및 멤버십 안내
 - 로그인 없이 바로 시작: 설치 후 가입 없이도 기본 이중 자막, 즉시 단어 검색, 하루 2회 AI 문장 분석을 무료로 이용할 수 있습니다.
 - 무료 계정: 로그인하면 매월 100크레딧이 무료로 지급되며, 하루 1회 표준 AI 음성 회화(최대 3분), 하루 최대 5회 AI 문장 분석, 학습 라이브러리 동기화, 맞춤형 팟캐스트를 사용할 수 있습니다.
-- 7일 Pro 무료 체험: 조건에 맞는 무료 회원은 카드 등록 없이 7일 Pro 체험(300크레딧 포함)을 받을 수 있습니다. Live 발음 교정 등 Pro 기능을 모두 체험하고, 기간 종료 후 자동 결제 없이 무료 플랜으로 돌아갑니다.
-- Pro 멤버십: 매월 1,500크레딧 지급, 실시간 Live 발음 교정, 넉넉한 사용 한도, 자동 팟캐스트 생성을 제공하며 필요할 때 크레딧 충전팩도 추가 구매할 수 있습니다.
+- 7일 Pro 무료 체험: 조건에 맞는 무료 회원은 카드 등록 없이 7일 Pro 체험(300크레딧 포함)을 받을 수 있습니다. Live 실시간 대화 등 Pro 기능을 모두 체험하고, 기간 종료 후 자동 결제 없이 무료 플랜으로 돌아갑니다.
+- Pro 멤버십: 매월 1,500크레딧 지급, 실시간 Live 실시간 대화, 넉넉한 사용 한도, 자동 팟캐스트 생성을 제공하며 필요할 때 크레딧 충전팩도 추가 구매할 수 있습니다.
 
 자세한 내용은 공식 웹사이트에서 확인하세요: https://tubitle.com
 

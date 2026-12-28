@@ -57,7 +57,7 @@ const en: SpeakingLandingCopy = {
   metaTitle:
     'YouTube AI Speaking Tutor — Practice Speaking English Right Beside Any Video',
   metaDescription:
-    'Turn any captioned YouTube video into a real-time AI English speaking tutor. Discuss what you just watched, get Live pronunciation coaching, and try Pro free for 7 days with no card.',
+    'Turn any captioned YouTube video into a real-time AI English speaking tutor. Discuss what you just watched, refine natural phrasing in Live voice mode, and try Pro free for 7 days with no card.',
   eyebrow: 'YouTube AI Speaking Tutor',
   h1: "Don't Just Watch YouTube. Talk About It.",
   subtitle:
@@ -72,7 +72,7 @@ const en: SpeakingLandingCopy = {
   unmuteLabel: 'Unmute demo audio',
   muteLabel: 'Mute demo audio',
   videoCaption:
-    'Real Tubitle session: YouTube video on the left, live AI voice tutor coaching pronunciation and natural expressions on the right.',
+    'Real Tubitle session: YouTube video on the left, live AI voice tutor coaching conversation and natural expressions on the right.',
   compareEyebrow: 'Why learners quit speaking apps',
   compareTitle: 'No more blank-page small talk',
   compareLead:
@@ -102,7 +102,7 @@ const en: SpeakingLandingCopy = {
     {
       step: '02 · Speak',
       title: 'Pause and talk with the AI tutor beside the video',
-      text: 'Open the voice panel on any line. Build your own sentences, debate the speaker’s point, or get real-time feedback on pronunciation, stress, and linking.',
+      text: 'Open the voice panel on any line. Build your own sentences, debate the speaker’s point, or switch to Live mode for low-latency real-time conversation and phrasing feedback.',
     },
     {
       step: '03 · Retain',
@@ -113,11 +113,11 @@ const en: SpeakingLandingCopy = {
   modesEyebrow: 'Dual Voice Mode',
   modesTitle: 'Two AI voice modes for daily fluency and accent coaching',
   modesLead:
-    'Switch anytime between low-cost daily conversation and native audio pronunciation coaching inside the same sidebar.',
+    'Switch anytime between low-cost daily sentence-building (with native-language mixing) and low-latency native voice conversation inside the same sidebar.',
   modes: [
     {
       name: 'Standard Voice Mode',
-      rate: '4 credits / min',
+      rate: 'Low-cost daily practice',
       badge: 'All signed-in users',
       summary:
         'Built for relaxed, high-frequency daily speaking reps without billing anxiety.',
@@ -129,12 +129,12 @@ const en: SpeakingLandingCopy = {
     },
     {
       name: 'Live Voice Mode',
-      rate: '20 credits / min',
+      rate: 'Low-latency native voice',
       badge: 'Pro & 7-day trial',
       summary:
         'Native end-to-end audio understanding that listens directly to how you sound.',
       bullets: [
-        'Real-time coaching on pronunciation, word stress, linking, and intonation',
+        'Low-latency native audio back-and-forth with instant interruption and phrasing feedback',
         'Natural mid-sentence interruption and instant conversational flow',
         'Ideal for polishing tough lines right after hearing the native speaker',
       ],
@@ -206,7 +206,7 @@ const en: SpeakingLandingCopy = {
     },
     {
       q: 'What languages and accents are supported?',
-      a: 'Tubitle’s extension UI supports 15 languages. Standard Voice Mode uses multilingual speech recognition and neural voices so you can mix your native language (Japanese, Korean, Chinese, Spanish, French, German, etc.) with English practice, while Live Mode coaches authentic English pronunciation, stress, linking, and intonation.',
+      a: 'Tubitle’s extension UI supports 15 languages. Standard Voice Mode uses multilingual speech recognition and neural voices so you can mix your native language (Japanese, Korean, Chinese, Spanish, French, German, etc.) with English practice, while Live Mode focuses on low-latency real-time English conversation and natural phrasing.',
     },
     {
       q: 'How much does the AI speaking feature cost?',
@@ -234,7 +234,7 @@ const ja: SpeakingLandingCopy = {
   metaTitle:
     'YouTube AI英会話｜無料から試せる動画連動のリアルタイムAI英会話 - Tubitle',
   metaDescription:
-    '字幕付きYouTube動画を無料から始められるリアルタイムAI英会話レッスンに。動画の文脈に沿ってAIと話し、Liveモードで発音・リンキングを直接指導。カード不要の7日間Pro無料体験あり。',
+    '字幕付きYouTube動画を無料から始められるリアルタイムAI英会話レッスンに。動画の文脈に沿ってAIと話し、Liveモードで低遅延の自然な対話と表現の言い換えを練習。カード不要の7日間Pro無料体験あり。',
   eyebrow: 'YouTube AI英会話チューター',
   h1: 'YouTubeを「見るだけ」で終わらせない。その場で英語で話そう。',
   subtitle:
@@ -249,7 +249,7 @@ const ja: SpeakingLandingCopy = {
   unmuteLabel: 'デモ音声をオンにする',
   muteLabel: 'デモ音声をミュート',
   videoCaption:
-    '実際のTubitle画面：左にYouTube動画、右のサイドバーでAI音声講師が発音と自然な表現をリアルタイム指導。',
+    '実際のTubitle画面：左にYouTube動画、右のサイドバーでAI音声講師と動画の話題や自然な表現をリアルタイム練習。',
   compareEyebrow: 'AI英会話アプリが続かない理由',
   compareTitle: '「何を話せばいいかわからない」を解消',
   compareLead:
@@ -265,7 +265,7 @@ const ja: SpeakingLandingCopy = {
   tubitlePoints: [
     'AIが今あなたが見ている動画と字幕の文脈をすでに把握している',
     '一時停止した表現・意見・シーンから自然に会話が始まる',
-    '標準モードで気軽に日本語混じり練習、Liveモードで発音矯正',
+    '標準モードで日本語混じり練習、Liveモードで低遅延リアルタイム対話',
     '毎日無料で体験可能＋早割Proは月額US$6.90／年額US$59',
   ],
   stepsEyebrow: '3ステップの学習ループ',
@@ -279,7 +279,7 @@ const ja: SpeakingLandingCopy = {
     {
       step: '02 · Speak',
       title: '気になった瞬間に一時停止してAIと会話',
-      text: '動画の横で音声セッションを開始。標準モード（4クレジット/分）で英作文やロールプレイ、Liveモード（20クレジット/分）で発音・アクセント・リンキングをリアルタイム指導。',
+      text: '動画の横で音声セッションを開始。標準モードで日本語混じりの英作文やロールプレイ、Liveモードで低遅延のリアルタイム対話と自然な言い換えを練習。',
     },
     {
       step: '03 · Retain',
@@ -288,13 +288,13 @@ const ja: SpeakingLandingCopy = {
     },
   ],
   modesEyebrow: 'デュアル音声モード',
-  modesTitle: '毎日の発話量も、本格的な発音矯正も1つのパネルで',
+  modesTitle: '毎日の発話量も、臨場感あるリアルタイム対話も1つのパネルで',
   modesLead:
-    'コスパ重視の日常練習と、音声を直接聴いて直す発音トレーニングを目的に応じてワンクリックで切り替えられます。',
+    'コスパ重視の日常練習（標準モード）と、電話のようにテンポよく話せる低遅延対話（Liveモード）を目的に応じてワンクリックで切り替えられます。',
   modes: [
     {
       name: '標準音声モード（Standard）',
-      rate: '4クレジット / 分',
+      rate: '毎日の高コスパ練習',
       badge: 'ログインユーザー全員',
       summary: '毎日の気軽なスピーキング練習に最適な高コスパモード。',
       bullets: [
@@ -305,11 +305,11 @@ const ja: SpeakingLandingCopy = {
     },
     {
       name: 'リアルタイム音声モード（Live）',
-      rate: '20クレジット / 分',
+      rate: '低遅延リアルタイム対話',
       badge: 'Pro＆7日間トライアル',
-      summary: 'あなたの声を直接理解し、ネイティブに近い発音へ導く精練モード。',
+      summary: 'ネイティブ音声対話による低遅延のやり取りと、自然な英語表現への言い換えが学べる実践モード。',
       bullets: [
-        '発音・アクセント・リンキング・イントネーションをリアルタイム指導',
+        '低遅延の自然なキャッチボール、割り込み会話、ネイティブ表現への言い換え提案',
         '会話途中の自然な割り込みとテンポの良いやり取り',
         'ネイティブのセリフを聞いた直後に同じ表現を声で磨くのに最適',
       ],
@@ -334,10 +334,10 @@ const ja: SpeakingLandingCopy = {
         '02:05で一時停止 — "I was totally gonna bail, but I’m glad I showed up."',
       userLine: 'I almost bail on my friend’s dinner last night because of rain.',
       aiReply:
-        'とても惜しいです！昨夜の話なので過去形にして "I almost bailed on my friend’s dinner." になります。"bailed on" はつなげて「ベイルドン」のように発音すると自然ですよ。もう一度言ってみましょう！',
+        'とても惜しいです！昨夜の話なので過去形にして "I almost bailed on my friend’s dinner." になります。自然な会話表現としてそのままもう一回言ってみましょう！',
     },
     {
-      tab: 'Live発音指導',
+      tab: 'Liveリアルタイム対話',
       videoContext:
         '06:42で一時停止 — "I would’ve backed out if she hadn’t called."',
       userLine: 'I would have backed out if she had not called.',
@@ -381,11 +381,11 @@ const ja: SpeakingLandingCopy = {
     },
     {
       q: 'どの言語に対応していますか？',
-      a: '拡張機能UIは15言語対応。標準音声モードは多言語音声認識とコードスイッチングに対応しており、日本語で質問しながら英語を話す練習ができます。Liveモードは英語の発音・アクセント・リンキング・抑揚を直接指導します。',
+      a: '拡張機能UIは15言語対応。標準音声モードは多言語音声認識とコードスイッチングに対応しており、日本語で質問しながら英語を話す練習ができます。Liveモードは低遅延のリアルタイム英語対話と自然な言い換え提案に特化しています。',
     },
     {
       q: 'AI音声英会話の料金はいくらですか？',
-      a: '無料アカウントで毎月100クレジット・1日1回の標準AI音声英会話（最大3分）を利用できます。さらにカード不要の7日間Pro無料トライアル（300クレジット・自動課金なし）でLive発音指導も体験可能。早割Proは月額US$6.90または年額US$59（月1,500クレジット）です。',
+      a: '無料アカウントで毎月100クレジット・1日1回の標準AI音声英会話（最大3分）を利用できます。さらにカード不要の7日間Pro無料トライアル（300クレジット・自動課金なし）でLiveリアルタイム対話も体験可能。早割Proは月額US$6.90または年額US$59（月1,500クレジット）です。',
     },
   ],
   finalEyebrow: 'さあ、声に出してみよう',
@@ -409,7 +409,7 @@ const ko: SpeakingLandingCopy = {
   metaTitle:
     '유튜브 AI 영어 회화 튜터｜좋아하는 유튜브 영상 옆에서 바로 말하기 연습 - Tubitle',
   metaDescription:
-    '자막 있는 유튜브 영상을 실시간 AI 영어 회화 수업으로 바꿔 보세요. 영상 맥락에 맞춰 바로 대화하고 Live 모드로 발음·연음 교정까지. 카드 불필요 7일 Pro 무료 체험.',
+    '자막 있는 유튜브 영상을 실시간 AI 영어 회화 수업으로 바꿔 보세요. 영상 맥락에 맞춰 바로 대화하고 Live 모드로 자연스러운 저지연 실시간 회화까지. 카드 불필요 7일 Pro 무료 체험.',
   eyebrow: '유튜브 AI 영어 회화 튜터',
   h1: '유튜브를 보기만 하지 말고, 영상 내용으로 바로 말해 보세요.',
   subtitle:
@@ -424,7 +424,7 @@ const ko: SpeakingLandingCopy = {
   unmuteLabel: '데모 소리 켜기',
   muteLabel: '데모 음소거',
   videoCaption:
-    '실제 Tubitle 화면: 왼쪽 유튜브 영상, 오른쪽 사이드바에서 AI 음성 튜터가 발음과 자연스러운 표현을 실시간으로 교정합니다.',
+    '실제 Tubitle 화면: 왼쪽 유튜브 영상, 오른쪽 사이드바에서 AI 음성 튜터와 영상 맥락에 맞춰 실시간 대화와 표현을 연습합니다.',
   compareEyebrow: '영어 회화 앱이 작심삼일로 끝나는 이유',
   compareTitle: '백지 앞에서 억지로 주제 짜내지 마세요',
   compareLead:
@@ -440,7 +440,7 @@ const ko: SpeakingLandingCopy = {
   tubitlePoints: [
     'AI가 방금 함께 본 유튜브 영상과 앞뒤 자막 맥락을 이미 알고 있음',
     '멈춘 장면의 표현·의견·슬랭으로 자연스럽게 대화를 이어감',
-    '표준 모드로 부담 없이 매일 회화, Live 모드로 발음·연음 교정',
+    '표준 모드로 부담 없이 매일 회화, Live 모드로 저지연 실시간 대화',
     '매일 무료 체험 + 얼리버드 Pro 월 US$6.90 / 연 US$59',
   ],
   stepsEyebrow: '3단계 학습 루프',
@@ -454,7 +454,7 @@ const ko: SpeakingLandingCopy = {
     {
       step: '02 · Speak',
       title: '마음에 드는 표현에서 멈추고 AI 튜터와 대화',
-      text: '영상 옆 음성 패널을 열어 표준 모드(4크레딧/분)로 문장 만들기와 롤플레이를 하거나, Live 모드(20크레딧/분)로 발음·강세·연음을 실시간 교정받습니다.',
+      text: '영상 옆 음성 패널을 열어 표준 모드로 부담 없이 문장 만들기와 롤플레이를 하거나, Live 모드로 저지연 실시간 대화와 자연스러운 영어 표현 피드백을 받습니다.',
     },
     {
       step: '03 · Retain',
@@ -463,13 +463,13 @@ const ko: SpeakingLandingCopy = {
     },
   ],
   modesEyebrow: '듀얼 음성 모드',
-  modesTitle: '매일의 회화량과 정밀 발음 교정을 한 곳에서',
+  modesTitle: '매일의 회화량과 몰입감 높은 실시간 대화를 한 곳에서',
   modesLead:
     '부담 없는 일상 회화 모드와 원음을 직접 듣고 교정하는 Live 모드를 상황에 맞게 전환하세요.',
   modes: [
     {
       name: '표준 음성 모드 (Standard)',
-      rate: '4크레딧 / 분',
+      rate: '매일 부담 없는 회화',
       badge: '로그인 사용자 전체',
       summary: '크레딧 부담 없이 매일 꾸준히 입을 트기에 최적화된 기본 모드.',
       bullets: [
@@ -480,11 +480,11 @@ const ko: SpeakingLandingCopy = {
     },
     {
       name: '실시간 음성 모드 (Live)',
-      rate: '20크레딧 / 분',
+      rate: '저지연 실시간 대화',
       badge: 'Pro & 7일 체험',
-      summary: '내 목소리를 직접 듣고 발음·강세·연음·억양을 바로 잡아 주는 집중 모드.',
+      summary: '네이티브 오디오 기반의 저지연 실시간 대화로 유창성과 자연스러운 표현을 다듬는 실전 모드.',
       bullets: [
-        '원음 기반 실시간 발음·강세·연음·억양 교정',
+        '저지연 실시간 음성 대화, 자연스러운 끼어들기, 원어민 표현 다듬기',
         '대화 도중 자연스러운 끼어들기와 빠른 응답 속도',
         '원어민 대사를 들은 직후 바로 입으로 다듬는 연습에 최적',
       ],
@@ -509,15 +509,15 @@ const ko: SpeakingLandingCopy = {
         '02:05 일시정지 — "I was totally gonna bail, but I’m glad I showed up."',
       userLine: 'I almost bail on my friend’s dinner last night because of rain.',
       aiReply:
-        '거의 완벽해요! 어젯밤 일이니까 과거형으로 "I almost bailed on my friend’s dinner."라고 해 보세요. "bailed on"을 자연스럽게 이어서 발음하며 한 번 더 말해 볼까요?',
+        '거의 완벽해요! 어젯밤 일이니까 과거형으로 "I almost bailed on my friend’s dinner."라고 하면 훨씬 자연스러워요. 방금 문장으로 한 번 더 말해 볼까요?',
     },
     {
-      tab: 'Live 발음 교정',
+      tab: 'Live 실시간 대화',
       videoContext:
         '06:42 일시정지 — "I would’ve backed out if she hadn’t called."',
       userLine: 'I would have backed out if she had not called.',
       aiReply:
-        '뜻은 아주 또렷해요! 영상 화자처럼 자연스럽게 말하려면 "would have"를 "would’ve"로 줄이고 "backed out"을 부드럽게 연음해 보세요. 편한 속도로 한 번 더 해 볼까요?',
+        '뜻은 아주 또렷해요! 일상 회화에서는 "I wouldn’t have backed out at the last minute"처럼 말하면 영상 화자처럼 훨씬 자연스러워요. 편한 속도로 한 번 더 해 볼까요?',
     },
   ],
   featuresEyebrow: '학습자 중심 설계',
@@ -556,11 +556,11 @@ const ko: SpeakingLandingCopy = {
     },
     {
       q: '어떤 언어와 억양을 지원하나요?',
-      a: '확장 프로그램 UI는 15개 언어를 지원하며, 표준 음성 모드는 한국어·일본어·중국어·스페인어 등 다국어 혼용 발화를 지원합니다. Live 모드는 영어 발음·강세·연음·억양을 실시간으로 교정해 줍니다.',
+      a: '확장 프로그램 UI는 15개 언어를 지원하며, 표준 음성 모드는 한국어·일본어·중국어·스페인어 등 다국어 혼용 발화를 지원합니다. Live 모드는 저지연 실시간 영어 대화와 자연스러운 표현 다듬기에 최적화되어 있습니다.',
     },
     {
       q: 'AI 음성 회화 비용은 얼마인가요?',
-      a: '로그인한 무료 계정은 월 100크레딧과 하루 1회 표준 AI 음성 회화(최대 3분)를 무료로 사용할 수 있습니다. 카드 등록 없는 7일 Pro 무료 체험(300크레딧, 자동 결제 없음)으로 Live 발음 교정도 체험해 보세요. 얼리버드 Pro는 월 US$6.90 또는 연 US$59(월 1,500크레딧)입니다.',
+      a: '로그인한 무료 계정은 월 100크레딧과 하루 1회 표준 AI 음성 회화(최대 3분)를 무료로 사용할 수 있습니다. 카드 등록 없는 7일 Pro 무료 체험(300크레딧, 자동 결제 없음)으로 Live 실시간 대화도 체험해 보세요. 얼리버드 Pro는 월 US$6.90 또는 연 US$59(월 1,500크레딧)입니다.',
     },
   ],
   finalEyebrow: '지금 바로 말해 보세요',
@@ -582,9 +582,9 @@ const ko: SpeakingLandingCopy = {
 
 const zhTW: SpeakingLandingCopy = {
   metaTitle:
-    'YouTube AI 英文口說教練｜邊看喜歡的 YouTube 邊練即時語音對話與發音糾錯 - Tubitle',
+    'YouTube AI 英文口說教練｜邊看喜歡的 YouTube 邊練即時語音對話與道地表達 - Tubitle',
   metaDescription:
-    '把任何帶字幕的 YouTube 影片變成結合語境的 AI 英文口說私教課。隨時暫停開口對練，Live 模式即時糾正發音與連讀，提供免綁卡 7 天 Pro 免費試用。',
+    '把任何帶字幕的 YouTube 影片變成結合語境的 AI 英文口說私教課。隨時暫停開口對練，Live 模式低延遲即時對話與道地表達潤飾，提供免綁卡 7 天 Pro 免費試用。',
   eyebrow: 'YouTube AI 英文口說教練',
   h1: '別只看 YouTube，直接開口聊英文。',
   subtitle:
@@ -599,7 +599,7 @@ const zhTW: SpeakingLandingCopy = {
   unmuteLabel: '開啟演示聲音',
   muteLabel: '靜音',
   videoCaption:
-    '真實 Tubitle 畫面：左側為 YouTube 影片，右側邊欄由 AI 語音老師即時糾正發音與道地用法。',
+    '真實 Tubitle 畫面：左側為 YouTube 影片，右側邊欄由 AI 語音老師結合影片語境即時對話與潤飾道地用法。',
   compareEyebrow: '為什麼口說 App 常常三分鐘熱度？',
   compareTitle: '告別「面對空白螢幕不知道聊什麼」的尷尬',
   compareLead:
@@ -615,7 +615,7 @@ const zhTW: SpeakingLandingCopy = {
   tubitlePoints: [
     'AI 剛陪你看完同一支影片，完全理解當前段落與字幕語境',
     '直接圍繞你暫停的片語、觀點或情節引導造句與對話',
-    '標準模式中英混說零壓力，Live 模式即時糾正發音與連讀',
+    '標準模式中英混說零壓力，Live 模式低延遲即時對話',
     '每天可免費體驗 + 早鳥 Pro 只要 US$6.90/月 或 US$59/年',
   ],
   stepsEyebrow: '三步學習閉環',
@@ -629,7 +629,7 @@ const zhTW: SpeakingLandingCopy = {
     {
       step: '02 · Speak',
       title: '隨時暫停，在影片旁跟 AI 語音對練',
-      text: '用標準模式（4 積分/分）練習造句與情境對話，或切換 Live 模式（20 積分/分）讓 AI 直接聽原聲糾正發音、重音與語調。',
+      text: '用標準模式中英混說練造句，或切換 Live 模式進行低延遲原生語音對話與道地表達潤飾。',
     },
     {
       step: '03 · Retain',
@@ -638,12 +638,12 @@ const zhTW: SpeakingLandingCopy = {
     },
   ],
   modesEyebrow: '雙語音模式',
-  modesTitle: '日常高頻開口與進階發音打磨，一個側欄全搞定',
-  modesLead: '依學習目標隨時切換高性價比日常對練與原生音訊即時糾音。',
+  modesTitle: '日常高頻造句與流暢即時對話，一個側欄全搞定',
+  modesLead: '依學習目標隨時切換高性價比日常造句與低延遲原生即時對話。',
   modes: [
     {
       name: '標準語音模式（Standard）',
-      rate: '4 積分 / 分鐘',
+      rate: '高性價比日常對練',
       badge: '所有登入用戶可用',
       summary: '適合每天高頻開口練造句與改寫表達，沒有計費焦慮。',
       bullets: [
@@ -654,11 +654,11 @@ const zhTW: SpeakingLandingCopy = {
     },
     {
       name: '即時語音模式（Live）',
-      rate: '20 積分 / 分鐘',
+      rate: '低延遲原生即時對話',
       badge: 'Pro 與 7 天試用專享',
-      summary: '原生端到端音訊理解，直接聽你的聲音打磨口音細節。',
+      summary: '原生端到端語音直連，像跟真人通話一樣流暢對練、隨時打斷並即時潤飾表達。',
       bullets: [
-        '即時糾正發音、重音、連讀與語調起伏',
+        '低延遲原生語音即時來回對話、隨時打斷與道地表達潤飾',
         '支援對話中自然打斷，回應流暢真實',
         '最適合聽完母語者原句後立刻開口模仿精練',
       ],
@@ -683,10 +683,10 @@ const zhTW: SpeakingLandingCopy = {
         '暫停於 02:05 — "I was totally gonna bail, but I’m glad I showed up."',
       userLine: 'I almost bail on my friend’s dinner last night because of rain.',
       aiReply:
-        '很棒！因為是昨晚發生的事，動詞記得用過去式："I almost bailed on my friend’s dinner." 而且 "bailed on" 可以自然連讀，要不要再唸一次完整句子？',
+        '很棒！因為是昨晚發生的事，動詞記得用過去式："I almost bailed on my friend’s dinner." 這句在日常口說很道地，要不要再順一次完整句子？',
     },
     {
-      tab: 'Live 發音糾錯',
+      tab: 'Live 即時對話',
       videoContext:
         '暫停於 06:42 — "I would’ve backed out if she hadn’t called."',
       userLine: 'I would have backed out if she had not called.',
@@ -730,7 +730,7 @@ const zhTW: SpeakingLandingCopy = {
     },
     {
       q: '支援哪些語言與口音？',
-      a: '擴充功能介面支援 15 種語言；標準語音模式支援多語種辨識與中英混說，Live 模式則針對英文發音、重音、連讀與語調提供原生音訊指導。',
+      a: '擴充功能介面支援 15 種語言；標準語音模式支援多語種辨識與中英混說，Live 模式則提供低延遲原生英文語音對話與道地表達潤飾。',
     },
     {
       q: 'AI 語音口說功能怎麼計費？',
@@ -756,9 +756,9 @@ const zhTW: SpeakingLandingCopy = {
 
 const zh: SpeakingLandingCopy = {
   metaTitle:
-    'YouTube AI 英语口语陪练｜边看喜欢的 YouTube 边练实时语音对话与发音纠错 - Tubitle',
+    'YouTube AI 英语口语陪练｜边看喜欢的 YouTube 边练实时语音对话与地道表达 - Tubitle',
   metaDescription:
-    '把任意带字幕的 YouTube 视频变成结合真实语境的 AI 英语口语私教课。随时暂停开口对练，Live 模式实时纠正发音与连读，提供免绑卡 7 天 Pro 免费试用。',
+    '把任意带字幕的 YouTube 视频变成结合真实语境的 AI 英语口语私教课。随时暂停开口对练，Live 模式低延迟原生语音对话与地道表达润色，提供免绑卡 7 天 Pro 免费试用。',
   eyebrow: 'YouTube AI 英语口语陪练',
   h1: '别只看 YouTube，直接开口聊英语。',
   subtitle:
@@ -773,7 +773,7 @@ const zh: SpeakingLandingCopy = {
   unmuteLabel: '开启演示声音',
   muteLabel: '静音',
   videoCaption:
-    '真实 Tubitle 界面：左侧为 YouTube 视频，右侧边栏由 AI 语音老师实时纠正发音与地道表达。',
+    '真实 Tubitle 界面：左侧为 YouTube 视频，右侧边栏由 AI 语音老师结合视频语境实时对话与润色地道表达。',
   compareEyebrow: '为什么口语 App 很难坚持？',
   compareTitle: '告别“面对空白屏幕不知道聊什么”的尴尬',
   compareLead:
@@ -789,7 +789,7 @@ const zh: SpeakingLandingCopy = {
   tubitlePoints: [
     'AI 刚陪你看完同一支视频，完全理解当前段落和字幕语境',
     '直接围绕你暂停的地道短语、观点或情节引导造句与对话',
-    '标准模式中英混说零压力，Live 模式实时纠正发音与连读',
+    '标准模式中英混说零压力，Live 模式低延迟实时对话',
     '每天可免费体验 + 早鸟 Pro 仅 $6.90/月 或 $59/年',
   ],
   stepsEyebrow: '三步学习闭环',
@@ -803,7 +803,7 @@ const zh: SpeakingLandingCopy = {
     {
       step: '02 · Speak',
       title: '随时暂停，在视频旁和 AI 语音对练',
-      text: '用标准模式（4 积分/分）练习造句与情景对话，或切换 Live 模式（20 积分/分）让 AI 直接听原声纠正发音、重音和语调。',
+      text: '用标准模式中英混说练造句，或切换 Live 模式进行低延迟原生语音对话与地道表达润色。',
     },
     {
       step: '03 · Retain',
@@ -812,12 +812,12 @@ const zh: SpeakingLandingCopy = {
     },
   ],
   modesEyebrow: '双语音模式',
-  modesTitle: '日常高频开口与进阶发音打磨，一个侧栏全搞定',
-  modesLead: '按需随时切换高性价比日常对练与原生音频实时纠音。',
+  modesTitle: '日常高频造句与流畅实时对话，一个侧栏全搞定',
+  modesLead: '按需随时切换高性价比日常造句与低延迟原生实时对话。',
   modes: [
     {
       name: '标准语音模式（Standard）',
-      rate: '4 积分 / 分钟',
+      rate: '高性价比日常对练',
       badge: '所有登录用户可用',
       summary: '适合每天高频开口练造句和改写表达，消除计费焦虑。',
       bullets: [
@@ -828,11 +828,11 @@ const zh: SpeakingLandingCopy = {
     },
     {
       name: '实时语音模式（Live）',
-      rate: '20 积分 / 分钟',
+      rate: '低延迟原生实时对话',
       badge: 'Pro 与 7 天试用专享',
-      summary: '原生端到端音频理解，直接听你的声音打磨口音细节。',
+      summary: '原生端到端语音直连，像跟真人通话一样流畅对练、随时打断并即时润色表达。',
       bullets: [
-        '实时纠正发音、重音、连读与语调起伏',
+        '低延迟原生语音实时来回对话、随时打断与地道表达润色',
         '支持对话中自然打断，响应流畅真实',
         '最适合听完母语者原句后立刻开口模仿精练',
       ],
@@ -857,10 +857,10 @@ const zh: SpeakingLandingCopy = {
         '暂停于 02:05 — "I was totally gonna bail, but I’m glad I showed up."',
       userLine: 'I almost bail on my friend’s dinner last night because of rain.',
       aiReply:
-        '很棒！因为是昨晚发生的事，动词记得用过去式："I almost bailed on my friend’s dinner." 而且 "bailed on" 可以自然连读，再完整说一遍试试？',
+        '很棒！因为是昨晚发生的事，动词记得用过去式："I almost bailed on my friend’s dinner." 这句在日常口语里很地道，再完整说一遍试试？',
     },
     {
-      tab: 'Live 发音纠错',
+      tab: 'Live 实时对话',
       videoContext:
         '暂停于 06:42 — "I would’ve backed out if she hadn’t called."',
       userLine: 'I would have backed out if she had not called.',
@@ -904,7 +904,7 @@ const zh: SpeakingLandingCopy = {
     },
     {
       q: '支持哪些语言和口音？',
-      a: '扩展界面支持 15 种语言；标准语音模式支持多语种识别与中英混说，Live 模式则针对英语发音、重音、连读与语调提供原生音频指导。',
+      a: '扩展界面支持 15 种语言；标准语音模式支持多语种识别与中英混说，Live 模式则提供低延迟原生英语语音对话与地道表达润色。',
     },
     {
       q: 'AI 语音口语功能怎么收费？',

@@ -88,7 +88,7 @@ const en: LearnYouTubeLandingCopy = {
         'Right after a clip, open the side panel and discuss the topic out loud. Because the AI watched the same transcript, you never run out of things to say.',
       bullets: [
         'Standard voice mode for daily sentence-building & bilingual drills',
-        'Pro Live coaching for real-time pronunciation, stress & connected-speech feedback',
+        'Pro Live mode for low-latency native voice conversation & natural phrasing feedback',
         'Focus on a single tricky sentence or discuss the whole video',
       ],
     },
@@ -132,10 +132,10 @@ const en: LearnYouTubeLandingCopy = {
     {
       level: 'Advanced (C1–C2)',
       duration: '20 min / day',
-      goal: 'Polish pronunciation, nuance & natural delivery',
+      goal: 'Polish nuance, fluency & natural delivery',
       steps: [
         'Watch interviews, documentaries, or comedy clips in English-only mode.',
-        'Shadow key segments and use Pro Live voice mode for stress, linking, and intonation coaching.',
+        'Shadow key segments and use Pro Live voice mode for fast-paced conversation and phrasing refinement.',
         'Generate a weekly review podcast from your collected expressions.',
       ],
     },
@@ -230,7 +230,7 @@ const zh: LearnYouTubeLandingCopy = {
         '看完或看到一半，直接在侧边栏开启语音陪练。AI 刚和你一起看完同一份字幕，主动围绕视频观点和地道表达向你提问。',
       bullets: [
         '标准语聊模式：日常高频练造句，支持中英混说自然过渡',
-        'Live 实时纠音（Pro）：原生音频实时纠正发音、重音与连读',
+        'Live 实时语聊（Pro）：低延迟原生语音对话与地道表达润色',
         '可聚焦单句反复练，也可就整片主题自由展开讨论',
       ],
     },
@@ -273,10 +273,10 @@ const zh: LearnYouTubeLandingCopy = {
     {
       level: '进阶 (C1–C2)',
       duration: '20 分钟 / 天',
-      goal: '打磨母语级发音、连读、重音与表达质感',
+      goal: '打磨口语流畅度、语境表达与思辨输出',
       steps: [
         '用「纯原文模式」看访谈、纪录片或脱口秀片段。',
-        '针对核心片段做 Shadowing 跟读，开启 Pro Live 模式获取实时发音与重音纠错。',
+        '针对核心片段做 Shadowing 跟读，开启 Pro Live 模式进行低延迟实战对话与地道表达打磨。',
         '每周将收藏的高阶表达合成一期个人复习播客，通勤反复磨耳朵。',
       ],
     },
@@ -364,7 +364,7 @@ const zhTW: LearnYouTubeLandingCopy = {
       description: '看完片段後，在側邊欄開啟語音陪練，說出自己的想法。AI 可參考同一份字幕，依影片主題引導你開口。',
       bullets: [
         '標準語音模式：日常高頻練造句，支援中英混說自然過渡',
-        'Pro Live 即時糾音：原生音訊即時回饋發音、重音與連音',
+        'Pro Live 即時語聊：低延遲原生語音對話與道地表達潤飾',
         '可以專注於單句，也可以討論整部影片',
       ],
     },
@@ -406,10 +406,10 @@ const zhTW: LearnYouTubeLandingCopy = {
     {
       level: '進階 (C1–C2)',
       duration: '每天 20 分鐘',
-      goal: '精進發音、語氣與自然表達',
+      goal: '精進流暢度、語氣與道地表達',
       steps: [
         '使用僅原文字幕觀看訪談、紀錄片或喜劇片段。',
-        '針對重點片段進行 Shadowing 跟讀，使用 Pro Live 模式練習重音、連音與語調。',
+        '針對重點片段進行 Shadowing 跟讀，使用 Pro Live 模式進行低延遲即時對話與表達潤飾。',
         '每週將收藏的進階表達生成個人複習 Podcast。',
       ],
     },
@@ -497,7 +497,7 @@ const ja: LearnYouTubeLandingCopy = {
       description: '動画を見た直後にサイドパネルを開き、内容について声に出して話しましょう。AI は同じ字幕を参照しているため、話題に困りません。',
       bullets: [
         '標準音声モードで日常表現やフレーズ作りを気軽に練習',
-        'Pro・体験版の Live モードで発音や強勢をリアルタイムにフィードバック',
+        'Pro・体験版の Live モードで低遅延のリアルタイム音声対話＆自然な言い換え提案',
         '難しい一文に集中することも、動画全体について話すことも可能',
       ],
     },
@@ -539,7 +539,7 @@ const ja: LearnYouTubeLandingCopy = {
     {
       level: '上級 (C1–C2)',
       duration: '1 日 20 分',
-      goal: '発音、ニュアンス、自然な話し方を磨く',
+      goal: 'ニュアンス、流暢さ、自然な表現力を磨く',
       steps: [
         'インタビュー、ドキュメンタリー、お笑い動画を英語字幕のみで見る。',
         '重要な箇所をシャドーイングし、Pro Live モードで強勢・連結・イントネーションを練習する。',
@@ -630,7 +630,7 @@ const ko: LearnYouTubeLandingCopy = {
       description: '영상을 본 직후 사이드 패널을 열어 내용을 소리 내어 이야기해 보세요. AI도 같은 자막을 참고하므로 대화 주제를 찾을 필요가 없습니다.',
       bullets: [
         '표준 음성 모드로 일상 표현과 문장 말하기를 가볍게 연습',
-        'Pro 및 체험판 Live 모드로 발음·강세·연음을 실시간 피드백',
+        'Pro 및 체험판 Live 모드로 저지연 실시간 음성 대화 및 원어민 표현 다듬기',
         '어려운 한 문장에 집중하거나 영상 전체 주제에 대해 대화',
       ],
     },
@@ -672,10 +672,10 @@ const ko: LearnYouTubeLandingCopy = {
     {
       level: '고급 (C1–C2)',
       duration: '하루 20분',
-      goal: '발음·뉘앙스·자연스러운 말하기 다듬기',
+      goal: '유창성·뉘앙스·자연스러운 말하기 다듬기',
       steps: [
         '인터뷰, 다큐멘터리, 코미디 영상을 영어 자막만으로 시청합니다.',
-        '핵심 구간을 섀도잉하고 Pro Live 모드로 강세, 연음, 억양을 연습합니다.',
+        '핵심 구간을 섀도잉하고 Pro Live 모드로 자연스러운 실시간 대화와 표현 다듬기를 연습합니다.',
         '모은 표현으로 매주 개인 복습 팟캐스트를 생성합니다.',
       ],
     },
@@ -786,12 +786,12 @@ const SHOWCASE_BY_LOCALE: Record<Locale, LearnYouTubeShowcaseCopy> = {
         badge: 'AI Voice Coaching · Real Demo',
         image: '/images/product/voice-pronunciation-demo.jpg',
         imageAlt:
-          'Tubitle AI speaking tutor practicing pronunciation and phrasing right beside a YouTube video',
+          'Tubitle AI speaking tutor practicing real-time conversation and phrasing right beside a YouTube video',
         video: '/images/product/voice-pronunciation-demo.mp4',
         width: 1280,
         height: 720,
         caption:
-          'Step 2 (Output): Open AI voice chat right beside the video to practice phrasing, shadowing, and real-time pronunciation feedback.',
+          'Step 2 (Output): Open AI voice chat right beside the video to practice real-time conversation, phrasing, and natural expression.',
       },
       {
         id: 'retain',
@@ -832,12 +832,12 @@ const SHOWCASE_BY_LOCALE: Record<Locale, LearnYouTubeShowcaseCopy> = {
         badge: 'AI 语音陪练 · 实机演示',
         image: '/images/product/voice-pronunciation-demo.jpg',
         imageAlt:
-          '在 YouTube 视频旁直接开启 Tubitle AI 语音陪练，围绕原片内容练习口语与发音纠错',
+          '在 YouTube 视频旁直接开启 Tubitle AI 语音陪练，围绕原片内容练习口语对话与表达润色',
         video: '/images/product/voice-pronunciation-demo.mp4',
         width: 1280,
         height: 720,
         caption:
-          '第二步（语境输出）：直接在视频侧边栏开启 AI 语音陪练，围绕刚看的句子练造句与实时发音纠音。',
+          '第二步（语境输出）：直接在视频侧边栏开启 AI 语音陪练，围绕刚看的句子练造句、实时对话与表达润色。',
       },
       {
         id: 'retain',
@@ -878,12 +878,12 @@ const SHOWCASE_BY_LOCALE: Record<Locale, LearnYouTubeShowcaseCopy> = {
         badge: 'AI 語音陪練 · 實機演示',
         image: '/images/product/voice-pronunciation-demo.jpg',
         imageAlt:
-          '在 YouTube 影片旁開啟 Tubitle AI 語音陪練進行發音與口說練習',
+          '在 YouTube 影片旁開啟 Tubitle AI 語音陪練進行語境對話與口說練習',
         video: '/images/product/voice-pronunciation-demo.mp4',
         width: 1280,
         height: 720,
         caption:
-          '第二步（語境輸出）：直接在側邊欄開啟 AI 語音陪練，圍繞剛看的片段練造句與即時發音回饋。',
+          '第二步（語境輸出）：直接在側邊欄開啟 AI 語音陪練，圍繞剛看的片段練造句與即時對話潤飾。',
       },
       {
         id: 'retain',
@@ -924,12 +924,12 @@ const SHOWCASE_BY_LOCALE: Record<Locale, LearnYouTubeShowcaseCopy> = {
         badge: 'AI 音声コーチ · 実機デモ',
         image: '/images/product/voice-pronunciation-demo.jpg',
         imageAlt:
-          'YouTube 動画の横で Tubitle AI 音声チューターと発音・表現を練習するデモ',
+          'YouTube 動画の横で Tubitle AI 音声チューターとリアルタイム英会話・表現練習をするデモ',
         video: '/images/product/voice-pronunciation-demo.mp4',
         width: 1280,
         height: 720,
         caption:
-          'ステップ 2（アウトプット）：動画のすぐ横で AI と音声会話。見たばかりの表現を使って発音とフレーズを定着。',
+          'ステップ 2（アウトプット）：動画のすぐ横で AI と音声会話。見たばかりの表現をそのまま会話で使って定着。',
       },
       {
         id: 'retain',
@@ -970,12 +970,12 @@ const SHOWCASE_BY_LOCALE: Record<Locale, LearnYouTubeShowcaseCopy> = {
         badge: 'AI 음성 코칭 · 실기 데모',
         image: '/images/product/voice-pronunciation-demo.jpg',
         imageAlt:
-          '유튜브 영상 옆에서 Tubitle AI 음성 튜터와 발음과 표현을 연습하는 데모',
+          '유튜브 영상 옆에서 Tubitle AI 음성 튜터와 실시간 회화와 표현을 연습하는 데모',
         video: '/images/product/voice-pronunciation-demo.mp4',
         width: 1280,
         height: 720,
         caption:
-          '2단계(출력): 영상 옆 사이드바에서 바로 AI와 음성 대화를 시작해 방금 본 표현과 발음을 연습합니다.',
+          '2단계(출력): 영상 옆 사이드바에서 바로 AI와 음성 대화를 시작해 방금 본 표현을 자연스럽게 말해 봅니다.',
       },
       {
         id: 'retain',

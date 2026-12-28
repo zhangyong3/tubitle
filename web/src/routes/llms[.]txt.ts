@@ -27,7 +27,7 @@ const STATIC_PAGES: { path: string; title: string; description: string }[] = [
     path: '/youtube-ai-speaking',
     title: 'YouTube AI Speaking Tutor',
     description:
-      'Dedicated landing page for practicing real-time English speaking and Live pronunciation coaching right beside any captioned YouTube video.',
+      'Dedicated landing page for practicing real-time English speaking and Live real-time voice conversation right beside any captioned YouTube video.',
   },
   {
     path: '/youtube-bilingual-subtitles',
@@ -120,7 +120,7 @@ export const Route = createFileRoute('/llms.txt')({
           '',
           '## Core Capabilities',
           '',
-          '- Context-aware AI Voice Speaking Tutor (Dual Mode): Practice speaking right next to any YouTube video. Standard Mode (4 credits/min, supports multilingual code-switching) for daily sentence building and role-play; Live Mode (20 credits/min, Pro & 7-day trial) for real-time pronunciation, stress, linking, and intonation coaching.',
+          '- Context-aware AI Voice Speaking Tutor (Dual Mode): Practice speaking right next to any YouTube video. Standard Mode (4 credits/min, supports multilingual code-switching) for daily sentence building and role-play; Live Mode (20 credits/min, Pro & 7-day trial) for low-latency real-time native voice conversation and phrasing feedback.',
           '- Real-Time Bilingual Subtitles & Shadowing: Context-aware AI subtitle translation, line replay (S), line navigation (A/D), speed control (Q/W/E), and Auto-Pause (AP).',
           '- AI Sentence Analysis & Annotated PDF Export: Streaming grammar, vocabulary, idiom, and cultural nuance breakdown, plus margin-annotated PDF transcripts.',
           '- Instant Lookup & Offline MDict (MDX/MDD) Dictionaries: Double-click any subtitle or comment word, or import your own local MDict (MDX/MDD) dictionaries.',
@@ -129,7 +129,7 @@ export const Route = createFileRoute('/llms.txt')({
           '## Plans & Pricing',
           '',
           `- Free: Start without login (basic bilingual subtitles, lookup, 2 AI sentence analyses/day). Signed-in Free includes ${MONTHLY_MEMBERSHIP_CREDITS.free} credits/month, 1 Standard AI voice session/day (up to 3 min), and ${ANALYSIS_DAILY_LIMITS.free} AI sentence analyses/day.`,
-          '- 7-Day Pro Free Trial: No credit card required, includes 300 credits and Live pronunciation coaching; returns automatically to Free with no auto-charge.',
+          '- 7-Day Pro Free Trial: No credit card required, includes 300 credits and Live real-time voice conversation; returns automatically to Free with no auto-charge.',
           `- Pro Membership: US$${monthlyUsd}/month or US$${yearlyUsd}/year (Early Bird), includes ${MONTHLY_MEMBERSHIP_CREDITS.pro.toLocaleString('en-US')} credits/month, Live voice mode, unlimited library records, automatic review podcasts, and optional credit top-up packs.`,
           '',
           '## Links',

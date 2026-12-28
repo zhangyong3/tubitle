@@ -31,7 +31,7 @@ const STATIC_PAGES: { path: string; title: string; description: string }[] = [
     path: '/youtube-ai-speaking',
     title: 'YouTube AI Speaking Tutor',
     description:
-      'Dedicated landing page for practicing real-time English speaking and Live pronunciation coaching right beside any captioned YouTube video.',
+      'Dedicated landing page for practicing real-time English speaking and Live real-time voice conversation right beside any captioned YouTube video.',
   },
   {
     path: '/pricing',
@@ -78,7 +78,7 @@ export const Route = createFileRoute('/llms-full.txt')({
           '',
           '1. **Dual-Mode AI Voice Speaking Tutor**:',
           '   - **Standard Voice Mode (4 credits/min)**: Available to all signed-in users. Built for daily high-frequency speaking practice, sentence building, paraphrasing, and role-play. Supports multilingual ASR and code-switching (ask in your native language while practicing English).',
-          '   - **Live Voice Mode (20 credits/min)**: Available to Pro members and 7-day trial users. Native end-to-end audio understanding that listens directly to your voice to coach pronunciation, stress, linking, and intonation, with natural real-time interruption.',
+          '   - **Live Voice Mode (20 credits/min)**: Available to Pro members and 7-day trial users. Native end-to-end audio for low-latency real-time English conversation, natural interruption, and phrasing feedback.',
           '   - **Learner-friendly controls**: Generous pause tolerance and optional Push-to-Talk (hold Space to speak).',
           '2. **Real-Time Bilingual Subtitles & Shadowing**:',
           '   - Side-by-side original and translated subtitles with hide-translation listening mode.',
@@ -99,7 +99,7 @@ export const Route = createFileRoute('/llms-full.txt')({
           `- **Guest (No Login)**: Basic bilingual subtitles, instant & offline MDict / MDX lookup, 2 AI sentence analyses/day.`,
           `- **Free Account**: US$0. ${MONTHLY_MEMBERSHIP_CREDITS.free} credits/month, 1 Standard AI voice session/day (up to 3 min), ${ANALYSIS_DAILY_LIMITS.free} AI sentence analyses/day, up to ${LEARNING_FREE_LIMITS.daily} library records/day (${LEARNING_FREE_LIMITS.total} total), ${MONTHLY_PODCAST_LIMITS.free} podcast/month.`,
           '- **7-Day Pro Free Trial**: Eligible free users can claim 7 days of Pro with 300 credits and no credit card required. Returns automatically to Free with no auto-charge.',
-          `- **Tubitle Pro**: Early Bird US$${(monthly.priceInCents / 100).toFixed(2)}/month (list US$${((monthly.originalPriceInCents ?? monthly.priceInCents) / 100).toFixed(2)}/month) or US$${(yearly.priceInCents / 100).toFixed(2)}/year (list US$${((yearly.originalPriceInCents ?? yearly.priceInCents) / 100).toFixed(2)}/year). Includes ${MONTHLY_MEMBERSHIP_CREDITS.pro.toLocaleString('en-US')} credits/month, Live voice pronunciation coaching, unlimited library records, and automatic review podcasts.`,
+          `- **Tubitle Pro**: Early Bird US$${(monthly.priceInCents / 100).toFixed(2)}/month (list US$${((monthly.originalPriceInCents ?? monthly.priceInCents) / 100).toFixed(2)}/month) or US$${(yearly.priceInCents / 100).toFixed(2)}/year (list US$${((yearly.originalPriceInCents ?? yearly.priceInCents) / 100).toFixed(2)}/year). Includes ${MONTHLY_MEMBERSHIP_CREDITS.pro.toLocaleString('en-US')} credits/month, Live real-time voice conversation, unlimited library records, and automatic review podcasts.`,
           `- **Pro Credit Top-ups** (valid 180 days): ${topups.map((p) => `${p.credits.toLocaleString('en-US')} credits for US$${(p.priceInCents / 100).toFixed(2)}`).join('; ')}.`,
           '',
           '## Pages',
