@@ -16,9 +16,24 @@ function storeGuestToken(token: string) {
   }
 }
 
-async function ensureGuestToken(signal: AbortSignal): Promise<string | null> {
-  const existing = loadStoredGuestToken();
-  if (existing) return existing;
+function clearStoredGuestToken() {
+  try {
+    localStorage.removeItem(GUEST_TOKEN_STORAGE_KEY);
+  } catch {
+    // Ignore storage failures in restricted browsing contexts.
+  }
+}
+
+async function ensureGuestToken(
+  signal: AbortSignal,
+  forceRefresh = false
+): Promise<string | null> {
+  if (!forceRefresh) {
+    const existing = loadStoredGuestToken();
+    if (existing) return existing;
+  } else {
+    clearStoredGuestToken();
+  }
   const res = await fetch('/api/extension/analysis', {
     method: 'GET',
     headers: { 'x-tubitle-extension': '1' },
@@ -42,28 +57,49 @@ export async function streamWebSentenceAnalysis(params: {
   signal: AbortSignal;
   onDelta: (accumulated: string) => void;
 }): Promise<string> {
-  const headers: Record<string, string> = {
-    'content-type': 'application/json',
-    'x-tubitle-extension': '1',
-  };
-  if (params.userId) {
-    headers['x-tubitle-account'] = params.userId;
-  } else {
-    const guestToken = await ensureGuestToken(params.signal);
-    if (guestToken) headers['x-tubitle-guest-token'] = guestToken;
-  }
+  const postAnalysis = async (forceGuestRefresh = false) => {
+    const headers: Record<string, string> = {
+      'content-type': 'application/json',
+      'x-tubitle-extension': '1',
+    };
+    if (params.userId) {
+      headers['x-tubitle-account'] = params.userId;
+    } else {
+      const guestToken = await ensureGuestToken(
+        params.signal,
+        forceGuestRefresh
+      );
+      if (guestToken) headers['x-tubitle-analysis-guest'] = guestToken;
+    }
 
-  const response = await fetch('/api/extension/analysis', {
-    method: 'POST',
-    headers,
-    credentials: 'include',
-    signal: params.signal,
-    body: JSON.stringify({
-      sentence: params.sentence,
-      requestId: crypto.randomUUID(),
-      targetLanguage: params.targetLanguage,
-    }),
-  });
+    return fetch('/api/extension/analysis', {
+      method: 'POST',
+      headers,
+      credentials: 'include',
+      signal: params.signal,
+      body: JSON.stringify({
+        sentence: params.sentence,
+        requestId: crypto.randomUUID(),
+        targetLanguage: params.targetLanguage,
+      }),
+    });
+  };
+
+  let response = await postAnalysis(false);
+  if (!params.userId && response.status === 401) {
+    let reason: string | undefined;
+    try {
+      const clone = (await response.clone().json()) as {
+        data?: { reason?: string };
+      };
+      reason = clone.data?.reason;
+    } catch {
+      // Ignore parse errors.
+    }
+    if (reason === 'GUEST_TOKEN_REQUIRED') {
+      response = await postAnalysis(true);
+    }
+  }
 
   if (!response.ok || !response.body) {
     let message = 'AI sentence analysis is temporarily unavailable.';

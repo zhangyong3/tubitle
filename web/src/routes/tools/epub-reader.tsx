@@ -26,6 +26,16 @@ import {
 import { readToolDictionaryState } from '@/lib/tool-dictionary-bridge';
 import { streamWebSentenceAnalysis } from '@/lib/web-analysis-client';
 import {
+  readEpubAnnotations,
+  readEpubHistory,
+  removeBookAnnotationsAndHistory,
+  writeEpubAnnotations,
+  writeEpubHistory,
+  type EpubAnnotation,
+  type EpubHighlightColor,
+  type EpubHistoryEntry,
+} from '@/lib/epub-annotations';
+import {
   listLocalEpubBooks,
   parseLocalEpubFile,
   readAllEpubProgress,
@@ -44,7 +54,6 @@ import { getLocale, locales } from '@/paraglide/runtime.js';
 import {
   EpubWorkbench,
   type ActiveEpubContext,
-  type EpubSessionNote,
 } from '@/blocks/epub-workbench';
 import { Footer } from '@/blocks/footer';
 import { Header } from '@/blocks/header';
@@ -120,7 +129,8 @@ function EpubReaderToolPage() {
 
   const [savingRecord, setSavingRecord] = useState(false);
   const [savedKeys, setSavedKeys] = useState<Set<string>>(() => new Set());
-  const [notes, setNotes] = useState<EpubSessionNote[]>([]);
+  const [annotations, setAnnotations] = useState<EpubAnnotation[]>([]);
+  const [historyEntries, setHistoryEntries] = useState<EpubHistoryEntry[]>([]);
   const [isDraggingEpub, setIsDraggingEpub] = useState(false);
   const dragCounterRef = useRef(0);
 
@@ -140,6 +150,8 @@ function EpubReaderToolPage() {
   useEffect(() => {
     const savedProgress = readAllEpubProgress();
     setProgressMap(savedProgress);
+    setAnnotations(readEpubAnnotations());
+    setHistoryEntries(readEpubHistory());
 
     void listLocalEpubBooks()
       .then((stored) => {
@@ -294,6 +306,9 @@ function EpubReaderToolPage() {
   async function handleRemoveBook(hash: string) {
     await removeLocalEpubBook(hash);
     removeEpubProgress(hash);
+    const cleaned = removeBookAnnotationsAndHistory(hash);
+    setAnnotations(cleaned.annotations);
+    setHistoryEntries(cleaned.history);
     setProgressMap((prev) => {
       const next = { ...prev };
       delete next[hash];
@@ -306,7 +321,35 @@ function EpubReaderToolPage() {
     }
   }
 
-  async function runSentenceAnalysis(sentence: string, ctx: ActiveEpubContext) {
+  function upsertHistoryEntry(entry: Omit<EpubHistoryEntry, 'id' | 'createdAt'>) {
+    setHistoryEntries((prev) => {
+      const nextItem: EpubHistoryEntry = {
+        ...entry,
+        id: `${entry.kind}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        createdAt: Date.now(),
+      };
+      const deduped = prev.filter(
+        (item) =>
+          !(
+            item.kind === entry.kind &&
+            item.bookHash === entry.bookHash &&
+            item.chapterIndex === entry.chapterIndex &&
+            item.paraId === entry.paraId &&
+            item.startOffset === entry.startOffset &&
+            item.endOffset === entry.endOffset
+          )
+      );
+      const next = [nextItem, ...deduped];
+      writeEpubHistory(next);
+      return next;
+    });
+  }
+
+  async function runSentenceAnalysis(
+    sentence: string,
+    ctx: ActiveEpubContext,
+    offsets?: { paraId: string; startOffset: number; endOffset: number }
+  ) {
     analysisAbortRef.current?.abort();
     const controller = new AbortController();
     analysisAbortRef.current = controller;
@@ -316,14 +359,41 @@ function EpubReaderToolPage() {
     setAnalysisText('');
     setAnalysisError('');
     setAnalysisLoading(true);
+    let finalText = '';
     try {
-      await streamWebSentenceAnalysis({
+      finalText = await streamWebSentenceAnalysis({
         sentence,
         targetLanguage: normalizeAnalysisLocale(locale),
         userId: session?.user?.id,
         signal: controller.signal,
         onDelta: (acc) => setAnalysisText(acc),
       });
+      if (!controller.signal.aborted && finalText) {
+        const para = activeChapter.paragraphs[ctx.paraIndex];
+        const paraId = offsets?.paraId ?? para?.id ?? '';
+        const fallbackStart = para ? para.text.indexOf(sentence) : -1;
+        const startOffset =
+          offsets?.startOffset ?? (fallbackStart >= 0 ? fallbackStart : 0);
+        const endOffset =
+          offsets?.endOffset ??
+          (fallbackStart >= 0
+            ? fallbackStart + sentence.length
+            : sentence.length);
+        upsertHistoryEntry({
+          kind: 'sentence',
+          bookHash: activeBook.hash,
+          bookTitle: activeBook.title,
+          chapterIndex,
+          chapterLabel: activeChapter.title || `Ch.${chapterIndex + 1}`,
+          paraId,
+          cfi: ctx.cfi,
+          startOffset,
+          endOffset,
+          text: sentence,
+          preview: finalText.replace(/\s+/g, ' ').trim().slice(0, 160),
+          analysis: finalText,
+        });
+      }
     } catch (error) {
       if (!controller.signal.aborted) {
         setAnalysisError(
@@ -335,27 +405,65 @@ function EpubReaderToolPage() {
     }
   }
 
-  function appendSessionNote(
-    kind: 'word' | 'sentence',
-    title: string,
-    meaning: string,
-    ctx: ActiveEpubContext
+  function handleCreateAnnotation(input: {
+    paraId: string;
+    cfi: string;
+    startOffset: number;
+    endOffset: number;
+    quote: string;
+    color: EpubHighlightColor;
+    note: string;
+  }) {
+    const now = Date.now();
+    const nextItem: EpubAnnotation = {
+      id: `hl-${now}-${Math.random().toString(36).slice(2, 6)}`,
+      bookHash: activeBook.hash,
+      bookTitle: activeBook.title,
+      chapterIndex,
+      chapterLabel: activeChapter.title || `Ch.${chapterIndex + 1}`,
+      paraId: input.paraId,
+      cfi: input.cfi,
+      startOffset: input.startOffset,
+      endOffset: input.endOffset,
+      quote: input.quote,
+      color: input.color,
+      note: input.note.trim(),
+      createdAt: now,
+      updatedAt: now,
+    };
+    setAnnotations((prev) => {
+      const next = [nextItem, ...prev];
+      writeEpubAnnotations(next);
+      return next;
+    });
+  }
+
+  function handleUpdateAnnotation(
+    id: string,
+    patch: { color?: EpubHighlightColor; note?: string }
   ) {
-    const para = activeChapter.paragraphs[ctx.paraIndex];
-    const paraId = para?.id ?? activeChapter.paragraphs[0]?.id ?? '';
-    setNotes((prev) => [
-      {
-        id: `${kind}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        kind,
-        title: title.length > 64 ? `${title.slice(0, 64)}…` : title,
-        meaning,
-        bookHash: activeBook.hash,
-        chapterIndex,
-        paraId,
-        chapterLabel: `Ch.${chapterIndex + 1}`,
-      },
-      ...prev,
-    ]);
+    setAnnotations((prev) => {
+      const next = prev.map((item) =>
+        item.id === id
+          ? {
+              ...item,
+              ...(patch.color ? { color: patch.color } : {}),
+              ...(patch.note !== undefined ? { note: patch.note.trim() } : {}),
+              updatedAt: Date.now(),
+            }
+          : item
+      );
+      writeEpubAnnotations(next);
+      return next;
+    });
+  }
+
+  function handleDeleteAnnotation(id: string) {
+    setAnnotations((prev) => {
+      const next = prev.filter((item) => item.id !== id);
+      writeEpubAnnotations(next);
+      return next;
+    });
   }
 
   async function saveEpubWord(summary: DictionaryLookupSummary) {
@@ -394,12 +502,6 @@ function EpubReaderToolPage() {
       });
       setSavedKeys((prev) =>
         new Set(prev).add(`word:${summary.word.toLowerCase()}`)
-      );
-      appendSessionNote(
-        'word',
-        summary.word,
-        summary.primaryMeaning,
-        activeContext
       );
       toast.success(m['tubitle.tools.dict.savedToLibrary']());
     } catch (error) {
@@ -453,12 +555,6 @@ function EpubReaderToolPage() {
         }),
       });
       setSavedKeys((prev) => new Set(prev).add(`sent:${targetSentence}`));
-      appendSessionNote(
-        'sentence',
-        targetSentence,
-        targetAnalysis ? targetAnalysis.slice(0, 120) : targetCtx.paragraph,
-        targetCtx
-      );
       toast.success(m['tubitle.tools.dict.savedToLibrary']());
     } catch (error) {
       toast.error(
@@ -474,28 +570,84 @@ function EpubReaderToolPage() {
   function handleParagraphDoubleClick(
     para: LocalEpubBook['chapters'][number]['paragraphs'][number],
     paraIndex: number,
-    selectedText: string
+    selectedText: string,
+    offsets?: { startOffset: number; endOffset: number }
   ) {
     const cleaned = selectedText.replace(
       /^[^\p{L}\p{N}]+|[^\p{L}\p{N}'-]+$/gu,
       ''
     );
     if (!cleaned || cleaned.includes(' ')) return;
+    const sentence = extractSentenceAround(para.text, cleaned);
     setActiveWord(cleaned);
     setActiveContext({
-      sentence: extractSentenceAround(para.text, cleaned),
+      sentence,
       paragraph: para.text,
       cfi: para.cfi,
       paraIndex,
     });
     setDrawerTab('dictionary');
+
+    const rawStart = offsets?.startOffset ?? para.text.indexOf(cleaned);
+    if (rawStart >= 0) {
+      const leadTrim = selectedText.indexOf(cleaned);
+      const startOffset =
+        offsets && leadTrim >= 0 ? offsets.startOffset + leadTrim : rawStart;
+      const endOffset = startOffset + cleaned.length;
+      upsertHistoryEntry({
+        kind: 'word',
+        bookHash: activeBook.hash,
+        bookTitle: activeBook.title,
+        chapterIndex,
+        chapterLabel: activeChapter.title || `Ch.${chapterIndex + 1}`,
+        paraId: para.id,
+        cfi: para.cfi,
+        startOffset,
+        endOffset,
+        text: cleaned,
+        preview: sentence.slice(0, 140),
+      });
+    }
   }
 
-  function handleJumpToNote(note: EpubSessionNote) {
-    setActiveBookHash(note.bookHash);
-    setChapterIndex(note.chapterIndex);
-    if (note.paraId) {
-      flashParagraph(note.paraId);
+  function handleJumpToLocation(loc: {
+    bookHash: string;
+    chapterIndex: number;
+    paraId: string;
+  }) {
+    const matchedBook = books.find((b) => b.hash === loc.bookHash);
+    if (matchedBook && loc.bookHash !== activeBook.hash) {
+      setActiveBookHash(matchedBook.hash);
+      saveLastEpubBookHash(matchedBook.hash);
+    }
+    setChapterIndex(loc.chapterIndex);
+    if (loc.paraId) {
+      flashParagraph(loc.paraId);
+    }
+  }
+
+  function handleOpenHistoryEntry(entry: EpubHistoryEntry) {
+    handleJumpToLocation({
+      bookHash: entry.bookHash,
+      chapterIndex: entry.chapterIndex,
+      paraId: entry.paraId,
+    });
+    if (entry.kind === 'word') {
+      setActiveWord(entry.text);
+      setActiveContext({
+        sentence: entry.preview || entry.text,
+        paragraph: entry.preview || entry.text,
+        cfi: entry.cfi,
+        paraIndex: 0,
+      });
+      setDrawerTab('dictionary');
+    } else {
+      analysisAbortRef.current?.abort();
+      setAnalysisSentence(entry.text);
+      setAnalysisText(entry.analysis || entry.preview);
+      setAnalysisError('');
+      setAnalysisLoading(false);
+      setDrawerTab('analysis');
     }
   }
 
@@ -860,6 +1012,15 @@ function EpubReaderToolPage() {
       {workbenchOpen && (
         <EpubWorkbench
           locale={locale}
+          user={
+            session?.user
+              ? {
+                  name: session.user.name,
+                  email: session.user.email,
+                  image: session.user.image,
+                }
+              : null
+          }
           books={books}
           activeBook={activeBook}
           chapterIndex={chapterIndex}
@@ -875,7 +1036,8 @@ function EpubReaderToolPage() {
           extensionChecked={extensionChecked}
           savingRecord={savingRecord}
           savedKeys={savedKeys}
-          notes={notes}
+          annotations={annotations}
+          historyEntries={historyEntries}
           initialProgress={progressMap[activeBook.hash] ?? null}
           onClose={() => setWorkbenchOpen(false)}
           onSelectBook={(book) => openBookAtSavedProgress(book)}
@@ -884,21 +1046,17 @@ function EpubReaderToolPage() {
           onProgressChange={handleProgressChange}
           onImportFiles={(files) => void handleImportEpub(files)}
           onDoubleClickParagraph={handleParagraphDoubleClick}
-          onSelectSentenceLookup={(word, ctx) => {
-            setActiveWord(word);
-            setActiveContext(ctx);
-            setDrawerTab('dictionary');
-          }}
-          onRunAnalysis={(sentence, ctx) =>
-            void runSentenceAnalysis(sentence, ctx)
+          onRunAnalysis={(sentence, ctx, offsets) =>
+            void runSentenceAnalysis(sentence, ctx, offsets)
           }
           onSaveWord={(summary) => void saveEpubWord(summary)}
           onSaveSentence={() => void saveEpubSentence()}
-          onSaveQuoteSnippet={(sentence, ctx) =>
-            void saveEpubSentence(sentence, ctx, '')
-          }
+          onCreateAnnotation={handleCreateAnnotation}
+          onUpdateAnnotation={handleUpdateAnnotation}
+          onDeleteAnnotation={handleDeleteAnnotation}
           onDrawerTabChange={setDrawerTab}
-          onJumpToNote={handleJumpToNote}
+          onJumpToLocation={handleJumpToLocation}
+          onOpenHistoryEntry={handleOpenHistoryEntry}
         />
       )}
 

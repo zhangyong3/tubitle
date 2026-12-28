@@ -2370,3 +2370,185 @@ html[lang='en'] .tt-home-hero h1 {
   .tt-guide-body .tt-guide-note { padding: 16px; }
   .tt-guide-tree { padding: 18px; font-size: 13px; }
 }
+
+/* EPUB Workbench Paper Themes (sync Study Companion panel + scrollbars) */
+[data-epub-workbench] {
+  --epub-scroll-track: transparent;
+  --epub-scroll-thumb: rgba(102, 107, 122, 0.28);
+  --epub-scroll-thumb-hover: rgba(102, 107, 122, 0.48);
+}
+
+[data-epub-workbench='light'] {
+  color-scheme: light;
+  --background: #ffffff;
+  --foreground: #1c1d22;
+  --card: #ffffff;
+  --card-foreground: #1c1d22;
+  --popover: #ffffff;
+  --popover-foreground: #1c1d22;
+  --secondary: #f3f3f7;
+  --secondary-foreground: #1c1d22;
+  --muted: #f4f4f8;
+  --muted-foreground: #666b7a;
+  --accent: #efeff5;
+  --accent-foreground: #1c1d22;
+  --border: #e5e7ef;
+  --input: #e5e7ef;
+  --epub-scroll-track: #f9f9fb;
+  --epub-scroll-thumb: rgba(102, 107, 122, 0.28);
+  --epub-scroll-thumb-hover: rgba(102, 107, 122, 0.48);
+  --epub-hl-yellow: rgba(250, 204, 21, 0.38);
+  --epub-hl-green: rgba(74, 222, 128, 0.32);
+  --epub-hl-blue: rgba(96, 165, 250, 0.3);
+  --epub-hl-pink: rgba(244, 114, 182, 0.28);
+  --epub-lookup-line: #7c5fd3;
+  --epub-analysis-line: rgba(120, 99, 181, 0.5);
+}
+
+[data-epub-workbench='sepia'] {
+  color-scheme: light;
+  --background: #f3eadb;
+  --foreground: #2e261c;
+  --card: #f8f1e4;
+  --card-foreground: #2e261c;
+  --popover: #f8f1e4;
+  --popover-foreground: #2e261c;
+  --secondary: #eadfc9;
+  --secondary-foreground: #2e261c;
+  --muted: #ebe0cc;
+  --muted-foreground: #6e604f;
+  --accent: #e5d7be;
+  --accent-foreground: #2e261c;
+  --border: #dfd1b8;
+  --input: #dfd1b8;
+  --epub-scroll-track: #efe6d5;
+  --epub-scroll-thumb: rgba(110, 96, 79, 0.3);
+  --epub-scroll-thumb-hover: rgba(110, 96, 79, 0.5);
+  --epub-hl-yellow: rgba(234, 179, 8, 0.34);
+  --epub-hl-green: rgba(34, 197, 94, 0.25);
+  --epub-hl-blue: rgba(59, 130, 246, 0.24);
+  --epub-hl-pink: rgba(236, 72, 153, 0.22);
+  --epub-lookup-line: #785eb5;
+  --epub-analysis-line: rgba(120, 94, 181, 0.48);
+}
+
+[data-epub-workbench='sage'] {
+  color-scheme: light;
+  --background: #e7f0e9;
+  --foreground: #1d2b22;
+  --card: #eff6f0;
+  --card-foreground: #1d2b22;
+  --popover: #eff6f0;
+  --popover-foreground: #1d2b22;
+  --secondary: #dce8de;
+  --secondary-foreground: #1d2b22;
+  --muted: #deeade;
+  --muted-foreground: #516658;
+  --accent: #d3e2d6;
+  --accent-foreground: #1d2b22;
+  --border: #cadac9;
+  --input: #cadac9;
+  --epub-scroll-track: #e3ede5;
+  --epub-scroll-thumb: rgba(81, 102, 88, 0.3);
+  --epub-scroll-thumb-hover: rgba(81, 102, 88, 0.5);
+  --epub-hl-yellow: rgba(234, 179, 8, 0.34);
+  --epub-hl-green: rgba(22, 163, 74, 0.24);
+  --epub-hl-blue: rgba(59, 130, 246, 0.24);
+  --epub-hl-pink: rgba(236, 72, 153, 0.22);
+  --epub-lookup-line: #6d55b8;
+  --epub-analysis-line: rgba(109, 85, 184, 0.48);
+}
+
+[data-epub-workbench='dark'] {
+  color-scheme: dark;
+  --background: #1a1b20;
+  --foreground: #e6e7ee;
+  --card: #21232b;
+  --card-foreground: #e6e7ee;
+  --popover: #21232b;
+  --popover-foreground: #e6e7ee;
+  --primary: #9b84e6;
+  --primary-foreground: #ffffff;
+  --secondary: #262832;
+  --secondary-foreground: #e6e7ee;
+  --muted: #262832;
+  --muted-foreground: #9a9fb2;
+  --accent: #2c2f3b;
+  --accent-foreground: #e6e7ee;
+  --border: #2e313d;
+  --input: #2e313d;
+  --ring: #9b84e6;
+  --epub-scroll-track: #16171c;
+  --epub-scroll-thumb: rgba(154, 159, 178, 0.28);
+  --epub-scroll-thumb-hover: rgba(154, 159, 178, 0.48);
+  --epub-hl-yellow: rgba(234, 179, 8, 0.28);
+  --epub-hl-green: rgba(34, 197, 94, 0.24);
+  --epub-hl-blue: rgba(59, 130, 246, 0.26);
+  --epub-hl-pink: rgba(236, 72, 153, 0.26);
+  --epub-lookup-line: #a78bfa;
+  --epub-analysis-line: rgba(167, 139, 250, 0.58);
+}
+
+[data-epub-workbench] .epub-hl-yellow { background-color: var(--epub-hl-yellow); border-radius: 4px; padding: 1px 0; cursor: pointer; }
+[data-epub-workbench] .epub-hl-green { background-color: var(--epub-hl-green); border-radius: 4px; padding: 1px 0; cursor: pointer; }
+[data-epub-workbench] .epub-hl-blue { background-color: var(--epub-hl-blue); border-radius: 4px; padding: 1px 0; cursor: pointer; }
+[data-epub-workbench] .epub-hl-pink { background-color: var(--epub-hl-pink); border-radius: 4px; padding: 1px 0; cursor: pointer; }
+[data-epub-workbench] .epub-mark-word { border-bottom: 1.8px dotted var(--epub-lookup-line); padding-bottom: 1px; cursor: pointer; }
+[data-epub-workbench] .epub-mark-analysis { border-bottom: 2px solid var(--epub-analysis-line); padding-bottom: 1px; cursor: pointer; }
+[data-epub-workbench] .epub-inline-note-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 17px;
+  height: 17px;
+  margin-left: 3px;
+  border-radius: 5px;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-family: var(--font-sans);
+  font-size: 10px;
+  line-height: 1;
+  vertical-align: text-top;
+  cursor: pointer;
+  user-select: none;
+}
+[data-epub-workbench] .epub-inline-analysis-sparkle {
+  font-family: var(--font-sans);
+  font-size: 11px;
+  color: var(--primary);
+  margin-left: 2px;
+  vertical-align: super;
+  opacity: 0.85;
+  cursor: pointer;
+  user-select: none;
+}
+
+[data-epub-workbench],
+[data-epub-workbench] * {
+  scrollbar-width: thin;
+  scrollbar-color: var(--epub-scroll-thumb) var(--epub-scroll-track);
+}
+
+[data-epub-workbench] ::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+[data-epub-workbench] ::-webkit-scrollbar-track {
+  background: var(--epub-scroll-track);
+}
+
+[data-epub-workbench] ::-webkit-scrollbar-thumb {
+  background-color: var(--epub-scroll-thumb);
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
+[data-epub-workbench] ::-webkit-scrollbar-thumb:hover {
+  background-color: var(--epub-scroll-thumb-hover);
+}
+
+[data-epub-workbench] ::-webkit-scrollbar-corner {
+  background: var(--epub-scroll-track);
+}

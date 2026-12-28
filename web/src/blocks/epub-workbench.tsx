@@ -1,12 +1,17 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bookmark,
+  BookOpen,
   ChevronLeft,
   ChevronRight,
+  Download,
   Lock,
+  LogIn,
+  LogOut,
   Maximize2,
   PanelLeft,
   PanelRight,
+  Pencil,
   Plus,
   Search,
   Sparkles,
@@ -16,12 +21,23 @@ import {
 } from 'lucide-react';
 
 import type { ToolDictionaryState } from '../../../extension/src/shared/review-messages';
+import { signOut } from '@/core/auth/client';
+import { Link } from '@/core/i18n/navigation';
 import { localizeAnalysisHeadings } from '@/lib/analysis-headings';
 import {
   MAX_SELECTION_POPUP_LENGTH,
   SOFT_ANALYSIS_SELECTION_LIMIT,
   truncateToFirstTwoSentences,
 } from '@/lib/analysis-prompt';
+import {
+  buildParagraphSegments,
+  EPUB_HIGHLIGHT_COLORS,
+  exportBookAnnotationsMarkdown,
+  getSelectionOffsetsInParagraph,
+  type EpubAnnotation,
+  type EpubHighlightColor,
+  type EpubHistoryEntry,
+} from '@/lib/epub-annotations';
 import type {
   EpubReadingProgress,
   LocalEpubBook,
@@ -42,17 +58,6 @@ export interface ActiveEpubContext {
   paragraph: string;
   cfi: string;
   paraIndex: number;
-}
-
-export interface EpubSessionNote {
-  id: string;
-  kind: 'word' | 'sentence';
-  title: string;
-  meaning: string;
-  bookHash: string;
-  chapterIndex: number;
-  paraId: string;
-  chapterLabel: string;
 }
 
 interface WorkbenchPrefs {
@@ -165,8 +170,38 @@ function readSavedPrefs(): WorkbenchPrefs {
   }
 }
 
+const HIGHLIGHT_DOT_BG: Record<EpubHighlightColor, string> = {
+  yellow: '#eab308',
+  green: '#22c55e',
+  blue: '#3b82f6',
+  pink: '#ec4899',
+};
+
+function formatHistoryDayGroup(ts: number, locale: string): string {
+  const date = new Date(ts);
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const target = new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+  const diff = Math.round((today - target) / 86400000);
+  if (diff === 0) return m['tubitle.tools.epub.today']();
+  if (diff === 1) return m['tubitle.tools.epub.yesterday']();
+  return new Intl.DateTimeFormat(locale || 'en', {
+    month: 'short',
+    day: 'numeric',
+  }).format(date);
+}
+
+function formatClockTime(ts: number, locale: string): string {
+  return new Intl.DateTimeFormat(locale || 'en', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).format(new Date(ts));
+}
+
 export function EpubWorkbench({
   locale,
+  user,
   books,
   activeBook,
   chapterIndex,
@@ -182,7 +217,8 @@ export function EpubWorkbench({
   extensionChecked,
   savingRecord,
   savedKeys,
-  notes,
+  annotations,
+  historyEntries,
   initialProgress,
   onClose,
   onSelectBook,
@@ -191,15 +227,22 @@ export function EpubWorkbench({
   onProgressChange,
   onImportFiles,
   onDoubleClickParagraph,
-  onSelectSentenceLookup,
   onRunAnalysis,
   onSaveWord,
   onSaveSentence,
-  onSaveQuoteSnippet,
+  onCreateAnnotation,
+  onUpdateAnnotation,
+  onDeleteAnnotation,
   onDrawerTabChange,
-  onJumpToNote,
+  onJumpToLocation,
+  onOpenHistoryEntry,
 }: {
   locale: string;
+  user?: {
+    name?: string | null;
+    email?: string | null;
+    image?: string | null;
+  } | null;
   books: LocalEpubBook[];
   activeBook: LocalEpubBook;
   chapterIndex: number;
@@ -215,7 +258,8 @@ export function EpubWorkbench({
   extensionChecked: boolean;
   savingRecord: boolean;
   savedKeys: Set<string>;
-  notes: EpubSessionNote[];
+  annotations: EpubAnnotation[];
+  historyEntries: EpubHistoryEntry[];
   initialProgress?: EpubReadingProgress | null;
   onClose: () => void;
   onSelectBook: (book: LocalEpubBook) => void;
@@ -226,15 +270,37 @@ export function EpubWorkbench({
   onDoubleClickParagraph: (
     para: LocalEpubBook['chapters'][number]['paragraphs'][number],
     paraIndex: number,
-    selectedText: string
+    selectedText: string,
+    offsets?: { startOffset: number; endOffset: number }
   ) => void;
-  onSelectSentenceLookup: (word: string, ctx: ActiveEpubContext) => void;
-  onRunAnalysis: (sentence: string, ctx: ActiveEpubContext) => void;
+  onRunAnalysis: (
+    sentence: string,
+    ctx: ActiveEpubContext,
+    offsets?: { paraId: string; startOffset: number; endOffset: number }
+  ) => void;
   onSaveWord: (summary: DictionaryLookupSummary) => void;
   onSaveSentence: () => void;
-  onSaveQuoteSnippet: (sentence: string, ctx: ActiveEpubContext) => void;
+  onCreateAnnotation: (input: {
+    paraId: string;
+    cfi: string;
+    startOffset: number;
+    endOffset: number;
+    quote: string;
+    color: EpubHighlightColor;
+    note: string;
+  }) => void;
+  onUpdateAnnotation: (
+    id: string,
+    patch: { color?: EpubHighlightColor; note?: string }
+  ) => void;
+  onDeleteAnnotation: (id: string) => void;
   onDrawerTabChange: (tab: 'dictionary' | 'analysis' | 'notes') => void;
-  onJumpToNote: (note: EpubSessionNote) => void;
+  onJumpToLocation: (loc: {
+    bookHash: string;
+    chapterIndex: number;
+    paraId: string;
+  }) => void;
+  onOpenHistoryEntry: (entry: EpubHistoryEntry) => void;
 }) {
   const [prefs, setPrefs] = useState<WorkbenchPrefs>(readSavedPrefs);
   const [isDesktop, setIsDesktop] = useState(() =>
@@ -248,11 +314,32 @@ export function EpubWorkbench({
   );
   const [zenMode, setZenMode] = useState(false);
   const [leftTab, setLeftTab] = useState<'toc' | 'shelf'>('toc');
+  const [notesSubTab, setNotesSubTab] = useState<'notes' | 'history'>('notes');
+  const [colorFilter, setColorFilter] = useState<'all' | EpubHighlightColor>('all');
+  const [historyScope, setHistoryScope] = useState<'book' | 'all'>('book');
+  const [historyKindFilter, setHistoryKindFilter] = useState<'all' | 'word' | 'sentence'>('all');
   const [typoOpen, setTypoOpen] = useState(false);
+  const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [tipDismissed, setTipDismissed] = useState(false);
   const [selectionBar, setSelectionBar] = useState<{
     text: string;
+    paraId: string;
+    startOffset: number;
+    endOffset: number;
     context: ActiveEpubContext;
+    x: number;
+    y: number;
+  } | null>(null);
+  const [noteComposer, setNoteComposer] = useState<{
+    mode: 'create' | 'edit';
+    annotationId?: string;
+    paraId: string;
+    cfi: string;
+    startOffset: number;
+    endOffset: number;
+    quote: string;
+    color: EpubHighlightColor;
+    note: string;
     x: number;
     y: number;
   } | null>(null);
@@ -262,6 +349,7 @@ export function EpubWorkbench({
   const readerScrollRef = useRef<HTMLDivElement>(null);
   const typoPopoverRef = useRef<HTMLDivElement>(null);
   const typoTriggerRef = useRef<HTMLButtonElement>(null);
+  const userMenuRef = useRef<HTMLDivElement>(null);
   const scrollSaveTimerRef = useRef<number | null>(null);
   const suppressScrollSaveRef = useRef(false);
   const latestProgressRef = useRef<{
@@ -281,7 +369,6 @@ export function EpubWorkbench({
   const activeChapter =
     activeBook.chapters[chapterIndex] ?? activeBook.chapters[0]!;
   const palette = PAPER_THEMES[prefs.theme];
-  const bookNotes = notes.filter((n) => n.bookHash === activeBook.hash);
 
   // Persist typography preferences
   useEffect(() => {
@@ -494,24 +581,34 @@ export function EpubWorkbench({
   ]);
 
   function handleMouseUp(
+    event: React.MouseEvent<HTMLParagraphElement>,
     para: LocalEpubBook['chapters'][number]['paragraphs'][number],
     paraIndex: number
   ) {
+    const paraEl = event.currentTarget;
     window.setTimeout(() => {
       const sel = window.getSelection();
       const text = sel?.toString().trim() ?? '';
       if (
-        text.length < 6 ||
+        text.length < 2 ||
         text.length > MAX_SELECTION_POPUP_LENGTH ||
-        !text.includes(' ') ||
         !sel?.rangeCount
       ) {
         setSelectionBar(null);
         return;
       }
-      const rect = sel.getRangeAt(0).getBoundingClientRect();
+      const range = sel.getRangeAt(0);
+      const offsets = getSelectionOffsetsInParagraph(paraEl, range);
+      if (!offsets) {
+        setSelectionBar(null);
+        return;
+      }
+      const rect = range.getBoundingClientRect();
       setSelectionBar({
         text,
+        paraId: para.id,
+        startOffset: offsets.startOffset,
+        endOffset: offsets.endOffset,
         context: {
           sentence: text,
           paragraph: para.text,
@@ -527,18 +624,112 @@ export function EpubWorkbench({
     }, 15);
   }
 
+  const bookAnnotations = useMemo(
+    () => annotations.filter((a) => a.bookHash === activeBook.hash),
+    [annotations, activeBook.hash]
+  );
+
+  const chapterMarksByPara = useMemo(() => {
+    const annMap = new Map<string, EpubAnnotation[]>();
+    const wordMap = new Map<string, EpubHistoryEntry[]>();
+    const analysisMap = new Map<string, EpubHistoryEntry[]>();
+    for (const a of bookAnnotations) {
+      if (a.chapterIndex !== chapterIndex) continue;
+      const list = annMap.get(a.paraId) ?? [];
+      list.push(a);
+      annMap.set(a.paraId, list);
+    }
+    for (const h of historyEntries) {
+      if (h.bookHash !== activeBook.hash || h.chapterIndex !== chapterIndex) {
+        continue;
+      }
+      if (h.kind === 'word') {
+        const list = wordMap.get(h.paraId) ?? [];
+        list.push(h);
+        wordMap.set(h.paraId, list);
+      } else {
+        const list = analysisMap.get(h.paraId) ?? [];
+        list.push(h);
+        analysisMap.set(h.paraId, list);
+      }
+    }
+    return { annMap, wordMap, analysisMap };
+  }, [bookAnnotations, historyEntries, activeBook.hash, chapterIndex]);
+
+  const filteredAnnotations = useMemo(
+    () =>
+      colorFilter === 'all'
+        ? bookAnnotations
+        : bookAnnotations.filter((a) => a.color === colorFilter),
+    [bookAnnotations, colorFilter]
+  );
+
+  const scopedHistory = useMemo(
+    () =>
+      historyScope === 'book'
+        ? historyEntries.filter((h) => h.bookHash === activeBook.hash)
+        : historyEntries,
+    [historyEntries, historyScope, activeBook.hash]
+  );
+
+  const filteredHistory = useMemo(
+    () =>
+      historyKindFilter === 'all'
+        ? scopedHistory
+        : scopedHistory.filter((h) => h.kind === historyKindFilter),
+    [scopedHistory, historyKindFilter]
+  );
+
+  const groupedHistory = useMemo(() => {
+    const groups: Array<{ day: string; items: EpubHistoryEntry[] }> = [];
+    for (const item of filteredHistory) {
+      const day = formatHistoryDayGroup(item.createdAt, locale);
+      const last = groups[groups.length - 1];
+      if (last && last.day === day) {
+        last.items.push(item);
+      } else {
+        groups.push({ day, items: [item] });
+      }
+    }
+    return groups;
+  }, [filteredHistory, locale]);
+
   const showLeft = leftOpen && !zenMode;
   const showRight = rightOpen && !zenMode;
   const progressPct = Math.round(
     ((chapterIndex + 1) / Math.max(1, activeBook.chapters.length)) * 100
   );
 
+  useEffect(() => {
+    if (!userMenuOpen) return;
+    function onPointerDown(event: MouseEvent) {
+      if (
+        userMenuRef.current &&
+        !userMenuRef.current.contains(event.target as Node)
+      ) {
+        setUserMenuOpen(false);
+      }
+    }
+    window.addEventListener('mousedown', onPointerDown);
+    return () => window.removeEventListener('mousedown', onPointerDown);
+  }, [userMenuOpen]);
+
+  const signInHref = `/sign-in?callbackUrl=${encodeURIComponent('/tools/epub-reader')}`;
+  const userInitial = (
+    user?.name?.trim() ||
+    user?.email?.trim() ||
+    'U'
+  )
+    .slice(0, 1)
+    .toUpperCase();
+
   return (
     <div
       role="dialog"
       aria-modal="true"
       aria-label={m['tubitle.tools.epub.heading']()}
-      className="fixed inset-0 z-50 flex flex-col"
+      data-epub-workbench={prefs.theme}
+      className={`fixed inset-0 z-50 flex flex-col ${palette.isDark ? 'dark' : ''}`}
       style={{ backgroundColor: palette.bg, color: palette.text }}
     >
       <input
@@ -618,16 +809,82 @@ export function EpubWorkbench({
         </div>
 
         <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => fileInputRef.current?.click()}
-            className="inline-flex h-8.5 items-center gap-1.5 rounded-lg px-2.5 text-[13px] font-medium transition-colors hover:bg-black/5 dark:hover:bg-white/10"
-          >
-            <Upload className="size-3.5" aria-hidden="true" />
-            <span className="hidden sm:inline">
-              {m['tubitle.tools.epub.wbImportShort']()}
-            </span>
-          </button>
+          {user ? (
+            <div ref={userMenuRef} className="relative">
+              <button
+                type="button"
+                onClick={() => {
+                  setTypoOpen(false);
+                  setUserMenuOpen((v) => !v);
+                }}
+                title={user.name || user.email || ''}
+                aria-haspopup="menu"
+                aria-expanded={userMenuOpen}
+                className="inline-flex size-8 cursor-pointer items-center justify-center overflow-hidden rounded-full border border-primary/35 bg-primary/15 text-xs font-bold text-primary transition-opacity hover:opacity-85"
+              >
+                {user.image ? (
+                  <img
+                    src={user.image}
+                    alt={user.name || user.email || 'Avatar'}
+                    className="size-full object-cover"
+                    referrerPolicy="no-referrer"
+                  />
+                ) : (
+                  <span>{userInitial}</span>
+                )}
+              </button>
+              {userMenuOpen && (
+                <div
+                  role="menu"
+                  className="absolute right-0 top-10 z-50 w-52 overflow-hidden rounded-xl border border-border bg-popover p-1.5 text-popover-foreground shadow-xl"
+                >
+                  {(user.name || user.email) && (
+                    <div className="mb-1 border-b border-border px-2.5 py-2">
+                      {user.name && (
+                        <p className="truncate text-xs font-semibold text-foreground">
+                          {user.name}
+                        </p>
+                      )}
+                      {user.email && (
+                        <p className="truncate text-[11px] text-muted-foreground">
+                          {user.email}
+                        </p>
+                      )}
+                    </div>
+                  )}
+                  <Link
+                    role="menuitem"
+                    href="/learning-library"
+                    onClick={() => setUserMenuOpen(false)}
+                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-foreground transition-colors hover:bg-muted"
+                  >
+                    <BookOpen className="size-3.5 text-primary" aria-hidden="true" />
+                    <span>{m['tubitle.nav.library']()}</span>
+                  </Link>
+                  <button
+                    role="menuitem"
+                    type="button"
+                    onClick={() => {
+                      setUserMenuOpen(false);
+                      void signOut();
+                    }}
+                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-destructive transition-colors hover:bg-destructive/10"
+                  >
+                    <LogOut className="size-3.5" aria-hidden="true" />
+                    <span>{m['common.sign.sign_out_title']()}</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          ) : (
+            <Link
+              href={signInHref}
+              className="inline-flex h-8.5 items-center gap-1.5 rounded-lg border border-primary/30 bg-primary/10 px-2.5 text-[13px] font-semibold text-primary transition-colors hover:bg-primary/20"
+            >
+              <LogIn className="size-3.5" aria-hidden="true" />
+              <span>{m['common.sign.sign_in_title']()}</span>
+            </Link>
+          )}
 
           <button
             ref={typoTriggerRef}
@@ -1100,20 +1357,35 @@ export function EpubWorkbench({
               >
                 {activeChapter.paragraphs.map((para, pIdx) => {
                   const isFlashed = highlightedParaId === para.id;
+                  const segments = buildParagraphSegments(
+                    para.text,
+                    chapterMarksByPara.annMap.get(para.id) ?? [],
+                    chapterMarksByPara.wordMap.get(para.id) ?? [],
+                    chapterMarksByPara.analysisMap.get(para.id) ?? []
+                  );
                   return (
                     <p
                       key={para.id}
                       data-epub-para={para.id}
-                      onDoubleClick={() => {
-                        const selected =
-                          window.getSelection()?.toString().trim() ?? '';
+                      data-epub-raw-text={para.text}
+                      onDoubleClick={(event) => {
+                        const sel = window.getSelection();
+                        const selected = sel?.toString().trim() ?? '';
+                        const offsets =
+                          sel && sel.rangeCount > 0
+                            ? getSelectionOffsetsInParagraph(
+                                event.currentTarget,
+                                sel.getRangeAt(0)
+                              ) ?? undefined
+                            : undefined;
                         setSelectionBar(null);
+                        setNoteComposer(null);
                         setZenMode(false);
                         if (!isDesktop) setLeftOpen(false);
                         setRightOpen(true);
-                        onDoubleClickParagraph(para, pIdx, selected);
+                        onDoubleClickParagraph(para, pIdx, selected, offsets);
                       }}
-                      onMouseUp={() => handleMouseUp(para, pIdx)}
+                      onMouseUp={(event) => handleMouseUp(event, para, pIdx)}
                       className="mb-5 -mx-2 rounded-lg px-2 py-1 transition-colors duration-200"
                       style={{
                         backgroundColor: isFlashed
@@ -1121,7 +1393,119 @@ export function EpubWorkbench({
                           : undefined,
                       }}
                     >
-                      {para.text}
+                      {segments.map((seg) => {
+                        const classes: string[] = [];
+                        if (seg.annotation) {
+                          classes.push(`epub-hl-${seg.annotation.color}`);
+                        }
+                        if (seg.wordMark) classes.push('epub-mark-word');
+                        if (seg.analysisMark) classes.push('epub-mark-analysis');
+                        if (!classes.length) {
+                          return <span key={seg.start}>{seg.text}</span>;
+                        }
+                        return (
+                          <span key={seg.start}>
+                            <span
+                              className={classes.join(' ')}
+                              onClick={(e) => {
+                                if (window.getSelection()?.toString().trim()) {
+                                  return;
+                                }
+                                e.stopPropagation();
+                                if (seg.wordMark && !seg.annotation) {
+                                  setRightOpen(true);
+                                  onOpenHistoryEntry(seg.wordMark);
+                                  return;
+                                }
+                                if (seg.annotation) {
+                                  const rect =
+                                    e.currentTarget.getBoundingClientRect();
+                                  setSelectionBar(null);
+                                  setNoteComposer({
+                                    mode: 'edit',
+                                    annotationId: seg.annotation.id,
+                                    paraId: seg.annotation.paraId,
+                                    cfi: seg.annotation.cfi,
+                                    startOffset: seg.annotation.startOffset,
+                                    endOffset: seg.annotation.endOffset,
+                                    quote: seg.annotation.quote,
+                                    color: seg.annotation.color,
+                                    note: seg.annotation.note,
+                                    x: Math.max(
+                                      16,
+                                      Math.min(
+                                        rect.left,
+                                        window.innerWidth - 332
+                                      )
+                                    ),
+                                    y: Math.min(
+                                      window.innerHeight - 240,
+                                      rect.bottom + 8
+                                    ),
+                                  });
+                                  return;
+                                }
+                                if (seg.analysisMark) {
+                                  setRightOpen(true);
+                                  onOpenHistoryEntry(seg.analysisMark);
+                                }
+                              }}
+                            >
+                              {seg.text}
+                            </span>
+                            {seg.showNoteBadge && seg.annotation && (
+                              <span
+                                data-epub-ui-badge="1"
+                                className="epub-inline-note-badge"
+                                title={seg.annotation.note}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  const rect =
+                                    e.currentTarget.getBoundingClientRect();
+                                  setSelectionBar(null);
+                                  setNoteComposer({
+                                    mode: 'edit',
+                                    annotationId: seg.annotation!.id,
+                                    paraId: seg.annotation!.paraId,
+                                    cfi: seg.annotation!.cfi,
+                                    startOffset: seg.annotation!.startOffset,
+                                    endOffset: seg.annotation!.endOffset,
+                                    quote: seg.annotation!.quote,
+                                    color: seg.annotation!.color,
+                                    note: seg.annotation!.note,
+                                    x: Math.max(
+                                      16,
+                                      Math.min(
+                                        rect.left,
+                                        window.innerWidth - 332
+                                      )
+                                    ),
+                                    y: Math.min(
+                                      window.innerHeight - 240,
+                                      rect.bottom + 8
+                                    ),
+                                  });
+                                }}
+                              >
+                                ✎
+                              </span>
+                            )}
+                            {seg.showAnalysisSparkle && seg.analysisMark && (
+                              <span
+                                data-epub-ui-badge="1"
+                                className="epub-inline-analysis-sparkle"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setRightOpen(true);
+                                  onOpenHistoryEntry(seg.analysisMark!);
+                                }}
+                              >
+                                ✦
+                              </span>
+                            )}
+                          </span>
+                        );
+                      })}
                     </p>
                   );
                 })}
@@ -1260,16 +1644,13 @@ export function EpubWorkbench({
             <button
               type="button"
               onClick={() => onDrawerTabChange('notes')}
-              className={`h-8 rounded-lg text-xs font-semibold transition-colors ${
+              className={`h-8 rounded-lg px-1 text-xs font-semibold transition-colors ${
                 drawerTab === 'notes'
                   ? 'bg-background text-primary shadow-xs'
                   : 'text-muted-foreground hover:text-foreground'
               }`}
             >
               {m['tubitle.tools.epub.wbTabNotes']()}
-              {bookNotes.length > 0 && (
-                <span className="ml-1 opacity-70">({bookNotes.length})</span>
-              )}
             </button>
           </div>
 
@@ -1333,11 +1714,42 @@ export function EpubWorkbench({
                         {m['tubitle.tools.epub.analyzing']()}
                       </p>
                     )}
-                    {analysisError && (
-                      <p className="rounded-lg bg-destructive/10 p-3 text-xs text-destructive">
-                        {analysisError}
-                      </p>
-                    )}
+                    {analysisError && (() => {
+                      const loginTokenRe =
+                        /(登录|登入|Sign in|Log in|ログイン|로그인)/i;
+                      const hasLoginWord =
+                        !user && loginTokenRe.test(analysisError);
+                      const parts = hasLoginWord
+                        ? analysisError.split(loginTokenRe)
+                        : [analysisError];
+                      return (
+                        <div className="rounded-lg bg-destructive/10 p-3 text-xs leading-relaxed text-destructive">
+                          <p>
+                            {parts.map((part, idx) =>
+                              hasLoginWord && loginTokenRe.test(part) ? (
+                                <Link
+                                  key={idx}
+                                  href={signInHref}
+                                  className="font-semibold text-primary underline underline-offset-4 hover:text-primary/80"
+                                >
+                                  {part}
+                                </Link>
+                              ) : (
+                                <span key={idx}>{part}</span>
+                              )
+                            )}
+                          </p>
+                          {!user && !hasLoginWord && (
+                            <Link
+                              href={signInHref}
+                              className="mt-1.5 inline-flex items-center gap-1 font-semibold text-primary underline underline-offset-4 hover:text-primary/80"
+                            >
+                              {m['common.sign.sign_in_title']()} →
+                            </Link>
+                          )}
+                        </div>
+                      );
+                    })()}
                     {analysisText && (
                       <div className="whitespace-pre-wrap rounded-xl border border-border bg-muted/30 p-3.5 text-sm leading-relaxed text-foreground">
                         {localizeAnalysisHeadings(analysisText, {
@@ -1366,38 +1778,309 @@ export function EpubWorkbench({
                   </>
                 )}
               </div>
-            ) : bookNotes.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-border p-6 text-center text-xs leading-relaxed text-muted-foreground">
-                <Bookmark
-                  className="mx-auto mb-2 size-5 text-primary/70"
-                  aria-hidden="true"
-                />
-                <p>{m['tubitle.tools.epub.wbNotesEmpty']()}</p>
-              </div>
             ) : (
-              <div className="space-y-2.5">
-                {bookNotes.map((note) => (
+              <div className="space-y-3">
+                {/* Notes vs History Sub-Switcher */}
+                <div className="grid grid-cols-2 gap-1 rounded-xl border border-border bg-muted/60 p-1">
                   <button
-                    key={note.id}
                     type="button"
-                    onClick={() => onJumpToNote(note)}
-                    className="w-full rounded-xl border border-border bg-card p-3 text-left transition-colors hover:border-primary"
+                    onClick={() => setNotesSubTab('notes')}
+                    className={`inline-flex h-7.5 items-center justify-center gap-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                      notesSubTab === 'notes'
+                        ? 'bg-card text-foreground shadow-xs'
+                        : 'text-muted-foreground hover:text-foreground'
+                    }`}
                   >
-                    <div className="mb-1 flex items-center justify-between gap-2">
-                      <span className="truncate text-sm font-semibold text-foreground">
-                        {note.title}
-                      </span>
-                      <span className="shrink-0 text-[11px] text-primary">
-                        {note.chapterLabel} →
-                      </span>
-                    </div>
-                    {note.meaning && (
-                      <p className="line-clamp-2 text-xs leading-relaxed text-muted-foreground">
-                        {note.meaning}
-                      </p>
-                    )}
+                    <span>{m['tubitle.tools.epub.subTabNotes']()}</span>
+                    <span className="rounded-full bg-primary/15 px-1.5 py-0.5 text-[10px] font-bold text-primary">
+                      {bookAnnotations.length}
+                    </span>
                   </button>
-                ))}
+                  <button
+                    type="button"
+                    onClick={() => setNotesSubTab('history')}
+                    className={`inline-flex h-7.5 items-center justify-center gap-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                      notesSubTab === 'history'
+                        ? 'bg-card text-foreground shadow-xs'
+                        : 'text-muted-foreground hover:text-foreground'
+                    }`}
+                  >
+                    <span>{m['tubitle.tools.epub.subTabHistory']()}</span>
+                    <span className="rounded-full bg-primary/15 px-1.5 py-0.5 text-[10px] font-bold text-primary">
+                      {scopedHistory.length}
+                    </span>
+                  </button>
+                </div>
+
+                {notesSubTab === 'notes' ? (
+                  <>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => setColorFilter('all')}
+                          className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold transition-colors ${
+                            colorFilter === 'all'
+                              ? 'border-primary bg-primary/15 text-primary'
+                              : 'border-border text-muted-foreground hover:text-foreground'
+                          }`}
+                        >
+                          {m['tubitle.tools.epub.filterAll']()}
+                        </button>
+                        {EPUB_HIGHLIGHT_COLORS.map((color) => (
+                          <button
+                            key={color}
+                            type="button"
+                            onClick={() => setColorFilter(color)}
+                            aria-label={color}
+                            className={`inline-flex size-6 items-center justify-center rounded-full border transition-transform ${
+                              colorFilter === color
+                                ? 'scale-110 border-primary bg-primary/15'
+                                : 'border-border hover:scale-105'
+                            }`}
+                          >
+                            <span
+                              className="size-3 rounded-full"
+                              style={{ backgroundColor: HIGHLIGHT_DOT_BG[color] }}
+                            />
+                          </button>
+                        ))}
+                      </div>
+                      {bookAnnotations.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            exportBookAnnotationsMarkdown(
+                              activeBook.title,
+                              bookAnnotations
+                            )
+                          }
+                          className="inline-flex items-center gap-1 rounded-lg border border-border px-2 py-1 text-[11px] font-medium text-muted-foreground transition-colors hover:border-primary/50 hover:text-foreground"
+                        >
+                          <Download className="size-3" aria-hidden="true" />
+                          {m['tubitle.tools.epub.exportMarkdown']()}
+                        </button>
+                      )}
+                    </div>
+
+                    {filteredAnnotations.length === 0 ? (
+                      <div className="rounded-xl border border-dashed border-border p-6 text-center text-xs leading-relaxed text-muted-foreground">
+                        <Pencil
+                          className="mx-auto mb-2 size-5 text-primary/70"
+                          aria-hidden="true"
+                        />
+                        <p>{m['tubitle.tools.epub.annotationsEmpty']()}</p>
+                      </div>
+                    ) : (
+                      <div className="space-y-2.5">
+                        {filteredAnnotations.map((item) => (
+                          <div
+                            key={item.id}
+                            className="rounded-xl border border-border bg-card p-3 transition-colors hover:border-primary/60"
+                            style={{
+                              borderLeftWidth: 3.5,
+                              borderLeftColor: HIGHLIGHT_DOT_BG[item.color],
+                            }}
+                          >
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onJumpToLocation({
+                                  bookHash: item.bookHash,
+                                  chapterIndex: item.chapterIndex,
+                                  paraId: item.paraId,
+                                })
+                              }
+                              className="w-full text-left font-serif text-[13.5px] leading-relaxed text-foreground"
+                              dir="auto"
+                            >
+                              “{item.quote}”
+                            </button>
+                            {item.note && (
+                              <p
+                                className="mt-2 rounded-lg bg-muted/70 px-2.5 py-1.5 text-xs leading-relaxed text-foreground"
+                                dir="auto"
+                              >
+                                ✎ {item.note}
+                              </p>
+                            )}
+                            <div className="mt-2 flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
+                              <span className="truncate">
+                                {item.chapterLabel} ·{' '}
+                                {formatClockTime(item.updatedAt, locale)}
+                              </span>
+                              <div className="flex shrink-0 items-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    const rect =
+                                      e.currentTarget.getBoundingClientRect();
+                                    setNoteComposer({
+                                      mode: 'edit',
+                                      annotationId: item.id,
+                                      paraId: item.paraId,
+                                      cfi: item.cfi,
+                                      startOffset: item.startOffset,
+                                      endOffset: item.endOffset,
+                                      quote: item.quote,
+                                      color: item.color,
+                                      note: item.note,
+                                      x: Math.max(
+                                        16,
+                                        Math.min(
+                                          rect.left - 240,
+                                          window.innerWidth - 332
+                                        )
+                                      ),
+                                      y: Math.max(
+                                        64,
+                                        Math.min(
+                                          rect.bottom + 8,
+                                          window.innerHeight - 240
+                                        )
+                                      ),
+                                    });
+                                  }}
+                                  className="rounded px-1.5 py-0.5 hover:bg-muted hover:text-foreground"
+                                >
+                                  {item.note
+                                    ? m['tubitle.tools.epub.editNote']()
+                                    : `+ ${m['tubitle.tools.epub.addNote']()}`}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => onDeleteAnnotation(item.id)}
+                                  className="rounded px-1.5 py-0.5 hover:bg-destructive/15 hover:text-destructive"
+                                >
+                                  {m['tubitle.tools.epub.deleteNote']()}
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    {/* History Scope (This book / All books) + Kind Filter */}
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-1">
+                        {(['all', 'word', 'sentence'] as const).map((k) => (
+                          <button
+                            key={k}
+                            type="button"
+                            onClick={() => setHistoryKindFilter(k)}
+                            className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold transition-colors ${
+                              historyKindFilter === k
+                                ? 'border-primary bg-primary/15 text-primary'
+                                : 'border-border text-muted-foreground hover:text-foreground'
+                            }`}
+                          >
+                            {k === 'all'
+                              ? m['tubitle.tools.epub.filterAll']()
+                              : k === 'word'
+                                ? m['tubitle.tools.epub.filterWords']()
+                                : m['tubitle.tools.epub.filterSentences']()}
+                          </button>
+                        ))}
+                      </div>
+                      <div className="inline-flex rounded-lg border border-border bg-muted/50 p-0.5 text-[11px]">
+                        <button
+                          type="button"
+                          onClick={() => setHistoryScope('book')}
+                          className={`rounded-md px-2 py-0.5 font-medium transition-colors ${
+                            historyScope === 'book'
+                              ? 'bg-card text-foreground shadow-xs'
+                              : 'text-muted-foreground'
+                          }`}
+                        >
+                          {m['tubitle.tools.epub.scopeCurrentBook']()}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setHistoryScope('all')}
+                          className={`rounded-md px-2 py-0.5 font-medium transition-colors ${
+                            historyScope === 'all'
+                              ? 'bg-card text-foreground shadow-xs'
+                              : 'text-muted-foreground'
+                          }`}
+                        >
+                          {m['tubitle.tools.epub.scopeAllBooks']()}
+                        </button>
+                      </div>
+                    </div>
+
+                    {groupedHistory.length === 0 ? (
+                      <div className="rounded-xl border border-dashed border-border p-6 text-center text-xs leading-relaxed text-muted-foreground">
+                        <Search
+                          className="mx-auto mb-2 size-5 text-primary/70"
+                          aria-hidden="true"
+                        />
+                        <p>{m['tubitle.tools.epub.historyEmpty']()}</p>
+                      </div>
+                    ) : (
+                      <div className="space-y-3">
+                        {groupedHistory.map((group) => (
+                          <div key={group.day} className="space-y-2">
+                            <div className="px-0.5 text-[11px] font-semibold text-muted-foreground">
+                              {group.day}
+                            </div>
+                            {group.items.map((entry) => (
+                              <button
+                                key={entry.id}
+                                type="button"
+                                onClick={() => onOpenHistoryEntry(entry)}
+                                className="w-full rounded-xl border border-border bg-card p-3 text-left transition-colors hover:border-primary/60"
+                              >
+                                <div className="mb-1 flex items-center justify-between gap-2">
+                                  <span
+                                    className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                                      entry.kind === 'sentence'
+                                        ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300'
+                                        : 'bg-primary/15 text-primary'
+                                    }`}
+                                  >
+                                    {entry.kind === 'word'
+                                      ? m['tubitle.tools.epub.filterWords']()
+                                      : m['tubitle.tools.epub.filterSentences']()}
+                                  </span>
+                                  <span className="text-[11px] text-muted-foreground tabular-nums">
+                                    {formatClockTime(entry.createdAt, locale)}
+                                  </span>
+                                </div>
+                                <div
+                                  className="line-clamp-2 text-sm font-semibold text-foreground"
+                                  dir="auto"
+                                >
+                                  {entry.text}
+                                </div>
+                                {entry.preview && (
+                                  <p
+                                    className="mt-1 line-clamp-2 text-xs leading-relaxed text-muted-foreground"
+                                    dir="auto"
+                                  >
+                                    {entry.preview}
+                                  </p>
+                                )}
+                                <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
+                                  <span className="truncate">
+                                    {historyScope === 'all'
+                                      ? `${entry.bookTitle} · ${entry.chapterLabel}`
+                                      : entry.chapterLabel}
+                                  </span>
+                                  <span className="shrink-0 font-medium text-primary">
+                                    {m['tubitle.tools.epub.jumpToText']()} →
+                                  </span>
+                                </div>
+                              </button>
+                            ))}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </>
+                )}
               </div>
             )}
           </div>
@@ -1409,80 +2092,215 @@ export function EpubWorkbench({
         <div className="fixed inset-0 z-50 cursor-col-resize select-none" />
       )}
 
-      {/* Floating Selection Action Pill */}
+      {/* Floating Selection Action Pill (4 Colors + Add Note + AI Analysis; Save Quote removed) */}
       {selectionBar && (() => {
         const isTooLong =
           selectionBar.text.length > SOFT_ANALYSIS_SELECTION_LIMIT;
+        const canAnalyze = selectionBar.text.length >= 4;
         return (
           <div
-            className="fixed z-50 flex -translate-x-1/2 -translate-y-full items-center gap-1 rounded-xl border border-white/10 bg-zinc-900 p-1.5 text-white shadow-2xl"
+            className="fixed z-50 flex -translate-x-1/2 -translate-y-full items-center gap-1.5 rounded-xl border border-border bg-popover p-1.5 text-popover-foreground shadow-xl"
             style={{ left: selectionBar.x, top: selectionBar.y }}
           >
-            {isTooLong && (
-              <span className="px-2 text-[11px] whitespace-nowrap text-amber-300">
-                {m['tubitle.tools.epub.selectionTooLong']({
-                  count: String(selectionBar.text.length),
-                })}
-              </span>
-            )}
+            <div className="flex items-center gap-1 px-1">
+              {EPUB_HIGHLIGHT_COLORS.map((color) => (
+                <button
+                  key={color}
+                  type="button"
+                  aria-label={color}
+                  onMouseDown={(e) => {
+                    e.preventDefault();
+                    onCreateAnnotation({
+                      paraId: selectionBar.paraId,
+                      cfi: selectionBar.context.cfi,
+                      startOffset: selectionBar.startOffset,
+                      endOffset: selectionBar.endOffset,
+                      quote: selectionBar.text,
+                      color,
+                      note: '',
+                    });
+                    window.getSelection()?.removeAllRanges();
+                    setSelectionBar(null);
+                  }}
+                  className="size-5 rounded-full border-2 border-transparent transition-transform hover:scale-115 hover:border-foreground"
+                  style={{ backgroundColor: HIGHLIGHT_DOT_BG[color] }}
+                />
+              ))}
+            </div>
+            <span className="h-4 w-px bg-border" aria-hidden="true" />
             <button
               type="button"
-              className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-2.5 py-1.5 text-xs font-semibold whitespace-nowrap text-primary-foreground hover:bg-primary/90"
-              onClick={() => {
+              className="inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-semibold whitespace-nowrap text-foreground transition-colors hover:bg-muted"
+              onMouseDown={(e) => {
+                e.preventDefault();
                 const target = selectionBar;
-                const sentenceToAnalyze = isTooLong
-                  ? truncateToFirstTwoSentences(target.text)
-                  : target.text;
                 setSelectionBar(null);
-                setZenMode(false);
-                setRightOpen(true);
-                onRunAnalysis(sentenceToAnalyze, {
-                  ...target.context,
-                  sentence: sentenceToAnalyze,
+                setNoteComposer({
+                  mode: 'create',
+                  paraId: target.paraId,
+                  cfi: target.context.cfi,
+                  startOffset: target.startOffset,
+                  endOffset: target.endOffset,
+                  quote: target.text,
+                  color: 'yellow',
+                  note: '',
+                  x: Math.max(
+                    16,
+                    Math.min(target.x - 155, window.innerWidth - 332)
+                  ),
+                  y: Math.min(window.innerHeight - 240, target.y + 18),
                 });
               }}
             >
-              <Sparkles className="size-3.5" aria-hidden="true" />
-              {isTooLong
-                ? m['tubitle.tools.epub.analyzeFirstTwo']()
-                : m['tubitle.tools.epub.analyzeSelected']()}
+              <Pencil className="size-3.5" aria-hidden="true" />
+              {m['tubitle.tools.epub.addNote']()}
             </button>
-            <button
-              type="button"
-              className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium whitespace-nowrap hover:bg-white/15"
-              onClick={() => {
-                const firstWord =
-                  selectionBar.text
-                    .split(/\s+/)[0]
-                    ?.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}'-]+$/gu, '') || '';
-                if (firstWord) {
-                  setZenMode(false);
-                  setRightOpen(true);
-                  onSelectSentenceLookup(firstWord, selectionBar.context);
-                }
-                setSelectionBar(null);
-              }}
-            >
-              <Search className="size-3.5" aria-hidden="true" />
-              {m['tubitle.tools.epub.lookupWord']()}
-            </button>
-            {!isTooLong && (
-              <button
-                type="button"
-                className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium whitespace-nowrap hover:bg-white/15"
-                onClick={() => {
-                  const target = selectionBar;
-                  setSelectionBar(null);
-                  onSaveQuoteSnippet(target.text, target.context);
-                }}
-              >
-                <Bookmark className="size-3.5" aria-hidden="true" />
-                {m['tubitle.tools.epub.wbSaveSnippet']()}
-              </button>
+            {canAnalyze && (
+              <>
+                <span className="h-4 w-px bg-border" aria-hidden="true" />
+                {isTooLong && (
+                  <span className="px-1.5 text-[11px] whitespace-nowrap text-amber-500">
+                    {m['tubitle.tools.epub.selectionTooLong']({
+                      count: String(selectionBar.text.length),
+                    })}
+                  </span>
+                )}
+                <button
+                  type="button"
+                  className="inline-flex items-center gap-1 rounded-lg bg-primary px-2.5 py-1.5 text-xs font-semibold whitespace-nowrap text-primary-foreground hover:bg-primary/90"
+                  onMouseDown={(e) => {
+                    e.preventDefault();
+                    const target = selectionBar;
+                    const sentenceToAnalyze = isTooLong
+                      ? truncateToFirstTwoSentences(target.text)
+                      : target.text;
+                    window.getSelection()?.removeAllRanges();
+                    setSelectionBar(null);
+                    setZenMode(false);
+                    setRightOpen(true);
+                    onRunAnalysis(
+                      sentenceToAnalyze,
+                      {
+                        ...target.context,
+                        sentence: sentenceToAnalyze,
+                      },
+                      {
+                        paraId: target.paraId,
+                        startOffset: target.startOffset,
+                        endOffset: target.startOffset + sentenceToAnalyze.length,
+                      }
+                    );
+                  }}
+                >
+                  <Sparkles className="size-3.5" aria-hidden="true" />
+                  {isTooLong
+                    ? m['tubitle.tools.epub.analyzeFirstTwo']()
+                    : m['tubitle.tools.epub.analyzeSelected']()}
+                </button>
+              </>
             )}
           </div>
         );
       })()}
+
+      {/* Inline Note Composer / Editor Popover */}
+      {noteComposer && (
+        <div
+          className="fixed z-50 flex w-[316px] flex-col gap-2.5 rounded-2xl border border-border bg-popover p-3.5 text-popover-foreground shadow-2xl"
+          style={{ left: noteComposer.x, top: noteComposer.y }}
+        >
+          <p
+            className="line-clamp-2 border-l-3 pl-2.5 font-serif text-xs leading-relaxed text-muted-foreground"
+            style={{ borderLeftColor: HIGHLIGHT_DOT_BG[noteComposer.color] }}
+            dir="auto"
+          >
+            {noteComposer.quote}
+          </p>
+          <div className="flex items-center gap-1.5">
+            {EPUB_HIGHLIGHT_COLORS.map((color) => (
+              <button
+                key={color}
+                type="button"
+                aria-label={color}
+                onClick={() =>
+                  setNoteComposer((prev) => (prev ? { ...prev, color } : null))
+                }
+                className={`size-5 rounded-full border-2 transition-transform ${
+                  noteComposer.color === color
+                    ? 'scale-115 border-foreground'
+                    : 'border-transparent hover:scale-105'
+                }`}
+                style={{ backgroundColor: HIGHLIGHT_DOT_BG[color] }}
+              />
+            ))}
+          </div>
+          <textarea
+            autoFocus
+            value={noteComposer.note}
+            onChange={(e) =>
+              setNoteComposer((prev) =>
+                prev ? { ...prev, note: e.target.value } : null
+              )
+            }
+            placeholder={m['tubitle.tools.epub.notePlaceholder']()}
+            className="min-h-[78px] w-full resize-y rounded-lg border border-border bg-muted/60 p-2 text-xs leading-relaxed text-foreground outline-none focus:border-primary"
+          />
+          <div className="flex items-center justify-between gap-2">
+            {noteComposer.mode === 'edit' && noteComposer.annotationId ? (
+              <button
+                type="button"
+                onClick={() => {
+                  onDeleteAnnotation(noteComposer.annotationId!);
+                  setNoteComposer(null);
+                }}
+                className="rounded-lg px-2 py-1.5 text-xs font-medium text-destructive hover:bg-destructive/10"
+              >
+                {m['tubitle.tools.epub.deleteNote']()}
+              </button>
+            ) : (
+              <span />
+            )}
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setNoteComposer(null)}
+                className="rounded-lg px-2.5 py-1.5 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
+              >
+                {m['tubitle.tools.epub.cancel']()}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (noteComposer.mode === 'edit' && noteComposer.annotationId) {
+                    onUpdateAnnotation(noteComposer.annotationId, {
+                      color: noteComposer.color,
+                      note: noteComposer.note,
+                    });
+                  } else {
+                    onCreateAnnotation({
+                      paraId: noteComposer.paraId,
+                      cfi: noteComposer.cfi,
+                      startOffset: noteComposer.startOffset,
+                      endOffset: noteComposer.endOffset,
+                      quote: noteComposer.quote,
+                      color: noteComposer.color,
+                      note: noteComposer.note,
+                    });
+                  }
+                  window.getSelection()?.removeAllRanges();
+                  setNoteComposer(null);
+                  setRightOpen(true);
+                  onDrawerTabChange('notes');
+                  setNotesSubTab('notes');
+                }}
+                className="rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground hover:bg-primary/90"
+              >
+                {m['tubitle.tools.epub.saveNote']()}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

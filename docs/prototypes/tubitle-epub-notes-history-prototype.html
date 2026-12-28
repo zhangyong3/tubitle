@@ -1,0 +1,1113 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Tubitle EPUB Reader · Notes &amp; History Prototype</title>
+  <style>
+    :root {
+      --bg: #15161a;
+      --chrome: #1c1d22;
+      --panel: #1a1b20;
+      --card: #21232b;
+      --muted-bg: #262832;
+      --text: #e6e7ee;
+      --muted: #9a9fb2;
+      --border: #2e313d;
+      --primary: #9b84e6;
+      --primary-soft: rgba(155, 132, 230, 0.16);
+      --hl-yellow: rgba(234, 179, 8, 0.28);
+      --hl-green: rgba(34, 197, 94, 0.24);
+      --hl-blue: rgba(59, 130, 246, 0.26);
+      --hl-pink: rgba(236, 72, 153, 0.26);
+      --dot-yellow: #eab308;
+      --dot-green: #22c55e;
+      --dot-blue: #3b82f6;
+      --dot-pink: #ec4899;
+      --lookup-line: #a78bfa;
+      --analysis-line: rgba(167, 139, 250, 0.55);
+      --scroll-track: #16171c;
+      --scroll-thumb: rgba(154, 159, 178, 0.3);
+      --shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+      color-scheme: dark;
+    }
+
+    [data-theme="light"] {
+      --bg: #ffffff;
+      --chrome: #f9f9fb;
+      --panel: #ffffff;
+      --card: #ffffff;
+      --muted-bg: #f4f4f8;
+      --text: #1c1d22;
+      --muted: #666b7a;
+      --border: #e5e7ef;
+      --primary: #7863b5;
+      --primary-soft: rgba(120, 99, 181, 0.12);
+      --hl-yellow: rgba(250, 204, 21, 0.38);
+      --hl-green: rgba(74, 222, 128, 0.32);
+      --hl-blue: rgba(96, 165, 250, 0.30);
+      --hl-pink: rgba(244, 114, 182, 0.28);
+      --lookup-line: #7c5fd3;
+      --analysis-line: rgba(120, 99, 181, 0.48);
+      --scroll-track: #f9f9fb;
+      --scroll-thumb: rgba(102, 107, 122, 0.28);
+      --shadow: 0 10px 28px rgba(24, 20, 45, 0.14);
+      color-scheme: light;
+    }
+
+    [data-theme="sepia"] {
+      --bg: #f6efe2;
+      --chrome: #efe6d5;
+      --panel: #f3eadb;
+      --card: #f8f1e4;
+      --muted-bg: #ebe0cc;
+      --text: #2e261c;
+      --muted: #6e604f;
+      --border: #dfd1b8;
+      --primary: #7863b5;
+      --primary-soft: rgba(120, 99, 181, 0.14);
+      --hl-yellow: rgba(234, 179, 8, 0.34);
+      --hl-green: rgba(34, 197, 94, 0.25);
+      --hl-blue: rgba(59, 130, 246, 0.24);
+      --hl-pink: rgba(236, 72, 153, 0.22);
+      --lookup-line: #785eb5;
+      --analysis-line: rgba(120, 94, 181, 0.48);
+      --scroll-track: #efe6d5;
+      --scroll-thumb: rgba(110, 96, 79, 0.32);
+      --shadow: 0 10px 28px rgba(56, 42, 22, 0.16);
+      color-scheme: light;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      height: 100vh;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Scrollbars */
+    * { scrollbar-width: thin; scrollbar-color: var(--scroll-thumb) var(--scroll-track); }
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: var(--scroll-track); }
+    ::-webkit-scrollbar-thumb {
+      background: var(--scroll-thumb);
+      border-radius: 999px;
+      border: 2px solid transparent;
+      background-clip: content-box;
+    }
+
+    /* Top Chrome Bar */
+    .topbar {
+      height: 52px;
+      flex: none;
+      background: var(--chrome);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 16px;
+      gap: 12px;
+    }
+    .topbar-left, .topbar-right { display: flex; align-items: center; gap: 8px; }
+    .book-title { font-size: 13px; font-weight: 600; }
+    .book-chapter { font-size: 13px; color: var(--muted); }
+    .pill-badge {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: rgba(16, 185, 129, 0.14);
+      color: #34d399;
+      border: 1px solid rgba(16, 185, 129, 0.25);
+    }
+    [data-theme="light"] .pill-badge, [data-theme="sepia"] .pill-badge { color: #059669; }
+
+    .theme-switch {
+      display: inline-flex;
+      background: var(--muted-bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 2px;
+      gap: 2px;
+    }
+    .theme-btn {
+      border: 0;
+      background: transparent;
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 500;
+      padding: 4px 10px;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+    .theme-btn.active {
+      background: var(--card);
+      color: var(--text);
+      box-shadow: 0 1px 3px rgba(0,0,0,0.12);
+    }
+
+    /* Main Layout */
+    .workspace {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+    }
+
+    /* Left Reader Canvas */
+    .reader {
+      flex: 1;
+      min-width: 0;
+      overflow-y: auto;
+      padding: 32px 40px 80px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      position: relative;
+    }
+    .reader-inner {
+      width: 100%;
+      max-width: 66ch;
+    }
+    .legend-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 14px;
+      padding: 10px 14px;
+      margin-bottom: 24px;
+      border-radius: 10px;
+      background: var(--muted-bg);
+      border: 1px solid var(--border);
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .legend-item { display: inline-flex; align-items: center; gap: 6px; }
+    .legend-word { border-bottom: 1.8px dotted var(--lookup-line); color: var(--text); padding-bottom: 1px; }
+    .legend-sent { border-bottom: 2px solid var(--analysis-line); color: var(--text); padding-bottom: 1px; }
+    .legend-hl { background: var(--hl-yellow); color: var(--text); padding: 1px 6px; border-radius: 4px; }
+
+    .chapter-kicker { font-size: 12px; color: var(--muted); margin-bottom: 8px; }
+    .chapter-h1 {
+      font-family: Georgia, "Songti SC", serif;
+      font-size: 30px;
+      line-height: 1.3;
+      margin-bottom: 24px;
+      letter-spacing: -0.01em;
+    }
+    .para {
+      font-family: Georgia, "Songti SC", serif;
+      font-size: 19px;
+      line-height: 1.82;
+      margin-bottom: 20px;
+      padding: 6px 10px;
+      margin-left: -10px;
+      margin-right: -10px;
+      border-radius: 10px;
+      transition: background-color 0.4s ease;
+    }
+    .para.flash {
+      background: var(--primary-soft);
+    }
+
+    /* Visual Distinction: Passive Study Footprints vs User Highlights */
+    .mark-word {
+      border-bottom: 1.8px dotted var(--lookup-line);
+      padding-bottom: 1px;
+      cursor: pointer;
+      transition: background-color 0.15s ease;
+    }
+    .mark-word:hover { background: var(--primary-soft); border-radius: 3px; }
+
+    .mark-analysis {
+      border-bottom: 2px solid var(--analysis-line);
+      padding-bottom: 1px;
+      cursor: pointer;
+      transition: background-color 0.15s ease;
+    }
+    .mark-analysis:hover { background: var(--primary-soft); border-radius: 3px; }
+    .mark-analysis::after {
+      content: "✦";
+      font-family: system-ui, sans-serif;
+      font-size: 11px;
+      color: var(--primary);
+      margin-left: 3px;
+      vertical-align: super;
+      opacity: 0.85;
+    }
+
+    .user-hl {
+      border-radius: 4px;
+      padding: 1px 2px;
+      cursor: pointer;
+      transition: filter 0.15s ease;
+    }
+    .user-hl:hover { filter: brightness(1.08); }
+    .user-hl[data-color="yellow"] { background: var(--hl-yellow); }
+    .user-hl[data-color="green"] { background: var(--hl-green); }
+    .user-hl[data-color="blue"] { background: var(--hl-blue); }
+    .user-hl[data-color="pink"] { background: var(--hl-pink); }
+
+    .note-badge-inline {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 17px;
+      height: 17px;
+      margin-left: 3px;
+      border-radius: 5px;
+      background: var(--primary);
+      color: #fff;
+      font-family: system-ui, sans-serif;
+      font-size: 10px;
+      vertical-align: text-top;
+      cursor: pointer;
+    }
+
+    /* Floating Selection Toolbar (No "Save Quote"!) */
+    .sel-toolbar {
+      position: fixed;
+      z-index: 60;
+      display: none;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 8px;
+      border-radius: 12px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow);
+    }
+    .sel-toolbar.open { display: inline-flex; }
+    .color-dot {
+      width: 22px;
+      height: 22px;
+      border-radius: 999px;
+      border: 2px solid transparent;
+      cursor: pointer;
+      transition: transform 0.12s ease;
+    }
+    .color-dot:hover { transform: scale(1.15); border-color: var(--text); }
+    .color-dot[data-color="yellow"] { background: var(--dot-yellow); }
+    .color-dot[data-color="green"] { background: var(--dot-green); }
+    .color-dot[data-color="blue"] { background: var(--dot-blue); }
+    .color-dot[data-color="pink"] { background: var(--dot-pink); }
+    .toolbar-sep { width: 1px; height: 18px; background: var(--border); margin: 0 2px; }
+    .toolbar-btn {
+      border: 0;
+      background: transparent;
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 5px 9px;
+      border-radius: 7px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      white-space: nowrap;
+    }
+    .toolbar-btn:hover { background: var(--muted-bg); }
+    .toolbar-btn.primary { background: var(--primary); color: #fff; }
+    .toolbar-btn.primary:hover { filter: brightness(1.08); }
+
+    /* Inline Note Composer Popover */
+    .note-popover {
+      position: fixed;
+      z-index: 65;
+      width: 310px;
+      display: none;
+      flex-direction: column;
+      gap: 10px;
+      padding: 12px;
+      border-radius: 14px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow);
+    }
+    .note-popover.open { display: flex; }
+    .note-popover-quote {
+      font-size: 12px;
+      line-height: 1.45;
+      color: var(--muted);
+      padding-left: 8px;
+      border-left: 3px solid var(--dot-yellow);
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+    .note-popover textarea {
+      width: 100%;
+      min-height: 76px;
+      resize: vertical;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: var(--muted-bg);
+      color: var(--text);
+      padding: 8px 10px;
+      font: inherit;
+      font-size: 13px;
+      outline: none;
+    }
+    .note-popover textarea:focus { border-color: var(--primary); }
+    .note-popover-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    /* Right Study Panel */
+    .panel {
+      width: 410px;
+      flex: none;
+      background: var(--panel);
+      border-left: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+    }
+    .panel-tabs {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 4px;
+      padding: 8px;
+      border-bottom: 1px solid var(--border);
+      background: var(--chrome);
+    }
+    .panel-tab {
+      height: 32px;
+      border: 0;
+      border-radius: 8px;
+      background: transparent;
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .panel-tab.active {
+      background: var(--card);
+      color: var(--primary);
+      box-shadow: 0 1px 3px rgba(0,0,0,0.12);
+    }
+
+    .panel-body {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    /* Sub-segmented control inside Notes & History */
+    .sub-seg {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      padding: 3px;
+      gap: 3px;
+      border-radius: 10px;
+      background: var(--muted-bg);
+      border: 1px solid var(--border);
+    }
+    .sub-seg button {
+      height: 30px;
+      border: 0;
+      border-radius: 7px;
+      background: transparent;
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+    }
+    .sub-seg button.active {
+      background: var(--card);
+      color: var(--text);
+      box-shadow: 0 1px 3px rgba(0,0,0,0.12);
+    }
+    .count-chip {
+      font-size: 10.5px;
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: var(--primary-soft);
+      color: var(--primary);
+    }
+
+    /* Filter row */
+    .filter-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .filter-pills { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+    .filter-pill {
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--muted);
+      font-size: 11.5px;
+      font-weight: 600;
+      padding: 3px 9px;
+      border-radius: 999px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .filter-pill.active {
+      background: var(--primary-soft);
+      border-color: var(--primary);
+      color: var(--primary);
+    }
+    .mini-dot { width: 9px; height: 9px; border-radius: 999px; display: inline-block; }
+
+    /* Annotation Card */
+    .note-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-left: 3.5px solid var(--dot-yellow);
+      border-radius: 12px;
+      padding: 11px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      transition: border-color 0.15s ease;
+    }
+    .note-card[data-color="green"] { border-left-color: var(--dot-green); }
+    .note-card[data-color="blue"] { border-left-color: var(--dot-blue); }
+    .note-card[data-color="pink"] { border-left-color: var(--dot-pink); }
+    .note-card:hover { border-color: var(--primary); }
+
+    .note-card-quote {
+      font-family: Georgia, "Songti SC", serif;
+      font-size: 13.5px;
+      line-height: 1.5;
+      color: var(--text);
+      cursor: pointer;
+    }
+    .note-card-comment {
+      font-size: 12.5px;
+      line-height: 1.55;
+      color: var(--text);
+      background: var(--muted-bg);
+      padding: 8px 10px;
+      border-radius: 8px;
+    }
+    .note-card-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 11px;
+      color: var(--muted);
+    }
+    .card-actions { display: inline-flex; align-items: center; gap: 4px; }
+    .icon-act {
+      border: 0;
+      background: transparent;
+      color: var(--muted);
+      font-size: 11.5px;
+      padding: 3px 6px;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+    .icon-act:hover { background: var(--muted-bg); color: var(--text); }
+
+    /* Timeline History */
+    .day-head {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--muted);
+      letter-spacing: 0.03em;
+      margin-top: 4px;
+    }
+    .hist-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      cursor: pointer;
+      transition: border-color 0.15s ease;
+    }
+    .hist-card:hover { border-color: var(--primary); }
+    .hist-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .hist-tag {
+      font-size: 10.5px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: var(--primary-soft);
+      color: var(--primary);
+    }
+    .hist-tag.sentence {
+      background: rgba(16, 185, 129, 0.14);
+      color: #34d399;
+    }
+    [data-theme="light"] .hist-tag.sentence, [data-theme="sepia"] .hist-tag.sentence { color: #059669; }
+    .hist-title { font-size: 14px; font-weight: 700; color: var(--text); }
+    .hist-preview {
+      font-size: 12.5px;
+      line-height: 1.48;
+      color: var(--muted);
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+    .hist-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    /* Simple Look Up / AI Analysis preview panels */
+    .preview-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      font-size: 13px;
+      line-height: 1.6;
+    }
+    .preview-word { font-size: 22px; font-weight: 700; font-family: Georgia, serif; }
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: var(--card);
+      color: var(--text);
+      border: 1px solid var(--primary);
+      padding: 8px 14px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      box-shadow: var(--shadow);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease;
+      z-index: 80;
+    }
+    .toast.show { opacity: 1; }
+  </style>
+</head>
+<body data-theme="dark">
+  <header class="topbar">
+    <div class="topbar-left">
+      <span class="book-title">Think and Grow Rich!</span>
+      <span class="book-chapter">/ Praise for Think and Grow Rich!</span>
+      <span class="pill-badge">🔒 全部保存在本地</span>
+    </div>
+    <div class="topbar-right">
+      <div class="theme-switch" role="group" aria-label="Theme">
+        <button class="theme-btn" data-set-theme="light">浅白</button>
+        <button class="theme-btn" data-set-theme="sepia">暖黄</button>
+        <button class="theme-btn active" data-set-theme="dark">暗黑</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="workspace">
+    <!-- Left Reading Canvas -->
+    <main class="reader" id="reader">
+      <div class="reader-inner">
+        <div class="legend-bar">
+          <span><strong>视觉区分示例</strong>（试着直接用鼠标划选正文任意文字，体验 4 色高亮 + 写批注）：</span>
+          <span class="legend-item"><span class="legend-word">查过的词</span> 虚线下划线</span>
+          <span class="legend-item"><span class="legend-sent">AI 分析过的句</span> 细实线 + ✦</span>
+          <span class="legend-item"><span class="legend-hl">用户标注</span> 柔和色块 + ✎ 批注</span>
+        </div>
+
+        <div class="chapter-kicker">1 / 40</div>
+        <h1 class="chapter-h1">Praise for Think and Grow Rich!</h1>
+
+        <p class="para" id="p1">
+          “Think and Grow Rich! has had a
+          <span class="mark-word" data-word="tremendous" title="已查词 · 点击查看释义">tremendous</span>
+          impact on my life. My company, Contours Express, would not exist if not for this book.
+          <span class="user-hl" data-hl-id="hl-1" data-color="yellow">And now, seven years, 15 additional readings, and more than 350 <span class="mark-word" data-word="fitness">fitness</span> centers later, I still find new personal and business applications each time I read it.<span class="note-badge-inline" title="有文字批注">✎</span></span>
+          Without question this is the greatest business book ever written.”
+        </p>
+
+        <p class="para" id="p2">
+          “Dr. Hill’s original work transformed the 20th century. This newly revised version will do the same for the 21st century.
+          <span class="mark-analysis" data-analysis-id="an-1" title="已做 AI 难句分析 · 点击回看">No writer, thought leader or guru of personal growth and development comes close to Napoleon Hill. This landmark work takes his stature to an even more monumental level.</span>”
+        </p>
+
+        <p class="para" id="p3">
+          “<span class="user-hl" data-hl-id="hl-2" data-color="green">The cogent advice articulated by Napoleon Hill is as relevant and pertinent today as the day it was written.<span class="note-badge-inline" title="有文字批注">✎</span></span>
+          Every entrepreneur who wants to build lasting habits should revisit these principles regularly.”
+        </p>
+
+        <p class="para" id="p4">
+          “<span class="user-hl" data-hl-id="hl-3" data-color="blue">Success requires no explanations; failure permits no alibis.</span>
+          Readers who study each chapter carefully will discover practical mental frameworks that compound over decades.”
+        </p>
+      </div>
+    </main>
+
+    <!-- Right Study Companion Panel -->
+    <aside class="panel">
+      <div class="panel-tabs">
+        <button class="panel-tab" data-tab="lookup">Look Up</button>
+        <button class="panel-tab" data-tab="analysis">AI Analysis</button>
+        <button class="panel-tab active" data-tab="notes-history">Notes &amp; History</button>
+      </div>
+      <div class="panel-body" id="panelBody"></div>
+    </aside>
+  </div>
+
+  <!-- Floating Selection Toolbar (Replaces Save Quote) -->
+  <div class="sel-toolbar" id="selToolbar">
+    <button class="color-dot" data-color="yellow" title="暖黄高亮"></button>
+    <button class="color-dot" data-color="green" title="浅绿高亮"></button>
+    <button class="color-dot" data-color="blue" title="天蓝高亮"></button>
+    <button class="color-dot" data-color="pink" title="柔粉高亮"></button>
+    <span class="toolbar-sep"></span>
+    <button class="toolbar-btn" id="btnAddNote">✎ 写批注</button>
+    <button class="toolbar-btn primary" id="btnRunAi">✦ AI 难句分析</button>
+  </div>
+
+  <!-- Inline Note Composer Popover -->
+  <div class="note-popover" id="notePopover">
+    <div class="note-popover-quote" id="notePopoverQuote"></div>
+    <div style="display:flex;align-items:center;gap:6px;">
+      <span style="font-size:11.5px;color:var(--muted);">标注颜色：</span>
+      <button class="color-dot" data-pop-color="yellow"></button>
+      <button class="color-dot" data-pop-color="green"></button>
+      <button class="color-dot" data-pop-color="blue"></button>
+      <button class="color-dot" data-pop-color="pink"></button>
+    </div>
+    <textarea id="noteInput" placeholder="输入你的阅读想法或笔记（仅保存在本地）..."></textarea>
+    <div class="note-popover-foot">
+      <button class="toolbar-btn" id="btnCancelNote">取消</button>
+      <button class="toolbar-btn primary" id="btnSaveNote">保存批注</button>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const state = {
+      mainTab: "notes-history",
+      subTab: "notes", // "notes" | "history"
+      colorFilter: "all",
+      historyFilter: "all", // "all" | "word" | "sentence"
+      activeWord: "tremendous",
+      activeAnalysisId: "an-1",
+      pendingSelection: null,
+      pendingColor: "yellow",
+      notes: [
+        {
+          id: "hl-1",
+          paraId: "p1",
+          color: "yellow",
+          quote: "And now, seven years, 15 additional readings, and more than 350 fitness centers later, I still find new personal and business applications each time I read it.",
+          comment: "经典书值得反复重读，每次人生阶段不同都会看到新的应用场景。",
+          chapter: "Praise · Ch.1",
+          time: "10:12"
+        },
+        {
+          id: "hl-2",
+          paraId: "p3",
+          color: "green",
+          quote: "The cogent advice articulated by Napoleon Hill is as relevant and pertinent today as the day it was written.",
+          comment: "注意这组近义词搭配：cogent（有说服力的）+ pertinent（切题的），写作很地道。",
+          chapter: "Praise · Ch.1",
+          time: "10:08"
+        },
+        {
+          id: "hl-3",
+          paraId: "p4",
+          color: "blue",
+          quote: "Success requires no explanations; failure permits no alibis.",
+          comment: "",
+          chapter: "Praise · Ch.1",
+          time: "昨天 21:40"
+        }
+      ],
+      history: [
+        {
+          id: "h-1",
+          day: "今天",
+          kind: "sentence",
+          paraId: "p2",
+          title: "No writer, thought leader or guru of personal growth and development comes close to Napoleon Hill...",
+          preview: "译文：在个人成长与发展领域，没有任何作家、思想领袖或大师能与拿破仑·希尔相提并论。这部里程碑式的著作将他的地位提升到了更加辉煌的高度。",
+          chapter: "Praise · Ch.1",
+          time: "10:14"
+        },
+        {
+          id: "h-2",
+          day: "今天",
+          kind: "word",
+          paraId: "p1",
+          title: "fitness",
+          phonetic: "/ˈfɪtnəs/",
+          preview: "n. 健康；健壮；适合（The condition of being fit, suitable or appropriate.）",
+          chapter: "Praise · Ch.1",
+          time: "10:05"
+        },
+        {
+          id: "h-3",
+          day: "今天",
+          kind: "word",
+          paraId: "p1",
+          title: "tremendous",
+          phonetic: "/trəˈmendəs/",
+          preview: "adj. 极大的；惊人的；极好的（Very great in amount, scale, or intensity.）",
+          chapter: "Praise · Ch.1",
+          time: "09:58"
+        }
+      ]
+    };
+
+    const panelBody = document.getElementById("panelBody");
+    const selToolbar = document.getElementById("selToolbar");
+    const notePopover = document.getElementById("notePopover");
+    const noteInput = document.getElementById("noteInput");
+    const notePopoverQuote = document.getElementById("notePopoverQuote");
+    const toastEl = document.getElementById("toast");
+
+    function showToast(msg) {
+      toastEl.textContent = msg;
+      toastEl.classList.add("show");
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => toastEl.classList.remove("show"), 2000);
+    }
+
+    function flashPara(paraId) {
+      const el = document.getElementById(paraId);
+      if (!el) return;
+      el.scrollIntoView({ behavior: "smooth", block: "center" });
+      el.classList.add("flash");
+      setTimeout(() => el.classList.remove("flash"), 1100);
+    }
+
+    function renderPanel() {
+      document.querySelectorAll(".panel-tab").forEach((btn) => {
+        btn.classList.toggle("active", btn.dataset.tab === state.mainTab);
+      });
+
+      if (state.mainTab === "lookup") {
+        const entry = state.history.find((h) => h.kind === "word" && h.title === state.activeWord) || state.history[1];
+        panelBody.innerHTML = `
+          <div class="preview-card">
+            <div class="preview-word">${entry.title}</div>
+            <div style="font-size:12px;color:var(--muted);">${entry.phonetic || ""} · 已自动记录到「历史」并在正文中标为虚线</div>
+            <div>${entry.preview}</div>
+          </div>`;
+        return;
+      }
+
+      if (state.mainTab === "analysis") {
+        panelBody.innerHTML = `
+          <div class="preview-card">
+            <blockquote style="border-left:3px solid var(--primary);padding-left:10px;font-family:Georgia,serif;color:var(--text);">
+              No writer, thought leader or guru of personal growth and development comes close to Napoleon Hill. This landmark work takes his stature to an even more monumental level.
+            </blockquote>
+            <div style="font-size:12px;color:var(--muted);">已自动记录到「历史」并在正文中标为细实线 + ✦</div>
+            <div><strong>翻译：</strong>在个人成长与发展领域，没有任何作家、思想领袖或大师能与拿破仑·希尔相提并论。</div>
+            <div><strong>核心词汇：</strong>landmark (C1) 里程碑式的 · stature (C1) 声望地位 · monumental (C1) 宏伟的</div>
+          </div>`;
+        return;
+      }
+
+      // Notes & History tab
+      const filteredNotes = state.colorFilter === "all"
+        ? state.notes
+        : state.notes.filter((n) => n.color === state.colorFilter);
+
+      const filteredHist = state.historyFilter === "all"
+        ? state.history
+        : state.history.filter((h) => h.kind === state.historyFilter);
+
+      let html = `
+        <div class="sub-seg">
+          <button class="${state.subTab === "notes" ? "active" : ""}" data-sub="notes">
+            批注 <span class="count-chip">${state.notes.length}</span>
+          </button>
+          <button class="${state.subTab === "history" ? "active" : ""}" data-sub="history">
+            查词与句析历史 <span class="count-chip">${state.history.length}</span>
+          </button>
+        </div>`;
+
+      if (state.subTab === "notes") {
+        html += `
+          <div class="filter-row">
+            <div class="filter-pills">
+              <button class="filter-pill ${state.colorFilter === "all" ? "active" : ""}" data-cf="all">全部</button>
+              <button class="filter-pill ${state.colorFilter === "yellow" ? "active" : ""}" data-cf="yellow"><span class="mini-dot" style="background:var(--dot-yellow)"></span>暖黄</button>
+              <button class="filter-pill ${state.colorFilter === "green" ? "active" : ""}" data-cf="green"><span class="mini-dot" style="background:var(--dot-green)"></span>浅绿</button>
+              <button class="filter-pill ${state.colorFilter === "blue" ? "active" : ""}" data-cf="blue"><span class="mini-dot" style="background:var(--dot-blue)"></span>天蓝</button>
+              <button class="filter-pill ${state.colorFilter === "pink" ? "active" : ""}" data-cf="pink"><span class="mini-dot" style="background:var(--dot-pink)"></span>柔粉</button>
+            </div>
+          </div>`;
+
+        if (!filteredNotes.length) {
+          html += `<div class="preview-card" style="text-align:center;color:var(--muted);">该颜色下暂无批注，在左侧正文划选文字即可标注。</div>`;
+        } else {
+          for (const n of filteredNotes) {
+            html += `
+              <div class="note-card" data-color="${n.color}">
+                <div class="note-card-quote" data-jump="${n.paraId}">“${n.quote}”</div>
+                ${n.comment ? `<div class="note-card-comment">✎ ${n.comment}</div>` : ""}
+                <div class="note-card-foot">
+                  <span>${n.chapter} · ${n.time}</span>
+                  <div class="card-actions">
+                    <button class="icon-act" data-edit-note="${n.id}">${n.comment ? "编辑" : "+ 写注解"}</button>
+                    <button class="icon-act" data-del-note="${n.id}">删除</button>
+                  </div>
+                </div>
+              </div>`;
+          }
+        }
+      } else {
+        html += `
+          <div class="filter-row">
+            <div class="filter-pills">
+              <button class="filter-pill ${state.historyFilter === "all" ? "active" : ""}" data-hf="all">全部</button>
+              <button class="filter-pill ${state.historyFilter === "word" ? "active" : ""}" data-hf="word">查词</button>
+              <button class="filter-pill ${state.historyFilter === "sentence" ? "active" : ""}" data-hf="sentence">AI 难句</button>
+            </div>
+          </div>`;
+
+        let lastDay = "";
+        for (const h of filteredHist) {
+          if (h.day !== lastDay) {
+            lastDay = h.day;
+            html += `<div class="day-head">${h.day}</div>`;
+          }
+          html += `
+            <div class="hist-card" data-hist-id="${h.id}" data-hist-kind="${h.kind}" data-jump="${h.paraId}">
+              <div class="hist-top">
+                <span class="hist-tag ${h.kind === "sentence" ? "sentence" : ""}">${h.kind === "word" ? "查词" : "AI 难句"}</span>
+                <span style="font-size:11px;color:var(--muted);">${h.time}</span>
+              </div>
+              <div class="hist-title">${h.title}</div>
+              <div class="hist-preview">${h.preview}</div>
+              <div class="hist-meta">
+                <span>${h.chapter}</span>
+                <span style="color:var(--primary);">定位原文 →</span>
+              </div>
+            </div>`;
+        }
+      }
+
+      panelBody.innerHTML = html;
+
+      // Bind sub-tabs & filters
+      panelBody.querySelectorAll("[data-sub]").forEach((b) => {
+        b.onclick = () => { state.subTab = b.dataset.sub; renderPanel(); };
+      });
+      panelBody.querySelectorAll("[data-cf]").forEach((b) => {
+        b.onclick = () => { state.colorFilter = b.dataset.cf; renderPanel(); };
+      });
+      panelBody.querySelectorAll("[data-hf]").forEach((b) => {
+        b.onclick = () => { state.historyFilter = b.dataset.hf; renderPanel(); };
+      });
+      panelBody.querySelectorAll("[data-jump]").forEach((el) => {
+        el.onclick = () => {
+          flashPara(el.dataset.jump);
+          if (el.dataset.histKind === "word") {
+            const h = state.history.find((i) => i.id === el.dataset.histId);
+            if (h) { state.activeWord = h.title; showToast("已定位到原文，点 Look Up 可查看完整词典释义"); }
+          }
+        };
+      });
+      panelBody.querySelectorAll("[data-del-note]").forEach((btn) => {
+        btn.onclick = (e) => {
+          e.stopPropagation();
+          const id = btn.dataset.delNote;
+          state.notes = state.notes.filter((n) => n.id !== id);
+          const span = document.querySelector(`.user-hl[data-hl-id="${id}"]`);
+          if (span) {
+            span.replaceWith(document.createTextNode(span.textContent.replace(/✎$/, "")));
+          }
+          renderPanel();
+          showToast("已删除本地批注");
+        };
+      });
+      panelBody.querySelectorAll("[data-edit-note]").forEach((btn) => {
+        btn.onclick = (e) => {
+          e.stopPropagation();
+          const note = state.notes.find((n) => n.id === btn.dataset.editNote);
+          if (!note) return;
+          const updated = prompt("编辑文字批注：", note.comment);
+          if (updated !== null) {
+            note.comment = updated.trim();
+            renderPanel();
+            showToast("批注已保存到本地");
+          }
+        };
+      });
+    }
+
+    // Theme switching
+    document.querySelectorAll("[data-set-theme]").forEach((btn) => {
+      btn.onclick = () => {
+        document.body.dataset.theme = btn.dataset.setTheme;
+        document.querySelectorAll("[data-set-theme]").forEach((b) => b.classList.toggle("active", b === btn));
+      };
+    });
+
+    // Main panel tabs
+    document.querySelectorAll(".panel-tab").forEach((btn) => {
+      btn.onclick = () => { state.mainTab = btn.dataset.tab; renderPanel(); };
+    });
+
+    // Clicking existing lookup/analysis marks
+    document.getElementById("reader").addEventListener("click", (e) => {
+      const wordEl = e.target.closest(".mark-word");
+      if (wordEl) {
+        state.activeWord = wordEl.dataset.word;
+        state.mainTab = "lookup";
+        renderPanel();
+        return;
+      }
+      const anEl = e.target.closest(".mark-analysis");
+      if (anEl) {
+        state.mainTab = "analysis";
+        renderPanel();
+        return;
+      }
+      const hlEl = e.target.closest(".user-hl");
+      if (hlEl) {
+        state.mainTab = "notes-history";
+        state.subTab = "notes";
+        renderPanel();
+        showToast("已定位右侧对应批注卡片");
+      }
+    });
+
+    // Live text selection toolbar in reader
+    document.getElementById("reader").addEventListener("mouseup", () => {
+      setTimeout(() => {
+        const sel = window.getSelection();
+        const text = sel ? sel.toString().trim() : "";
+        if (!text || text.length < 3 || !sel.rangeCount) {
+          selToolbar.classList.remove("open");
+          return;
+        }
+        const range = sel.getRangeAt(0);
+        const rect = range.getBoundingClientRect();
+        const para = range.commonAncestorContainer.nodeType === 1
+          ? range.commonAncestorContainer.closest(".para")
+          : range.commonAncestorContainer.parentElement?.closest(".para");
+        state.pendingSelection = { text, range: range.cloneRange(), paraId: para?.id || "p1", rect };
+        selToolbar.style.left = `${Math.max(16, Math.min(rect.left, window.innerWidth - 340))}px`;
+        selToolbar.style.top = `${Math.max(60, rect.top - 48)}px`;
+        selToolbar.classList.add("open");
+      }, 10);
+    });
+
+    function applyHighlight(color, comment = "") {
+      const pending = state.pendingSelection;
+      if (!pending) return;
+      const id = "hl-" + Date.now();
+      try {
+        const span = document.createElement("span");
+        span.className = "user-hl";
+        span.dataset.hlId = id;
+        span.dataset.color = color;
+        pending.range.surroundContents(span);
+        if (comment) {
+          const b = document.createElement("span");
+          b.className = "note-badge-inline";
+          b.textContent = "✎";
+          span.appendChild(b);
+        }
+      } catch {
+        // Cross-element selection in prototype: still add to list
+      }
+      state.notes.unshift({
+        id,
+        paraId: pending.paraId,
+        color,
+        quote: pending.text,
+        comment,
+        chapter: "Praise · Ch.1",
+        time: "刚刚"
+      });
+      window.getSelection()?.removeAllRanges();
+      selToolbar.classList.remove("open");
+      notePopover.classList.remove("open");
+      state.mainTab = "notes-history";
+      state.subTab = "notes";
+      renderPanel();
+      showToast(comment ? "已高亮并保存文字批注到本地" : "已添加高亮标注到本地");
+    }
+
+    selToolbar.querySelectorAll(".color-dot").forEach((dot) => {
+      dot.onmousedown = (e) => {
+        e.preventDefault();
+        applyHighlight(dot.dataset.color, "");
+      };
+    });
+
+    document.getElementById("btnAddNote").onmousedown = (e) => {
+      e.preventDefault();
+      if (!state.pendingSelection) return;
+      selToolbar.classList.remove("open");
+      notePopoverQuote.textContent = state.pendingSelection.text;
+      noteInput.value = "";
+      notePopover.style.left = `${Math.max(16, Math.min(state.pendingSelection.rect.left, window.innerWidth - 330))}px`;
+      notePopover.style.top = `${Math.min(window.innerHeight - 230, state.pendingSelection.rect.bottom + 10)}px`;
+      notePopover.classList.add("open");
+      setTimeout(() => noteInput.focus(), 20);
+    };
+
+    notePopover.querySelectorAll("[data-pop-color]").forEach((dot) => {
+      dot.onclick = () => {
+        state.pendingColor = dot.dataset.popColor;
+        notePopoverQuote.style.borderLeftColor = `var(--dot-${state.pendingColor})`;
+      };
+    });
+    document.getElementById("btnCancelNote").onclick = () => notePopover.classList.remove("open");
+    document.getElementById("btnSaveNote").onclick = () => applyHighlight(state.pendingColor, noteInput.value.trim());
+
+    document.getElementById("btnRunAi").onmousedown = (e) => {
+      e.preventDefault();
+      if (!state.pendingSelection) return;
+      state.history.unshift({
+        id: "h-" + Date.now(),
+        day: "今天",
+        kind: "sentence",
+        paraId: state.pendingSelection.paraId,
+        title: state.pendingSelection.text,
+        preview: "已触发 AI 难句分析，并自动记录到「查词与句析历史」时间线。",
+        chapter: "Praise · Ch.1",
+        time: "刚刚"
+      });
+      window.getSelection()?.removeAllRanges();
+      selToolbar.classList.remove("open");
+      state.mainTab = "analysis";
+      renderPanel();
+      showToast("已运行 AI 难句分析并写入历史");
+    };
+
+    renderPanel();
+  </script>
+</body>
+</html>
