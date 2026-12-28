@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { createFileRoute } from '@tanstack/react-router';
 import {
   ArrowRight,
@@ -9,8 +9,10 @@ import {
   FileSpreadsheet,
   Headphones,
   Layers,
+  Play,
   Sparkles,
   X,
+  ZoomIn,
 } from 'lucide-react';
 
 import { envConfigs } from '@/config';
@@ -31,7 +33,10 @@ import {
   AccordionItem,
   AccordionTrigger,
 } from '@/components/ui/accordion';
-import { getYouTubeAnkiCopy } from '@/content/youtube-to-anki';
+import {
+  getAnkiShowcaseCopy,
+  getYouTubeAnkiCopy,
+} from '@/content/youtube-to-anki';
 
 const INSTALL_UTM = {
   source: 'website',
@@ -53,7 +58,7 @@ export const Route = createFileRoute('/youtube-to-anki')({
     );
     const title = `${copy.metaTitle} | ${envConfigs.app_name}`;
     const image = new URL(
-      '/images/product/library-review-dark.webp',
+      '/images/product/anki-library-review.webp',
       envConfigs.app_url
     ).href;
 
@@ -81,7 +86,23 @@ export const Route = createFileRoute('/youtube-to-anki')({
 function YouTubeToAnkiPage() {
   const { locale } = Route.useLoaderData();
   const copy = getYouTubeAnkiCopy(locale as Locale);
-  const [activeCardIdx, setActiveCardIdx] = useState(0);
+  const showcase = getAnkiShowcaseCopy(locale as Locale);
+  const [activeHeroTabIdx, setActiveHeroTabIdx] = useState(0);
+  const [lightboxImage, setLightboxImage] = useState<{
+    src: string;
+    alt: string;
+    caption: string;
+  } | null>(null);
+  const activeHeroTab = showcase.heroTabs[activeHeroTabIdx] ?? showcase.heroTabs[0];
+
+  useEffect(() => {
+    if (!lightboxImage) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setLightboxImage(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [lightboxImage]);
 
   const { canonical } = localizedPageLinks(
     '/youtube-to-anki',
@@ -95,7 +116,6 @@ function YouTubeToAnkiPage() {
 
   const stepIcons = [BookOpen, Sparkles, Download];
   const featureIcons = [FileSpreadsheet, Clock, BookOpen, Headphones];
-  const activeCard = copy.cardTabs[activeCardIdx] ?? copy.cardTabs[0];
 
   return (
     <div className="tt-marketing bg-background text-foreground flex min-h-screen flex-col">
@@ -147,39 +167,91 @@ function YouTubeToAnkiPage() {
             </ul>
           </div>
 
-          <figure className="tt-hero-product mt-10 sm:mt-12">
+          <div
+            className="mt-10 flex flex-wrap items-center justify-center gap-2 sm:mt-12"
+            role="tablist"
+            aria-label={copy.metaTitle}
+          >
+            {showcase.heroTabs.map((tab, idx) => (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={activeHeroTabIdx === idx}
+                onClick={() => setActiveHeroTabIdx(idx)}
+                className={`min-h-10 cursor-pointer rounded-full px-4 py-1.5 text-xs font-semibold transition-colors sm:text-[13px] ${
+                  activeHeroTabIdx === idx
+                    ? 'bg-primary text-primary-foreground shadow-xs'
+                    : 'bg-card border-border text-muted-foreground hover:text-foreground border'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
+          <figure className="tt-hero-product mt-4">
             <div className="tt-product-bar flex-wrap gap-2">
               <div className="flex min-w-0 items-center gap-2">
                 <span className="tt-live-dot shrink-0" aria-hidden="true" />
                 <span className="truncate font-medium text-[#e6e1f2]">
-                  tubitle.com/learning-library
+                  {activeHeroTab.url}
                 </span>
                 <span className="tt-url-divider" aria-hidden="true">
                   ·
                 </span>
                 <span className="inline-flex items-center gap-1.5 text-[#c7b6ff]">
                   <Download size={13} aria-hidden="true" />
-                  <span>Anki .TSV Export</span>
+                  <span>{activeHeroTab.badge}</span>
                 </span>
               </div>
+              <button
+                type="button"
+                onClick={() =>
+                  setLightboxImage({
+                    src: activeHeroTab.image,
+                    alt: activeHeroTab.imageAlt,
+                    caption: activeHeroTab.caption,
+                  })
+                }
+                className="ml-auto inline-flex cursor-pointer items-center gap-1 rounded-full bg-white/10 px-2.5 py-0.5 text-[11px] font-medium text-[#e6e1f2] transition-colors hover:bg-white/20"
+              >
+                <ZoomIn size={12} aria-hidden="true" />
+                <span>{showcase.zoomHint}</span>
+              </button>
             </div>
-            <img
-              src="/images/product/library-review-dark.webp"
-              alt={copy.metaTitle}
-              className="block h-auto w-full"
-              loading="eager"
-              decoding="async"
-            />
+            <button
+              type="button"
+              onClick={() =>
+                setLightboxImage({
+                  src: activeHeroTab.image,
+                  alt: activeHeroTab.imageAlt,
+                  caption: activeHeroTab.caption,
+                })
+              }
+              className="group relative block w-full cursor-zoom-in overflow-hidden bg-[#111219] text-left"
+              aria-label={showcase.zoomHint}
+            >
+              <img
+                src={activeHeroTab.image}
+                alt={activeHeroTab.imageAlt}
+                width={activeHeroTab.width}
+                height={activeHeroTab.height}
+                className="block h-auto w-full transition-transform duration-300 group-hover:scale-[1.008]"
+                loading="eager"
+                decoding="async"
+              />
+            </button>
             <figcaption>
               <span>
                 <span className="tt-live-dot shrink-0" aria-hidden="true" />
-                <span>{copy.heroCaption}</span>
+                <span>{activeHeroTab.caption}</span>
               </span>
             </figcaption>
           </figure>
         </section>
 
-        {/* 2. Interactive Anki Card Preview */}
+        {/* 2. Real Anki Card Showcase (Word Card + Sentence Breakdown Card) */}
         <section className="tt-section tt-container">
           <div className="max-w-2xl">
             <p className="tt-eyebrow">{copy.previewEyebrow}</p>
@@ -189,78 +261,123 @@ function YouTubeToAnkiPage() {
             </p>
           </div>
 
-          <div className="border-border bg-card mt-10 overflow-hidden rounded-2xl border">
-            <div className="border-border bg-muted/30 flex flex-col gap-3 border-b px-6 py-4 sm:px-8">
-              <div
-                className="flex flex-wrap gap-2"
-                role="tablist"
-                aria-label={copy.previewTitle}
+          <div className="mt-10 grid gap-6 lg:grid-cols-2 lg:gap-8">
+            {showcase.cards.map((card) => (
+              <article
+                key={card.id}
+                className="border-border bg-card flex flex-col overflow-hidden rounded-2xl border shadow-xs"
               >
-                {copy.cardTabs.map((card, idx) => (
-                  <button
-                    key={card.id}
-                    id={`anki-card-tab-${idx}`}
-                    type="button"
-                    role="tab"
-                    aria-selected={activeCardIdx === idx}
-                    aria-controls={`anki-card-panel-${idx}`}
-                    onClick={() => setActiveCardIdx(idx)}
-                    className={`min-h-10 cursor-pointer rounded-full px-4 py-1.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:min-h-9 ${
-                      activeCardIdx === idx
-                        ? 'bg-primary text-primary-foreground'
-                        : 'bg-background border-border text-muted-foreground hover:text-foreground border'
-                    }`}
-                  >
-                    {card.label}
-                  </button>
-                ))}
-              </div>
-              <p className="text-muted-foreground text-xs leading-relaxed sm:text-sm">
-                {copy.tsvHint}
-              </p>
-            </div>
+                <div className="border-border bg-muted/25 flex flex-wrap items-center justify-between gap-2 border-b px-5 py-3.5 sm:px-6">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span
+                      className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                        card.id === 'word'
+                          ? 'bg-primary/12 text-primary'
+                          : 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
+                      }`}
+                    >
+                      {card.badge}
+                    </span>
+                    <span className="text-muted-foreground text-xs">
+                      {card.platform}
+                    </span>
+                  </div>
+                  {card.video ? (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/12 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
+                      <Play size={11} aria-hidden="true" />
+                      <span>{card.videoBadge}</span>
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setLightboxImage({
+                          src: card.image,
+                          alt: card.imageAlt,
+                          caption: `${card.badge} · ${card.title}`,
+                        })
+                      }
+                      className="text-muted-foreground hover:text-primary inline-flex cursor-pointer items-center gap-1 text-xs font-medium transition-colors"
+                    >
+                      <ZoomIn size={13} aria-hidden="true" />
+                      <span>{showcase.zoomHint}</span>
+                    </button>
+                  )}
+                </div>
 
-            <div
-              id={`anki-card-panel-${activeCardIdx}`}
-              role="tabpanel"
-              aria-labelledby={`anki-card-tab-${activeCardIdx}`}
-              className="grid md:grid-cols-12"
-            >
-              <div className="border-border flex flex-col justify-center border-b p-6 sm:p-8 md:col-span-6 md:border-r md:border-b-0">
-                <span className="text-primary text-xs font-semibold tracking-wider uppercase">
-                  {copy.frontLabel}
-                </span>
-                <p className="text-foreground mt-4 font-serif text-2xl font-semibold">
-                  {activeCard.frontWord}
-                </p>
-                <p className="text-foreground/90 mt-3 font-serif text-base leading-relaxed sm:text-lg">
-                  “{activeCard.frontSentence}”
-                </p>
-              </div>
-
-              <div className="bg-muted/35 flex flex-col justify-between p-6 sm:p-8 md:col-span-6">
-                <div>
-                  <span className="text-muted-foreground text-xs font-semibold tracking-wider uppercase">
-                    {copy.backLabel}
-                  </span>
-                  <p className="text-foreground mt-4 text-base font-medium leading-relaxed">
-                    {activeCard.backMeaning}
-                  </p>
-                  <p className="text-muted-foreground mt-2.5 text-sm leading-relaxed sm:text-[15px]">
-                    {activeCard.backNote}
+                <div className="px-5 pt-5 sm:px-6 sm:pt-6">
+                  <h3 className="text-foreground font-serif text-lg font-semibold leading-snug sm:text-xl">
+                    {card.title}
+                  </h3>
+                  <p className="text-muted-foreground mt-1.5 text-sm leading-relaxed">
+                    {card.subtitle}
                   </p>
                 </div>
-                <div className="border-border mt-6 flex items-center justify-between gap-3 border-t pt-4 text-xs">
-                  <span className="text-primary inline-flex items-center gap-1.5 font-mono font-semibold tabular-nums">
-                    <Clock size={13} aria-hidden="true" />
-                    <span>{activeCard.sourceLabel}</span>
-                  </span>
-                  <span className="text-muted-foreground font-mono">
-                    UTF-8 · .tsv
-                  </span>
+
+                <div className="from-muted/45 via-muted/20 to-card mt-5 flex justify-center bg-gradient-to-b px-5 py-6 sm:px-8 sm:py-7">
+                  {card.video ? (
+                    <div className="relative w-full max-w-[330px] overflow-hidden rounded-[24px] border border-black/10 bg-white shadow-[0_18px_42px_rgba(32,20,68,0.13)]">
+                      <video
+                        src={card.video}
+                        poster={card.videoPoster ?? card.image}
+                        controls
+                        playsInline
+                        loop
+                        preload="metadata"
+                        aria-label={card.imageAlt}
+                        className="block h-auto w-full"
+                      />
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setLightboxImage({
+                          src: card.image,
+                          alt: card.imageAlt,
+                          caption: `${card.badge} · ${card.title}`,
+                        })
+                      }
+                      className="group relative w-full max-w-[330px] cursor-zoom-in overflow-hidden rounded-[24px] border border-black/10 bg-white shadow-[0_18px_42px_rgba(32,20,68,0.13)] transition-transform duration-200 hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary"
+                      aria-label={`${card.badge} — ${showcase.zoomHint}`}
+                    >
+                      <img
+                        src={card.image}
+                        alt={card.imageAlt}
+                        width={card.width}
+                        height={card.height}
+                        className="block h-auto w-full"
+                        loading="lazy"
+                        decoding="async"
+                      />
+                    </button>
+                  )}
                 </div>
-              </div>
-            </div>
+
+                <ul className="border-border mt-auto space-y-2.5 border-t px-5 py-5 text-sm sm:px-6">
+                  {card.highlights.map((item) => (
+                    <li
+                      key={item}
+                      className="text-foreground/90 flex items-start gap-2.5 leading-relaxed"
+                    >
+                      <Check
+                        size={15}
+                        aria-hidden="true"
+                        className="text-primary mt-0.5 shrink-0"
+                      />
+                      <span>{item}</span>
+                    </li>
+                  ))}
+                </ul>
+              </article>
+            ))}
+          </div>
+
+          <div className="border-border bg-muted/30 mt-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border px-5 py-3.5 text-xs sm:text-sm">
+            <span className="text-muted-foreground">{copy.tsvHint}</span>
+            <span className="text-primary font-mono text-xs font-semibold">
+              UTF-8 · .tsv
+            </span>
           </div>
         </section>
 
@@ -467,6 +584,38 @@ function YouTubeToAnkiPage() {
       </main>
 
       <Footer />
+
+      {lightboxImage && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={lightboxImage.caption}
+          onClick={() => setLightboxImage(null)}
+          className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-black/80 p-4 backdrop-blur-xs sm:p-8"
+        >
+          <div
+            className="relative flex max-h-[92vh] max-w-5xl flex-col items-center gap-3"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              onClick={() => setLightboxImage(null)}
+              aria-label={showcase.closePreview}
+              className="absolute -top-2 -right-2 z-10 inline-flex size-9 cursor-pointer items-center justify-center rounded-full bg-zinc-900/90 text-white shadow-lg ring-1 ring-white/20 transition-colors hover:bg-zinc-800"
+            >
+              <X size={18} aria-hidden="true" />
+            </button>
+            <img
+              src={lightboxImage.src}
+              alt={lightboxImage.alt}
+              className="max-h-[84vh] w-auto max-w-full rounded-2xl border border-white/15 bg-white shadow-2xl"
+            />
+            <p className="text-center text-xs font-medium text-white/85 sm:text-sm">
+              {lightboxImage.caption}
+            </p>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

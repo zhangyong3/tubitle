@@ -82,7 +82,7 @@ function AccountCard({ status }: { status?: SyncStatus }) {
 }
 
 function App() {
-  const language = useI18n();
+  useI18n();
   const [settings, setSettings] = useState<ExtensionSettings>();
   const [status, setStatus] = useState<SyncStatus>();
   const [webTab, setWebTab] = useState<{ id: number; origin: string; host: string }>();
@@ -193,10 +193,6 @@ function App() {
               disabled={webBusy} onClick={() => void toggleWebSite()} aria-label={t("启用AI查词与句子分析")}><span /></button>
           </div>
         )}
-        <div style={{ display: "flex", gap: "8px", fontSize: "12px", justifyContent: "space-between" }}>
-          <a href={learningPageUrl("tools/dictionary", language)} target="_blank" rel="noreferrer">{t("免费查词页")}</a>
-          <a href={learningPageUrl("tools/epub-reader", language)} target="_blank" rel="noreferrer">{t("本地 EPUB 阅读器")}</a>
-        </div>
         <button type="button" className="primary" onClick={() => void chrome.runtime.sendMessage({ type: "OPEN_SETTINGS" })}>{t("完整设置")}</button>
       </div>
     </div>

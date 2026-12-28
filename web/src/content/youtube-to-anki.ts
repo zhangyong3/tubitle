@@ -512,6 +512,413 @@ const COPY_BY_LOCALE: Record<Locale, YouTubeAnkiLandingCopy> = {
   ko,
 };
 
+export interface AnkiShowcaseItem {
+  id: 'word' | 'sentence';
+  badge: string;
+  platform: string;
+  title: string;
+  subtitle: string;
+  image: string;
+  imageAlt: string;
+  video?: string;
+  videoPoster?: string;
+  videoBadge?: string;
+  width: number;
+  height: number;
+  highlights: string[];
+}
+
+export interface AnkiHeroTab {
+  id: 'capture' | 'library';
+  label: string;
+  url: string;
+  badge: string;
+  image: string;
+  imageAlt: string;
+  width: number;
+  height: number;
+  caption: string;
+}
+
+export interface AnkiShowcaseCopy {
+  zoomHint: string;
+  closePreview: string;
+  heroTabs: [AnkiHeroTab, AnkiHeroTab];
+  cards: [AnkiShowcaseItem, AnkiShowcaseItem];
+}
+
+const SHOWCASE_BY_LOCALE: Record<Locale, AnkiShowcaseCopy> = {
+  en: {
+    zoomHint: 'Click to zoom',
+    closePreview: 'Close preview',
+    heroTabs: [
+      {
+        id: 'capture',
+        label: '1. Double-click on YouTube',
+        url: 'youtube.com/watch',
+        badge: 'Double-click "legitimate" · 3:42',
+        image: '/images/product/anki-youtube-lookup.webp',
+        imageAlt:
+          'Double-click legitimate in YouTube bilingual subtitles to open instant dictionary lookup and save context',
+        width: 1345,
+        height: 551,
+        caption:
+          'Step 1: Double-click any word in YouTube bilingual subtitles — Tubitle captures the word, sentence, and 3:42 timestamp automatically.',
+      },
+      {
+        id: 'library',
+        label: '2. Review & Export to Anki',
+        url: 'tubitle.com/learning-library',
+        badge: 'Anki .TSV Export',
+        image: '/images/product/anki-library-review.webp',
+        imageAlt:
+          'Tubitle learning library showing saved YouTube words and sentences with video clip replay and one-click Anki export',
+        width: 1305,
+        height: 925,
+        caption:
+          'Step 2: Everything syncs to your Tubitle learning library — review with clip replay or export to Anki (.tsv) in one click.',
+      },
+    ],
+    cards: [
+      {
+        id: 'word',
+        badge: 'Word Card',
+        platform: 'AnkiWeb · AnkiMobile · Desktop',
+        title: 'Embedded YouTube clip + bilingual dictionary',
+        subtitle:
+          'Review every word inside the exact video moment with context sentence, IPA audio, and structured definitions.',
+        image: '/images/product/anki-card-word.webp',
+        imageAlt:
+          'Tubitle exported Anki word card for legitimate with embedded YouTube video clip, context sentence, and dictionary definitions',
+        width: 578,
+        height: 1118,
+        highlights: [
+          'Embedded YouTube clip pinned to the exact timestamp (3:41)',
+          'Original context sentence with highlighted target word & translation',
+          'Full IPA phonetics, audio button, and bilingual dictionary entries',
+        ],
+      },
+      {
+        id: 'sentence',
+        badge: 'Sentence Breakdown Card',
+        platform: 'AnkiWeb · AnkiMobile · Desktop',
+        title: '4-second clip replay + AI grammar & CEFR notes',
+        subtitle:
+          'Save tricky native expressions with a dedicated clip player, sentence structure notes, and B1/B2 vocabulary breakdown.',
+        image: '/images/product/anki-card-sentence.webp',
+        imageAlt:
+          'Tubitle exported Anki sentence breakdown card with 4-second playable YouTube clip, grammar structure, and CEFR vocabulary notes',
+        video: '/images/product/anki-replay.mp4',
+        videoPoster: '/images/product/anki-replay-poster.webp',
+        videoBadge: '5s Live Video',
+        width: 579,
+        height: 1117,
+        highlights: [
+          'One-tap clip replay (2:50 – 2:54 · 4s) right inside Anki',
+          'Clear translation and sentence structure explanation',
+          'CEFR-leveled vocabulary & idiomatic phrases with examples',
+        ],
+      },
+    ],
+  },
+  zh: {
+    zoomHint: '点击查看大图',
+    closePreview: '关闭预览',
+    heroTabs: [
+      {
+        id: 'capture',
+        label: '1. YouTube 双击查词',
+        url: 'youtube.com/watch',
+        badge: '双击字幕 "legitimate" · 3:42',
+        image: '/images/product/anki-youtube-lookup.webp',
+        imageAlt:
+          '在 YouTube 双语字幕中双击 legitimate 弹出即时词典查词并自动记录原句语境与时间戳',
+        width: 1345,
+        height: 551,
+        caption:
+          '第 1 步：看 YouTube 时直接双击字幕里的生词，Tubitle 自动记录词义、整句语境与 3:42 时间戳。',
+      },
+      {
+        id: 'library',
+        label: '2. 学习库复盘与导出 Anki',
+        url: 'tubitle.com/learning-library',
+        badge: '一键导出 Anki .TSV',
+        image: '/images/product/anki-library-review.webp',
+        imageAlt:
+          'Tubitle 我的学习库展示已保存的 YouTube 词汇与难句，支持原片重播与一键导出 Anki',
+        width: 1305,
+        height: 925,
+        caption:
+          '第 2 步：查过的词与难句自动汇总进学习库，可随时回播原片，或一键导出为 Anki 牌组（.tsv）。',
+      },
+    ],
+    cards: [
+      {
+        id: 'word',
+        badge: '单词复习卡',
+        platform: 'AnkiWeb · 手机端 · 桌面端',
+        title: '内嵌原片片段 + 语境原句 + 双语词典',
+        subtitle:
+          '在 Anki 里直接重播视频原声，同步对照高亮例句、音标发音与结构化双语释义。',
+        image: '/images/product/anki-card-word.webp',
+        imageAlt:
+          'Tubitle 导出的 Anki 单词卡片示例：包含内嵌 YouTube 视频片段、语境原句和双语词典释义',
+        width: 578,
+        height: 1118,
+        highlights: [
+          '内嵌 YouTube 原片播放器，精准定位到查词时间戳（3:41）',
+          '高亮展示原句语境与中文对照，拒绝孤立死记硬背',
+          '完整保留音标、朗读按钮与 FreeDictionary 双语释义',
+        ],
+      },
+      {
+        id: 'sentence',
+        badge: 'AI 难句精析卡',
+        platform: 'AnkiWeb · 手机端 · 桌面端',
+        title: '4 秒片段一键重播 + AI 语法与 CEFR 拆解',
+        subtitle:
+          '收藏地道表达与长难句，自带片段播放器、句型结构拆解及 B1/B2 核心词汇短语。',
+        image: '/images/product/anki-card-sentence.webp',
+        imageAlt:
+          'Tubitle 导出的 Anki 难句精析卡片示例：包含 4 秒片段重播、句型结构分析和 CEFR 词汇短语',
+        video: '/images/product/anki-replay.mp4',
+        videoPoster: '/images/product/anki-replay-poster.webp',
+        videoBadge: '5秒实机演示',
+        width: 579,
+        height: 1117,
+        highlights: [
+          '卡片内一键重播原片片段（2:50 – 2:54 · 4s），练听力更自然',
+          '附带地道翻译与语法结构解析，复习时一眼看懂',
+          '自动提炼 CEFR B1/B2 级别词汇与高频短语搭配',
+        ],
+      },
+    ],
+  },
+  'zh-TW': {
+    zoomHint: '點擊檢視大圖',
+    closePreview: '關閉預覽',
+    heroTabs: [
+      {
+        id: 'capture',
+        label: '1. YouTube 雙擊查詞',
+        url: 'youtube.com/watch',
+        badge: '雙擊字幕 "legitimate" · 3:42',
+        image: '/images/product/anki-youtube-lookup.webp',
+        imageAlt:
+          '在 YouTube 雙語字幕中雙擊 legitimate 立即查詞並自動記錄原句語境與時間戳',
+        width: 1345,
+        height: 551,
+        caption:
+          '第 1 步：看 YouTube 時直接雙擊字幕中的生字，Tubitle 自動記錄詞義、整句語境與 3:42 時間戳。',
+      },
+      {
+        id: 'library',
+        label: '2. 學習庫複習與匯出 Anki',
+        url: 'tubitle.com/learning-library',
+        badge: '一鍵匯出 Anki .TSV',
+        image: '/images/product/anki-library-review.webp',
+        imageAlt:
+          'Tubitle 我的學習庫顯示已收藏的 YouTube 單字與難句，支援原片重播與一鍵匯出 Anki',
+        width: 1305,
+        height: 925,
+        caption:
+          '第 2 步：查過的字詞與難句自動同步到學習庫，可隨時重播原片，或一鍵匯出 Anki 牌組（.tsv）。',
+      },
+    ],
+    cards: [
+      {
+        id: 'word',
+        badge: '單字複習卡',
+        platform: 'AnkiWeb · 手機版 · 桌面版',
+        title: '內嵌原片片段 + 語境原句 + 雙語詞典',
+        subtitle:
+          '在 Anki 內直接重播影片原聲，同步對照高亮例句、音標發音與結構化雙語釋義。',
+        image: '/images/product/anki-card-word.webp',
+        imageAlt:
+          'Tubitle 匯出的 Anki 單字卡片範例：包含內嵌 YouTube 影片片段、語境原句與雙語詞典釋義',
+        width: 578,
+        height: 1118,
+        highlights: [
+          '內嵌 YouTube 原片播放器，精準定位查詞時間戳（3:41）',
+          '高亮呈現原句語境與中文翻譯，告別孤立背單字',
+          '完整保留音標、發音按鈕與雙語詞典條目',
+        ],
+      },
+      {
+        id: 'sentence',
+        badge: 'AI 難句精析卡',
+        platform: 'AnkiWeb · 手機版 · 桌面版',
+        title: '4 秒片段一鍵重播 + AI 語法與 CEFR 拆解',
+        subtitle:
+          '收藏道地表達與長難句，自帶片段播放器、句型結構解析與 B1/B2 核心詞彙片語。',
+        image: '/images/product/anki-card-sentence.webp',
+        imageAlt:
+          'Tubitle 匯出的 Anki 難句精析卡片範例：包含 4 秒片段重播、句型結構分析與 CEFR 詞彙片語',
+        video: '/images/product/anki-replay.mp4',
+        videoPoster: '/images/product/anki-replay-poster.webp',
+        videoBadge: '5秒實機演示',
+        width: 579,
+        height: 1117,
+        highlights: [
+          '卡片內一鍵重播原片片段（2:50 – 2:54 · 4s）',
+          '附帶自然譯文與語法結構拆解，複習一目了然',
+          '自動整理 CEFR B1/B2 級別單字與道地片語例句',
+        ],
+      },
+    ],
+  },
+  ja: {
+    zoomHint: 'クリックで拡大',
+    closePreview: 'プレビューを閉じる',
+    heroTabs: [
+      {
+        id: 'capture',
+        label: '1. YouTube でダブルクリック検索',
+        url: 'youtube.com/watch',
+        badge: '字幕 "legitimate" を検索 · 3:42',
+        image: '/images/product/anki-youtube-lookup.webp',
+        imageAlt:
+          'YouTube のバイリンガル字幕で legitimate をダブルクリックし、辞書解説と文脈を自動保存',
+        width: 1345,
+        height: 551,
+        caption:
+          'ステップ 1：YouTube の字幕から知らない単語をダブルクリックするだけで、意味・例文・3:42 のタイムスタンプを自動保存。',
+      },
+      {
+        id: 'library',
+        label: '2. 学習ライブラリから Anki 出力',
+        url: 'tubitle.com/learning-library',
+        badge: 'Anki .TSV エクスポート',
+        image: '/images/product/anki-library-review.webp',
+        imageAlt:
+          'Tubitle 学習ライブラリで保存済みの単語・フレーズを動画付きで復習し、ワンクリックで Anki へ出力',
+        width: 1305,
+        height: 925,
+        caption:
+          'ステップ 2：保存した単語と文は学習ライブラリに自動同期。動画クリップで復習し、ワンクリックで Anki（.tsv）へ出力。',
+      },
+    ],
+    cards: [
+      {
+        id: 'word',
+        badge: '単語カード',
+        platform: 'AnkiWeb · モバイル · デスクトップ',
+        title: 'YouTube クリップ埋め込み + バイリンガル辞書',
+        subtitle:
+          '動画の該当シーンを Anki 内で再生しながら、例文・発音記号・辞書解説をまとめて復習できます。',
+        image: '/images/product/anki-card-word.webp',
+        imageAlt:
+          'Tubitle からエクスポートした Anki 単語カード：YouTube クリップ、文脈例文、辞書解説を表示',
+        width: 578,
+        height: 1118,
+        highlights: [
+          '調べた瞬間のタイムスタンプ（3:41）付き YouTube プレイヤーを内蔵',
+          '対象単語をハイライトした文脈例文と対訳をそのまま保存',
+          '発音記号・音声再生・複数品詞の辞書定義を構造化表示',
+        ],
+      },
+      {
+        id: 'sentence',
+        badge: 'AI 文解析カード',
+        platform: 'AnkiWeb · モバイル · デスクトップ',
+        title: '4 秒クリップ再生 + AI 構文・CEFR 解説',
+        subtitle:
+          'ネイティブの自然な表現を、専用クリップ再生・構文解説・B1/B2 重要語彙付きで復習できます。',
+        image: '/images/product/anki-card-sentence.webp',
+        imageAlt:
+          'Tubitle からエクスポートした Anki 文解析カード：4 秒クリップ再生、構文解説、CEFR 語彙を表示',
+        video: '/images/product/anki-replay.mp4',
+        videoPoster: '/images/product/anki-replay-poster.webp',
+        videoBadge: '5秒実機デモ',
+        width: 579,
+        height: 1117,
+        highlights: [
+          'Anki 内で 2:50 – 2:54（4秒）のクリップをワンタップ再生',
+          '自然な訳文と文構造・ニュアンスのわかりやすい解説付き',
+          'CEFR B1/B2 レベルの語彙とイディオムを例文付きで整理',
+        ],
+      },
+    ],
+  },
+  ko: {
+    zoomHint: '클릭하여 확대',
+    closePreview: '미리보기 닫기',
+    heroTabs: [
+      {
+        id: 'capture',
+        label: '1. 유튜브 자막 더블클릭 검색',
+        url: 'youtube.com/watch',
+        badge: '자막 "legitimate" 검색 · 3:42',
+        image: '/images/product/anki-youtube-lookup.webp',
+        imageAlt:
+          '유튜브 이중 자막에서 legitimate 단어를 더블클릭해 즉시 사전을 조회하고 문맥과 타임스탬프를 저장',
+        width: 1345,
+        height: 551,
+        caption:
+          '1단계: 유튜브 이중 자막에서 모르는 단어를 더블클릭하면 뜻, 원문 문장, 3:42 타임스탬프가 자동 저장됩니다.',
+      },
+      {
+        id: 'library',
+        label: '2. 학습 라이브러리 · Anki 내보내기',
+        url: 'tubitle.com/learning-library',
+        badge: 'Anki .TSV 내보내기',
+        image: '/images/product/anki-library-review.webp',
+        imageAlt:
+          'Tubitle 학습 라이브러리에서 저장한 유튜브 단어와 문장을 영상과 함께 복습하고 원클릭으로 Anki 내보내기',
+        width: 1305,
+        height: 925,
+        caption:
+          '2단계: 저장된 단어와 문장이 학습 라이브러리에 자동 동기화되어, 원클릭으로 Anki(.tsv) 덱으로 내보낼 수 있습니다.',
+      },
+    ],
+    cards: [
+      {
+        id: 'word',
+        badge: '단어 복습 카드',
+        platform: 'AnkiWeb · 모바일 · 데스크톱',
+        title: '유튜브 클립 내장 + 문맥 예문 + 이중 언어 사전',
+        subtitle:
+          'Anki 카드 안에서 원래 영상 장면을 바로 재생하며 문맥 예문, 발음기호, 사전 뜻풀이를 함께 복습하세요.',
+        image: '/images/product/anki-card-word.webp',
+        imageAlt:
+          'Tubitle에서 내보낸 Anki 단어 카드 예시: 유튜브 클립, 문맥 예문, 사전 정의 포함',
+        width: 578,
+        height: 1118,
+        highlights: [
+          '단어를 찾은 정확한 타임스탬프(3:41)로 내장 유튜브 클립 재생',
+          '대상 단어가 강조된 원문 문맥과 번역을 함께 수록',
+          '발음기호, 음성 재생, 품사별 사전 정의를 깔끔하게 정리',
+        ],
+      },
+      {
+        id: 'sentence',
+        badge: 'AI 문장 분석 카드',
+        platform: 'AnkiWeb · 모바일 · 데스크톱',
+        title: '4초 클립 반복 재생 + AI 구문·CEFR 해설',
+        subtitle:
+          '원어민 표현과 까다로운 문장을 전용 클립 플레이어, 구문 분석, B1/B2 핵심 어휘와 함께 복습합니다.',
+        image: '/images/product/anki-card-sentence.webp',
+        imageAlt:
+          'Tubitle에서 내보낸 Anki 문장 분석 카드 예시: 4초 클립 재생, 구문 해설, CEFR 어휘 포함',
+        video: '/images/product/anki-replay.mp4',
+        videoPoster: '/images/product/anki-replay-poster.webp',
+        videoBadge: '5초 실기 데모',
+        width: 579,
+        height: 1117,
+        highlights: [
+          'Anki 안에서 2:50 – 2:54(4초) 영상 클립을 원탭으로 반복 재생',
+          '자연스러운 번역과 문장 구조·뉘앙스 분석 제공',
+          'CEFR B1/B2 등급 핵심 어휘와 관용 표현 예문 자동 정리',
+        ],
+      },
+    ],
+  },
+};
+
+export function getAnkiShowcaseCopy(locale: Locale): AnkiShowcaseCopy {
+  return SHOWCASE_BY_LOCALE[locale] ?? SHOWCASE_BY_LOCALE.en;
+}
+
 export function getYouTubeAnkiCopy(locale: Locale): YouTubeAnkiLandingCopy {
   return COPY_BY_LOCALE[locale] ?? en;
 }
