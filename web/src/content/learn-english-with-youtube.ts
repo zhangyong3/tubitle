@@ -62,9 +62,9 @@ const en: LearnYouTubeLandingCopy = {
   subtitle:
     'Most learners watch hundreds of hours on YouTube and still freeze when speaking. Tubitle connects bilingual subtitles, AI speaking practice, Anki export, and review podcasts into one daily loop.',
   primaryCta: 'Add Tubitle to Chrome — Free',
-  secondaryCta: 'Explore Bilingual Subtitles',
+  secondaryCta: 'Explore Dual Subtitles',
   trustNote:
-    'Free dual subtitles, offline MDX dictionary & Anki export · Works right on YouTube · 7-day Pro trial',
+    'Free dual subtitles, offline MDict / MDX dictionary & flashcard review · Works right on YouTube · 7-day Pro trial',
   loopEyebrow: 'The Input → Output → Retention Method',
   loopTitle: 'Why watching alone fails — and how to close the loop',
   loopSubtitle:
@@ -74,7 +74,7 @@ const en: LearnYouTubeLandingCopy = {
       badge: 'Stage 01 · Input',
       title: 'Understand real native speed without pausing every 5 seconds',
       description:
-        'Use clean bilingual subtitles, switch to original-only or turn captions off for blind listening, and double-click any word for instant definitions (including local offline MDX dictionaries).',
+        'Use clean bilingual subtitles, switch to original-only or turn captions off for blind listening, and double-click any word for instant definitions (including local offline MDict / MDX dictionaries).',
       bullets: [
         'Dual subtitles in both video overlay and synchronized transcript',
         'AI sentence breakdown for slang, phrasal verbs, and nuance',
@@ -87,8 +87,8 @@ const en: LearnYouTubeLandingCopy = {
       description:
         'Right after a clip, open the side panel and discuss the topic out loud. Because the AI watched the same transcript, you never run out of things to say.',
       bullets: [
-        'Standard voice mode (4 credits/min) for daily phrasing drills',
-        'Pro Live mode (20 credits/min) for real-time pronunciation & stress feedback',
+        'Standard voice mode for daily sentence-building & bilingual drills',
+        'Pro Live coaching for real-time pronunciation, stress & connected-speech feedback',
         'Focus on a single tricky sentence or discuss the whole video',
       ],
     },
@@ -177,7 +177,7 @@ const en: LearnYouTubeLandingCopy = {
     },
     {
       q: 'How much does Tubitle cost?',
-      a: 'Core features — basic bilingual subtitles, offline MDX dictionary lookup, and Anki export — are free. Signed-in Free accounts can also use Standard voice mode within its limits. Early Bird Pro costs US$6.90/month or US$59/year and includes credits for AI features; Live voice mode is available with Pro or the trial. After signing up, eligible users can claim a 7-day Pro free trial without a credit card.',
+      a: 'Core features — basic bilingual subtitles, offline MDict / MDX dictionary lookup, and built-in flashcard review — are free. Signed-in Free accounts can also use Standard voice mode within its limits. Early Bird Pro costs US$6.90/month or US$59/year and includes credits for AI features and Anki (.tsv) export; Live voice mode is available with Pro or the trial. After signing up, eligible users can claim a 7-day Pro free trial without a credit card.',
     },
     {
       q: 'Does Tubitle work for Japanese, Korean, or other languages too?',
@@ -189,9 +189,9 @@ const en: LearnYouTubeLandingCopy = {
     'Install free in seconds — keep your favorite channels and finally bridge the gap from watching to speaking.',
   relatedLabel: 'Keep exploring Tubitle',
   relatedLinks: {
-    subtitles: 'YouTube Bilingual Subtitles',
+    subtitles: 'YouTube Dual Subtitles',
     speaking: 'YouTube AI Speaking Tutor',
-    dictionary: 'Offline MDX Dictionary Guide',
+    dictionary: 'Offline MDict / MDX Dictionary Guide',
     compareLr: 'Tubitle vs Language Reactor',
   },
 };
@@ -206,7 +206,7 @@ const zh: LearnYouTubeLandingCopy = {
     '绝大多数人看 YouTube 学英语只停留在被动输入。Tubitle 把双语字幕、离线词典、AI 逐句精解、实时 AI 语音陪练和 Anki / 播客复习串成一个每天 15 分钟的高效闭环。',
   primaryCta: '免费安装 Chrome 插件',
   secondaryCta: '了解 YouTube 双语字幕',
-  trustNote: '直接在 YouTube 页面使用 · 基础双语字幕/离线词典/Anki 导出免费 · 7 天 Pro 免绑卡试用',
+  trustNote: '直接在 YouTube 页面使用 · 基础双语字幕、离线词典与站内闪卡免费 · 7 天 Pro 免绑卡试用',
   loopEyebrow: '输入 → 输出 → 留存三步法',
   loopTitle: '为什么“只看不说”进步慢？用闭环彻底解决',
   loopSubtitle:
@@ -216,7 +216,7 @@ const zh: LearnYouTubeLandingCopy = {
       badge: '第一步 · 高效输入',
       title: '不打断观看节奏，真正听懂母语者原速表达',
       description:
-        '使用清爽双语字幕、一键切换「仅原文」或「关闭字幕」练盲听，并配合双击秒查词（免费支持本地 MDX 离线词典），告别频繁暂停和切标签页。',
+        '使用清爽双语字幕、一键切换「仅原文」或「关闭字幕」练盲听，并配合双击秒查词（免费支持本地 MDict / MDX 离线词典），告别频繁暂停和切标签页。',
       bullets: [
         '视频内悬浮字幕 + 侧边栏同步时间轴，点哪句跳哪句',
         '一键 AI 拆解俚语、动词短语与语气潜台词',
@@ -229,8 +229,8 @@ const zh: LearnYouTubeLandingCopy = {
       description:
         '看完或看到一半，直接在侧边栏开启语音陪练。AI 刚和你一起看完同一份字幕，主动围绕视频观点和地道表达向你提问。',
       bullets: [
-        '标准语聊（4 积分/分）：日常高频练造句，支持中英混说过渡',
-        'Live 纠音（20 积分/分 · Pro）：原生音频实时纠正发音、重音与连读',
+        '标准语聊模式：日常高频练造句，支持中英混说自然过渡',
+        'Live 实时纠音（Pro）：原生音频实时纠正发音、重音与连读',
         '可聚焦单句反复练，也可就整片主题自由展开讨论',
       ],
     },
@@ -317,7 +317,7 @@ const zh: LearnYouTubeLandingCopy = {
     },
     {
       q: 'Tubitle 的收费模式是什么？',
-      a: '基础双语字幕、本地离线 MDX 词典、同步文稿与 Anki 导出均可免费使用。登录免费账号后可在额度内使用标准语音模式。Pro 会员早鸟价 US$6.90/月或 US$59/年，可使用积分体验 AI 功能；Live 模式面向 Pro 与试用会员。注册后符合条件的新用户可领取 7 天免绑卡 Pro 免费试用。',
+      a: '基础双语字幕、本地离线 MDict / MDX 词典、同步文稿与 Anki 导出均可免费使用。登录免费账号后可在额度内使用标准语音模式。Pro 会员早鸟价 US$6.90/月或 US$59/年，可使用积分体验 AI 功能；Live 模式面向 Pro 与试用会员。注册后符合条件的新用户可领取 7 天免绑卡 Pro 免费试用。',
     },
     {
       q: '除了英语，还支持用 YouTube 学日语、韩语等其他语种吗？',
@@ -330,7 +330,7 @@ const zh: LearnYouTubeLandingCopy = {
   relatedLinks: {
     subtitles: 'YouTube 双语字幕插件',
     speaking: 'YouTube AI 语音口语陪练',
-    dictionary: '离线 MDX 词典指南',
+    dictionary: '离线 MDict / MDX 词典指南',
     compareLr: 'Tubitle vs Language Reactor 对比',
   },
 };
@@ -343,7 +343,7 @@ const zhTW: LearnYouTubeLandingCopy = {
   subtitle: '許多學習者看了數百小時 YouTube，真正開口時卻說不出來。Tubitle 將雙語字幕、離線詞典、AI 逐句解析、AI 語音陪練、Anki 與複習 Podcast 串成每日學習循環。',
   primaryCta: '免費安裝 Chrome 外掛',
   secondaryCta: '了解 YouTube 雙語字幕',
-  trustNote: '直接在 YouTube 上使用 · 基礎雙語字幕／離線詞典／Anki 匯出免費 · 7 天 Pro 免綁卡試用',
+  trustNote: '直接在 YouTube 上使用 · 基礎雙語字幕、離線詞典與站內閃卡免費 · 7 天 Pro 免綁卡試用',
   loopEyebrow: '輸入 → 輸出 → 長期記憶',
   loopTitle: '為什麼只看不說，英文進步有限？',
   loopSubtitle: '可理解的輸入只是第一步。看懂後立即在真實語境中開口練習，再透過間隔複習，才能將被動理解轉化為實際語言能力。',
@@ -351,7 +351,7 @@ const zhTW: LearnYouTubeLandingCopy = {
     {
       badge: '第一步 · 有效輸入',
       title: '不頻繁暫停，也能逐漸聽懂母語人士的自然語速',
-      description: '使用清爽的雙語字幕，切換「僅原文」或「關閉字幕」練習盲聽，並透過雙擊單字即時查字（免費支援本機離線 MDX 詞典），不必不斷切換分頁。',
+      description: '使用清爽的雙語字幕，切換「僅原文」或「關閉字幕」練習盲聽，並透過雙擊單字即時查字（免費支援本機離線 MDict / MDX 詞典），不必不斷切換分頁。',
       bullets: [
         '影片內疊加字幕與側邊欄同步逐字稿',
         '一鍵 AI 解析俚語、片語動詞與語氣含義',
@@ -363,8 +363,8 @@ const zhTW: LearnYouTubeLandingCopy = {
       title: '跟讀影片台詞，直接與 AI 討論影片內容',
       description: '看完片段後，在側邊欄開啟語音陪練，說出自己的想法。AI 可參考同一份字幕，依影片主題引導你開口。',
       bullets: [
-        '標準語音模式（每分鐘 4 點）：日常造句與口說練習',
-        'Pro 與試用版 Live 模式（每分鐘 20 點）：即時練習發音、重音與連音',
+        '標準語音模式：日常高頻練造句，支援中英混說自然過渡',
+        'Pro Live 即時糾音：原生音訊即時回饋發音、重音與連音',
         '可以專注於單句，也可以討論整部影片',
       ],
     },
@@ -450,7 +450,7 @@ const zhTW: LearnYouTubeLandingCopy = {
     },
     {
       q: 'Tubitle 如何收費？',
-      a: '基礎雙語字幕、本機離線 MDX 詞典與 Anki 匯出均免費。登入免費帳號即可在額度內使用標準 AI 語音模式。Pro 早鳥價為每月 US$6.90 或每年 US$59，可使用點數體驗 AI 功能；Live 模式提供給 Pro 與試用會員。註冊後可領取 7 天 Pro 免綁卡免費試用。',
+      a: '基礎雙語字幕、本機離線 MDict / MDX 詞典與 Anki 匯出均免費。登入免費帳號即可在額度內使用標準 AI 語音模式。Pro 早鳥價為每月 US$6.90 或每年 US$59，可使用點數體驗 AI 功能；Live 模式提供給 Pro 與試用會員。註冊後可領取 7 天 Pro 免綁卡免費試用。',
     },
     {
       q: '除了英文，也支援日文、韓文等其他語言嗎？',
@@ -463,7 +463,7 @@ const zhTW: LearnYouTubeLandingCopy = {
   relatedLinks: {
     subtitles: 'YouTube 雙語字幕外掛',
     speaking: 'YouTube AI 語音口說陪練',
-    dictionary: '離線 MDX 詞典指南',
+    dictionary: '離線 MDict / MDX 詞典指南',
     compareLr: 'Tubitle vs Language Reactor 比較',
   },
 };
@@ -476,7 +476,7 @@ const ja: LearnYouTubeLandingCopy = {
   subtitle: 'YouTube を何百時間見ても、いざ話すと言葉が出てこない。Tubitle はバイリンガル字幕、AI 英会話、Anki 出力、復習ポッドキャストを毎日の学習サイクルにつなげます。',
   primaryCta: 'Chrome に無料で追加',
   secondaryCta: 'YouTube バイリンガル字幕を見る',
-  trustNote: '基本バイリンガル字幕・オフライン MDX 辞書・Anki 出力は無料 · YouTube 上で使える · 7 日間の Pro 体験',
+  trustNote: '基本バイリンガル字幕・オフライン MDict / MDX 辞書・フラッシュカード復習は無料 · YouTube 上で使える · 7 日間の Pro 体験',
   loopEyebrow: 'インプット → アウトプット → 定着',
   loopTitle: '見るだけでは伸びにくい理由と、学習を定着させる方法',
   loopSubtitle: '理解できるインプットは最初の一歩です。自然に理解し、その場で話し、重要な表現を復習することで、使える英語が身につきます。',
@@ -484,7 +484,7 @@ const ja: LearnYouTubeLandingCopy = {
     {
       badge: 'ステップ 01 · インプット',
       title: '何度も一時停止せず、ネイティブの自然なスピードに慣れる',
-      description: '見やすいバイリンガル字幕を使い、原文のみや字幕オフに切り替えてリスニング練習。単語をダブルクリックすると、ローカルのオフライン MDX 辞書も含め、すぐに意味を調べられます。',
+      description: '見やすいバイリンガル字幕を使い、原文のみや字幕オフに切り替えてリスニング練習。単語をダブルクリックすると、ローカルのオフライン MDict / MDX 辞書も含め、すぐに意味を調べられます。',
       bullets: [
         '動画内と同期トランスクリプトの両方で二重字幕を表示',
         'スラング・句動詞・ニュアンスを AI が文ごとに解説',
@@ -496,8 +496,8 @@ const ja: LearnYouTubeLandingCopy = {
       title: 'セリフをシャドーイングし、動画について AI と話す',
       description: '動画を見た直後にサイドパネルを開き、内容について声に出して話しましょう。AI は同じ字幕を参照しているため、話題に困りません。',
       bullets: [
-        '標準音声モード（4 クレジット/分）で日常表現を練習',
-        'Pro・体験版の Live モード（20 クレジット/分）で発音や強勢をリアルタイムに練習',
+        '標準音声モードで日常表現やフレーズ作りを気軽に練習',
+        'Pro・体験版の Live モードで発音や強勢をリアルタイムにフィードバック',
         '難しい一文に集中することも、動画全体について話すことも可能',
       ],
     },
@@ -583,7 +583,7 @@ const ja: LearnYouTubeLandingCopy = {
     },
     {
       q: 'Tubitle の料金はいくらですか？',
-      a: '基本バイリンガル字幕、オフライン MDX 辞書、Anki 出力は無料です。ログインした無料アカウントでも標準音声モードを制限付きで利用できます。Pro の早期割引価格は月額 US$6.90 または年額 US$59。クレジットで AI 機能を利用でき、Live モードは Pro または体験版で利用できます。登録後、カード不要で 7 日間の Pro 無料体験を申し込めます。',
+      a: '基本バイリンガル字幕、オフライン MDict / MDX 辞書、Anki 出力は無料です。ログインした無料アカウントでも標準音声モードを制限付きで利用できます。Pro の早期割引価格は月額 US$6.90 または年額 US$59。クレジットで AI 機能を利用でき、Live モードは Pro または体験版で利用できます。登録後、カード不要で 7 日間の Pro 無料体験を申し込めます。',
     },
     {
       q: '日本語や韓国語など、英語以外の学習にも使えますか？',
@@ -596,7 +596,7 @@ const ja: LearnYouTubeLandingCopy = {
   relatedLinks: {
     subtitles: 'YouTube バイリンガル字幕',
     speaking: 'YouTube AI 英会話チューター',
-    dictionary: 'オフライン MDX 辞書ガイド',
+    dictionary: 'オフライン MDict / MDX 辞書ガイド',
     compareLr: 'Tubitle vs Language Reactor 比較',
   },
 };
@@ -609,7 +609,7 @@ const ko: LearnYouTubeLandingCopy = {
   subtitle: '유튜브를 수백 시간 시청해도 막상 영어로 말하려면 막히는 경우가 많습니다. Tubitle은 이중 자막, AI 스피킹, Anki 내보내기, 복습 팟캐스트를 매일의 학습 루프로 연결합니다.',
   primaryCta: 'Chrome에 무료로 추가',
   secondaryCta: '유튜브 이중 자막 보기',
-  trustNote: '기본 이중 자막·오프라인 MDX 사전·Anki 내보내기 무료 · 유튜브에서 바로 사용 · 7일 Pro 체험',
+  trustNote: '기본 이중 자막·오프라인 MDict / MDX 사전·플래시카드 복습 무료 · 유튜브에서 바로 사용 · 7일 Pro 체험',
   loopEyebrow: '입력 → 출력 → 기억',
   loopTitle: '보기만 해서는 늘기 어려운 이유와 학습 루프 완성법',
   loopSubtitle: '이해할 수 있는 입력은 첫 단계입니다. 자연스러운 표현을 이해하고 맥락 속에서 직접 말한 뒤 복습해야 실제로 쓸 수 있는 영어가 됩니다.',
@@ -617,7 +617,7 @@ const ko: LearnYouTubeLandingCopy = {
     {
       badge: '1단계 · 입력',
       title: '자꾸 멈추지 않고 원어민의 자연스러운 속도에 익숙해지기',
-      description: '깔끔한 이중 자막을 사용하거나 원문만 보기·자막 끄기로 듣기를 연습하세요. 단어를 더블클릭하면 로컬 오프라인 MDX 사전까지 바로 조회할 수 있습니다.',
+      description: '깔끔한 이중 자막을 사용하거나 원문만 보기·자막 끄기로 듣기를 연습하세요. 단어를 더블클릭하면 로컬 오프라인 MDict / MDX 사전까지 바로 조회할 수 있습니다.',
       bullets: [
         '영상과 동기화된 스크립트 모두에 이중 자막 표시',
         '속어·구동사·뉘앙스를 AI 문장 분석으로 이해',
@@ -629,8 +629,8 @@ const ko: LearnYouTubeLandingCopy = {
       title: '문장을 섀도잉하고 영상에 대해 AI 튜터와 말하기',
       description: '영상을 본 직후 사이드 패널을 열어 내용을 소리 내어 이야기해 보세요. AI도 같은 자막을 참고하므로 대화 주제를 찾을 필요가 없습니다.',
       bullets: [
-        '표준 음성 모드(분당 4크레딧)로 일상 표현 연습',
-        'Pro 및 체험판 Live 모드(분당 20크레딧)로 발음과 강세를 실시간 연습',
+        '표준 음성 모드로 일상 표현과 문장 말하기를 가볍게 연습',
+        'Pro 및 체험판 Live 모드로 발음·강세·연음을 실시간 피드백',
         '어려운 한 문장에 집중하거나 영상 전체 주제에 대해 대화',
       ],
     },
@@ -716,7 +716,7 @@ const ko: LearnYouTubeLandingCopy = {
     },
     {
       q: 'Tubitle의 요금은 얼마인가요?',
-      a: '기본 이중 자막, 오프라인 MDX 사전, Anki 내보내기는 무료입니다. 로그인한 무료 계정도 표준 음성 모드를 제한적으로 이용할 수 있습니다. Pro 얼리버드 요금은 월 US$6.90 또는 연 US$59이며, 크레딧으로 AI 기능을 이용할 수 있습니다. Live 모드는 Pro 또는 체험판에서 이용 가능합니다. 가입 후 카드 등록 없이 7일 Pro 무료 체험을 신청할 수 있습니다.',
+      a: '기본 이중 자막, 오프라인 MDict / MDX 사전, Anki 내보내기는 무료입니다. 로그인한 무료 계정도 표준 음성 모드를 제한적으로 이용할 수 있습니다. Pro 얼리버드 요금은 월 US$6.90 또는 연 US$59이며, 크레딧으로 AI 기능을 이용할 수 있습니다. Live 모드는 Pro 또는 체험판에서 이용 가능합니다. 가입 후 카드 등록 없이 7일 Pro 무료 체험을 신청할 수 있습니다.',
     },
     {
       q: '영어 외에 일본어, 한국어 등도 학습할 수 있나요?',
@@ -729,7 +729,7 @@ const ko: LearnYouTubeLandingCopy = {
   relatedLinks: {
     subtitles: '유튜브 이중 자막',
     speaking: 'YouTube AI 스피킹 튜터',
-    dictionary: '오프라인 MDX 사전 가이드',
+    dictionary: '오프라인 MDict / MDX 사전 가이드',
     compareLr: 'Tubitle vs Language Reactor 비교',
   },
 };
@@ -741,6 +741,264 @@ const COPY_BY_LOCALE: Record<Locale, LearnYouTubeLandingCopy> = {
   ja,
   ko,
 };
+
+export interface LearnYouTubeHeroTab {
+  id: 'input' | 'speak' | 'retain';
+  label: string;
+  url: string;
+  badge: string;
+  image: string;
+  imageAlt: string;
+  video?: string;
+  width: number;
+  height: number;
+  caption: string;
+}
+
+export interface LearnYouTubeShowcaseCopy {
+  zoomHint: string;
+  closePreview: string;
+  heroTabs: [LearnYouTubeHeroTab, LearnYouTubeHeroTab, LearnYouTubeHeroTab];
+}
+
+const SHOWCASE_BY_LOCALE: Record<Locale, LearnYouTubeShowcaseCopy> = {
+  en: {
+    zoomHint: 'Click to zoom',
+    closePreview: 'Close preview',
+    heroTabs: [
+      {
+        id: 'input',
+        label: '1. Watch & Look Up',
+        url: 'youtube.com/watch',
+        badge: 'Dual Subtitles + Instant Lookup',
+        image: '/images/product/anki-youtube-lookup.webp',
+        imageAlt:
+          'YouTube bilingual subtitles with instant double-click lookup for legitimate in Tubitle side panel',
+        width: 1345,
+        height: 551,
+        caption:
+          'Step 1 (Input): Double-click any word in YouTube bilingual subtitles for instant definitions, IPA audio, and saved context.',
+      },
+      {
+        id: 'speak',
+        label: '2. Speak with AI',
+        url: 'youtube.com/watch',
+        badge: 'AI Voice Coaching · Real Demo',
+        image: '/images/product/voice-pronunciation-demo.jpg',
+        imageAlt:
+          'Tubitle AI speaking tutor practicing pronunciation and phrasing right beside a YouTube video',
+        video: '/images/product/voice-pronunciation-demo.mp4',
+        width: 1280,
+        height: 720,
+        caption:
+          'Step 2 (Output): Open AI voice chat right beside the video to practice phrasing, shadowing, and real-time pronunciation feedback.',
+      },
+      {
+        id: 'retain',
+        label: '3. Retain & Export',
+        url: 'tubitle.com/learning-library',
+        badge: 'Learning Library · Anki & Podcast',
+        image: '/images/product/anki-library-review.webp',
+        imageAlt:
+          'Tubitle dark learning library showing saved YouTube words and sentences with video clip replay and Anki export',
+        width: 1305,
+        height: 925,
+        caption:
+          'Step 3 (Retention): Saved words and sentences sync to your learning library for free flashcard drills, review podcasts, and Anki export.',
+      },
+    ],
+  },
+  zh: {
+    zoomHint: '点击查看大图',
+    closePreview: '关闭预览',
+    heroTabs: [
+      {
+        id: 'input',
+        label: '1. 看懂 · 双语查词',
+        url: 'youtube.com/watch',
+        badge: '双语字幕 + 双击秒查词',
+        image: '/images/product/anki-youtube-lookup.webp',
+        imageAlt:
+          'YouTube 双语字幕中双击 legitimate 即时查词并保留原句语境与时间戳',
+        width: 1345,
+        height: 551,
+        caption:
+          '第一步（高效输入）：看 YouTube 时双击字幕里的生词，右侧即刻弹出词典释义并自动记录原句语境与时间戳。',
+      },
+      {
+        id: 'speak',
+        label: '2. 开口 · AI 语聊纠音',
+        url: 'youtube.com/watch',
+        badge: 'AI 语音陪练 · 实机演示',
+        image: '/images/product/voice-pronunciation-demo.jpg',
+        imageAlt:
+          '在 YouTube 视频旁直接开启 Tubitle AI 语音陪练，围绕原片内容练习口语与发音纠错',
+        video: '/images/product/voice-pronunciation-demo.mp4',
+        width: 1280,
+        height: 720,
+        caption:
+          '第二步（语境输出）：直接在视频侧边栏开启 AI 语音陪练，围绕刚看的句子练造句与实时发音纠音。',
+      },
+      {
+        id: 'retain',
+        label: '3. 记住 · 学习库与 Anki',
+        url: 'tubitle.com/learning-library',
+        badge: '我的学习库 · 闪卡 / 播客 / Anki',
+        image: '/images/product/anki-library-review.webp',
+        imageAlt:
+          'Tubitle 暗黑模式我的学习库，展示已收藏的 YouTube 词句、原片回播与 Anki 导出入口',
+        width: 1305,
+        height: 925,
+        caption:
+          '第三步（长期留存）：收藏的好词好句自动汇总进学习库，随时回播原片、刷站内闪卡、生成通勤播客或导出 Anki。',
+      },
+    ],
+  },
+  'zh-TW': {
+    zoomHint: '點擊檢視大圖',
+    closePreview: '關閉預覽',
+    heroTabs: [
+      {
+        id: 'input',
+        label: '1. 看懂 · 雙語查詞',
+        url: 'youtube.com/watch',
+        badge: '雙語字幕 + 雙擊秒查詞',
+        image: '/images/product/anki-youtube-lookup.webp',
+        imageAlt:
+          'YouTube 雙語字幕中雙擊 legitimate 立即查詞並保留原句語境與時間戳記',
+        width: 1345,
+        height: 551,
+        caption:
+          '第一步（高效輸入）：看 YouTube 時雙擊字幕生字，右側立即顯示詞典釋義並自動保存原句語境。',
+      },
+      {
+        id: 'speak',
+        label: '2. 開口 · AI 語音陪練',
+        url: 'youtube.com/watch',
+        badge: 'AI 語音陪練 · 實機演示',
+        image: '/images/product/voice-pronunciation-demo.jpg',
+        imageAlt:
+          '在 YouTube 影片旁開啟 Tubitle AI 語音陪練進行發音與口說練習',
+        video: '/images/product/voice-pronunciation-demo.mp4',
+        width: 1280,
+        height: 720,
+        caption:
+          '第二步（語境輸出）：直接在側邊欄開啟 AI 語音陪練，圍繞剛看的片段練造句與即時發音回饋。',
+      },
+      {
+        id: 'retain',
+        label: '3. 記住 · 學習庫與 Anki',
+        url: 'tubitle.com/learning-library',
+        badge: '我的學習庫 · 閃卡 / Podcast / Anki',
+        image: '/images/product/anki-library-review.webp',
+        imageAlt:
+          'Tubitle 學習庫顯示已收藏的 YouTube 字詞與難句，支援原片重播與 Anki 匯出',
+        width: 1305,
+        height: 925,
+        caption:
+          '第三步（長期記憶）：收藏的字詞與句子自動同步進學習庫，支援原片重播、閃卡練習、複習 Podcast 與 Anki 匯出。',
+      },
+    ],
+  },
+  ja: {
+    zoomHint: 'クリックで拡大',
+    closePreview: 'プレビューを閉じる',
+    heroTabs: [
+      {
+        id: 'input',
+        label: '1. 理解 · 字幕と辞書',
+        url: 'youtube.com/watch',
+        badge: 'バイリンガル字幕 + ワンクリック辞書',
+        image: '/images/product/anki-youtube-lookup.webp',
+        imageAlt:
+          'YouTube のバイリンガル字幕から legitimate をダブルクリックして即座に辞書を引く画面',
+        width: 1345,
+        height: 551,
+        caption:
+          'ステップ 1（インプット）：字幕の単語をダブルクリックするだけで意味・例文・タイムスタンプを自動保存。',
+      },
+      {
+        id: 'speak',
+        label: '2. 話す · AI スピーキング',
+        url: 'youtube.com/watch',
+        badge: 'AI 音声コーチ · 実機デモ',
+        image: '/images/product/voice-pronunciation-demo.jpg',
+        imageAlt:
+          'YouTube 動画の横で Tubitle AI 音声チューターと発音・表現を練習するデモ',
+        video: '/images/product/voice-pronunciation-demo.mp4',
+        width: 1280,
+        height: 720,
+        caption:
+          'ステップ 2（アウトプット）：動画のすぐ横で AI と音声会話。見たばかりの表現を使って発音とフレーズを定着。',
+      },
+      {
+        id: 'retain',
+        label: '3. 定着 · 学習ライブラリ',
+        url: 'tubitle.com/learning-library',
+        badge: '学習ライブラリ · 復習 & Anki',
+        image: '/images/product/anki-library-review.webp',
+        imageAlt:
+          '保存した YouTube 単語と文を動画クリップ付きで復習し Anki へ出力できる Tubitle 学習ライブラリ',
+        width: 1305,
+        height: 925,
+        caption:
+          'ステップ 3（定着）：保存した表現は学習ライブラリに自動同期。フラッシュカード、復習ポッドキャスト、Anki 出力に対応。',
+      },
+    ],
+  },
+  ko: {
+    zoomHint: '클릭하여 확대',
+    closePreview: '미리보기 닫기',
+    heroTabs: [
+      {
+        id: 'input',
+        label: '1. 이해 · 자막 & 사전',
+        url: 'youtube.com/watch',
+        badge: '이중 자막 + 즉시 사전 검색',
+        image: '/images/product/anki-youtube-lookup.webp',
+        imageAlt:
+          '유튜브 이중 자막에서 legitimate를 더블클릭해 즉시 사전을 조회하고 문맥을 저장하는 화면',
+        width: 1345,
+        height: 551,
+        caption:
+          '1단계(입력): 유튜브 이중 자막에서 모르는 단어를 더블클릭하면 뜻, 문맥, 타임스탬프가 바로 저장됩니다.',
+      },
+      {
+        id: 'speak',
+        label: '2. 말하기 · AI 스피킹',
+        url: 'youtube.com/watch',
+        badge: 'AI 음성 코칭 · 실기 데모',
+        image: '/images/product/voice-pronunciation-demo.jpg',
+        imageAlt:
+          '유튜브 영상 옆에서 Tubitle AI 음성 튜터와 발음과 표현을 연습하는 데모',
+        video: '/images/product/voice-pronunciation-demo.mp4',
+        width: 1280,
+        height: 720,
+        caption:
+          '2단계(출력): 영상 옆 사이드바에서 바로 AI와 음성 대화를 시작해 방금 본 표현과 발음을 연습합니다.',
+      },
+      {
+        id: 'retain',
+        label: '3. 기억 · 학습 라이브러리',
+        url: 'tubitle.com/learning-library',
+        badge: '학습 라이브러리 · 복습 & Anki',
+        image: '/images/product/anki-library-review.webp',
+        imageAlt:
+          '저장된 유튜브 단어와 문장을 영상 클립과 함께 복습하고 Anki로 내보내는 Tubitle 학습 라이브러리',
+        width: 1305,
+        height: 925,
+        caption:
+          '3단계(기억): 저장한 표현은 학습 라이브러리에 자동 정리되어 플래시카드, 복습 팟캐스트, Anki 내보내기로 이어집니다.',
+      },
+    ],
+  },
+};
+
+export function getLearnYouTubeShowcaseCopy(
+  locale: Locale
+): LearnYouTubeShowcaseCopy {
+  return SHOWCASE_BY_LOCALE[locale] ?? SHOWCASE_BY_LOCALE.en;
+}
 
 export function getLearnYouTubeCopy(locale: Locale): LearnYouTubeLandingCopy {
   return COPY_BY_LOCALE[locale] ?? en;

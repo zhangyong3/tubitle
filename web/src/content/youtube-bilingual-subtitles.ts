@@ -65,17 +65,17 @@ export interface BilingualLandingCopy {
 
 const en: BilingualLandingCopy = {
   metaTitle:
-    'YouTube Bilingual Subtitles Chrome Extension — Dual Subtitles & Dictionary',
+    'YouTube Dual Subtitles Chrome Extension — Bilingual Subtitles & Dictionary',
   metaDescription:
-    'Watch YouTube videos with clean bilingual dual subtitles, double-click dictionary lookup (including offline MDX), AI sentence analysis, and 1-click Anki export. Free Chrome extension.',
-  eyebrow: 'YouTube Bilingual Subtitles · Chrome Extension',
-  h1: 'Watch YouTube with Bilingual Subtitles — Without Breaking Your Flow.',
+    'Watch YouTube videos with clean dual subtitles (bilingual captions), double-click dictionary lookup (including free offline MDict / MDX), AI sentence analysis, and 1-click Anki export. Free Chrome extension.',
+  eyebrow: 'YouTube Dual Subtitles · Chrome Extension',
+  h1: 'Watch YouTube with Dual Subtitles — Without Breaking Your Flow.',
   subtitle:
-    'Add clean dual subtitles to YouTube videos, double-click any word for instant definitions (even offline MDX dictionaries), and turn lines you love into AI breakdowns, speaking drills, and Anki cards.',
+    'Add clean dual subtitles to YouTube videos, double-click any word for instant definitions (even offline MDict / MDX dictionaries), and turn lines you love into AI breakdowns, speaking drills, and Anki cards.',
   primaryCta: 'Add to Chrome — Free',
   secondaryCta: 'Explore AI Speaking Tutor',
   trustNote:
-    'Free bilingual subtitles & offline dictionary · 100+ YouTube languages · No credit card required',
+    'Free dual & bilingual subtitles · Offline MDict / MDX dictionary · 100+ YouTube languages · No credit card required',
   previewEyebrow: 'Built for real comprehension',
   previewTitle: 'Switch subtitle modes as your listening improves',
   previewSubtitle:
@@ -137,10 +137,10 @@ const en: BilingualLandingCopy = {
     'Lookup requires pausing and switching tabs — or paying extra for basic dictionaries',
     'Passive watching only: no speaking practice, no spaced review loop',
   ],
-  compareNewTitle: 'Tubitle Bilingual Subtitles',
+  compareNewTitle: 'Tubitle Dual Subtitles',
   compareNewItems: [
     'Clean dual subtitles in both the video overlay and synchronized transcript sidebar',
-    'Instant double-click lookup with built-in definitions + local offline MDX dictionary support',
+    'Instant double-click lookup with built-in definitions + local offline MDict / MDX dictionary support',
     '1-click AI sentence breakdown for idioms, grammar, and natural usage',
     'Close the loop: practice speaking with an AI voice tutor, export Anki (.tsv), or generate review podcasts',
   ],
@@ -157,7 +157,7 @@ const en: BilingualLandingCopy = {
       label: '02 · Understand',
       title: 'Double-click words and decode tricky sentences',
       description:
-        'Double-click any word for instant dictionary lookup (online or offline MDX). Need deeper context? Click once for an AI breakdown of idioms, phrasing, and tone.',
+        'Double-click any word for instant dictionary lookup (online or offline MDict / MDX). Need deeper context? Click once for an AI breakdown of idioms, phrasing, and tone.',
     },
     {
       label: '03 · Retain & Speak',
@@ -175,9 +175,9 @@ const en: BilingualLandingCopy = {
         'Read dual subtitles directly on the video or browse the full timestamped transcript beside it. Click any line to jump straight to that moment.',
     },
     {
-      title: 'Free Offline MDX Dictionary Support',
+      title: 'Free Offline MDict / MDX Dictionary Support',
       description:
-        'Import your own Oxford, Longman, Collins, or Japanese/Korean MDX dictionaries locally for zero-latency, zero-subscription word lookups.',
+        'Import your own Oxford, Longman, Collins, or Japanese/Korean MDict / MDX dictionaries locally for zero-latency, zero-subscription word lookups.',
     },
     {
       title: 'Smart AI Translation & Sentence Analysis',
@@ -191,15 +191,15 @@ const en: BilingualLandingCopy = {
     },
   ],
   faqEyebrow: 'FAQ',
-  faqTitle: 'Questions about YouTube bilingual subtitles',
+  faqTitle: 'Questions about YouTube dual subtitles',
   faqs: [
     {
-      q: 'Is Tubitle free for YouTube bilingual subtitles?',
-      a: 'Yes. Basic bilingual subtitle display, synchronized transcript browsing, double-click dictionary lookup, offline MDX dictionary support, and Anki (.tsv) export are available on the free plan. You can also try Pro features with a 7-day no-card free trial.',
+      q: 'Is Tubitle free for YouTube dual subtitles?',
+      a: 'Yes. Basic dual (bilingual) subtitle display, synchronized transcript browsing, double-click dictionary lookup, offline MDict / MDX dictionary support, and Anki (.tsv) export are available on the free plan. You can also try Pro features with a 7-day no-card free trial.',
     },
     {
       q: 'How is Tubitle different from Language Reactor or Trancy?',
-      a: 'Tubitle keeps the YouTube interface clean and fast, supports local offline MDX dictionaries for free, and adds a complete output-and-review loop: context-aware AI voice speaking practice right beside the video plus personal review podcasts.',
+      a: 'Tubitle keeps the YouTube interface clean and fast, supports local offline MDict / MDX dictionaries for free, and adds a complete output-and-review loop: context-aware AI voice speaking practice right beside the video plus personal review podcasts.',
     },
     {
       q: 'Which languages are supported for dual subtitles?',
@@ -217,7 +217,7 @@ const en: BilingualLandingCopy = {
   relatedLinks: {
     speaking: 'YouTube AI Speaking Tutor',
     learn: 'Learn English with YouTube Guide',
-    dictionary: 'Offline MDX Dictionary Guide',
+    dictionary: 'Offline MDict / MDX Dictionary Guide',
     pricing: 'Plans & Pricing',
   },
 };
@@ -225,11 +225,11 @@ const en: BilingualLandingCopy = {
 const zh: BilingualLandingCopy = {
   metaTitle: 'YouTube 双语字幕 Chrome 插件 — 实时双语字幕、双击查词与 Anki 导出',
   metaDescription:
-    '为 YouTube 视频加上清爽的双语字幕、双击秒查词（免费支持本地离线 MDX 词典）、AI 逐句精解与一键 Anki 导出，还能直接围绕视频练 AI 口语。免费安装 Chrome 插件。',
+    '为 YouTube 视频加上清爽的双语字幕、双击秒查词（免费支持本地离线 MDict / MDX 词典）、AI 逐句精解与一键 Anki 导出，还能直接围绕视频练 AI 口语。免费安装 Chrome 插件。',
   eyebrow: 'YouTube 双语字幕 · Chrome 插件',
   h1: '为 YouTube 视频加上双语字幕，沉浸看懂、不再频繁暂停',
   subtitle:
-    '视频内叠加与侧边栏同步双语字幕自由切换，双击单词即刻查词（支持导入离线 MDX 词典），还能一键 AI 拆解难句、导出 Anki 卡片或直接开启 AI 语音陪练。',
+    '视频内叠加与侧边栏同步双语字幕自由切换，双击单词即刻查词（支持导入离线 MDict / MDX 词典），还能一键 AI 拆解难句、导出 Anki 卡片或直接开启 AI 语音陪练。',
   primaryCta: '免费安装 Chrome 插件',
   secondaryCta: '了解 AI 语音陪练',
   trustNote:
@@ -297,7 +297,7 @@ const zh: BilingualLandingCopy = {
   compareNewTitle: 'Tubitle 双语字幕学习工作台',
   compareNewItems: [
     '视频悬浮字幕 + 侧边同步字幕列表双视图，点哪句跳哪句',
-    '双击即查词，免费支持本地导入牛津/朗文/柯林斯等离线 MDX 词典',
+    '双击即查词，免费支持本地导入牛津/朗文/柯林斯等离线 MDict / MDX 词典',
     '一键 AI 拆解难句、地道搭配与语境潜台词，真正吃透每一句',
     '完整学习闭环：一键导出 Anki (.tsv)、生成个人复习播客、直接和 AI 语聊练口语',
   ],
@@ -332,9 +332,9 @@ const zh: BilingualLandingCopy = {
         '支持拖拽调整视频内字幕位置与字号，侧边栏同步高亮当前句，点击任意一句即可精准回放跟读。',
     },
     {
-      title: '免费支持本地离线 MDX 词典',
+      title: '免费支持本地离线 MDict / MDX 词典',
       description:
-        '直接挂载你自己的 MDX 词典库（牛津、朗文、韦氏、日语/韩语词典等），零延迟查词，不额外收订阅费。',
+        '直接挂载你自己的 MDict / MDX 词典库（牛津、朗文、韦氏、日语/韩语词典等），零延迟查词，不额外收订阅费。',
     },
     {
       title: '免费基础翻译 + AI 语境精翻',
@@ -352,11 +352,11 @@ const zh: BilingualLandingCopy = {
   faqs: [
     {
       q: 'Tubitle 的 YouTube 双语字幕功能免费吗？',
-      a: '是的。基础双语字幕、侧边栏时间轴、双击查词、本地离线 MDX 词典以及 Anki (.tsv) 导出均可在免费版使用。注册即可免绑卡领取 7 天 Pro 试用体验 AI 精翻、语聊与播客。',
+      a: '是的。基础双语字幕、侧边栏时间轴、双击查词、本地离线 MDict / MDX 词典以及 Anki (.tsv) 导出均可在免费版使用。注册即可免绑卡领取 7 天 Pro 试用体验 AI 精翻、语聊与播客。',
     },
     {
       q: '和 Language Reactor 或 Trancy 相比有什么区别？',
-      a: 'Tubitle 界面更轻量不卡顿，免费支持本地离线 MDX 词典，并且独创“输入 → 输出 → 留存”闭环：看视频时能直接开启基于视频上下文的实时 AI 语音陪练，并把收藏句生成复习播客。',
+      a: 'Tubitle 界面更轻量不卡顿，免费支持本地离线 MDict / MDX 词典，并且独创“输入 → 输出 → 留存”闭环：看视频时能直接开启基于视频上下文的实时 AI 语音陪练，并把收藏句生成复习播客。',
     },
     {
       q: '支持哪些语种的 YouTube 双语字幕？',
@@ -374,17 +374,17 @@ const zh: BilingualLandingCopy = {
   relatedLinks: {
     speaking: 'YouTube AI 语音口语陪练',
     learn: '用 YouTube 学英语完整指南',
-    dictionary: '离线 MDX 词典导入教程',
+    dictionary: '离线 MDict / MDX 词典导入教程',
     pricing: '会员方案与早鸟价',
   },
 };
 
 const zhTW: BilingualLandingCopy = {
-  metaTitle: 'YouTube 雙語字幕 Chrome 外掛 — 即時雙語字幕、雙擊查字與 Anki 匯出',
-  metaDescription: '為 YouTube 影片加上清爽的雙語字幕、雙擊秒查字（免費支援離線 MDX 詞典）、AI 逐句精解與一鍵 Anki 匯出，還能直接圍繞影片練 AI 口說。免費安裝 Chrome 外掛。',
+  metaTitle: 'YouTube 雙語字幕 Chrome 外掛 — YouTube 學英文、雙擊查字與 Anki 匯出',
+  metaDescription: '用 YouTube 學英文必備！為 YouTube 影片加上清爽的雙語字幕、雙擊秒查字（免費支援離線 MDict / MDX 詞典）、AI 逐句精解與一鍵 Anki 匯出，還能直接圍繞影片練 AI 口說。免費安裝 Chrome 外掛。',
   eyebrow: 'YouTube 雙語字幕 · Chrome 外掛',
   h1: '為 YouTube 影片加上雙語字幕，沉浸看懂、不再頻繁暫停',
-  subtitle: '影片內疊加與側邊欄同步雙語字幕自由切換，雙擊單字即刻查釋義（支援匯入離線 MDX 詞典），還能一鍵 AI 拆解難句、匯出 Anki 卡片或直接開啟 AI 語音陪練。',
+  subtitle: '影片內疊加與側邊欄同步雙語字幕自由切換，雙擊單字即刻查釋義（支援匯入離線 MDict / MDX 詞典），還能一鍵 AI 拆解難句、匯出 Anki 卡片或直接開啟 AI 語音陪練。',
   primaryCta: '免費安裝 Chrome 外掛',
   secondaryCta: '了解 AI 語音陪練',
   trustNote: '基礎雙語字幕與離線詞典免費 · 支援 100+ 語種字幕 · 7 天 Pro 免綁卡試用',
@@ -446,7 +446,7 @@ const zhTW: BilingualLandingCopy = {
   compareNewTitle: 'Tubitle 雙語字幕學習工作台',
   compareNewItems: [
     '影片內疊加字幕與側邊欄同步逐字稿，雙視圖自由切換',
-    '雙擊單字即可查字，免費支援匯入本機離線 MDX 詞典',
+    '雙擊單字即可查字，免費支援匯入本機離線 MDict / MDX 詞典',
     '一鍵 AI 解析難句、道地搭配、文法與語境含義',
     '完整學習循環：AI 語音陪練、Anki (.tsv) 匯出與個人複習 Podcast',
   ],
@@ -477,8 +477,8 @@ const zhTW: BilingualLandingCopy = {
       description: '可在影片內閱讀雙語字幕，並於側邊欄查看完整的時間軸。點擊任意句子即可跳轉至對應時間，反覆跟讀。',
     },
     {
-      title: '免費支援本機離線 MDX 詞典',
-      description: '可匯入自己擁有的牛津、朗文、柯林斯或日文、韓文 MDX 詞典，快速查字，無須額外支付詞典訂閱費。',
+      title: '免費支援本機離線 MDict / MDX 詞典',
+      description: '可匯入自己擁有的牛津、朗文、柯林斯或日文、韓文 MDict / MDX 詞典，快速查字，無須額外支付詞典訂閱費。',
     },
     {
       title: '免費基礎翻譯與 AI 語境精譯',
@@ -494,11 +494,11 @@ const zhTW: BilingualLandingCopy = {
   faqs: [
     {
       q: 'Tubitle 的 YouTube 雙語字幕功能免費嗎？',
-      a: '是的。基礎雙語字幕、側邊欄時間軸、雙擊查字、本機離線 MDX 詞典，以及 Anki (.tsv) 匯出均可在免費版使用。註冊後即可免綁卡領取 7 天 Pro 免費試用。',
+      a: '是的。基礎雙語字幕、側邊欄時間軸、雙擊查字、本機離線 MDict / MDX 詞典，以及 Anki (.tsv) 匯出均可在免費版使用。註冊後即可免綁卡領取 7 天 Pro 免費試用。',
     },
     {
       q: '與 Language Reactor 或 Trancy 相比，有什麼不同？',
-      a: 'Tubitle 提供清爽的 YouTube 介面及免費的本機離線 MDX 詞典，還能結合影片語境進行 AI 語音陪練，並將收藏的句子生成個人複習 Podcast，完整連結輸入、輸出與複習。',
+      a: 'Tubitle 提供清爽的 YouTube 介面及免費的本機離線 MDict / MDX 詞典，還能結合影片語境進行 AI 語音陪練，並將收藏的句子生成個人複習 Podcast，完整連結輸入、輸出與複習。',
     },
     {
       q: '支援哪些 YouTube 雙語字幕語言？',
@@ -515,17 +515,17 @@ const zhTW: BilingualLandingCopy = {
   relatedLinks: {
     speaking: 'YouTube AI 語音口說陪練',
     learn: '用 YouTube 學英文完整指南',
-    dictionary: '離線 MDX 詞典匯入教學',
+    dictionary: '離線 MDict / MDX 詞典匯入教學',
     pricing: '方案與早鳥價',
   },
 };
 
 const ja: BilingualLandingCopy = {
-  metaTitle: 'YouTube バイリンガル字幕 Chrome 拡張機能 — 二重字幕・辞書・Anki 出力',
-  metaDescription: 'YouTube 動画に自然なバイリンガル二重字幕を追加。単語ダブルクリック辞書（オフライン MDX 無料対応）、AI 文解説、Anki (.tsv) 出力、AI 英会話までこれ一つで完結。',
-  eyebrow: 'YouTube バイリンガル字幕 · Chrome 拡張機能',
-  h1: 'YouTube に自然なバイリンガル字幕を。視聴を止めずに英語を習得。',
-  subtitle: '動画内オーバーレイと同期トランスクリプトで二重字幕を表示。単語のダブルクリック辞書（ローカル MDX 対応）や AI 文解説、AI スピーキング練習までシームレスにつながります。',
+  metaTitle: 'YouTube 動画翻訳・二重字幕 Chrome 拡張機能 — 英語学習＆無料から始めるAI英会話',
+  metaDescription: 'YouTube の動画翻訳・二重字幕を無料で表示。単語ダブルクリック辞書（オフライン MDict / MDX 無料対応）、AI 文解説、Anki (.tsv) 出力、YouTube 英語学習からそのまま話せる AI 英会話までこれ一つで完結。',
+  eyebrow: 'YouTube 字幕翻訳・二重字幕 · Chrome 拡張機能',
+  h1: 'YouTube に自然な二重字幕・字幕翻訳を。視聴しながら英語学習＆AI英会話。',
+  subtitle: '動画内オーバーレイと同期トランスクリプトで二重字幕を表示。単語のダブルクリック辞書（ローカル MDict / MDX 対応）や AI 文解説、AI スピーキング練習までシームレスにつながります。',
   primaryCta: 'Chrome に無料で追加',
   secondaryCta: 'AI 英会話チューターを見る',
   trustNote: '基本バイリンガル字幕＆オフライン辞書は無料 · 100以上の言語に対応 · クレカ不要で7日間 Pro 体験',
@@ -587,7 +587,7 @@ const ja: BilingualLandingCopy = {
   compareNewTitle: 'Tubitle バイリンガル字幕',
   compareNewItems: [
     '動画内オーバーレイと同期トランスクリプトの両方で見やすい二重字幕',
-    'ダブルクリックで即座に辞書検索、ローカルのオフライン MDX 辞書にも対応',
+    'ダブルクリックで即座に辞書検索、ローカルのオフライン MDict / MDX 辞書にも対応',
     'ワンクリックの AI 文解説でイディオム、文法、自然な用法を理解',
     'AI 英会話、Anki (.tsv) 出力、復習ポッドキャストで学習を定着',
   ],
@@ -602,7 +602,7 @@ const ja: BilingualLandingCopy = {
     {
       label: '02 · 理解する',
       title: '単語をダブルクリックして難しい文も読み解く',
-      description: 'オンライン辞書やオフライン MDX 辞書をダブルクリックですぐに検索できます。イディオム、表現、口調を詳しく理解したいときは AI 文解説を使いましょう。',
+      description: 'オンライン辞書やオフライン MDict / MDX 辞書をダブルクリックですぐに検索できます。イディオム、表現、口調を詳しく理解したいときは AI 文解説を使いましょう。',
     },
     {
       label: '03 · 定着・会話',
@@ -618,8 +618,8 @@ const ja: BilingualLandingCopy = {
       description: '動画上で二重字幕を読むことも、横に表示された再生時刻付きの字幕一覧から文を選んでその箇所へジャンプすることもできます。',
     },
     {
-      title: '無料のオフライン MDX 辞書対応',
-      description: 'Oxford、Longman、Collins、日本語・韓国語など、お持ちの MDX 辞書をローカルに取り込めます。辞書検索に追加のサブスクリプションは不要です。',
+      title: '無料のオフライン MDict / MDX 辞書対応',
+      description: 'Oxford、Longman、Collins、日本語・韓国語など、お持ちの MDict / MDX 辞書をローカルに取り込めます。辞書検索に追加のサブスクリプションは不要です。',
     },
     {
       title: '基本翻訳は無料、AI で文脈まで理解',
@@ -631,15 +631,15 @@ const ja: BilingualLandingCopy = {
     },
   ],
   faqEyebrow: 'よくある質問',
-  faqTitle: 'YouTube バイリンガル字幕についてのよくある質問',
+  faqTitle: 'YouTube 二重字幕・字幕翻訳についてのよくある質問',
   faqs: [
     {
-      q: 'Tubitle の YouTube バイリンガル字幕は無料ですか？',
-      a: 'はい。基本二重字幕、同期トランスクリプト、ダブルクリック辞書、オフライン MDX 辞書、Anki (.tsv) 出力は無料です。登録後、カード不要で 7 日間の Pro 無料体験を利用できます。',
+      q: 'Tubitle の YouTube 二重字幕・字幕翻訳は無料ですか？',
+      a: 'はい。基本二重字幕、同期トランスクリプト、ダブルクリック辞書、オフライン MDict / MDX 辞書、Anki (.tsv) 出力は無料です。登録後、カード不要で 7 日間の Pro 無料体験を利用できます。',
     },
     {
       q: 'Language Reactor や Trancy とは何が違いますか？',
-      a: 'Tubitle は見やすく軽快な YouTube 画面と無料のローカル MDX 辞書に加え、動画内容を踏まえた AI 英会話や個人用復習ポッドキャストまで、アウトプットと復習を一つにつなげます。',
+      a: 'Tubitle は見やすく軽快な YouTube 画面と無料のローカル MDict / MDX 辞書に加え、動画内容を踏まえた AI 英会話や個人用復習ポッドキャストまで、アウトプットと復習を一つにつなげます。',
     },
     {
       q: 'どの言語の二重字幕に対応していますか？',
@@ -656,17 +656,17 @@ const ja: BilingualLandingCopy = {
   relatedLinks: {
     speaking: 'YouTube AI 英会話チューター',
     learn: 'YouTube 英語学習ガイド',
-    dictionary: 'オフライン MDX 辞書ガイド',
+    dictionary: 'オフライン MDict / MDX 辞書ガイド',
     pricing: '料金プラン',
   },
 };
 
 const ko: BilingualLandingCopy = {
-  metaTitle: '유튜브 이중 자막 크롬 확장 프로그램 — 한영 자막·사전·Anki 내보내기',
-  metaDescription: '유튜브 영상에 깔끔한 이중 자막, 단어 더블클릭 즉시 사전(오프라인 MDX 무료 지원), AI 문장 분석, Anki 내보내기, AI 영어 회화까지 한 번에 연결하세요.',
+  metaTitle: '유튜브 이중 자막 크롬 확장 프로그램 — 유튜브 영어 공부·사전·Anki 내보내기',
+  metaDescription: '유튜브 영어 공부를 위한 깔끔한 유튜브 이중 자막, 단어 더블클릭 즉시 사전(오프라인 MDict / MDX 무료 지원), AI 문장 분석, Anki 내보내기, AI 영어 회화까지 한 번에 연결하세요.',
   eyebrow: 'YouTube 이중 자막 · Chrome 확장 프로그램',
-  h1: '흐름을 끊지 않는 유튜브 이중 자막으로 영어를 자연스럽게',
-  subtitle: '영상 위 이중 자막과 우측 동기화 스크립트를 동시에 제공하며, 단어 더블클릭 사전(오프라인 MDX 지원), AI 문장 해설, 실시간 AI 스피킹 연습까지 이어집니다.',
+  h1: '유튜브 이중 자막으로 흐름 끊김 없이 유튜브 영어 공부 시작하기',
+  subtitle: '영상 위 이중 자막과 우측 동기화 스크립트를 동시에 제공하며, 단어 더블클릭 사전(오프라인 MDict / MDX 지원), AI 문장 해설, 실시간 AI 스피킹 연습까지 이어집니다.',
   primaryCta: 'Chrome에 무료로 추가',
   secondaryCta: 'AI 스피킹 튜터 보기',
   trustNote: '기본 이중 자막 & 오프라인 사전 무료 · 100+ 자막 언어 지원 · 카드 없이 7일 Pro 체험',
@@ -728,7 +728,7 @@ const ko: BilingualLandingCopy = {
   compareNewTitle: 'Tubitle 이중 자막',
   compareNewItems: [
     '영상 위와 동기화된 스크립트 사이드바에 깔끔한 이중 자막 표시',
-    '더블클릭으로 즉시 사전 검색, 로컬 오프라인 MDX 사전 지원',
+    '더블클릭으로 즉시 사전 검색, 로컬 오프라인 MDict / MDX 사전 지원',
     '원클릭 AI 문장 분석으로 관용구, 문법, 자연스러운 용법 이해',
     'AI 스피킹, Anki(.tsv) 내보내기, 복습 팟캐스트까지 학습 루프 완성',
   ],
@@ -743,7 +743,7 @@ const ko: BilingualLandingCopy = {
     {
       label: '02 · 이해',
       title: '단어를 더블클릭하고 어려운 문장 분석하기',
-      description: '온라인 또는 오프라인 MDX 사전으로 단어를 바로 검색하세요. 관용구, 표현, 말투 등 더 깊은 맥락이 필요할 때는 AI 문장 분석을 이용할 수 있습니다.',
+      description: '온라인 또는 오프라인 MDict / MDX 사전으로 단어를 바로 검색하세요. 관용구, 표현, 말투 등 더 깊은 맥락이 필요할 때는 AI 문장 분석을 이용할 수 있습니다.',
     },
     {
       label: '03 · 기억 및 말하기',
@@ -759,8 +759,8 @@ const ko: BilingualLandingCopy = {
       description: '영상에서 이중 자막을 읽거나 옆의 시간 표시가 있는 전체 스크립트를 탐색하세요. 원하는 문장을 클릭하면 해당 재생 시점으로 이동합니다.',
     },
     {
-      title: '무료 오프라인 MDX 사전 지원',
-      description: '보유한 Oxford, Longman, Collins 또는 일본어·한국어 MDX 사전을 로컬로 가져와 추가 구독료 없이 빠르게 단어를 검색하세요.',
+      title: '무료 오프라인 MDict / MDX 사전 지원',
+      description: '보유한 Oxford, Longman, Collins 또는 일본어·한국어 MDict / MDX 사전을 로컬로 가져와 추가 구독료 없이 빠르게 단어를 검색하세요.',
     },
     {
       title: '무료 기본 번역과 문맥을 이해하는 AI',
@@ -776,11 +776,11 @@ const ko: BilingualLandingCopy = {
   faqs: [
     {
       q: 'Tubitle의 유튜브 이중 자막 기능은 무료인가요?',
-      a: '네. 기본 이중 자막, 동기화된 스크립트, 더블클릭 사전 검색, 오프라인 MDX 사전 지원, Anki(.tsv) 내보내기는 무료입니다. 가입 후 카드 등록 없이 7일 Pro 무료 체험을 신청할 수 있습니다.',
+      a: '네. 기본 이중 자막, 동기화된 스크립트, 더블클릭 사전 검색, 오프라인 MDict / MDX 사전 지원, Anki(.tsv) 내보내기는 무료입니다. 가입 후 카드 등록 없이 7일 Pro 무료 체험을 신청할 수 있습니다.',
     },
     {
       q: 'Language Reactor나 Trancy와 어떤 차이가 있나요?',
-      a: 'Tubitle은 깔끔하고 빠른 유튜브 화면, 무료 로컬 MDX 사전뿐 아니라 영상 맥락에 맞춘 AI 스피킹과 개인 복습 팟캐스트로 출력과 복습까지 연결합니다.',
+      a: 'Tubitle은 깔끔하고 빠른 유튜브 화면, 무료 로컬 MDict / MDX 사전뿐 아니라 영상 맥락에 맞춘 AI 스피킹과 개인 복습 팟캐스트로 출력과 복습까지 연결합니다.',
     },
     {
       q: '어떤 자막 언어로 이중 자막을 사용할 수 있나요?',
@@ -797,7 +797,7 @@ const ko: BilingualLandingCopy = {
   relatedLinks: {
     speaking: 'YouTube AI 스피킹 튜터',
     learn: '유튜브 영어 공부 가이드',
-    dictionary: '오프라인 MDX 사전 가이드',
+    dictionary: '오프라인 MDict / MDX 사전 가이드',
     pricing: '요금제 안내',
   },
 };

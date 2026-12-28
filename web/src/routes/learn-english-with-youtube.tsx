@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { createFileRoute } from '@tanstack/react-router';
 import {
   ArrowRight,
@@ -8,7 +8,9 @@ import {
   Clock,
   Headphones,
   Mic,
-  Tv,
+  Play,
+  X,
+  ZoomIn,
 } from 'lucide-react';
 
 import { envConfigs } from '@/config';
@@ -29,7 +31,10 @@ import {
   AccordionItem,
   AccordionTrigger,
 } from '@/components/ui/accordion';
-import { getLearnYouTubeCopy } from '@/content/learn-english-with-youtube';
+import {
+  getLearnYouTubeCopy,
+  getLearnYouTubeShowcaseCopy,
+} from '@/content/learn-english-with-youtube';
 
 const INSTALL_UTM = {
   source: 'website',
@@ -51,7 +56,7 @@ export const Route = createFileRoute('/learn-english-with-youtube')({
     );
     const title = `${copy.metaTitle} | ${envConfigs.app_name}`;
     const image = new URL(
-      '/images/product/library-review.jpg',
+      '/images/product/anki-youtube-lookup.webp',
       envConfigs.app_url
     ).href;
 
@@ -79,7 +84,23 @@ export const Route = createFileRoute('/learn-english-with-youtube')({
 function LearnEnglishWithYouTubePage() {
   const { locale } = Route.useLoaderData();
   const copy = getLearnYouTubeCopy(locale as Locale);
+  const showcase = getLearnYouTubeShowcaseCopy(locale as Locale);
+  const [activeHeroIdx, setActiveHeroIdx] = useState(0);
   const [activeRoutineIdx, setActiveRoutineIdx] = useState(1);
+  const [lightboxImage, setLightboxImage] = useState<{
+    src: string;
+    alt: string;
+    caption: string;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!lightboxImage) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setLightboxImage(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [lightboxImage]);
 
   const { canonical } = localizedPageLinks(
     '/learn-english-with-youtube',
@@ -92,10 +113,17 @@ function LearnEnglishWithYouTubePage() {
   ];
 
   const stageIcons = [Captions, Mic, Headphones];
+  const channelAvatars = [
+    '/images/channels/lukesenglishpodcast.jpg',
+    '/images/channels/bbcearth.jpg',
+    '/images/channels/stanfordonline.jpg',
+  ];
   const trustItems = copy.trustNote
     .split('·')
     .map((item) => item.trim())
     .filter(Boolean);
+  const activeHeroTab =
+    showcase.heroTabs[activeHeroIdx] ?? showcase.heroTabs[0];
   const activeRoutine =
     copy.routines[activeRoutineIdx] ?? copy.routines[0];
 
@@ -149,33 +177,106 @@ function LearnEnglishWithYouTubePage() {
             </ul>
           </div>
 
-          <figure className="tt-hero-product mt-10 sm:mt-12">
+          <div
+            className="mt-10 flex flex-wrap items-center justify-center gap-2 sm:mt-12"
+            role="tablist"
+            aria-label={copy.loopTitle}
+          >
+            {showcase.heroTabs.map((tab, idx) => (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={activeHeroIdx === idx}
+                onClick={() => setActiveHeroIdx(idx)}
+                className={`min-h-10 cursor-pointer rounded-full px-4 py-1.5 text-xs font-semibold transition-colors sm:text-[13px] ${
+                  activeHeroIdx === idx
+                    ? 'bg-primary text-primary-foreground shadow-xs'
+                    : 'bg-card border-border text-muted-foreground hover:text-foreground border'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
+          <figure className="tt-hero-product mt-4">
             <div className="tt-product-bar flex-wrap gap-2">
               <div className="flex min-w-0 items-center gap-2">
                 <span className="tt-live-dot shrink-0" aria-hidden="true" />
                 <span className="truncate font-medium text-[#e6e1f2]">
-                  tubitle.com/learning-library
+                  {activeHeroTab.url}
                 </span>
                 <span className="tt-url-divider" aria-hidden="true">
                   ·
                 </span>
                 <span className="inline-flex items-center gap-1.5 text-[#c7b6ff]">
-                  <Headphones size={13} aria-hidden="true" />
-                  <span>{copy.loopEyebrow}</span>
+                  {activeHeroTab.video ? (
+                    <Play size={12} aria-hidden="true" />
+                  ) : (
+                    <Headphones size={13} aria-hidden="true" />
+                  )}
+                  <span>{activeHeroTab.badge}</span>
                 </span>
               </div>
+              {!activeHeroTab.video && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setLightboxImage({
+                      src: activeHeroTab.image,
+                      alt: activeHeroTab.imageAlt,
+                      caption: activeHeroTab.caption,
+                    })
+                  }
+                  className="ml-auto inline-flex cursor-pointer items-center gap-1 rounded-full bg-white/10 px-2.5 py-0.5 text-[11px] font-medium text-[#e6e1f2] transition-colors hover:bg-white/20"
+                >
+                  <ZoomIn size={12} aria-hidden="true" />
+                  <span>{showcase.zoomHint}</span>
+                </button>
+              )}
             </div>
-            <img
-              src="/images/product/library-review.jpg"
-              alt={copy.metaTitle}
-              className="block h-auto w-full"
-              loading="eager"
-              decoding="async"
-            />
+            {activeHeroTab.video ? (
+              <div className="bg-[#111219]">
+                <video
+                  key={activeHeroTab.video}
+                  src={activeHeroTab.video}
+                  poster={activeHeroTab.image}
+                  controls
+                  playsInline
+                  preload="metadata"
+                  aria-label={activeHeroTab.imageAlt}
+                  className="block h-auto w-full"
+                />
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() =>
+                  setLightboxImage({
+                    src: activeHeroTab.image,
+                    alt: activeHeroTab.imageAlt,
+                    caption: activeHeroTab.caption,
+                  })
+                }
+                className="group relative block w-full cursor-zoom-in overflow-hidden bg-[#111219] text-left"
+                aria-label={showcase.zoomHint}
+              >
+                <img
+                  src={activeHeroTab.image}
+                  alt={activeHeroTab.imageAlt}
+                  width={activeHeroTab.width}
+                  height={activeHeroTab.height}
+                  className="block h-auto w-full transition-transform duration-300 group-hover:scale-[1.008]"
+                  loading="eager"
+                  decoding="async"
+                />
+              </button>
+            )}
             <figcaption>
               <span>
                 <span className="tt-live-dot shrink-0" aria-hidden="true" />
-                <span>{copy.loopTitle}</span>
+                <span>{activeHeroTab.caption}</span>
               </span>
             </figcaption>
           </figure>
@@ -320,17 +421,23 @@ function LearnEnglishWithYouTubePage() {
               {copy.channelsSubtitle}
             </p>
           </div>
-          <div className="mt-10 grid gap-8 md:grid-cols-3">
-            {copy.channels.map((ch) => (
+          <div className="mt-10 grid gap-6 md:grid-cols-3">
+            {copy.channels.map((ch, idx) => (
               <article
                 key={ch.category}
-                className="border-border border-t pt-6"
+                className="border-border bg-card flex flex-col rounded-2xl border p-6 shadow-xs"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="tt-capability-icon" aria-hidden="true">
-                    <Tv size={16} />
-                  </span>
-                  <span className="bg-muted text-muted-foreground rounded-full px-2.5 py-0.5 text-xs font-semibold tabular-nums">
+                  <img
+                    src={channelAvatars[idx] ?? channelAvatars[0]}
+                    alt={ch.category}
+                    width={40}
+                    height={40}
+                    className="border-border size-10 rounded-full border object-cover"
+                    loading="lazy"
+                    decoding="async"
+                  />
+                  <span className="bg-primary/10 text-primary rounded-full px-2.5 py-0.5 text-xs font-semibold tabular-nums">
                     {ch.level}
                   </span>
                 </div>
@@ -431,6 +538,38 @@ function LearnEnglishWithYouTubePage() {
       </main>
 
       <Footer />
+
+      {lightboxImage && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={lightboxImage.caption}
+          onClick={() => setLightboxImage(null)}
+          className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-black/80 p-4 backdrop-blur-xs sm:p-8"
+        >
+          <div
+            className="relative flex max-h-[92vh] max-w-5xl flex-col items-center gap-3"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              onClick={() => setLightboxImage(null)}
+              aria-label={showcase.closePreview}
+              className="absolute -top-2 -right-2 z-10 inline-flex size-9 cursor-pointer items-center justify-center rounded-full bg-zinc-900/90 text-white shadow-lg ring-1 ring-white/20 transition-colors hover:bg-zinc-800"
+            >
+              <X size={18} aria-hidden="true" />
+            </button>
+            <img
+              src={lightboxImage.src}
+              alt={lightboxImage.alt}
+              className="max-h-[84vh] w-auto max-w-full rounded-2xl border border-white/15 bg-[#111219] shadow-2xl"
+            />
+            <p className="text-center text-xs font-medium text-white/85 sm:text-sm">
+              {lightboxImage.caption}
+            </p>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

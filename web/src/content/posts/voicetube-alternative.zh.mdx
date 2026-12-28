@@ -1,0 +1,169 @@
+import { ChromeInstallButton } from '../../components/chrome-install-button';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '../../components/ui/table';
+
+export const meta = {
+  title:
+    'VoiceTube 免费替代推荐：任意 YouTube 视频双语字幕与 AI 英语口语对比',
+  seo_title: 'VoiceTube 免费替代推荐｜YouTube 双语字幕与 AI 英语口语插件',
+  description:
+    '在找 VoiceTube 免费替代工具？对比 VoiceTube 与 Tubitle：不受平台片库限制，直接在任意 YouTube 视频开启免费双语字幕、离线 MDict / MDX 词典、Anki 导出与 AI 语音口语，享免绑卡 7 天 Pro 试用。',
+  created_at: '2026-12-28T22:20:00+08:00',
+  image: '/images/blog/voicetube-alternative.jpg',
+};
+
+export const installUtm = { source: 'website', medium: 'compare_voicetube_zh' };
+
+很多学习者最早用 YouTube 学英语都会接触 **VoiceTube**，但用久了常会遇到两个痛点：想看的最新 YouTube 频道或深度访谈在平台片库里找不到，而且免费版限制较多。**Tubitle** 是一款装在 Chrome 上的 YouTube 学习工作台，直接把**任意带字幕的 YouTube 视频**变成免费双语字幕课堂，并整合离线 MDict / MDX 词典、Anki 导出与实时 AI 语音陪练。
+
+<div className="my-4 flex flex-wrap items-center gap-x-4 gap-y-2">
+  <ChromeInstallButton utm={installUtm} />
+  <a
+    href="#voicetube-vs-tubitle"
+    className="text-primary font-medium underline-offset-4 hover:underline"
+  >
+    查看 VoiceTube vs. Tubitle 对比表
+  </a>
+</div>
+
+桌面版 Chrome 免登录即可免费开始，注册后可领 **免绑卡 7 天 Pro 免费试用（含 300 积分，到期不自动扣款）**；早鸟 Pro 方案仅需 **US$6.90/月** 或 **US$59/年**。
+
+<h2
+  id="voicetube-vs-tubitle"
+  className="text-foreground mt-6 mb-2 scroll-mt-24 text-lg font-semibold tracking-tight md:text-xl"
+>
+  VoiceTube vs. Tubitle 对比
+</h2>
+
+如果你希望由平台帮你筛选分级短片并做配套小测，VoiceTube 依然方便；如果你想直接看自己关注的 YouTube 频道，同时在免费版用上**双语字幕、本地离线 MDict / MDX 词典、Anki 导出与 AI 语聊练口语**，Tubitle 更自由也更具性价比。
+
+<Table className="min-w-[34rem] text-sm leading-6 whitespace-normal">
+  <TableHeader>
+    <TableRow>
+      <TableHead scope="col" className="h-auto py-3 whitespace-normal">
+        对比维度
+      </TableHead>
+      <TableHead scope="col" className="h-auto py-3 whitespace-normal">
+        Tubitle
+      </TableHead>
+      <TableHead scope="col" className="h-auto py-3 whitespace-normal">
+        VoiceTube
+      </TableHead>
+    </TableRow>
+  </TableHeader>
+  <TableBody>
+    <TableRow>
+      <TableHead
+        scope="row"
+        className="h-auto w-[25%] py-3 align-top whitespace-normal"
+      >
+        可学视频范围
+      </TableHead>
+      <TableCell className="align-top whitespace-normal">
+        <strong>YouTube 上任意带字幕的视频</strong>（最新 Vlog、TED、科技评测、英文播客、纪录片即开即学）
+      </TableCell>
+      <TableCell className="align-top whitespace-normal">
+        以平台精选和分级收录的视频库为主，最新或小众频道常未收录
+      </TableCell>
+    </TableRow>
+    <TableRow>
+      <TableHead
+        scope="row"
+        className="h-auto w-[25%] py-3 align-top whitespace-normal"
+      >
+        免费版实用度
+      </TableHead>
+      <TableCell className="align-top whitespace-normal">
+        <strong>基础双语字幕、同步时间轴、双击查词、离线 MDict / MDX 词典、Anki（.tsv）导出均免费</strong>；登录后每天另含 1 次标准模式 AI 语聊
+      </TableCell>
+      <TableCell className="align-top whitespace-normal">
+        免费版支持看片查词，但进阶学习功能与口语课程多需付费订阅
+      </TableCell>
+    </TableRow>
+    <TableRow>
+      <TableHead
+        scope="row"
+        className="h-auto w-[25%] py-3 align-top whitespace-normal"
+      >
+        查词与精解
+      </TableHead>
+      <TableCell className="align-top whitespace-normal">
+        双击单词即刻查词，<strong>免费支持本地离线 MDict / MDX 词典</strong>（牛津、朗文、柯林斯等），并可一键 AI 拆解难句
+      </TableCell>
+      <TableCell className="align-top whitespace-normal">
+        内置在线查词与站内生词本
+      </TableCell>
+    </TableRow>
+    <TableRow>
+      <TableHead
+        scope="row"
+        className="h-auto w-[25%] py-3 align-top whitespace-normal"
+      >
+        口语与发音纠错
+      </TableHead>
+      <TableCell className="align-top whitespace-normal">
+        <strong>基于视频语境的双模式 AI 语音陪练</strong>：标准模式（4 积分/分，支持中英混说）+ Live 模式（20 积分/分，原声实时纠正发音、重音、连读与语调）
+      </TableCell>
+      <TableCell className="align-top whitespace-normal">
+        以跟读录音挑战和平台固定课程为主
+      </TableCell>
+    </TableRow>
+    <TableRow>
+      <TableHead
+        scope="row"
+        className="h-auto w-[25%] py-3 align-top whitespace-normal"
+      >
+        复习与导出
+      </TableHead>
+      <TableCell className="align-top whitespace-normal">
+        保留原视频时间戳回放原声、一键导出 <strong>Anki（.tsv）</strong>，并可生成<strong>个人复习播客</strong>
+      </TableCell>
+      <TableCell className="align-top whitespace-normal">
+        主要在 VoiceTube 站内与 App 生词本中复习
+      </TableCell>
+    </TableRow>
+    <TableRow>
+      <TableHead
+        scope="row"
+        className="h-auto w-[25%] py-3 align-top whitespace-normal"
+      >
+        试用与价格
+      </TableHead>
+      <TableCell className="align-top whitespace-normal">
+        免费版可用 + <strong>免绑卡 7 天 Pro 试用（300 积分）</strong>；早鸟 Pro 为 <strong>US$6.90/月</strong> 或 <strong>US$59/年</strong>
+      </TableCell>
+      <TableCell className="align-top whitespace-normal">
+        多档位付费订阅方案（Pro / Hero 等）
+      </TableCell>
+    </TableRow>
+  </TableBody>
+</Table>
+
+## 为什么选择 Tubitle 作为 VoiceTube 替代？
+
+1. **不被片库限制**：直接用你每天在刷的 YouTube 频道开启 [YouTube 双语字幕](/zh/youtube-bilingual-subtitles)，坚持学习更容易。
+2. **免费版工具完整**：双语/仅原文/盲听切换、[离线 MDict / MDX 词典](/zh/offline-dictionary) 和 Anki 导出在免费版都直接可用。
+3. **看完立刻开口说**：通过 [YouTube AI 语音口语陪练](/zh/youtube-ai-speaking)，把刚听到的表达马上用进真实对话，并在 Live 模式下获得发音纠错。
+
+更多对比可查看 [Language Reactor 替代对比](/zh/blog/language-reactor-alternative)、[Speak vs. Tubitle 对比](/zh/blog/speak-vs-tubitle) 或 [定价与方案](/zh/pricing)。
+
+## 常见问题
+
+### Tubitle 免费版就能替代 VoiceTube 看双语字幕吗？
+可以。安装 Chrome 插件后免登录即可免费使用基础双语字幕、时间轴文稿、双击查词、本地离线 MDict / MDX 词典和 Anki（.tsv）导出。
+
+### 任意 YouTube 视频都能用吗？
+只要视频带有 YouTube 字幕或自动生成字幕（支持 100+ 语种），Tubitle 就能直接加载双语字幕与同步文稿。
+
+### 7 天免绑卡 Pro 试用到期会自动扣费吗？
+不会。领取试用无需绑定信用卡，到期后自动恢复为免费版，无任何扣费风险。
+
+<div className="mt-6">
+  <ChromeInstallButton utm={installUtm} />
+</div>

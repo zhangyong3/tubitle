@@ -1,0 +1,192 @@
+import { ChromeInstallButton } from '../../components/chrome-install-button';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '../../components/ui/table';
+
+export const meta = {
+  title:
+    'A free VoiceTube alternative for YouTube dual subtitles and AI speaking',
+  seo_title: 'VoiceTube Alternative — Free YouTube Dual Subtitles & AI Tutor',
+  description:
+    'Looking for a free VoiceTube alternative? Compare VoiceTube vs. Tubitle: watch any YouTube video with dual subtitles, offline MDict / MDX dictionaries, Anki export, and AI speaking. 7-day no-card Pro trial.',
+  created_at: '2026-12-28T22:20:00+08:00',
+  image: '/images/blog/voicetube-alternative.jpg',
+};
+
+export const installUtm = { source: 'website', medium: 'compare_voicetube_en' };
+
+VoiceTube is popular for learning English from curated YouTube clips with bilingual subtitles and quizzes. The trade-off is that you are limited to VoiceTube's catalog and paywalled study tools. **Tubitle** is a Chrome extension that turns **any captioned YouTube video** into an active learning workspace—with free dual subtitles, offline MDict / MDX dictionaries, 1-click Anki export, and a context-aware AI speaking tutor.
+
+<div className="my-4 flex flex-wrap items-center gap-x-4 gap-y-2">
+  <ChromeInstallButton utm={installUtm} />
+  <a
+    href="#voicetube-vs-tubitle"
+    className="text-primary font-medium underline-offset-4 hover:underline"
+  >
+    Jump to VoiceTube vs. Tubitle table
+  </a>
+</div>
+
+Start free on desktop Chrome with no login required, claim a **7-day Pro free trial (300 credits, no credit card required)**, or upgrade at the Early Bird rate (**US$6.90/month** or **US$59/year**).
+
+<h2
+  id="voicetube-vs-tubitle"
+  className="text-foreground mt-6 mb-2 scroll-mt-24 text-lg font-semibold tracking-tight md:text-xl"
+>
+  VoiceTube vs. Tubitle
+</h2>
+
+Choose **VoiceTube** if you want a curated library of graded short clips and mobile quiz drills. Choose **Tubitle** if you want to learn directly on YouTube from the creators, podcasts, and documentaries you already watch—without hitting catalog limits or paying extra for basic subtitle and dictionary tools.
+
+<Table className="min-w-[34rem] text-sm leading-6 whitespace-normal">
+  <TableHeader>
+    <TableRow>
+      <TableHead scope="col" className="h-auto py-3 whitespace-normal">
+        Dimension
+      </TableHead>
+      <TableHead scope="col" className="h-auto py-3 whitespace-normal">
+        Tubitle
+      </TableHead>
+      <TableHead scope="col" className="h-auto py-3 whitespace-normal">
+        VoiceTube
+      </TableHead>
+    </TableRow>
+  </TableHeader>
+  <TableBody>
+    <TableRow>
+      <TableHead
+        scope="row"
+        className="h-auto w-[25%] py-3 align-top whitespace-normal"
+      >
+        Video library
+      </TableHead>
+      <TableCell className="align-top whitespace-normal">
+        <strong>Any captioned YouTube video</strong>—the latest tech reviews,
+        TED talks, vlogs, podcasts, and interviews right on YouTube
+      </TableCell>
+      <TableCell className="align-top whitespace-normal">
+        Curated catalog selected and graded by VoiceTube; newer or niche
+        channels are often unavailable
+      </TableCell>
+    </TableRow>
+    <TableRow>
+      <TableHead
+        scope="row"
+        className="h-auto w-[25%] py-3 align-top whitespace-normal"
+      >
+        Free plan value
+      </TableHead>
+      <TableCell className="align-top whitespace-normal">
+        <strong>Free dual subtitles</strong>, synchronized transcript sidebar,
+        double-click lookup, <strong>free offline MDict / MDX dictionaries</strong>, and
+        Anki (.tsv) export—plus 1 daily Standard AI voice session after login
+      </TableCell>
+      <TableCell className="align-top whitespace-normal">
+        Free viewing and basic lookup, while full learning tools, quizzes, and
+        speaking courses require paid tiers
+      </TableCell>
+    </TableRow>
+    <TableRow>
+      <TableHead
+        scope="row"
+        className="h-auto w-[25%] py-3 align-top whitespace-normal"
+      >
+        Dictionary & sentence analysis
+      </TableHead>
+      <TableCell className="align-top whitespace-normal">
+        Double-click lookup with built-in definitions + local{' '}
+        <strong>offline MDict / MDX dictionary</strong> support (Oxford, Longman,
+        Collins) and 1-click AI sentence breakdowns
+      </TableCell>
+      <TableCell className="align-top whitespace-normal">
+        Built-in online dictionary and in-platform vocabulary list
+      </TableCell>
+    </TableRow>
+    <TableRow>
+      <TableHead
+        scope="row"
+        className="h-auto w-[25%] py-3 align-top whitespace-normal"
+      >
+        Speaking & pronunciation
+      </TableHead>
+      <TableCell className="align-top whitespace-normal">
+        <strong>Dual-Mode AI Voice Tutor</strong> grounded in the video:
+        Standard Mode (4 credits/min, native-language code-switching) + Live
+        Mode (20 credits/min) for direct audio pronunciation, stress, linking,
+        and intonation coaching
+      </TableCell>
+      <TableCell className="align-top whitespace-normal">
+        Shadowing challenges, recording drills, and structured speaking courses
+      </TableCell>
+    </TableRow>
+    <TableRow>
+      <TableHead
+        scope="row"
+        className="h-auto w-[25%] py-3 align-top whitespace-normal"
+      >
+        Review & export
+      </TableHead>
+      <TableCell className="align-top whitespace-normal">
+        Timestamped clip replay, 1-click <strong>Anki (.tsv)</strong> export,
+        and auto-generated <strong>personal review podcasts</strong>
+      </TableCell>
+      <TableCell className="align-top whitespace-normal">
+        Review stays mainly inside the VoiceTube web/mobile app
+      </TableCell>
+    </TableRow>
+    <TableRow>
+      <TableHead
+        scope="row"
+        className="h-auto w-[25%] py-3 align-top whitespace-normal"
+      >
+        Trial & pricing
+      </TableHead>
+      <TableCell className="align-top whitespace-normal">
+        Free tier + <strong>7-day no-card Pro trial (300 credits)</strong>;
+        Early Bird Pro at <strong>US$6.90/month</strong> or{' '}
+        <strong>US$59/year</strong> (Pro top-ups: 1,000 credits US$6.90 / 3,000
+        credits US$16.90)
+      </TableCell>
+      <TableCell className="align-top whitespace-normal">
+        Multi-tier paid plans (Pro / Hero) billed by plan and term
+      </TableCell>
+    </TableRow>
+  </TableBody>
+</Table>
+
+## Why learners switch from VoiceTube to Tubitle
+
+1. **No catalog lock-in**: Instead of waiting for a platform to upload clips, you can turn any YouTube video you already care about into a study session with [YouTube dual subtitles](/youtube-bilingual-subtitles).
+2. **Real free study essentials**: Subtitle modes (Dual / Original Only / Subtitles Off), double-click dictionary lookup, [offline MDict / MDX dictionaries](/offline-dictionary), and Anki (.tsv) export are included on the free plan.
+3. **Active speaking instead of passive watching**: Watching captioned clips builds comprehension, but speaking fluency requires output. Tubitle's [YouTube AI Speaking Tutor](/youtube-ai-speaking) lets you immediately discuss the video with AI and get direct pronunciation feedback in Live Mode.
+
+## A 15-minute daily YouTube routine
+
+- **Minutes 1–5 (Input)**: Open a 5–10 minute video you genuinely enjoy with dual or original-only subtitles. Double-click unfamiliar words without leaving YouTube.
+- **Minutes 6–10 (Deep decode)**: Run 1-click AI sentence analysis on natural idioms or fast connected speech and save your favorite lines (ready for Anki `.tsv` export or a personal review podcast).
+- **Minutes 11–15 (Output)**: Open the AI Voice Tutor beside the video and spend 3–5 minutes using the expressions you just learned in real conversation.
+
+Comparing other tools? Check our [Language Reactor alternative guide](/blog/language-reactor-alternative), [Speak vs. Tubitle comparison](/blog/speak-vs-tubitle), or see full plan details on our [pricing page](/pricing).
+
+## FAQ
+
+### Can I use Tubitle as a free VoiceTube alternative for YouTube dual subtitles?
+Yes. Free desktop Chrome users get dual subtitles, the synchronized transcript panel, double-click dictionary lookup, offline MDict / MDX dictionary support, and Anki (.tsv) export with no login required to start.
+
+### Does Tubitle work on every YouTube video?
+It works on any YouTube video with captions or auto-generated subtitles across 100+ languages—including newly uploaded videos and niche channels that curated platforms do not carry.
+
+### Can I export saved words to Anki?
+Yes. Saved words and sentences keep their exact YouTube timestamps and export to Anki (`.tsv`) in one click so you can jump back to the original native audio anytime.
+
+### Does the 7-day Pro trial auto-charge?
+No. The 7-day Pro free trial (300 credits) requires no credit card and automatically returns to the free plan when it ends.
+
+<div className="mt-6">
+  <ChromeInstallButton utm={installUtm} />
+</div>

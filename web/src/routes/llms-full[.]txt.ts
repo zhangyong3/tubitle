@@ -25,7 +25,7 @@ const STATIC_PAGES: { path: string; title: string; description: string }[] = [
     path: '',
     title: 'Home',
     description:
-      'AI English speaking tutor, bilingual subtitles, AI sentence analysis, offline MDX dictionary, and review podcasts for YouTube.',
+      'AI English speaking tutor, bilingual subtitles, AI sentence analysis, offline MDict / MDX dictionary, and review podcasts for YouTube.',
   },
   {
     path: '/youtube-ai-speaking',
@@ -41,9 +41,9 @@ const STATIC_PAGES: { path: string; title: string; description: string }[] = [
   },
   {
     path: '/offline-dictionary',
-    title: 'Offline MDX Dictionary Guide',
+    title: 'Offline MDict / MDX Dictionary Guide',
     description:
-      'Import local MDX and MDD dictionaries for offline word lookup and audio playback in YouTube subtitles.',
+      'Import local MDict / MDX and MDD dictionaries for offline word lookup and audio playback in YouTube subtitles.',
   },
   {
     path: '/blog',
@@ -87,16 +87,16 @@ export const Route = createFileRoute('/llms-full.txt')({
           '3. **AI Sentence Analysis & Margin-Annotated PDFs**:',
           `   - One-click streaming breakdown of grammar, clauses, idioms, slang, and cultural context (${MEMBERSHIP_CREDIT_COSTS.analysis} credit per new sentence).`,
           `   - Export full subtitles with highlighted lookups and margin notes to PDF (${MEMBERSHIP_CREDIT_COSTS.pdf} credit).`,
-          '4. **Instant Word Lookup & Offline MDX/MDD Dictionaries**:',
+          '4. **Instant Word Lookup & Offline MDict (MDX/MDD) Dictionaries**:',
           '   - Double-click any word in subtitles or YouTube comments for definitions.',
-          '   - Import local MDX dictionaries (e.g., Longman, Oxford, Collins) and companion MDD audio for free offline lookup.',
+          '   - Import local MDict / MDX dictionaries (e.g., Longman, Oxford, Collins) and companion MDD audio for free offline lookup.',
           '5. **Timestamped Learning Library, Flashcards, Anki & Personalized Podcasts**:',
           '   - Every lookup and analysis saves the source video and exact timestamp to replay native audio in context.',
           `   - Generate narrated review podcasts from your own saved words and sentences (${MEMBERSHIP_CREDIT_COSTS.podcast} credits/episode; Free: ${MONTHLY_PODCAST_LIMITS.free}/month, Pro: up to ${MONTHLY_PODCAST_LIMITS.pro}/month with optional auto-generation).`,
           '',
           '## Pricing & Credits',
           '',
-          `- **Guest (No Login)**: Basic bilingual subtitles, instant & offline MDX lookup, 2 AI sentence analyses/day.`,
+          `- **Guest (No Login)**: Basic bilingual subtitles, instant & offline MDict / MDX lookup, 2 AI sentence analyses/day.`,
           `- **Free Account**: US$0. ${MONTHLY_MEMBERSHIP_CREDITS.free} credits/month, 1 Standard AI voice session/day (up to 3 min), ${ANALYSIS_DAILY_LIMITS.free} AI sentence analyses/day, up to ${LEARNING_FREE_LIMITS.daily} library records/day (${LEARNING_FREE_LIMITS.total} total), ${MONTHLY_PODCAST_LIMITS.free} podcast/month.`,
           '- **7-Day Pro Free Trial**: Eligible free users can claim 7 days of Pro with 300 credits and no credit card required. Returns automatically to Free with no auto-charge.',
           `- **Tubitle Pro**: Early Bird US$${(monthly.priceInCents / 100).toFixed(2)}/month (list US$${((monthly.originalPriceInCents ?? monthly.priceInCents) / 100).toFixed(2)}/month) or US$${(yearly.priceInCents / 100).toFixed(2)}/year (list US$${((yearly.originalPriceInCents ?? yearly.priceInCents) / 100).toFixed(2)}/year). Includes ${MONTHLY_MEMBERSHIP_CREDITS.pro.toLocaleString('en-US')} credits/month, Live voice pronunciation coaching, unlimited library records, and automatic review podcasts.`,

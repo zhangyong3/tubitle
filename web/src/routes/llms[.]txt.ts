@@ -21,7 +21,7 @@ const STATIC_PAGES: { path: string; title: string; description: string }[] = [
     path: '',
     title: 'Home',
     description:
-      'AI English speaking tutor, bilingual subtitles, AI sentence analysis, offline MDX dictionary, and review podcasts for YouTube.',
+      'AI English speaking tutor, bilingual subtitles, AI sentence analysis, offline MDict / MDX dictionary, and review podcasts for YouTube.',
   },
   {
     path: '/youtube-ai-speaking',
@@ -31,9 +31,9 @@ const STATIC_PAGES: { path: string; title: string; description: string }[] = [
   },
   {
     path: '/youtube-bilingual-subtitles',
-    title: 'YouTube Bilingual Subtitles Chrome Extension',
+    title: 'YouTube Dual Subtitles Chrome Extension',
     description:
-      'Dual subtitles overlay and synchronized transcript sidebar for YouTube with instant double-click lookup, free offline MDX dictionary support, and AI sentence breakdowns.',
+      'Dual subtitles overlay and synchronized transcript sidebar for YouTube with instant double-click lookup, free offline MDict / MDX dictionary support, and AI sentence breakdowns.',
   },
   {
     path: '/learn-english-with-youtube',
@@ -61,13 +61,13 @@ const STATIC_PAGES: { path: string; title: string; description: string }[] = [
   },
   {
     path: '/offline-dictionary',
-    title: 'Offline MDX Dictionary Guide',
+    title: 'Offline MDict / MDX Dictionary Guide',
     description:
-      'How to import local MDX and MDD dictionaries for offline word lookup and audio playback in YouTube subtitles.',
+      'How to import local MDict / MDX and MDD dictionaries for offline word lookup and audio playback in YouTube subtitles.',
   },
   {
     path: '/tools/dictionary',
-    title: 'Free Online Dictionary & Local MDX Viewer',
+    title: 'Free Online Dictionary & Local MDict / MDX Viewer',
     description:
       'Look up English words across Free Dictionary, WordNet, and local offline MDict (.mdx/.mdd) files directly in the browser with zero server upload.',
   },
@@ -123,7 +123,7 @@ export const Route = createFileRoute('/llms.txt')({
           '- Context-aware AI Voice Speaking Tutor (Dual Mode): Practice speaking right next to any YouTube video. Standard Mode (4 credits/min, supports multilingual code-switching) for daily sentence building and role-play; Live Mode (20 credits/min, Pro & 7-day trial) for real-time pronunciation, stress, linking, and intonation coaching.',
           '- Real-Time Bilingual Subtitles & Shadowing: Context-aware AI subtitle translation, line replay (S), line navigation (A/D), speed control (Q/W/E), and Auto-Pause (AP).',
           '- AI Sentence Analysis & Annotated PDF Export: Streaming grammar, vocabulary, idiom, and cultural nuance breakdown, plus margin-annotated PDF transcripts.',
-          '- Instant Lookup & Offline MDX/MDD Dictionaries: Double-click any subtitle or comment word, or import your own local MDX/MDD dictionaries.',
+          '- Instant Lookup & Offline MDict (MDX/MDD) Dictionaries: Double-click any subtitle or comment word, or import your own local MDict (MDX/MDD) dictionaries.',
           '- Timestamped Learning Library & Personalized Review Podcasts: Sync lookups and analyses, jump back to the original YouTube timestamp, review with flashcards or Anki (.tsv), or generate narrated audio review podcasts.',
           '',
           '## Plans & Pricing',

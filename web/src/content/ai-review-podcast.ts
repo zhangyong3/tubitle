@@ -152,7 +152,7 @@ const en: ReviewPodcastLandingCopy = {
   relatedLabel: 'Explore more Tubitle pages',
   relatedLinks: {
     speaking: 'YouTube AI Speaking Tutor',
-    subtitles: 'YouTube Bilingual Subtitles',
+    subtitles: 'YouTube Dual Subtitles',
     anki: 'YouTube to Anki Export',
     learn: 'Learn English with YouTube Guide',
     pricing: 'Plans & Pricing',

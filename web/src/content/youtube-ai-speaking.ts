@@ -107,7 +107,7 @@ const en: SpeakingLandingCopy = {
     {
       step: '03 · Retain',
       title: 'Turn every session into lasting fluency',
-      text: 'Look up words with your own offline MDX dictionary, jump back to the exact YouTube timestamp later, export to Anki (.tsv), or generate a personal review podcast.',
+      text: 'Look up words with your own offline MDict / MDX dictionary, jump back to the exact YouTube timestamp later, export to Anki (.tsv), or generate a personal review podcast.',
     },
   ],
   modesEyebrow: 'Dual Voice Mode',
@@ -194,7 +194,7 @@ const en: SpeakingLandingCopy = {
   faqs: [
     {
       q: 'How is Tubitle different from ChatGPT Voice Mode or Speak?',
-      a: 'ChatGPT Voice Mode and standalone apps like Speak do not see the YouTube video you are watching, so you have to invent topics or follow fixed drills. Tubitle sits right beside the YouTube player, uses the video and subtitle context automatically, and connects your speaking practice with offline MDX dictionaries, timestamped review, and personalized podcasts.',
+      a: 'ChatGPT Voice Mode and standalone apps like Speak do not see the YouTube video you are watching, so you have to invent topics or follow fixed drills. Tubitle sits right beside the YouTube player, uses the video and subtitle context automatically, and connects your speaking practice with offline MDict / MDX dictionaries, timestamped review, and personalized podcasts.',
     },
     {
       q: 'Can I practice speaking with any YouTube video?',
@@ -226,15 +226,15 @@ const en: SpeakingLandingCopy = {
       href: '/blog/language-reactor-alternative',
     },
     { label: 'Trancy Alternative', href: '/blog/trancy-alternative' },
-    { label: 'Offline MDX Dictionary Guide', href: '/offline-dictionary' },
+    { label: 'Offline MDict / MDX Dictionary Guide', href: '/offline-dictionary' },
   ],
 };
 
 const ja: SpeakingLandingCopy = {
   metaTitle:
-    'YouTube AI英会話チューター｜好きなYouTube動画の横でそのまま英語を話す - Tubitle',
+    'YouTube AI英会話｜無料から試せる動画連動のリアルタイムAI英会話 - Tubitle',
   metaDescription:
-    '字幕付きYouTube動画をリアルタイムAI英会話レッスンに。動画の文脈に沿ってAIと話し、Liveモードで発音・リンキングを直接指導。カード不要の7日間Pro無料体験あり。',
+    '字幕付きYouTube動画を無料から始められるリアルタイムAI英会話レッスンに。動画の文脈に沿ってAIと話し、Liveモードで発音・リンキングを直接指導。カード不要の7日間Pro無料体験あり。',
   eyebrow: 'YouTube AI英会話チューター',
   h1: 'YouTubeを「見るだけ」で終わらせない。その場で英語で話そう。',
   subtitle:
@@ -284,7 +284,7 @@ const ja: SpeakingLandingCopy = {
     {
       step: '03 · Retain',
       title: '調べた表現を自分のものとして定着',
-      text: '手持ちのMDX辞書でオフライン検索し、元動画タイムスタンプ復習・Anki（.tsv）出力・専用復習ポッドキャストで記憶を定着させます。',
+      text: '手持ちのMDict / MDX辞書でオフライン検索し、元動画タイムスタンプ復習・Anki（.tsv）出力・専用復習ポッドキャストで記憶を定着させます。',
     },
   ],
   modesEyebrow: 'デュアル音声モード',
@@ -369,7 +369,7 @@ const ja: SpeakingLandingCopy = {
   faqs: [
     {
       q: 'ChatGPTの音声モードやスピーク（Speak）と何が違いますか？',
-      a: 'ChatGPT音声やスピークは今見ているYouTube動画を認識しないため、自分で話題を考えたり固定教材をこなしたりする必要があります。TubitleはYouTubeの横で動画の文脈を踏まえて会話でき、オフラインMDX辞書や元動画タイムスタンプ復習・復習ポッドキャストまで1つにつながります。',
+      a: 'ChatGPT音声やスピークは今見ているYouTube動画を認識しないため、自分で話題を考えたり固定教材をこなしたりする必要があります。TubitleはYouTubeの横で動画の文脈を踏まえて会話でき、オフラインMDict / MDX辞書や元動画タイムスタンプ復習・復習ポッドキャストまで1つにつながります。',
     },
     {
       q: 'どんなYouTube動画でもスピーキング練習できますか？',
@@ -401,7 +401,7 @@ const ja: SpeakingLandingCopy = {
       href: '/blog/language-reactor-alternative',
     },
     { label: 'Trancyとの比較', href: '/blog/trancy-alternative' },
-    { label: 'オフラインMDX辞書ガイド', href: '/offline-dictionary' },
+    { label: 'オフラインMDict / MDX辞書ガイド', href: '/offline-dictionary' },
   ],
 };
 
@@ -459,7 +459,7 @@ const ko: SpeakingLandingCopy = {
     {
       step: '03 · Retain',
       title: '배운 표현을 복습 라이브러리와 팟캐스트로 정착',
-      text: '로컬 MDX 사전으로 오프라인 검색하고, 원영상 타임스탬프 복습·Anki(.tsv) 내보내기·개인 맞춤형 복습 팟캐스트로 장기 기억에 남깁니다.',
+      text: '로컬 MDict / MDX 사전으로 오프라인 검색하고, 원영상 타임스탬프 복습·Anki(.tsv) 내보내기·개인 맞춤형 복습 팟캐스트로 장기 기억에 남깁니다.',
     },
   ],
   modesEyebrow: '듀얼 음성 모드',
@@ -544,7 +544,7 @@ const ko: SpeakingLandingCopy = {
   faqs: [
     {
       q: 'ChatGPT 음성 모드나 스픽(Speak)과 무엇이 다른가요?',
-      a: 'ChatGPT 음성이나 스픽은 내가 지금 보고 있는 유튜브 영상을 알지 못해 매번 주제를 정하거나 고정 교재를 따라가야 합니다. Tubitle은 유튜브 플레이어 옆에서 영상 맥락으로 바로 대화하고, 오프라인 MDX 사전·타임스탬프 복습·개인 팟캐스트까지 하나로 연결합니다.',
+      a: 'ChatGPT 음성이나 스픽은 내가 지금 보고 있는 유튜브 영상을 알지 못해 매번 주제를 정하거나 고정 교재를 따라가야 합니다. Tubitle은 유튜브 플레이어 옆에서 영상 맥락으로 바로 대화하고, 오프라인 MDict / MDX 사전·타임스탬프 복습·개인 팟캐스트까지 하나로 연결합니다.',
     },
     {
       q: '어떤 유튜브 영상으로도 회화 연습을 할 수 있나요?',
@@ -576,7 +576,7 @@ const ko: SpeakingLandingCopy = {
       href: '/blog/language-reactor-alternative',
     },
     { label: 'Trancy 대안 비교', href: '/blog/trancy-alternative' },
-    { label: '오프라인 MDX 사전 가이드', href: '/offline-dictionary' },
+    { label: '오프라인 MDict / MDX 사전 가이드', href: '/offline-dictionary' },
   ],
 };
 
@@ -634,7 +634,7 @@ const zhTW: SpeakingLandingCopy = {
     {
       step: '03 · Retain',
       title: '把練過的表達變成長期語感',
-      text: '支援匯入本地 MDX 離線辭典查詞、原影片時間戳重聽、匯出 Anki（.tsv）與生成專屬通勤複習播客。',
+      text: '支援匯入本地 MDict / MDX 離線辭典查詞、原影片時間戳重聽、匯出 Anki（.tsv）與生成專屬通勤複習播客。',
     },
   ],
   modesEyebrow: '雙語音模式',
@@ -718,7 +718,7 @@ const zhTW: SpeakingLandingCopy = {
   faqs: [
     {
       q: 'Tubitle 跟 ChatGPT 語音模式或 Speak 有什麼不同？',
-      a: 'ChatGPT 語音與 Speak 看不到你正在看的 YouTube 影片，每次都要自己想話題或照固定教材念。Tubitle 直接嵌在 YouTube 旁，自動結合影片語境對話，還能串聯離線 MDX 辭典、原聲時間戳複習與個人播客。',
+      a: 'ChatGPT 語音與 Speak 看不到你正在看的 YouTube 影片，每次都要自己想話題或照固定教材念。Tubitle 直接嵌在 YouTube 旁，自動結合影片語境對話，還能串聯離線 MDict / MDX 辭典、原聲時間戳複習與個人播客。',
     },
     {
       q: '任何 YouTube 影片都可以用來練口說嗎？',
@@ -750,7 +750,7 @@ const zhTW: SpeakingLandingCopy = {
       href: '/blog/language-reactor-alternative',
     },
     { label: 'Trancy 替代比較', href: '/blog/trancy-alternative' },
-    { label: '離線 MDX 辭典教學', href: '/offline-dictionary' },
+    { label: '離線 MDict / MDX 辭典教學', href: '/offline-dictionary' },
   ],
 };
 
@@ -808,7 +808,7 @@ const zh: SpeakingLandingCopy = {
     {
       step: '03 · Retain',
       title: '把练过的表达沉淀为长期语感',
-      text: '支持导入本地 MDX 离线词典查词、原视频时间戳重听、导出 Anki（.tsv）以及生成专属通勤复习播客。',
+      text: '支持导入本地 MDict / MDX 离线词典查词、原视频时间戳重听、导出 Anki（.tsv）以及生成专属通勤复习播客。',
     },
   ],
   modesEyebrow: '双语音模式',
@@ -892,7 +892,7 @@ const zh: SpeakingLandingCopy = {
   faqs: [
     {
       q: 'Tubitle 和 ChatGPT 语音模式或 Speak 有什么不同？',
-      a: 'ChatGPT 语音和 Speak 看不到你正在看的 YouTube 视频，每次都要自己想话题或照固定教材念。Tubitle 直接嵌在 YouTube 旁，自动结合视频语境对话，还能串联离线 MDX 词典、原声时间戳复习与个人播客。',
+      a: 'ChatGPT 语音和 Speak 看不到你正在看的 YouTube 视频，每次都要自己想话题或照固定教材念。Tubitle 直接嵌在 YouTube 旁，自动结合视频语境对话，还能串联离线 MDict / MDX 词典、原声时间戳复习与个人播客。',
     },
     {
       q: '任何 YouTube 视频都可以用来练口语吗？',
@@ -924,7 +924,7 @@ const zh: SpeakingLandingCopy = {
       href: '/blog/language-reactor-alternative',
     },
     { label: 'Trancy 替代对比', href: '/blog/trancy-alternative' },
-    { label: '离线 MDX 词典指南', href: '/offline-dictionary' },
+    { label: '离线 MDict / MDX 词典指南', href: '/offline-dictionary' },
   ],
 };
 

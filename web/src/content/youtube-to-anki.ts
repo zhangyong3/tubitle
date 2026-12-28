@@ -70,7 +70,7 @@ const en: YouTubeAnkiLandingCopy = {
   h1: 'Turn YouTube Vocabulary into Context-Rich Anki Cards in One Click.',
   subtitle:
     'Stop copying sentences by hand into spreadsheets. Double-click words while watching YouTube, save full sentences with AI notes and exact timestamps, and export an Anki-ready .tsv deck whenever you are ready.',
-  secondaryCta: 'Explore Bilingual Subtitles',
+  secondaryCta: 'Explore Dual Subtitles',
   trustItems: [
     'Free built-in flashcard review · One-click Anki (.tsv) export',
     'Click-to-play YouTube clips & timestamps inside Anki cards',
@@ -139,7 +139,7 @@ const en: YouTubeAnkiLandingCopy = {
       label: '01 · Collect naturally',
       title: 'Double-click words while watching YouTube',
       description:
-        'Stay immersed in your favorite podcasts, vlogs, or lectures. Double-click any unfamiliar word to check built-in or offline MDX dictionaries — Tubitle saves it with the full sentence.',
+        'Stay immersed in your favorite podcasts, vlogs, or lectures. Double-click any unfamiliar word to check built-in or offline MDict / MDX dictionaries — Tubitle saves it with the full sentence.',
     },
     {
       label: '02 · Enrich with AI',
@@ -168,9 +168,9 @@ const en: YouTubeAnkiLandingCopy = {
         'Every exported card retains its original YouTube video link and timestamp so you can jump back and re-hear the speaker anytime.',
     },
     {
-      title: 'Offline MDX Dictionary Integration',
+      title: 'Offline MDict / MDX Dictionary Integration',
       description:
-        'Use your own Oxford, Longman, Collins, or Japanese/Korean MDX dictionaries while mining sentences on YouTube — completely free.',
+        'Use your own Oxford, Longman, Collins, or Japanese/Korean MDict / MDX dictionaries while mining sentences on YouTube — completely free.',
     },
     {
       title: 'Built-in Practice + AI Review Podcasts',
@@ -183,7 +183,7 @@ const en: YouTubeAnkiLandingCopy = {
   faqs: [
     {
       q: 'How do credits work for Anki (.tsv) export?',
-      a: 'Built-in flashcard review, dictation, cloze drills, double-click lookup, and offline MDX dictionaries in Tubitle are completely free. Exporting to Anki (.tsv) uses 1 credit per 5 exported items — included in both the Free plan (100 monthly credits) and Pro plan (1,500 monthly credits).',
+      a: 'Built-in flashcard review, dictation, cloze drills, double-click lookup, and offline MDict / MDX dictionaries in Tubitle are completely free. Exporting to Anki (.tsv) uses 1 credit per 5 exported items — included in both the Free plan (100 monthly credits) and Pro plan (1,500 monthly credits).',
     },
     {
       q: 'How do I import the .tsv file into Anki?',
@@ -203,10 +203,10 @@ const en: YouTubeAnkiLandingCopy = {
     'Install free in 10 seconds, double-click words as you watch, and export clean context-rich Anki decks anytime.',
   relatedLabel: 'Explore more Tubitle pages',
   relatedLinks: {
-    subtitles: 'YouTube Bilingual Subtitles',
+    subtitles: 'YouTube Dual Subtitles',
     speaking: 'YouTube AI Speaking Tutor',
     podcast: 'AI Review Podcasts',
-    dictionary: 'Offline MDX Dictionary Guide',
+    dictionary: 'Offline MDict / MDX Dictionary Guide',
     pricing: 'Plans & Pricing',
   },
 };
@@ -288,7 +288,7 @@ const zh: YouTubeAnkiLandingCopy = {
       label: '01 · 顺手收集',
       title: '看 YouTube 时双击生词查词即自动记录',
       description:
-        '正常看你喜欢的播客、Vlog 或科普视频，遇到生词双击即查（支持本地离线 MDX 词典），Tubitle 自动连带当前整句一并收藏。',
+        '正常看你喜欢的播客、Vlog 或科普视频，遇到生词双击即查（支持本地离线 MDict / MDX 词典），Tubitle 自动连带当前整句一并收藏。',
     },
     {
       label: '02 · AI 补充笔记',
@@ -317,9 +317,9 @@ const zh: YouTubeAnkiLandingCopy = {
         '每张导出卡片都附带原 YouTube 视频链接与时间点，复习时随时一点跳回原片段重听发音。',
     },
     {
-      title: '免费兼容本地离线 MDX 词典',
+      title: '免费兼容本地离线 MDict / MDX 词典',
       description:
-        '挖句时可以直接调用你自己的牛津、朗文、柯林斯或日语/韩语 MDX 词典，零延迟、不另收订阅费。',
+        '挖句时可以直接调用你自己的牛津、朗文、柯林斯或日语/韩语 MDict / MDX 词典，零延迟、不另收订阅费。',
     },
     {
       title: '内置多模式练习 + AI 复习播客',
@@ -332,7 +332,7 @@ const zh: YouTubeAnkiLandingCopy = {
   faqs: [
     {
       q: 'Tubitle 的 Anki (.tsv) 导出如何消耗积分？',
-      a: '在 Tubitle 站内直接复习闪卡、听写、完形填空，以及看 YouTube 双击查词与本地离线 MDX 词典均完全免费。导出 Anki (.tsv) 按每 5 条记录消耗 1 积分（不足 5 条按 1 积分计），免费版每月自带 100 积分、Pro 会员每月自带 1500 积分均可直接使用。',
+      a: '在 Tubitle 站内直接复习闪卡、听写、完形填空，以及看 YouTube 双击查词与本地离线 MDict / MDX 词典均完全免费。导出 Anki (.tsv) 按每 5 条记录消耗 1 积分（不足 5 条按 1 积分计），免费版每月自带 100 积分、Pro 会员每月自带 1500 积分均可直接使用。',
     },
     {
       q: '导出的 .tsv 文件怎么导入到 Anki？',
@@ -354,7 +354,7 @@ const zh: YouTubeAnkiLandingCopy = {
     subtitles: 'YouTube 双语字幕插件',
     speaking: 'YouTube AI 语音口语陪练',
     podcast: 'AI 个人复习播客',
-    dictionary: '离线 MDX 词典教程',
+    dictionary: '离线 MDict / MDX 词典教程',
     pricing: '会员方案与早鸟价',
   },
 };
@@ -378,7 +378,7 @@ const zhTW: YouTubeAnkiLandingCopy = {
     subtitles: 'YouTube 雙語字幕外掛',
     speaking: 'YouTube AI 語音口說陪練',
     podcast: 'AI 個人複習播客',
-    dictionary: '離線 MDX 詞典教學',
+    dictionary: '離線 MDict / MDX 詞典教學',
     pricing: '方案與早鳥價',
   },
 };
@@ -436,7 +436,7 @@ const ja: YouTubeAnkiLandingCopy = {
     subtitles: 'YouTube バイリンガル字幕',
     speaking: 'YouTube AI 英会話チューター',
     podcast: 'AI 復習ポッドキャスト',
-    dictionary: 'オフライン MDX 辞書ガイド',
+    dictionary: 'オフライン MDict / MDX 辞書ガイド',
     pricing: '料金プラン',
   },
 };
@@ -494,7 +494,7 @@ const ko: YouTubeAnkiLandingCopy = {
     subtitles: '유튜브 이중 자막',
     speaking: 'YouTube AI 스피킹 튜터',
     podcast: 'AI 복습 팟캐스트',
-    dictionary: '오프라인 MDX 사전 가이드',
+    dictionary: '오프라인 MDict / MDX 사전 가이드',
     pricing: '요금제 안내',
   },
 };

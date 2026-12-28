@@ -1,0 +1,169 @@
+import { ChromeInstallButton } from '../../components/chrome-install-button';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '../../components/ui/table';
+
+export const meta = {
+  title:
+    'VoiceTube 무료 대안 비교｜모든 유튜브 영상에서 이중 자막 & AI 영어 회화',
+  seo_title: 'VoiceTube 무료 대안｜유튜브 이중 자막·오프라인 사전·AI 영어 스피킹',
+  description:
+    'VoiceTube 무료 대안을 찾고 계신가요? 정해진 영상 목록에 묶이지 않고 모든 유튜브 영상에서 무료 이중 자막, 오프라인 MDict / MDX 사전, Anki 내보내기, AI 영어 회화를 쓰는 Tubitle을 비교해 보세요. 카드 없이 7일 Pro 체험.',
+  created_at: '2026-12-28T22:20:00+08:00',
+  image: '/images/blog/voicetube-alternative.jpg',
+};
+
+export const installUtm = { source: 'website', medium: 'compare_voicetube_ko' };
+
+VoiceTube는 엄선된 유튜브 클립에 이중 자막과 퀴즈를 붙여 공부하기 좋은 플랫폼입니다. 다만 보고 싶은 최신 유튜브 채널이 목록에 없거나, 무료 버전에서 기능 제한이 걸리는 점이 아쉽습니다. **Tubitle**은 크롬 확장 프로그램으로, **자막이 있는 모든 유튜브 영상**에서 무료 이중 자막, 오프라인 MDict / MDX 사전, Anki 내보내기, 실시간 AI 영어 회화까지 한 번에 연결해 줍니다.
+
+<div className="my-4 flex flex-wrap items-center gap-x-4 gap-y-2">
+  <ChromeInstallButton utm={installUtm} />
+  <a
+    href="#voicetube-vs-tubitle"
+    className="text-primary font-medium underline-offset-4 hover:underline"
+  >
+    VoiceTube vs. Tubitle 비교표 보기
+  </a>
+</div>
+
+데스크톱 Chrome에서 로그인 없이 바로 무료로 시작할 수 있으며, 가입 후 **카드 등록 없는 7일 Pro 무료 체험(300 크레딧, 자동 결제 없음)**을 제공합니다. 얼리버드 Pro는 **US$6.90/월** 또는 **US$59/년**입니다.
+
+<h2
+  id="voicetube-vs-tubitle"
+  className="text-foreground mt-6 mb-2 scroll-mt-24 text-lg font-semibold tracking-tight md:text-xl"
+>
+  VoiceTube vs. Tubitle 비교
+</h2>
+
+플랫폼이 골라준 난이도별 짧은 영상과 모바일 퀴즈가 편하다면 VoiceTube가 어울립니다. 반면 **내가 평소 보는 유튜브 채널로 무료 이중 자막, 오프라인 사전, Anki 복습, 실시간 AI 스피킹까지 이어가고 싶다면** Tubitle이 훨씬 자유롭습니다.
+
+<Table className="min-w-[34rem] text-sm leading-6 whitespace-normal">
+  <TableHeader>
+    <TableRow>
+      <TableHead scope="col" className="h-auto py-3 whitespace-normal">
+        비교 항목
+      </TableHead>
+      <TableHead scope="col" className="h-auto py-3 whitespace-normal">
+        Tubitle
+      </TableHead>
+      <TableHead scope="col" className="h-auto py-3 whitespace-normal">
+        VoiceTube
+      </TableHead>
+    </TableRow>
+  </TableHeader>
+  <TableBody>
+    <TableRow>
+      <TableHead
+        scope="row"
+        className="h-auto w-[25%] py-3 align-top whitespace-normal"
+      >
+        학습 가능한 영상
+      </TableHead>
+      <TableCell className="align-top whitespace-normal">
+        <strong>자막이 있는 모든 유튜브 영상</strong>(최신 브이로그, TED, 팟캐스트, 테크 리뷰, 인터뷰)
+      </TableCell>
+      <TableCell className="align-top whitespace-normal">
+        VoiceTube가 선별해 올린 카탈로그 중심(최신·니치 영상은 없는 경우 많음)
+      </TableCell>
+    </TableRow>
+    <TableRow>
+      <TableHead
+        scope="row"
+        className="h-auto w-[25%] py-3 align-top whitespace-normal"
+      >
+        무료 플랜 활용도
+      </TableHead>
+      <TableCell className="align-top whitespace-normal">
+        <strong>기본 이중 자막, 동기화 스크립트, 더블클릭 사전, 오프라인 MDict / MDX 사전, Anki(.tsv) 내보내기 무료</strong> + 로그인 시 매일 1회 스탠다드 AI 스피킹
+      </TableCell>
+      <TableCell className="align-top whitespace-normal">
+        기본 시청과 사전은 무료이나, 고급 학습 기능·퀴즈·스피킹 코스는 유료 플랜 필요
+      </TableCell>
+    </TableRow>
+    <TableRow>
+      <TableHead
+        scope="row"
+        className="h-auto w-[25%] py-3 align-top whitespace-normal"
+      >
+        사전 및 문장 분석
+      </TableHead>
+      <TableCell className="align-top whitespace-normal">
+        더블클릭 즉시 사전 + <strong>무료 로컬 오프라인 MDict / MDX 사전</strong> 지원 + 원클릭 AI 문장·관용구 해설
+      </TableCell>
+      <TableCell className="align-top whitespace-normal">
+        내장 온라인 사전 및 플랫폼 단어장
+      </TableCell>
+    </TableRow>
+    <TableRow>
+      <TableHead
+        scope="row"
+        className="h-auto w-[25%] py-3 align-top whitespace-normal"
+      >
+        말하기·발음 교정
+      </TableHead>
+      <TableCell className="align-top whitespace-normal">
+        <strong>영상 맥락 기반 듀얼 모드 AI 스피킹 튜터</strong>: 스탠다드 모드(4 크레딧/분, 한국어 섞어 질문 가능) + Live 모드(20 크레딧/분, 발음·강세·연음·억양 실시간 교정)
+      </TableCell>
+      <TableCell className="align-top whitespace-normal">
+        쉐도잉 녹음 챌린지 및 정해진 스피킹 코스 중심
+      </TableCell>
+    </TableRow>
+    <TableRow>
+      <TableHead
+        scope="row"
+        className="h-auto w-[25%] py-3 align-top whitespace-normal"
+      >
+        복습 및 내보내기
+      </TableHead>
+      <TableCell className="align-top whitespace-normal">
+        영상 타임스탬프 원음 다시 듣기, <strong>Anki(.tsv)</strong> 내보내기, 저장 표현으로 만드는 <strong>개인 복습 팟캐스트</strong>
+      </TableCell>
+      <TableCell className="align-top whitespace-normal">
+        VoiceTube 웹/앱 내부 단어장 복습 중심
+      </TableCell>
+    </TableRow>
+    <TableRow>
+      <TableHead
+        scope="row"
+        className="h-auto w-[25%] py-3 align-top whitespace-normal"
+      >
+        체험 및 요금
+      </TableHead>
+      <TableCell className="align-top whitespace-normal">
+        무료 플랜 + <strong>카드 없이 7일 Pro 무료 체험(300 크레딧)</strong>; 얼리버드 Pro <strong>US$6.90/월</strong> 또는 <strong>US$59/년</strong>
+      </TableCell>
+      <TableCell className="align-top whitespace-normal">
+        Pro / Hero 등 단계별 유료 구독 요금제
+      </TableCell>
+    </TableRow>
+  </TableBody>
+</Table>
+
+## VoiceTube 대신 Tubitle을 선택하는 이유
+
+1. **카탈로그 제한 없이 유튜브 영어 공부**: 내가 좋아하는 크리에이터 영상에 바로 [유튜브 이중 자막](/ko/youtube-bilingual-subtitles)을 켜고 공부할 수 있습니다.
+2. **핵심 도구가 무료**: 자막 모드 전환(이중 자막 / 원문만 / 자막 끄기), [오프라인 MDict / MDX 사전](/ko/offline-dictionary), Anki 내보내기를 무료로 제공합니다.
+3. **보는 것에서 끝내지 않고 바로 말하기**: [유튜브 AI 영어 스피킹](/ko/youtube-ai-speaking)으로 방금 본 영상의 표현을 즉시 대화에 써 보고 Live 모드에서 발음 교정까지 받을 수 있습니다.
+
+다른 대안도 비교하고 싶다면 [Language Reactor 대안 비교](/ko/blog/language-reactor-alternative), [스픽 vs. Tubitle 비교](/ko/blog/speak-vs-tubitle), [요금제 안내](/ko/pricing)를 참고해 보세요.
+
+## 자주 묻는 질문
+
+### Tubitle은 VoiceTube 대신 무료로 유튜브 이중 자막을 쓸 수 있나요?
+네. 크롬 확장 프로그램을 설치하면 로그인 없이도 기본 이중 자막, 동기화 스크립트, 더블클릭 사전, 오프라인 MDict / MDX 사전, Anki(.tsv) 내보내기를 무료로 사용할 수 있습니다.
+
+### 모든 유튜브 영상에서 작동하나요?
+유튜브 자체 자막이나 자동 생성 자막이 있는 100개 이상 언어의 모든 영상에서 바로 작동합니다.
+
+### 7일 Pro 무료 체험이 끝나면 자동 결제되나요?
+아니요. 카드 정보를 입력하지 않으므로 체험 기간이 끝나도 자동 결제되지 않고 무료 플랜으로 안전하게 전환됩니다.
+
+<div className="mt-6">
+  <ChromeInstallButton utm={installUtm} />
+</div>
