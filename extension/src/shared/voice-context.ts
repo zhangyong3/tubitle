@@ -19,18 +19,19 @@ export function voiceReference(snapshot: TranscriptPanelSnapshot, selected?: Cap
   const sentenceId = typeof selected === "string" ? selected : selected?.id;
   const focus = sentences.findIndex((sentence) => sentence.id === sentenceId);
   const anchor = focus >= 0 ? focus : Math.max(0, snapshot.activeIndex);
-  // Include the nearby lines and sample more distant lines across long videos.
+  // Include a rich local window and dense sampling across long videos so AI has broader topic context.
   const indexes = new Set<number>();
-  for (let index = Math.max(0, anchor - 18); index < Math.min(sentences.length, anchor + 19); index++) indexes.add(index);
-  const stride = sentences.length <= 130 ? 1 : Math.ceil(sentences.length / 90);
+  for (let index = Math.max(0, anchor - 25); index < Math.min(sentences.length, anchor + 26); index++) indexes.add(index);
+  const stride = sentences.length <= 240 ? 1 : Math.ceil(sentences.length / 190);
   for (let index = 0; index < sentences.length; index += stride) indexes.add(index);
-  const subtitles = [...indexes].sort((a, b) => a - b).flatMap((index) => {
+  const selectedIndexes = [...indexes].sort((a, b) => a - b).slice(0, 240);
+  const subtitles = selectedIndexes.flatMap((index) => {
     const sentence = sentences[index];
     if (!sentence) return [];
     const bounds = guidedClipBounds(snapshot, index);
     return [{
       timeSeconds: Math.round(sentence.startMs / 1000),
-      text: sentence.text.slice(0, 160),
+      text: sentence.text.slice(0, 220),
       ...(bounds ? { clipId: index, clipDurationMs: bounds.endMs - bounds.startMs } : {})
     }];
   });
@@ -43,6 +44,6 @@ export function voiceReference(snapshot: TranscriptPanelSnapshot, selected?: Cap
     subtitleLanguage: snapshot.sourceLanguage?.slice(0, 40),
     focusSentence,
     subtitles,
-    partialTranscript: indexes.size < sentences.length || sentences.some((sentence) => sentence.text.length > 160)
+    partialTranscript: selectedIndexes.length < sentences.length || sentences.some((sentence) => sentence.text.length > 220)
   };
 }

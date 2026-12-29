@@ -614,7 +614,7 @@ function renderAccountSettings() {
     }, {
       glyph: "mic",
       detail: "模式、音色、语气风格、回复语言、保存记录",
-      value: preferences.voiceMode === "live" ? "Live 纠音" : "标准模式",
+      value: preferences.voiceMode === "live" ? "Live 畅聊" : "标准模式",
     })
   ), studyHeading("翻译引擎"), studyCard(studyRow("字幕翻译 API", () => openStudy("engines"), {
     glyph: "translate", value: engineLabel(),

@@ -2,7 +2,7 @@
 
 const VOICE_MODES_LIST = [
   ["standard", "标准模式 · 4 积分/分"],
-  ["live", "Live 纠音 · 20 积分/分 · Pro"],
+  ["live", "Live 畅聊 · 20 积分/分 · Pro"],
 ];
 
 const VOICE_ACTORS = [
@@ -241,14 +241,14 @@ function buildVoiceSubtitles(cues, focusCue) {
   const focusIdx = focusCue ? cues.indexOf(focusCue) : -1;
   const anchor = focusIdx >= 0 ? focusIdx : Math.max(0, activeCue);
   const indexes = new Set();
-  for (let i = Math.max(0, anchor - 18); i < Math.min(cues.length, anchor + 19); i++) {
+  for (let i = Math.max(0, anchor - 25); i < Math.min(cues.length, anchor + 26); i++) {
     indexes.add(i);
   }
-  const stride = cues.length <= 120 ? 1 : Math.ceil(cues.length / 84);
+  const stride = cues.length <= 240 ? 1 : Math.ceil(cues.length / 190);
   for (let i = 0; i < cues.length; i += stride) {
     indexes.add(i);
   }
-  const sorted = [...indexes].sort((a, b) => a - b).slice(0, 120);
+  const sorted = [...indexes].sort((a, b) => a - b).slice(0, 240);
   const subtitles = sorted.flatMap((idx) => {
     const cue = cues[idx];
     const text = String(cue?.text || "").trim();
@@ -261,7 +261,7 @@ function buildVoiceSubtitles(cues, focusCue) {
     return [
       {
         timeSeconds: Math.max(0, Math.round(Number(cue.start) || 0)),
-        text: text.slice(0, 160),
+        text: text.slice(0, 220),
         ...(canClip ? { clipId: idx, clipDurationMs: dur } : {}),
       },
     ];
@@ -270,7 +270,7 @@ function buildVoiceSubtitles(cues, focusCue) {
     subtitles,
     partialTranscript:
       sorted.length < cues.length ||
-      cues.some((c) => String(c?.text || "").length > 160),
+      cues.some((c) => String(c?.text || "").length > 220),
   };
 }
 
@@ -373,7 +373,7 @@ function openVoiceChat(lesson, focusCue = null, options = {}) {
     topic: "聊整个主题",
     highlights: "带我聊重点",
   };
-  const modeLabel = currentMode === "live" ? "Live 纠音" : "标准语聊";
+  const modeLabel = currentMode === "live" ? "Live 畅聊" : "标准语聊";
 
   // --- Minimal Top Bar inside dialog header ---
   const sheetHeader = sheet.querySelector("header");
@@ -992,7 +992,7 @@ function openHistoryDetailSheet(tab, item) {
   }
 
   // Voice chat detail + sticky audio recording player
-  const modeLabel = item.mode === "live" ? "Live 纠音" : "标准语聊";
+  const modeLabel = item.mode === "live" ? "Live 畅聊" : "标准语聊";
   const body = openSheet(visibleLabel("{0} · 回看", visibleLabel(modeLabel)), "history-voice-detail", undefined, { rawTitle: true });
   body.classList.add("history-voice-body");
 
@@ -1385,7 +1385,7 @@ function renderHistory() {
         if (currentTab === "voice") {
           const isLive = item.mode === "live";
           metaRow.append(
-            node("span", isLive ? "Live 纠音" : "标准语聊", "history-pill " + (isLive ? "live" : "std"))
+            node("span", isLive ? "Live 畅聊" : "标准语聊", "history-pill " + (isLive ? "live" : "std"))
           );
           if (item.recording instanceof Blob && item.recording.size > 0) {
             const audioPill = node("span", null, "history-pill audio");
@@ -1440,7 +1440,7 @@ function openVoiceSettingsSheet(onChanged) {
   const body = openSheet("AI 语音聊天设置", "voice-settings");
   body.classList.add("study-content");
 
-  const modeShort = vp.mode === "live" ? "Live 纠音" : "标准模式";
+  const modeShort = vp.mode === "live" ? "Live 畅聊" : "标准模式";
   const actorLabel =
     VOICE_ACTORS.find(([id]) => id === vp.voice)?.[1] || vp.voice;
   const styleLabel = VOICE_STYLE_SHORT[vp.style] || "耐心（默认）";
@@ -1510,7 +1510,7 @@ function openVoiceSettingsSheet(onChanged) {
         { value: voiceCountEl }
       ),
       studyToggle(
-        "Live 纠音前确认费率",
+        "Live 畅聊前确认费率",
         "切换到 Live 实时纠音（20 积分/分）时提示费率说明",
         vp.confirmLive,
         (checked) => {

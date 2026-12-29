@@ -149,6 +149,7 @@ export class MobileVoiceSession {
   private lastRemainingMs = 0;
   private countdownTimer: ReturnType<typeof setInterval> | null = null;
   private pendingReplay: { requestId: string; clipId: number } | null = null;
+  private replayTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(private readonly options: MobileVoiceOptions) {
     this.pushToTalk = options.pushToTalk;
@@ -511,17 +512,16 @@ export class MobileVoiceSession {
       if (typeof replay.requestId === "string" && Number.isInteger(replay.clipId)) {
         if (!this.options.onGuidedReplay) {
           this.sendJson({ guidedPlayback: { requestId: replay.requestId, status: "skipped" } });
-        } else if (this.activeSources.size > 0) {
-          this.pendingReplay = { requestId: replay.requestId, clipId: replay.clipId! };
         } else {
-          this.pauseRecording();
-          this.options.onGuidedReplay(replay.requestId, replay.clipId!);
+          this.pendingReplay = { requestId: replay.requestId, clipId: replay.clipId! };
+          this.schedulePendingReplay();
         }
       }
       return;
     }
     if (typeof msg.guidedReplayClosed === "string") {
       if (this.pendingReplay?.requestId === msg.guidedReplayClosed) {
+        this.clearPendingReplayTimer();
         this.pendingReplay = null;
       }
       this.resumeRecording();
@@ -532,6 +532,7 @@ export class MobileVoiceSession {
       | {
           interrupted?: boolean;
           turnComplete?: boolean;
+          generationComplete?: boolean;
           inputTranscription?: { text?: string; finished?: boolean };
           outputTranscription?: { text?: string; finished?: boolean };
           modelTurn?: {
@@ -546,8 +547,11 @@ export class MobileVoiceSession {
       this.interruptPlayback();
       this.responseActive = false;
     }
-    if (content.turnComplete) {
+    if (content.turnComplete || content.generationComplete) {
       this.responseActive = false;
+      if (this.pendingReplay && this.activeSources.size === 0) {
+        this.startPendingReplay();
+      }
     }
     if (content.inputTranscription) {
       if (content.inputTranscription.text) this.inputState = "listening";
@@ -699,6 +703,7 @@ export class MobileVoiceSession {
         /* ignore */
       }
     }
+    this.clearPendingReplayTimer();
     const startAt = Math.max(ctx.currentTime + 0.02, this.nextPlayTime);
     this.nextPlayTime = startAt + buffer.duration / playbackRate;
     this.activeSources.add(src);
@@ -718,10 +723,7 @@ export class MobileVoiceSession {
           return;
         }
         if (this.pendingReplay) {
-          const next = this.pendingReplay;
-          this.pendingReplay = null;
-          this.pauseRecording();
-          this.options.onGuidedReplay?.(next.requestId, next.clipId);
+          this.schedulePendingReplay();
         }
         this.options.onStatus({
           phase: "active",
@@ -733,6 +735,36 @@ export class MobileVoiceSession {
       }
     };
     src.start(startAt);
+  }
+
+  private clearPendingReplayTimer(): void {
+    if (this.replayTimer) {
+      clearTimeout(this.replayTimer);
+      this.replayTimer = null;
+    }
+  }
+
+  private startPendingReplay(): void {
+    const next = this.pendingReplay;
+    if (!next || this.activeSources.size > 0 || this.closed) return;
+    this.clearPendingReplayTimer();
+    this.pendingReplay = null;
+    this.responseActive = false;
+    this.pauseRecording();
+    this.options.onGuidedReplay?.(next.requestId, next.clipId);
+  }
+
+  private schedulePendingReplay(): void {
+    if (!this.pendingReplay || this.activeSources.size > 0 || this.closed) return;
+    if (!this.responseActive) {
+      this.startPendingReplay();
+      return;
+    }
+    this.clearPendingReplayTimer();
+    this.replayTimer = setTimeout(() => {
+      this.replayTimer = null;
+      this.startPendingReplay();
+    }, 350);
   }
 
   private stopMicOnly(): void {
@@ -872,6 +904,7 @@ export class MobileVoiceSession {
   }
 
   private cleanup(): void {
+    this.clearPendingReplayTimer();
     // Close WebSocket first so the server releases the concurrent voice slot immediately.
     try {
       this.ws?.close();

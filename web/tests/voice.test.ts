@@ -425,9 +425,24 @@ for (const scenario of ['farewell', 'missing completion', 'reconnect', 'reconnec
       requestTool('clip-1', 'guide_video', { action: 'replay', clipId: 1 });
       const offer = (peerSent.at(-1) as { guidedReplay: { requestId: string; clipId: number } }).guidedReplay;
       assert.equal(offer.clipId, 1);
+      // Trailing assistant output after toolCall must still reach the client before clip playback starts.
+      upstream!.receive({
+        serverContent: {
+          outputTranscription: { text: ' listen to this clip.' },
+          inputTranscription: { text: 'ignored mic noise' },
+        },
+      });
+      assert.deepEqual(peerSent.at(-1), {
+        serverContent: { outputTranscription: { text: ' listen to this clip.' } },
+      });
       const playback = (status: string) =>
         relay.message(JSON.stringify({ guidedPlayback: { requestId: offer.requestId, status } }));
       await playback('playing');
+      const countWhilePlaying = peerSent.length;
+      upstream!.receive({
+        serverContent: { outputTranscription: { text: 'blocked during playback' } },
+      });
+      assert.equal(peerSent.length, countWhilePlaying);
       assert.equal((peerSent.at(-1) as { voiceClock: { paused: boolean } }).voiceClock.paused, true);
       const sent = upstreamSent.length;
       await relay.message(JSON.stringify({ audio: 'AAAA' }));

@@ -343,9 +343,29 @@ export class GeminiLiveSession {
   private startReplay(): void {
     const replay = this.replay;
     if (!replay || replay.requested || this.playback.size || this.closed) return;
+    clearTimeout(this.speakingQuietTimer);
+    if (this.speakingActive) {
+      this.speakingActive = false;
+      this.events.speaking(false);
+    }
+    this.responseActive = false;
+    this.turnAudioStarted = false;
     replay.requested = true;
     this.recording?.pause();
     this.events.replay?.(replay);
+  }
+
+  private scheduleReplay(): void {
+    const replay = this.replay;
+    if (!replay || replay.requested || this.playback.size || this.closed) return;
+    if (!this.speakingActive && !this.responseActive && !this.turnAudioStarted) {
+      this.startReplay();
+      return;
+    }
+    clearTimeout(this.speakingQuietTimer);
+    this.speakingQuietTimer = setTimeout(() => {
+      if (!this.playback.size && !this.closed) this.startReplay();
+    }, 350);
   }
 
   finishSpeech(): void {
@@ -573,10 +593,9 @@ export class GeminiLiveSession {
     } else if (message.guidedReplay && !this.replay) {
       this.replay = { ...message.guidedReplay, requested: false };
       this.liveTurnPending = false;
-      this.responseActive = false;
       this.clearIdleTimer();
       this.setMuted(true);
-      this.startReplay();
+      this.scheduleReplay();
     }
     if (this.replay && message.guidedReplayClosed === this.replay.requestId) {
       this.replay = undefined;
@@ -674,7 +693,8 @@ export class GeminiLiveSession {
       this.responseActive = false;
       this.turnAudioStarted = false;
       if (content.turnComplete) this.transcriptOpen = { user: false, assistant: false };
-      this.scheduleIdleTimerIfWaiting();
+      if (this.replay && !this.replay.requested && !this.playback.size) this.startReplay();
+      else this.scheduleIdleTimerIfWaiting();
     }
   }
 
@@ -712,8 +732,8 @@ export class GeminiLiveSession {
     source.onended = () => {
       source.disconnect();
       if (this.playback.delete(source) && !this.playback.size && !this.closed) {
-        this.startReplay();
         if (this.finishing) this.finishFromModel();
+        else if (this.replay && !this.replay.requested) this.scheduleReplay();
         else {
           clearTimeout(this.speakingQuietTimer);
           this.speakingQuietTimer = setTimeout(() => {

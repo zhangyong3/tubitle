@@ -79,12 +79,12 @@ const setup = z
         .array(
           z.object({
             timeSeconds: z.number().int().nonnegative(),
-            text: z.string().max(160),
+            text: z.string().max(240),
             clipId: z.number().int().nonnegative().optional(),
             clipDurationMs: z.number().int().positive().max(MAX_GUIDED_CLIP_MS).optional(),
           })
         )
-        .max(130),
+        .max(260),
       partialTranscript: z.boolean(),
     }),
   })
@@ -992,7 +992,26 @@ export class VoiceSocket {
         if (this.reconnectingLive) void this.failLiveRecovery('upstream_go_away');
         else if (!this.farewellTimer) this.close('VOICE_FAILED');
       } else if (this.meter?.started && message.serverContent) {
-        if (this.reconnectingLive || this.guide?.replayPending) return;
+        if (this.reconnectingLive) return;
+        if (this.guide?.replayPending) {
+          // Forward trailing assistant audio/transcription from the turn that invoked
+          // guide_video(replay) until the client actually starts clip playback.
+          if (this.guide.replayPlaying) return;
+          const trailing: Record<string, unknown> = {};
+          if (content.modelTurn) trailing.modelTurn = content.modelTurn;
+          if (content.outputTranscription) {
+            trailing.outputTranscription = content.outputTranscription;
+          }
+          if (content.generationComplete) {
+            trailing.generationComplete = content.generationComplete;
+          }
+          if (content.turnComplete) trailing.turnComplete = content.turnComplete;
+          if (!Object.keys(trailing).length) return;
+          const data = { serverContent: trailing };
+          if (this.meter.paid) this.send(data);
+          else if (this.pendingOutput.length < 15) this.pendingOutput.push(data);
+          return;
+        }
         if (hasOutput || content.generationComplete || content.turnComplete)
           this.liveHasAudio = false;
         if (content.turnComplete || content.interrupted) this.clearLiveTurn();

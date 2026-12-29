@@ -13,7 +13,8 @@ it("preserves a selected subtitle in a bounded sample of the current video's ori
   expect(reference.subtitles).toContainEqual({
     timeSeconds: 304, text: "Subtitle 304", clipId: 304, clipDurationMs: 1300
   });
-  expect(reference.subtitles.length).toBeLessThan(130);
+  expect(reference.subtitles.length).toBeLessThanOrEqual(240);
+  expect(reference.subtitles.length).toBeGreaterThan(130);
   expect(JSON.stringify(reference)).not.toContain("Translated text");
 });
 

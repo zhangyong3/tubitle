@@ -208,11 +208,18 @@ it("waits before streaming, handles barge-in, and releases recording on disconne
   receive({ guidedReplay: { requestId: "clip-1", clipId: 9 } });
   expect(replay).not.toHaveBeenCalled();
   expect(alternate.enabled).toBe(false);
+  vi.useFakeTimers();
   playback.onended();
+  // Waits briefly for trailing audio chunks before starting clip playback.
+  expect(replay).not.toHaveBeenCalled();
+  receive({ serverContent: { modelTurn: { parts: [{ inlineData: { data: "AAA=", mimeType: "audio/pcm" } }] } } });
+  vi.advanceTimersByTime(350);
+  expect(replay).not.toHaveBeenCalled();
+  playback.onended();
+  vi.advanceTimersByTime(350);
   expect(replay).toHaveBeenCalledWith(expect.objectContaining({ requestId: "clip-1", clipId: 9 }));
   next.reportReplay("clip-1", "playing");
   expect(JSON.parse(socket.send.mock.lastCall![0])).toEqual({ guidedPlayback: { requestId: "clip-1", status: "playing" } });
-  vi.useFakeTimers();
   receive({ guidedReplayClosed: "clip-1" });
   expect(replayClosed).toHaveBeenCalledWith("clip-1");
   expect(alternate.enabled).toBe(true);
