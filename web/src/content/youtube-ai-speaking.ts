@@ -88,7 +88,7 @@ const en: SpeakingLandingCopy = {
   tubitlePoints: [
     'The AI just watched the same YouTube video and subtitles with you',
     'Asks about the exact phrase, opinion, or scene you paused on',
-    'Code-switch freely in Standard Mode or polish accent in Live Mode',
+    'Code-switch freely in Standard Mode or converse in real time in Live Mode',
     'Free daily practice + Early Bird Pro at $6.90/mo or $59/yr',
   ],
   stepsEyebrow: 'How it works',
@@ -120,9 +120,9 @@ const en: SpeakingLandingCopy = {
       rate: 'Low-cost daily practice',
       badge: 'All signed-in users',
       summary:
-        'Built for relaxed, high-frequency daily speaking reps without billing anxiety.',
+        'Built for relaxed, high-frequency daily speaking reps, sentence building, and expression paraphrasing.',
       bullets: [
-        'Multilingual ASR & code-switching: ask in your native language while answering in English',
+        'Multilingual ASR & code-switching: ask in your native language while expressing yourself in the language you are learning',
         'Sentence building, natural paraphrasing, and video-grounded role-play',
         'Generous 1.4s pause tolerance + optional Push-to-Talk (hold Space)',
       ],
@@ -135,7 +135,7 @@ const en: SpeakingLandingCopy = {
         'Native end-to-end audio understanding that listens directly to how you sound.',
       bullets: [
         'Low-latency native audio back-and-forth with instant interruption and phrasing feedback',
-        'Natural mid-sentence interruption and instant conversational flow',
+        'Multilingual code-switching and natural mid-sentence interruption with instant conversational flow',
         'Ideal for polishing tough lines right after hearing the native speaker',
       ],
     },
@@ -162,7 +162,7 @@ const en: SpeakingLandingCopy = {
         'Almost there—since it happened last night, use past tense: "I almost bailed on my friend’s dinner." Notice how "bailed on" links smoothly as "bail-don". Want to try saying the full sentence out loud?',
     },
     {
-      tab: 'Live Pronunciation',
+      tab: 'Live Conversation',
       videoContext:
         'Paused at 06:42 — "I would’ve backed out if she hadn’t called."',
       userLine: 'I would have backed out if she had not called.',
@@ -296,9 +296,9 @@ const ja: SpeakingLandingCopy = {
       name: '標準音声モード（Standard）',
       rate: '毎日の高コスパ練習',
       badge: 'ログインユーザー全員',
-      summary: '毎日の気軽なスピーキング練習に最適な高コスパモード。',
+      summary: '毎日の気軽なスピーキング練習や英作文・言い換えトレーニングに最適な標準モード。',
       bullets: [
-        '多言語認識＆コードスイッチング対応：日本語で質問しながら英語で発話OK',
+        '多言語認識＆コードスイッチング対応：母国語で質問しながら学習言語で発話OK',
         '動画内の表現を使った英作文、自然な言い換え、ロールプレイ',
         '考える沈黙に余裕を持たせた設計＋スペース長押し発話に対応',
       ],
@@ -310,7 +310,7 @@ const ja: SpeakingLandingCopy = {
       summary: 'ネイティブ音声対話による低遅延のやり取りと、自然な英語表現への言い換えが学べる実践モード。',
       bullets: [
         '低遅延の自然なキャッチボール、割り込み会話、ネイティブ表現への言い換え提案',
-        '会話途中の自然な割り込みとテンポの良いやり取り',
+        '多言語コードスイッチングと会話途中の自然な割り込みに対応し、テンポ良く対話可能',
         'ネイティブのセリフを聞いた直後に同じ表現を声で磨くのに最適',
       ],
     },
@@ -465,15 +465,15 @@ const ko: SpeakingLandingCopy = {
   modesEyebrow: '듀얼 음성 모드',
   modesTitle: '매일의 회화량과 몰입감 높은 실시간 대화를 한 곳에서',
   modesLead:
-    '부담 없는 일상 회화 모드와 원음을 직접 듣고 교정하는 Live 모드를 상황에 맞게 전환하세요.',
+    '부담 없는 일상 회화 모드와 저지연 실시간 대화의 Live 모드를 상황에 맞게 전환하세요.',
   modes: [
     {
       name: '표준 음성 모드 (Standard)',
       rate: '매일 부담 없는 회화',
       badge: '로그인 사용자 전체',
-      summary: '크레딧 부담 없이 매일 꾸준히 입을 트기에 최적화된 기본 모드.',
+      summary: '매일 꾸준히 문장 만들기와 표현 바꾸기를 연습하기에 최적화된 기본 모드.',
       bullets: [
-        '다국어 인식 및 혼용 발화: 한국어로 질문하고 영어로 답해도 자연스럽게 인식',
+        '다국어 인식 및 혼용 발화: 모국어로 질문하고 학습 언어로 답해도 자연스럽게 인식',
         '자막 표현 응용 문장 만들기, 원어민식 바꿔 말하기, 상황극',
         '여유 있는 침묵 대기 시간 + 스페이스바 누른 채 말하기 지원',
       ],
@@ -485,7 +485,7 @@ const ko: SpeakingLandingCopy = {
       summary: '네이티브 오디오 기반의 저지연 실시간 대화로 유창성과 자연스러운 표현을 다듬는 실전 모드.',
       bullets: [
         '저지연 실시간 음성 대화, 자연스러운 끼어들기, 원어민 표현 다듬기',
-        '대화 도중 자연스러운 끼어들기와 빠른 응답 속도',
+        '다국어 혼용 발화와 대화 도중 자연스러운 끼어들기를 지원해 빠르고 자연스럽게 대화',
         '원어민 대사를 들은 직후 바로 입으로 다듬는 연습에 최적',
       ],
     },
@@ -645,9 +645,9 @@ const zhTW: SpeakingLandingCopy = {
       name: '標準語音模式（Standard）',
       rate: '高性價比日常對練',
       badge: '所有登入用戶可用',
-      summary: '適合每天高頻開口練造句與改寫表達，沒有計費焦慮。',
+      summary: '適合每天高頻開口練造句、改寫表達與結合語境的日常口說對練。',
       bullets: [
-        '原生支援多語種辨識與中英混說：卡住可直接用中文發問、英文作答',
+        '原生支援多語種辨識與混說：卡住可直接用母語發問、學習語言作答',
         '圍繞影片字幕引導造句、換句話說與情境對話',
         '更寬容的思考停頓時間 + 選配「按住空白鍵說話」',
       ],
@@ -659,7 +659,7 @@ const zhTW: SpeakingLandingCopy = {
       summary: '原生端到端語音直連，像跟真人通話一樣流暢對練、隨時打斷並即時潤飾表達。',
       bullets: [
         '低延遲原生語音即時來回對話、隨時打斷與道地表達潤飾',
-        '支援對話中自然打斷，回應流暢真實',
+        '支援多語種混說與對話中自然打斷，回應流暢真實',
         '最適合聽完母語者原句後立刻開口模仿精練',
       ],
     },
@@ -819,9 +819,9 @@ const zh: SpeakingLandingCopy = {
       name: '标准语音模式（Standard）',
       rate: '高性价比日常对练',
       badge: '所有登录用户可用',
-      summary: '适合每天高频开口练造句和改写表达，消除计费焦虑。',
+      summary: '适合每天高频开口练造句、改写表达与结合语境的日常口语对练。',
       bullets: [
-        '原生支持多语种识别与中英混说：卡壳可以直接用中文发问、英文作答',
+        '原生支持多语种识别与混说：卡壳可以直接用母语发问、学习语言作答',
         '围绕视频字幕引导造句、地道改写与情景对话',
         '更宽容的思考停顿时间 + 可选“按住空格说话”',
       ],
@@ -833,7 +833,7 @@ const zh: SpeakingLandingCopy = {
       summary: '原生端到端语音直连，像跟真人通话一样流畅对练、随时打断并即时润色表达。',
       bullets: [
         '低延迟原生语音实时来回对话、随时打断与地道表达润色',
-        '支持对话中自然打断，响应流畅真实',
+        '支持多语种混说与对话中自然打断，响应流畅真实',
         '最适合听完母语者原句后立刻开口模仿精练',
       ],
     },
