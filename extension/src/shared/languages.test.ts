@@ -1,8 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { providerLanguage, shouldSkipTranslation, sourceLanguage } from "./languages";
+import { languageName, providerLanguage, shouldSkipTranslation, sourceLanguage } from "./languages";
 import { DEFAULT_SETTINGS } from "./settings";
 
 describe("translation language policy", () => {
+  it("formats Simplified and Traditional Chinese as script names rather than region names", () => {
+    expect(languageName("zh", "zh-CN")).toBe("简体中文");
+    expect(languageName("zh-TW", "zh-CN")).toBe("繁体中文");
+    expect(languageName("zh-TW", "zh-TW")).toBe("繁體中文");
+    expect(languageName("zh-TW", "en")).toBe("Traditional Chinese");
+  });
   it("skips Chinese transcripts even when the track is missing or labelled English", () => {
     for (const track of ["", "en"]) {
       expect(shouldSkipTranslation(sourceLanguage("这个视频介绍如何学习英语。", track), DEFAULT_SETTINGS)).toBe(true);

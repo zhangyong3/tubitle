@@ -105,7 +105,12 @@ export function subscribeExtensionLanguageSettings(
 export function formatLanguageName(code: string, locale: string): string {
   try {
     const displayLocale = locale === 'zh' ? 'zh-Hans' : locale;
-    const targetCode = code === 'zh' ? 'zh-Hans' : code;
+    const targetCode =
+      code === 'zh'
+        ? 'zh-Hans'
+        : code.toLowerCase() === 'zh-tw'
+          ? 'zh-Hant'
+          : code;
     return (
       new Intl.DisplayNames([displayLocale], { type: 'language' }).of(
         targetCode

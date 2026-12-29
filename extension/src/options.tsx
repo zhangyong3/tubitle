@@ -21,7 +21,11 @@ import {
   saveOfflineDictionaryResources
 } from "./shared/offline-dictionary";
 import type { ExtensionSettings, ShortcutSettings, TranslationProvider } from "./shared/types";
-import { selectDictionaryDirectoryFiles } from "./shared/dictionary-directory";
+import {
+  collectDictionaryFilesFromDirectoryHandle,
+  selectDictionaryDirectoryFiles,
+  type DirectoryHandleLike
+} from "./shared/dictionary-directory";
 import { sendMessage } from "./shared/messaging";
 import { KEYLESS_PROVIDERS, isKeylessProvider } from "./shared/service-mode";
 import { findShortcutConflict, shortcutFromEvent } from "./content/shortcuts";
@@ -185,14 +189,11 @@ export function App({ initialCategory = "general", languageSetup = false, extens
     setForm((current) => ({ ...current, shortcuts: { ...current.shortcuts, [name]: value } }));
   }
 
-  async function chooseDictionaryDirectory(event: ChangeEvent<HTMLInputElement>) {
-    const files = [...(event.target.files ?? [])];
-    event.target.value = "";
-    if (files.length === 0) return;
+  async function importDictionaryFiles(files: File[], preferredDirectoryName?: string) {
     setDictionaryBusy(true);
     setDictionaryMessage("正在扫描并导入词典目录…");
     try {
-      const { mdx, css, mddFiles, directoryName } = selectDictionaryDirectoryFiles(files);
+      const { mdx, css, mddFiles, directoryName } = selectDictionaryDirectoryFiles(files, preferredDirectoryName);
       await navigator.storage.persist?.();
       const dictionaryMetadata = await saveOfflineDictionary(mdx);
       const cssMetadata = css
@@ -213,6 +214,33 @@ export function App({ initialCategory = "general", languageSetup = false, extens
     } finally {
       setDictionaryBusy(false);
     }
+  }
+
+  async function pickDictionaryDirectory() {
+    type ShowDirectoryPicker = (options?: { id?: string; mode?: "read" | "readwrite" }) => Promise<DirectoryHandleLike>;
+    const showDirectoryPicker = (window as Window & { showDirectoryPicker?: ShowDirectoryPicker }).showDirectoryPicker;
+    if (typeof showDirectoryPicker !== "function") {
+      dictionaryDirectoryInput.current?.click();
+      return;
+    }
+    try {
+      const handle = await showDirectoryPicker({ id: "tubitle-offline-dictionary", mode: "read" });
+      setDictionaryBusy(true);
+      setDictionaryMessage("正在扫描并导入词典目录…");
+      const { directoryName, files } = await collectDictionaryFilesFromDirectoryHandle(handle);
+      await importDictionaryFiles(files, directoryName);
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") return;
+      setDictionaryMessage(error instanceof Error ? error.message : "导入词典目录失败");
+      setDictionaryBusy(false);
+    }
+  }
+
+  async function chooseDictionaryDirectory(event: ChangeEvent<HTMLInputElement>) {
+    const files = [...(event.target.files ?? [])];
+    event.target.value = "";
+    if (files.length === 0) return;
+    await importDictionaryFiles(files);
   }
 
   async function removeDictionary() {
@@ -357,7 +385,7 @@ export function App({ initialCategory = "general", languageSetup = false, extens
               </div>
             ) : <p className="hint">{t("选择包含 MDX、CSS 和 MDD 的词典目录，扩展会自动识别并导入。未设置时，查词页会隐藏离线词典。")}</p>}
             <div className="actions">
-              <button type="button" disabled={dictionaryBusy} onClick={() => dictionaryDirectoryInput.current?.click()}>{form.offlineDictionary.configured ? t("重新选择词典目录") : t("选择词典目录")}</button>
+              <button type="button" disabled={dictionaryBusy} onClick={() => void pickDictionaryDirectory()}>{form.offlineDictionary.configured ? t("重新选择词典目录") : t("选择词典目录")}</button>
               {form.offlineDictionary.configured && <button type="button" disabled={dictionaryBusy} onClick={() => void removeDictionary()}>{t("移除离线词典")}</button>}
             </div>
             {dictionaryMessage && <p className="hint">{t(dictionaryMessage)}</p>}

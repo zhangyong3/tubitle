@@ -31,6 +31,25 @@ import {
 type PlaybackMode = 'manual' | 'stop' | 'next';
 const playbackModeKey = 'tubitle.library.playbackMode';
 const nextPlaybackMode = { manual: 'stop', stop: 'next', next: 'manual' } as const;
+const NON_TEXT_INPUT_TYPES = new Set([
+  'button', 'checkbox', 'color', 'file', 'hidden', 'image', 'radio', 'range', 'reset', 'submit',
+]);
+
+function isTextEntryTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  if (target.isContentEditable) return true;
+  if (target.closest('[role="textbox"]')) return true;
+  if (target instanceof HTMLTextAreaElement) return true;
+  if (target instanceof HTMLInputElement) {
+    return !NON_TEXT_INPUT_TYPES.has(target.type.toLowerCase());
+  }
+  return false;
+}
+
+function isBareSpaceKey(event: KeyboardEvent): boolean {
+  return (event.code === 'Space' || event.key === ' ')
+    && !event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey;
+}
 
 export function LearningLibrary() {
   const { data: session } = useSession();
@@ -169,7 +188,36 @@ export function LearningLibrary() {
     const key = playbackShortcutFromEvent(event);
     return key ? REVIEW_SHORTCUTS.find(name => shortcuts[name] && shortcutsMatch(key, shortcuts[name])) : undefined;
   });
+  const handleSpacePlayback = useEffectEvent((event: KeyboardEvent) => {
+    if (!session?.user || event.isComposing) return false;
+    if (!isBareSpaceKey(event)) return false;
+    if (document.activeElement?.closest('[role="dialog"]')) return false;
+    const target = event.composedPath()[0] ?? event.target;
+    if (isTextEntryTarget(target) || isTextEntryTarget(document.activeElement)) return false;
+    event.preventDefault();
+    event.stopPropagation();
+    if (!event.repeat && active?.videoId) {
+      playerRef.current?.toggle();
+    }
+    return true;
+  });
   useEffect(() => {
+    let spaceCaptured = false;
+    function onKeyDownCapture(event: KeyboardEvent) {
+      if (handleSpacePlayback(event)) {
+        spaceCaptured = true;
+      }
+    }
+    function onKeyUpCapture(event: KeyboardEvent) {
+      if (spaceCaptured && (event.code === 'Space' || event.key === ' ')) {
+        spaceCaptured = false;
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    }
+    function onWindowBlur() {
+      spaceCaptured = false;
+    }
     function onKeyDown(event: KeyboardEvent) {
       const action = matchReviewShortcut(event);
       if (action && runReviewShortcut(action)) event.preventDefault();
@@ -184,9 +232,15 @@ export function LearningLibrary() {
         runReviewShortcut(data.action);
       }
     }
+    window.addEventListener('keydown', onKeyDownCapture, true);
+    window.addEventListener('keyup', onKeyUpCapture, true);
+    window.addEventListener('blur', onWindowBlur);
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('message', onPlayerMessage);
     return () => {
+      window.removeEventListener('keydown', onKeyDownCapture, true);
+      window.removeEventListener('keyup', onKeyUpCapture, true);
+      window.removeEventListener('blur', onWindowBlur);
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('message', onPlayerMessage);
     };

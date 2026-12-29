@@ -1,14 +1,15 @@
 import type { ExtensionSettings, TranslationProvider } from "./types";
 
 export const LANGUAGES = [
-  ["zh", "中文（简体）"], ["zh-TW", "中文（繁体）"], ["en", "英语"],
+  ["zh", "简体中文"], ["zh-TW", "繁体中文"], ["en", "英语"],
   ["ja", "日语"], ["ko", "韩语"], ["fr", "法语"], ["de", "德语"],
   ["es", "西班牙语"], ["pt", "葡萄牙语"], ["ru", "俄语"],
   ["it", "意大利语"], ["ar", "阿拉伯语"], ["th", "泰语"], ["vi", "越南语"]
 ] as const;
 
 export function languageName(code: string, locale: string): string {
-  return new Intl.DisplayNames([locale], { type: "language" }).of(code === "zh" ? "zh-Hans" : code) || code;
+  const displayCode = code === "zh" ? "zh-Hans" : code.toLowerCase() === "zh-tw" ? "zh-Hant" : code;
+  return new Intl.DisplayNames([locale], { type: "language" }).of(displayCode) || code;
 }
 
 export function languageFamily(language: string): string {

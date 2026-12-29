@@ -5,7 +5,45 @@ export interface DictionaryDirectoryBundle {
   mddFiles: File[];
 }
 
-export function selectDictionaryDirectoryFiles(files: File[]): DictionaryDirectoryBundle {
+export interface DirectoryFileEntryLike {
+  kind: "file";
+  name: string;
+  getFile(): Promise<File>;
+}
+
+export interface DirectoryHandleLike {
+  kind: "directory";
+  name: string;
+  values(): AsyncIterable<DirectoryFileEntryLike | DirectoryHandleLike>;
+}
+
+const DICTIONARY_FILE_EXTENSIONS = [".mdx", ".css", ".mdd"];
+
+export async function collectDictionaryFilesFromDirectoryHandle(
+  handle: DirectoryHandleLike,
+  maxDepth = 5
+): Promise<{ directoryName: string; files: File[] }> {
+  const files: File[] = [];
+  async function visit(dir: DirectoryHandleLike, depth: number): Promise<void> {
+    for await (const entry of dir.values()) {
+      if (entry.kind === "file") {
+        const lower = entry.name.toLowerCase();
+        if (DICTIONARY_FILE_EXTENSIONS.some((ext) => lower.endsWith(ext))) {
+          files.push(await entry.getFile());
+        }
+      } else if (entry.kind === "directory" && depth < maxDepth) {
+        await visit(entry, depth + 1);
+      }
+    }
+  }
+  await visit(handle, 0);
+  return { directoryName: handle.name || "已选择的词典目录", files };
+}
+
+export function selectDictionaryDirectoryFiles(
+  files: File[],
+  preferredDirectoryName?: string
+): DictionaryDirectoryBundle {
   const mdxFiles = files.filter((file) => file.name.toLowerCase().endsWith(".mdx"));
   if (mdxFiles.length === 0) throw new Error("所选目录中没有找到 MDX 文件");
   const mdx = [...mdxFiles].sort((left, right) => right.size - left.size)[0]!;
@@ -17,7 +55,7 @@ export function selectDictionaryDirectoryFiles(files: File[]): DictionaryDirecto
   if (allSelected.some((file) => file.size === 0)) throw new Error("词典目录中包含空文件");
   const relativePath = (mdx as File & { webkitRelativePath?: string }).webkitRelativePath ?? "";
   return {
-    directoryName: relativePath.split("/")[0] || "已选择的词典目录",
+    directoryName: preferredDirectoryName?.trim() || relativePath.split("/")[0] || "已选择的词典目录",
     mdx,
     css,
     mddFiles

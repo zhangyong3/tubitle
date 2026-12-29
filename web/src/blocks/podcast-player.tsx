@@ -17,9 +17,16 @@ import type { PodcastRow } from './podcast-library';
 
 export const podcastLanguageLabel = (code: string) => {
   try {
+    const targetCode =
+      code === 'zh'
+        ? 'zh-Hans'
+        : code.toLowerCase() === 'zh-tw'
+          ? 'zh-Hant'
+          : code;
     return (
-      new Intl.DisplayNames([getLocale()], { type: 'language' }).of(code) ||
-      code
+      new Intl.DisplayNames([getLocale()], { type: 'language' }).of(
+        targetCode
+      ) || code
     );
   } catch {
     return code;
