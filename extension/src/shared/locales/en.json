@@ -597,5 +597,10 @@
   "启用AI查词与句子分析": "Enable AI Lookup & Sentence Analysis",
   "按住 {0} 双击查词或划选句子": "Hold {0} + double-click or select text",
   "网页AI查词与句子分析触发键": "Web AI lookup & sentence analysis modifier key",
-  "当前生效：按住 {0} 双击单词查词，或按住并划选句子进行AI分析（支持多键组合，至少保留一个键）。": "Active: hold {0} and double-click a word to look up, or drag to select a sentence for AI analysis (combinations supported; keep at least one key)."
+  "当前生效：按住 {0} 双击单词查词，或按住并划选句子进行AI分析（支持多键组合，至少保留一个键）。": "Active: hold {0} and double-click a word to look up, or drag to select a sentence for AI analysis (combinations supported; keep at least one key).",
+  "仅限个人学习使用，原视频内容版权归创作者所有。": "For personal study only. All copyright in the original video content belongs to its creator.",
+  "正在后台翻译全片字幕（{0}/{1}），完成后将弹出保存对话框…": "Translating full subtitles in the background ({0}/{1}). A save dialog will appear when finished…",
+  "全片字幕翻译完成": "Full subtitles translated",
+  "全片字幕已翻译完成，点击下方按钮即可保存带旁批的 PDF。": "All subtitles have been translated. Click below to save your annotated PDF.",
+  "保存 PDF（1 积分）": "Save PDF (1 credit)"
 }

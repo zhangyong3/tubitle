@@ -18,6 +18,7 @@ export interface TranscriptNoteRow {
   contextBackground?: string;
   notes?: NoteSection[];
   hasWordNet?: boolean;
+  hasWiktionary?: boolean;
 }
 
 export function formatCaptionTime(valueMs: number): string {

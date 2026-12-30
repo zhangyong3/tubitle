@@ -1,10 +1,11 @@
-import { useMemo, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { ArrowRight, Download, Sparkles } from 'lucide-react';
 
 import { Link } from '@/core/i18n/navigation';
 import { ankiExportCredits } from '@/config/learning-plans';
 import { ApiError, apiGet, apiPost } from '@/lib/api-client';
+import { deterministicPdfRequestId, learningPdfFingerprint } from '@/lib/pdf-request-id';
 import { normalizeCreditVideos } from '@/lib/credit-video';
 import {
   LEARNING_SOURCE_TYPES,
@@ -73,6 +74,34 @@ function filterExportRecords(
   });
 }
 
+const PAID_LEARNING_PDF_KEY = 'tubitle.library.paidPdfIds';
+
+function readPaidPdfIds(): Set<string> {
+  try {
+    const raw = localStorage.getItem(PAID_LEARNING_PDF_KEY);
+    if (!raw) return new Set();
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? new Set(parsed.filter((item): item is string => typeof item === 'string'))
+      : new Set();
+  } catch {
+    return new Set();
+  }
+}
+
+function recordPaidPdfId(id: string): Set<string> {
+  const next = readPaidPdfIds();
+  next.delete(id);
+  next.add(id);
+  const trimmed = [...next].slice(-200);
+  try {
+    localStorage.setItem(PAID_LEARNING_PDF_KEY, JSON.stringify(trimmed));
+  } catch {
+    // Ignore storage quota errors; server-side idempotency still prevents double-charging.
+  }
+  return new Set(trimmed);
+}
+
 export function LearningExportDialog() {
   const [open, setOpen] = useState(false);
   const [start, setStart] = useState('');
@@ -84,8 +113,15 @@ export function LearningExportDialog() {
     ...ALL_SOURCES,
   ]);
   const [empty, setEmpty] = useState(false);
+  const [paidPdfIds, setPaidPdfIds] = useState<Set<string>>(() => new Set());
+  const [currentPdfRequestId, setCurrentPdfRequestId] = useState<string | null>(
+    null
+  );
   const pdfRequest = useRef<{ range: string; id: string } | null>(null);
   const validRange = Boolean(start && end && start <= end);
+  useEffect(() => {
+    if (open) setPaidPdfIds(readPaidPdfIds());
+  }, [open]);
   const preview = useQuery({
     queryKey: ['learning-export-preview', start, end],
     enabled: open && validRange,
@@ -102,10 +138,29 @@ export function LearningExportDialog() {
     [preview.data, kinds, sources]
   );
   const matchedCount = matchedRecords?.length ?? 0;
+  const currentLocale = getLocale();
+  useEffect(() => {
+    if (!open || format !== 'pdf' || !matchedRecords?.length) {
+      setCurrentPdfRequestId(null);
+      return;
+    }
+    let cancelled = false;
+    void deterministicPdfRequestId(
+      learningPdfFingerprint(currentLocale, matchedRecords)
+    ).then((id) => {
+      if (!cancelled) setCurrentPdfRequestId(id);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, format, currentLocale, matchedRecords]);
+  const isPaidPdf =
+    format === 'pdf' &&
+    Boolean(currentPdfRequestId && paidPdfIds.has(currentPdfRequestId));
   const requiredCredits =
     format === 'anki'
       ? ankiExportCredits(matchedCount)
-      : matchedCount > 0
+      : matchedCount > 0 && !isPaidPdf
         ? 1
         : 0;
 
@@ -151,20 +206,25 @@ export function LearningExportDialog() {
         const { downloadLearningAnki } = await import('@/lib/learning-anki');
         downloadLearningAnki(filtered, start, end);
       } else {
+        const locale = getLocale();
+        const pdfRequestId = await deterministicPdfRequestId(
+          learningPdfFingerprint(locale, filtered)
+        );
         const { downloadLearningPdf } = await import('@/lib/learning-pdf');
         await downloadLearningPdf(
           filtered,
           start,
           end,
-          getLocale(),
+          locale,
           async () => {
             await apiPost('/api/credits', {
-              requestId,
+              requestId: pdfRequestId,
               action: 'pdf',
               videos: normalizeCreditVideos(filtered),
             });
           }
         );
+        setPaidPdfIds(recordPaidPdfId(pdfRequestId));
       }
       return true;
     },
@@ -378,10 +438,14 @@ export function LearningExportDialog() {
                 className="rounded-lg border border-border bg-muted/40 px-3 py-2 text-sm text-foreground"
               >
                 {matchedCount > 0
-                  ? m['tubitle.library.anki.preview']({
-                      count: matchedCount,
-                      credits: requiredCredits,
-                    })
+                  ? isPaidPdf
+                    ? m['tubitle.library.pdf.freeRedownload']({
+                        count: matchedCount,
+                      })
+                    : m['tubitle.library.anki.preview']({
+                        count: matchedCount,
+                        credits: requiredCredits,
+                      })
                   : m['tubitle.library.pdf.empty']()}
               </div>
               {format === 'anki' && (

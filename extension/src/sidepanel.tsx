@@ -11,6 +11,11 @@ import { DictionaryHeadword } from "./dictionary-pronunciation";
 import { AnalysisText } from "./analysis-text";
 import { copyAnalysisToClipboard } from "./shared/analysis-copy";
 import { dictionaryLanguage, normalizeOnlineDictionaries, type OnlineDictionary } from "./shared/online-dictionaries";
+import { sourceLanguage } from "./shared/languages";
+import { translateInChrome } from "./shared/chrome-translator";
+import { isAiSubtitleBusy } from "./shared/ai-subtitles";
+import { translateMissingWithAdaptiveConcurrency } from "./shared/pdf-background-translate";
+import { deterministicPdfRequestId, transcriptPdfFingerprint } from "../../web/src/lib/pdf-request-id";
 import { t, getUiLanguage, initializeI18n, knownUiMessage } from "./shared/i18n";
 import { useI18n } from "./shared/use-i18n";
 import { playbackShortcutFromEvent, shortcutsMatch } from "./content/shortcuts";
@@ -721,6 +726,20 @@ function App() {
     />
   </div>;
 
+  function handleSentenceTranslated(videoId: string, sentenceId: string, translation: string) {
+    setTranscript((current) => {
+      if (!current || current.videoId !== videoId) return current;
+      return {
+        ...current,
+        sentences: current.sentences.map((sentence) =>
+          sentence.id === sentenceId && !sentence.aiTranslation
+            ? { ...sentence, translation, translationError: undefined }
+            : sentence
+        ),
+      };
+    });
+  }
+
   if (activeTab === "subtitles") {
     return (
       <div className="sidepanel-shell embedded-shell">
@@ -730,6 +749,7 @@ function App() {
           autoFollow={transcriptAutoFollow}
           onAutoFollowChange={setTranscriptAutoFollow}
           onPdfExportError={setPdfExportError}
+          onSentenceTranslated={handleSentenceTranslated}
           studyFeedback={!pdfExportError && studyFeedback?.videoId === transcript?.videoId ? studyFeedback : undefined}
           visible
         />
@@ -756,6 +776,7 @@ function App() {
           autoFollow={transcriptAutoFollow}
           onAutoFollowChange={setTranscriptAutoFollow}
           onPdfExportError={setPdfExportError}
+          onSentenceTranslated={handleSentenceTranslated}
           visible={false}
         />
         <main className="analysis-page" id="lookup-panel" role="tabpanel" aria-labelledby="lookup-tab">
@@ -800,6 +821,7 @@ function App() {
           autoFollow={transcriptAutoFollow}
           onAutoFollowChange={setTranscriptAutoFollow}
           onPdfExportError={setPdfExportError}
+          onSentenceTranslated={handleSentenceTranslated}
           visible={false}
         />
         <HistoryPanel key={sidebarHistoryKey(owner ?? null)} entries={visibleHistory} checkingOwner={checkingOwner}
@@ -818,6 +840,7 @@ function App() {
         autoFollow={transcriptAutoFollow}
         onAutoFollowChange={setTranscriptAutoFollow}
         onPdfExportError={setPdfExportError}
+        onSentenceTranslated={handleSentenceTranslated}
         visible={false}
       />
       <main
@@ -916,11 +939,12 @@ function SidebarTabs({ activeTab, guideHistory, onSelect }: {
   );
 }
 
-function TranscriptPage({ snapshot, autoFollow, onAutoFollowChange, onPdfExportError, studyFeedback, visible }: {
+function TranscriptPage({ snapshot, autoFollow, onAutoFollowChange, onPdfExportError, onSentenceTranslated, studyFeedback, visible }: {
   snapshot?: TranscriptPanelSnapshot;
   autoFollow: boolean;
   onAutoFollowChange: (value: boolean) => void;
   onPdfExportError: (message: string) => void;
+  onSentenceTranslated: (videoId: string, sentenceId: string, translation: string) => void;
   studyFeedback?: { text: string; error?: boolean };
   visible: boolean;
 }) {
@@ -930,20 +954,163 @@ function TranscriptPage({ snapshot, autoFollow, onAutoFollowChange, onPdfExportE
   const lastFollow = useRef<{ videoId: string; index: number } | undefined>(undefined);
   const activeIndex = snapshot?.activeIndex ?? -1;
   const [exporting, setExporting] = useState(false);
+  const [pdfTranslateProgress, setPdfTranslateProgress] = useState<{ done: number; total: number } | undefined>(undefined);
   const exportDialog = useRef<HTMLDialogElement>(null);
   const pendingExport = useRef<{ snapshot: TranscriptPanelSnapshot; userId: string; rows: TranscriptNoteRow[] } | undefined>(undefined);
+  const translationAbort = useRef<AbortController | undefined>(undefined);
   const currentSnapshot = useRef<TranscriptPanelSnapshot | undefined>(undefined);
+  const latestVideoSnapshot = useRef<TranscriptPanelSnapshot | undefined>(undefined);
   currentSnapshot.current = visible ? snapshot : undefined;
+  latestVideoSnapshot.current = snapshot;
 
   useEffect(() => {
+    translationAbort.current?.abort();
+    translationAbort.current = undefined;
+    pendingExport.current = undefined;
+    setPdfTranslateProgress(undefined);
+    setExporting(false);
     exportDialog.current?.close();
-  }, [snapshot?.videoId, visible]);
+  }, [snapshot?.videoId]);
+
+  useEffect(() => {
+    const dialog = exportDialog.current;
+    if (!dialog) return;
+    if (!visible) {
+      if (dialog.open) dialog.close();
+    } else if (pendingExport.current && pendingExport.current.snapshot.videoId === snapshot?.videoId && !dialog.open) {
+      dialog.returnValue = "";
+      dialog.showModal();
+    }
+  }, [visible, snapshot?.videoId]);
+
+  useEffect(() => () => {
+    translationAbort.current?.abort();
+  }, []);
+
+  const PAID_TRANSCRIPT_PDF_KEY = "paidTranscriptPdfIds";
+
+  async function hasPaidTranscriptPdf(userId: string, requestId: string): Promise<boolean> {
+    try {
+      const stored = await chrome.storage.local.get(PAID_TRANSCRIPT_PDF_KEY);
+      const list = stored[PAID_TRANSCRIPT_PDF_KEY];
+      return Array.isArray(list) && list.includes(`${userId}:${requestId}`);
+    } catch {
+      return false;
+    }
+  }
+
+  async function markPaidTranscriptPdf(userId: string, requestId: string): Promise<void> {
+    try {
+      const stored = await chrome.storage.local.get(PAID_TRANSCRIPT_PDF_KEY);
+      const existing = Array.isArray(stored[PAID_TRANSCRIPT_PDF_KEY])
+        ? stored[PAID_TRANSCRIPT_PDF_KEY].filter((item): item is string => typeof item === "string")
+        : [];
+      const key = `${userId}:${requestId}`;
+      const next = [...existing.filter((item) => item !== key), key].slice(-500);
+      await chrome.storage.local.set({ [PAID_TRANSCRIPT_PDF_KEY]: next });
+    } catch {
+      // Ignore local storage errors; server-side idempotency still prevents double-charging.
+    }
+  }
 
   async function downloadPdf({ snapshot, userId, rows }: NonNullable<typeof pendingExport.current>) {
     const { downloadTranscriptPdf } = await import("./shared/transcript-pdf");
-    const requestId = crypto.randomUUID();
-    await downloadTranscriptPdf(snapshot.videoTitle, rows,
-      () => sendMessage({ type: "CHARGE_TRANSCRIPT_PDF", userId, requestId, videoId: snapshot.videoId, videoTitle: snapshot.videoTitle }));
+    const settings = await getSettings();
+    const requestId = snapshot.videoId
+      ? await deterministicPdfRequestId(transcriptPdfFingerprint(snapshot.videoId, settings.targetLanguage))
+      : crypto.randomUUID();
+    const videoUrl = snapshot.videoId ? `https://www.youtube.com/watch?v=${encodeURIComponent(snapshot.videoId)}` : undefined;
+    await downloadTranscriptPdf(
+      snapshot.videoTitle,
+      rows,
+      () => sendMessage({ type: "CHARGE_TRANSCRIPT_PDF", userId, requestId, videoId: snapshot.videoId, videoTitle: snapshot.videoTitle }),
+      videoUrl
+    );
+    if (snapshot.videoId) await markPaidTranscriptPdf(userId, requestId);
+  }
+
+  function mergeLiveAiTranslations(rows: TranscriptNoteRow[], videoId: string) {
+    const live = latestVideoSnapshot.current;
+    if (!live || live.videoId !== videoId) return;
+    live.sentences.forEach((sentence, index) => {
+      const text = sentence.translation?.trim();
+      if (sentence.aiTranslation && text && rows[index]) {
+        rows[index]!.translation = text;
+      }
+    });
+  }
+
+  async function waitForAiSubtitlesIfRunning(videoId: string, signal: AbortSignal): Promise<boolean> {
+    while (!signal.aborted) {
+      const live = latestVideoSnapshot.current;
+      if (!live || live.videoId !== videoId) return false;
+      const ai = live.aiTranslation;
+      if (!ai || !isAiSubtitleBusy(ai.status)) return true;
+      const total = ai.total || live.sentences.length || 1;
+      setPdfTranslateProgress({ done: Math.min(ai.progress, total), total });
+      await new Promise<void>((resolve) => {
+        const onAbort = () => { clearTimeout(timer); resolve(); };
+        const timer = setTimeout(() => { signal.removeEventListener("abort", onAbort); resolve(); }, 300);
+        signal.addEventListener("abort", onAbort, { once: true });
+      });
+    }
+    return false;
+  }
+
+  async function translateMissingRowsInBackground(
+    latest: TranscriptPanelSnapshot,
+    rows: TranscriptNoteRow[],
+    signal: AbortSignal
+  ): Promise<boolean> {
+    const missingIndexes = rows.reduce<number[]>((list, row, index) => {
+      if (!latest.sentences[index]?.translationSkipped && !row.translation?.trim()) list.push(index);
+      return list;
+    }, []);
+    if (missingIndexes.length === 0) return true;
+
+    const settings = await getSettings();
+    const initialConcurrency = settings.provider === "chrome-local" ? 3 : 8;
+    const maxConcurrency = settings.provider === "chrome-local" ? 4 : 12;
+
+    const completed = await translateMissingWithAdaptiveConcurrency({
+      indexes: missingIndexes,
+      initialConcurrency,
+      minConcurrency: 2,
+      maxConcurrency,
+      signal,
+      onProgress: (done, total) => setPdfTranslateProgress({ done, total }),
+      translateOne: async (index, runSignal) => {
+        const sentence = latest.sentences[index];
+        if (!sentence) return;
+        const liveSentence = latestVideoSnapshot.current?.videoId === latest.videoId
+          ? latestVideoSnapshot.current.sentences[index]
+          : undefined;
+        const liveTranslation = liveSentence?.translation?.trim();
+        if (liveTranslation) {
+          rows[index]!.translation = liveTranslation;
+          return;
+        }
+        const srcLang = sourceLanguage(sentence.text, latest.sourceLanguage ?? "");
+        const translated = settings.provider === "chrome-local"
+          ? await translateInChrome(sentence.text, srcLang, settings.targetLanguage, runSignal)
+          : await sendMessage<string>({
+              type: "TRANSLATE",
+              text: sentence.text,
+              sourceLanguage: srcLang,
+              provider: settings.provider,
+              priority: "prefetch"
+            });
+        if (runSignal.aborted) return;
+        const cleaned = translated?.trim();
+        if (cleaned) {
+          rows[index]!.translation = cleaned;
+          onSentenceTranslated(latest.videoId, sentence.id, cleaned);
+        }
+      }
+    });
+
+    if (completed) mergeLiveAiTranslations(rows, latest.videoId);
+    return completed;
   }
 
   async function exportPdf() {
@@ -952,20 +1119,56 @@ function TranscriptPage({ snapshot, autoFollow, onAutoFollowChange, onPdfExportE
     setExporting(true);
     try {
       const userId = await sendMessage<string>({ type: "CHECK_TRANSCRIPT_PDF_ACCESS" });
-      const history = await getSidebarHistory(userId);
-      const dialog = exportDialog.current;
-      const latest = currentSnapshot.current;
-      if (!dialog || !latest || latest.videoId !== snapshot.videoId || latest.loading || latest.error || !latest.sentences.length) return;
-      const { rows, hasMissingTranslations } = buildTranscriptNotes(latest, history);
-      const prepared = { snapshot: latest, userId, rows };
-      if (hasMissingTranslations) {
-        dialog.returnValue = "";
-        dialog.showModal();
-        pendingExport.current = prepared;
+      let history = await getSidebarHistory(userId);
+      let latest = latestVideoSnapshot.current;
+      if (!latest || latest.videoId !== snapshot.videoId || latest.loading || latest.error || !latest.sentences.length) return;
+      const aiBusy = Boolean(latest.aiTranslation && isAiSubtitleBusy(latest.aiTranslation.status));
+      let built = buildTranscriptNotes(latest, history);
+      if (!aiBusy && !built.hasMissingTranslations) {
+        await downloadPdf({ snapshot: latest, userId, rows: built.rows });
         return;
       }
-      await downloadPdf(prepared);
+
+      translationAbort.current?.abort();
+      const controller = new AbortController();
+      translationAbort.current = controller;
+
+      if (aiBusy) {
+        const aiFinished = await waitForAiSubtitlesIfRunning(latest.videoId, controller.signal);
+        if (!aiFinished || latestVideoSnapshot.current?.videoId !== latest.videoId) {
+          setPdfTranslateProgress(undefined);
+          return;
+        }
+        latest = latestVideoSnapshot.current;
+        history = await getSidebarHistory(userId);
+        built = buildTranscriptNotes(latest, history);
+      }
+
+      const completed = built.hasMissingTranslations
+        ? await translateMissingRowsInBackground(latest, built.rows, controller.signal)
+        : true;
+      if (translationAbort.current === controller) translationAbort.current = undefined;
+      setPdfTranslateProgress(undefined);
+      if (!completed || latestVideoSnapshot.current?.videoId !== latest.videoId) return;
+
+      mergeLiveAiTranslations(built.rows, latest.videoId);
+      const prepared = { snapshot: latestVideoSnapshot.current, userId, rows: built.rows };
+      const settings = await getSettings();
+      const requestId = latest.videoId
+        ? await deterministicPdfRequestId(transcriptPdfFingerprint(latest.videoId, settings.targetLanguage))
+        : "";
+      if (requestId && await hasPaidTranscriptPdf(userId, requestId)) {
+        await downloadPdf(prepared);
+        return;
+      }
+      pendingExport.current = prepared;
+      const dialog = exportDialog.current;
+      if (dialog && currentSnapshot.current?.videoId === latest.videoId && !dialog.open) {
+        dialog.returnValue = "";
+        dialog.showModal();
+      }
     } catch (error) {
+      setPdfTranslateProgress(undefined);
       onPdfExportError(error instanceof Error ? error.message : String(error));
     } finally {
       if (!pendingExport.current) setExporting(false);
@@ -973,10 +1176,11 @@ function TranscriptPage({ snapshot, autoFollow, onAutoFollowChange, onPdfExportE
   }
 
   async function finishPdfConfirmation(dialog: HTMLDialogElement) {
+    if (!visible && !dialog.returnValue) return;
     const prepared = pendingExport.current;
     pendingExport.current = undefined;
     try {
-      if (prepared && dialog.returnValue === "download" && prepared.snapshot.videoId === currentSnapshot.current?.videoId) {
+      if (prepared && dialog.returnValue === "download" && prepared.snapshot.videoId === latestVideoSnapshot.current?.videoId) {
         await downloadPdf(prepared);
       }
     } catch (error) {
@@ -1061,11 +1265,11 @@ function TranscriptPage({ snapshot, autoFollow, onAutoFollowChange, onPdfExportE
       </header>
       <dialog className="pdf-export-dialog" ref={exportDialog} aria-labelledby="pdf-export-title"
         aria-describedby="pdf-export-description" onClose={event => void finishPdfConfirmation(event.currentTarget)}>
-        <h2 id="pdf-export-title">{t("字幕译文不完整")}</h2>
-        <p id="pdf-export-description">{t("部分字幕还未翻译完成，请等待视频播放完毕后再下载。你也可以先用 AI 智能翻译全部字幕，再下载。")}</p>
+        <h2 id="pdf-export-title">{t("全片字幕翻译完成")}</h2>
+        <p id="pdf-export-description">{t("全片字幕已翻译完成，点击下方按钮即可保存带旁批的 PDF。")}</p>
         <form method="dialog" className="pdf-export-dialog-actions">
-          <button type="submit" className="collapse-panel" value="cancel" autoFocus>{t("取消")}</button>
-          <button type="submit" className="collapse-panel" value="download">{t("继续下载（1 积分）")}</button>
+          <button type="submit" className="collapse-panel" value="cancel">{t("取消")}</button>
+          <button type="submit" className="collapse-panel" value="download" autoFocus>{t("保存 PDF（1 积分）")}</button>
         </form>
       </dialog>
       <div className="transcript-progress" aria-label={t("视频播放进度")}>
@@ -1073,6 +1277,11 @@ function TranscriptPage({ snapshot, autoFollow, onAutoFollowChange, onPdfExportE
         <div><span style={{ width: `${progress}%` }} /></div>
         <time>{formatCaptionTime(snapshot?.durationMs ?? 0)}</time>
       </div>
+      {visible && pdfTranslateProgress && (
+        <div className="transcript-feedback" role="status">
+          {t("正在后台翻译全片字幕（{0}/{1}），完成后将弹出保存对话框…", pdfTranslateProgress.done, pdfTranslateProgress.total)}
+        </div>
+      )}
       {visible && studyFeedback && (studyFeedback.error ? <PanelError message={t(studyFeedback.text)} /> :
         <div className="transcript-feedback" role="status">{t(studyFeedback.text)}</div>)}
       {visible && snapshot?.error && <PanelError key={`transcript:${snapshot.videoId}`} message={t(snapshot.error)} />}

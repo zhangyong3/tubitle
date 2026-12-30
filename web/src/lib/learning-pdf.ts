@@ -1,5 +1,5 @@
 import { localizeAnalysisHeadings, localizeLearningNote } from '@/lib/analysis-headings';
-import { localizeDictionaryName, readDictionarySnapshots, WIKTIONARY_LICENSE_URL } from '@/lib/dictionary-snapshots';
+import { localizeDictionaryName, readDictionarySnapshots } from '@/lib/dictionary-snapshots';
 import type { LearningItem } from '@/lib/learning';
 import { renderNotesPdf } from '@/lib/notes-pdf';
 import type { NoteSection, TranscriptNoteRow } from '@/lib/notes-pdf-row';
@@ -81,10 +81,6 @@ export function learningPdfRow(item: LearningItem): TranscriptNoteRow {
             kind: 'example' as const,
           })),
         ]),
-        ...(dictionary.provider === 'free-dictionary' && dictionary.sourceUrl ? [
-          { text: 'Wiktionary', href: dictionary.sourceUrl },
-          { text: 'CC BY-SA 4.0', href: WIKTIONARY_LICENSE_URL },
-        ] : []),
       ],
     });
   }
@@ -112,6 +108,9 @@ export function learningPdfRow(item: LearningItem): TranscriptNoteRow {
     hasWordNet: dictionaries.some(
       (dictionary) => dictionary.provider === 'wordnet'
     ),
+    hasWiktionary: dictionaries.some(
+      (dictionary) => dictionary.provider === 'free-dictionary' && Boolean(dictionary.sourceUrl)
+    ),
   };
 }
 
@@ -127,6 +126,19 @@ export async function downloadLearningPdf(
     new Date(`${start}T00:00:00`),
     new Date(`${end}T00:00:00`)
   );
+  const sourceMap = new Map<string, { title?: string; url: string }>();
+  for (const item of items) {
+    if (!item.videoId) continue;
+    const existing = sourceMap.get(item.videoId);
+    if (!existing) {
+      sourceMap.set(item.videoId, {
+        title: item.videoTitle?.trim() || undefined,
+        url: `https://www.youtube.com/watch?v=${encodeURIComponent(item.videoId)}`,
+      });
+    } else if (!existing.title && item.videoTitle?.trim()) {
+      existing.title = item.videoTitle.trim();
+    }
+  }
   const bytes = await renderNotesPdf(
     range,
     items.map(learningPdfRow),
@@ -146,6 +158,10 @@ export async function downloadLearningPdf(
       analysis: m['tubitle.library.pdf.analysis'](),
       contextBackground: m['tubitle.library.analysis.context'](),
       wordNetAdaptation: m['tubitle.wordnet.adaptation'](),
+    },
+    {
+      disclaimer: m['tubitle.library.pdf.disclaimer'](),
+      sources: [...sourceMap.values()],
     }
   );
   await authorizeDownload();

@@ -193,6 +193,7 @@ export type ExtensionMessage =
   | { type: "GET_SETTINGS" }
   | { type: "UPDATE_SETTINGS"; settings: Partial<ExtensionSettings> }
   | { type: "TRANSLATE"; text: string; sourceLanguage?: string; targetLanguage?: string; provider: TranslationProvider; priority?: "current" | "prefetch"; purpose?: "dictionary" | "comment" }
+  | { type: "GET_CACHED_TRANSLATIONS"; items: Array<{ id: string; text: string; sourceLanguage?: string }>; provider: TranslationProvider }
   | { type: "TEST_PROVIDER"; provider: TranslationProvider }
   | { type: "OPEN_ANALYSIS"; sentence: string }
   | { type: "ENABLE_WEB_READER"; tabId: number }

@@ -47,6 +47,28 @@ export async function getCachedTranslation(key: string): Promise<string | undefi
   });
 }
 
+export async function getCachedTranslations(keys: readonly string[]): Promise<Map<string, string>> {
+  const result = new Map<string, string>();
+  const uniqueKeys = [...new Set(keys.filter(Boolean))];
+  if (uniqueKeys.length === 0) return result;
+  const db = await database();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE, "readonly");
+    const store = tx.objectStore(STORE);
+    for (const key of uniqueKeys) {
+      const request = store.get(key);
+      request.onsuccess = () => {
+        const row = request.result as CacheRow | undefined;
+        if (row?.key === key && typeof row.value === "string" && row.value.trim()) {
+          result.set(key, row.value);
+        }
+      };
+    }
+    tx.oncomplete = () => resolve(result);
+    tx.onerror = tx.onabort = () => reject(tx.error ?? new Error("本地翻译缓存读取事务中断"));
+  });
+}
+
 export async function cacheTranslation(key: string, value: string): Promise<void> {
   if (!key || !value.trim()) throw new Error('不能缓存空译文');
   const db = await database();

@@ -1519,6 +1519,8 @@
   "tubitle.library.pdf.notes": "Study notes",
   "tubitle.library.pdf.continued": "Cont.",
   "tubitle.library.pdf.analysis": "Sentence analysis",
+  "tubitle.library.pdf.disclaimer": "For personal study only. All copyright in the original video content belongs to its creator.",
+  "tubitle.library.pdf.freeRedownload": "{count} items matched · Already paid (free re-download)",
   "tubitle.library.pdf.credit": "Definitions: {source} · CC BY 4.0",
   "tubitle.library.search": "Search expressions or context",
   "tubitle.library.all": "All expressions",

@@ -431,6 +431,7 @@ async function loadTracks(tracks: CaptionTrack[], pageUrl = location.href): Prom
       activateSentence(findSentenceIndex(sentences, video.currentTime * 1000));
     }
     publishTranscriptSnapshot();
+    void hydrateCachedTranslations(version);
   } catch (error) {
     if (!isCurrentCaptionLoad(version)) return;
     const detail = errorMessage(error);
@@ -455,6 +456,56 @@ function skipSentenceTranslation(sentence: CaptionSentence): boolean {
 
 function translationKey(sentence: CaptionSentence, provider: ExtensionSettings["provider"]): string {
   return `${loadVersion}:${provider}:${settings.targetLanguage}:${sentence.id}`;
+}
+
+async function hydrateCachedTranslations(version: number): Promise<void> {
+  if (!isCurrentCaptionLoad(version) || !subtitleTranslationEnabled(settings) || !sentences.length) return;
+  const provider = settings.provider;
+  if (provider === "chrome-local") return;
+  const target = settings.targetLanguage;
+  const pendingItems = sentences
+    .filter((sentence) =>
+      !skipSentenceTranslation(sentence) &&
+      !officialTranslations.has(sentence.id) &&
+      !aiSentenceTranslation(sentence) &&
+      !translations.has(translationKey(sentence, provider))
+    )
+    .map((sentence) => ({
+      id: sentence.id,
+      text: sentence.text,
+      sourceLanguage: sourceLanguage(sentence.text, captionLanguage)
+    }));
+  if (pendingItems.length === 0) return;
+  try {
+    const cached = await sendMessage<Record<string, string>>({
+      type: "GET_CACHED_TRANSLATIONS",
+      items: pendingItems,
+      provider
+    });
+    if (!isCurrentCaptionLoad(version) || provider !== settings.provider || target !== settings.targetLanguage) return;
+    if (!cached || typeof cached !== "object") return;
+    let updated = 0;
+    for (const sentence of sentences) {
+      const value = cached[sentence.id];
+      if (!value) continue;
+      const decoded = decodeTextEntities(value);
+      const key = translationKey(sentence, provider);
+      if (translations.get(key) === decoded) continue;
+      translations.set(key, decoded);
+      translationErrors.delete(sentence.id);
+      updated += 1;
+    }
+    if (updated > 0) {
+      publishTranscriptSnapshot();
+      const current = sentences[activeIndex];
+      if (current && settings.showChinese && !aiSentenceTranslation(current) && !officialTranslations.has(current.id)) {
+        const currentText = translations.get(translationKey(current, provider));
+        if (currentText) overlay.showTranslation(current.id, currentText, false);
+      }
+    }
+  } catch {
+    // Non-critical optimization: normal on-demand translation still works if cache hydration fails.
+  }
 }
 
 async function getSentenceTranslation(
@@ -1021,6 +1072,7 @@ chrome.storage?.onChanged?.addListener((changes, area) => {
     if (languagesChanged || localModeChanged) { void loadTracks(latestTracks); return; }
     applySettings();
     publishTranscriptSnapshot();
+    if (connectionChanged || displayChanged) void hydrateCachedTranslations(loadVersion);
     if ((connectionChanged || displayChanged) && activeIndex >= 0) scheduleTranslationPrefetch(activeIndex);
   }).catch((error) => {
     if (!stopIfExtensionDisconnected(error)) console.warn("[Tubitle] 设置读取失败", error);

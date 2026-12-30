@@ -100,6 +100,8 @@
   "tubitle.library.pdf.notes": "학습 메모",
   "tubitle.library.pdf.continued": "계속",
   "tubitle.library.pdf.analysis": "문장 분석",
+  "tubitle.library.pdf.disclaimer": "개인 학습 용도로만 사용하세요. 원본 영상 콘텐츠의 저작권은 크리에이터에게 있습니다.",
+  "tubitle.library.pdf.freeRedownload": "{count}개 항목 일치 · 결제 완료(무료 재다운로드)",
   "tubitle.library.pdf.credit": "뜻풀이 출처: {source} · CC BY 4.0",
   "tubitle.library.analysis.context": "맥락 및 배경:",
   "tubitle.nav.features": "사용 방법",

@@ -100,6 +100,8 @@
   "tubitle.library.pdf.notes": "學習筆記",
   "tubitle.library.pdf.continued": "續",
   "tubitle.library.pdf.analysis": "句子分析",
+  "tubitle.library.pdf.disclaimer": "僅限個人學習使用，原影片內容版權歸創作者所有。",
+  "tubitle.library.pdf.freeRedownload": "符合 {count} 筆紀錄 · 已付費（本次免費重新下載）",
   "tubitle.library.pdf.credit": "釋義來源：{source} · CC BY 4.0",
   "tubitle.library.analysis.context": "語境背景：",
   "tubitle.nav.features": "如何使用",

@@ -100,6 +100,8 @@
   "tubitle.library.pdf.notes": "学習ノート",
   "tubitle.library.pdf.continued": "続き",
   "tubitle.library.pdf.analysis": "文の分析",
+  "tubitle.library.pdf.disclaimer": "個人学習用途に限ります。元動画コンテンツの著作権はクリエイターに帰属します。",
+  "tubitle.library.pdf.freeRedownload": "{count} 件一致・購入済み（無料で再ダウンロード）",
   "tubitle.library.pdf.credit": "語義の出典：{source} · CC BY 4.0",
   "tubitle.library.analysis.context": "文脈と背景：",
   "tubitle.nav.features": "使い方",

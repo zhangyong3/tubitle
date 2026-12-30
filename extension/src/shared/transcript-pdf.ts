@@ -10,7 +10,8 @@ export function createTranscriptPdf(
   title: string,
   rows: TranscriptNoteRow[],
   readAsset: (name: string) => Promise<ArrayBuffer>,
-  targetLanguage = "zh"
+  targetLanguage = "zh",
+  videoUrl?: string
 ): Promise<Uint8Array<ArrayBuffer>> {
   const language = resolveUiLanguage(targetLanguage);
   const translate = (text: string, ...values: Array<string | number>) => translateForLanguage(language, text, ...values);
@@ -22,6 +23,9 @@ export function createTranscriptPdf(
     analysis: translate("句子解析"),
     contextBackground: translate("语境背景"),
     wordNetAdaptation: translate("节选释义和例句，重新排版。")
+  }, {
+    disclaimer: translate("仅限个人学习使用，原视频内容版权归创作者所有。"),
+    sources: videoUrl ? [{ title, url: videoUrl }] : []
   });
 }
 
@@ -65,14 +69,19 @@ export async function translateTranscriptDictionaryNotes(
   return translatedRows;
 }
 
-export async function downloadTranscriptPdf(title: string, rows: TranscriptNoteRow[], authorizeDownload: () => Promise<unknown>): Promise<void> {
+export async function downloadTranscriptPdf(
+  title: string,
+  rows: TranscriptNoteRow[],
+  authorizeDownload: () => Promise<unknown>,
+  videoUrl?: string
+): Promise<void> {
   const settings = await getSettings();
   const translated = await translateTranscriptDictionaryNotes(rows, settings.targetLanguage);
   const bytes = await createTranscriptPdf(title, translated, async (name) => {
     const response = await fetch(chrome.runtime.getURL(`pdf-fonts/${name}`));
     if (!response.ok) throw new Error("无法读取 PDF 字体");
     return response.arrayBuffer();
-  }, settings.targetLanguage);
+  }, settings.targetLanguage, videoUrl);
   await authorizeDownload();
   const url = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
   const link = document.createElement("a");

@@ -597,5 +597,10 @@
   "启用AI查词与句子分析": "Ativar busca e análise de frases IA",
   "按住 {0} 双击查词或划选句子": "Segure {0} + clique duplo ou selecione texto",
   "网页AI查词与句子分析触发键": "Tecla de ativação para busca e análise IA na web",
-  "当前生效：按住 {0} 双击单词查词，或按住并划选句子进行AI分析（支持多键组合，至少保留一个键）。": "Ativo: segure {0} e dê clique duplo em uma palavra ou selecione uma frase para análise IA (combinações suportadas; mantenha pelo menos uma tecla)."
+  "当前生效：按住 {0} 双击单词查词，或按住并划选句子进行AI分析（支持多键组合，至少保留一个键）。": "Ativo: segure {0} e dê clique duplo em uma palavra ou selecione uma frase para análise IA (combinações suportadas; mantenha pelo menos uma tecla).",
+  "仅限个人学习使用，原视频内容版权归创作者所有。": "Apenas para estudo pessoal. Todos os direitos autorais do vídeo original pertencem ao seu criador.",
+  "正在后台翻译全片字幕（{0}/{1}），完成后将弹出保存对话框…": "Traduzindo todas as legendas em segundo plano ({0}/{1}). Uma janela para salvar aparecerá ao concluir…",
+  "全片字幕翻译完成": "Legendas completas traduzidas",
+  "全片字幕已翻译完成，点击下方按钮即可保存带旁批的 PDF。": "Todas as legendas foram traduzidas. Clique abaixo para salvar seu PDF com notas.",
+  "保存 PDF（1 积分）": "Salvar PDF (1 crédito)"
 }

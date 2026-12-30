@@ -1519,6 +1519,8 @@
   "tubitle.library.pdf.notes": "学习旁批",
   "tubitle.library.pdf.continued": "续",
   "tubitle.library.pdf.analysis": "句子分析",
+  "tubitle.library.pdf.disclaimer": "仅限个人学习使用，原视频内容版权归创作者所有。",
+  "tubitle.library.pdf.freeRedownload": "匹配 {count} 条记录 · 已付费（本次免费重新下载）",
   "tubitle.library.pdf.credit": "词义来源：{source} · CC BY 4.0",
   "tubitle.library.search": "搜索词句或上下文",
   "tubitle.library.all": "全部",

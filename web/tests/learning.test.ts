@@ -499,9 +499,11 @@ test('renders newly synced Free Dictionary definitions, translations, examples a
   }));
   assert.ok(matchClue.includes('people in the same area') && matchClue.includes('A community of scientists.'));
   assert.ok(!matchClue.includes('社区居民') && !matchClue.includes('志趣相投的人'));
-  const paragraphs = learningPdfRow(record).notes?.flatMap(note => note.paragraphs);
+  const pdfRow = learningPdfRow(record);
+  const paragraphs = pdfRow.notes?.flatMap(note => note.paragraphs);
   assert.ok(paragraphs?.some(paragraph => paragraph.text === '社区居民'));
-  assert.ok(paragraphs?.some(paragraph => paragraph.href === source.sourceUrl));
+  assert.equal(pdfRow.hasWiktionary, true);
+  assert.ok(!paragraphs?.some(paragraph => paragraph.text === 'CC BY-SA 4.0'));
   const anki = learningAnkiTsv([record]);
   assert.ok(anki.includes('社区居民') && anki.includes(source.sourceUrl));
   assert.deepEqual(readDictionarySnapshots(DICTIONARY_SNAPSHOT_PREFIX + JSON.stringify([

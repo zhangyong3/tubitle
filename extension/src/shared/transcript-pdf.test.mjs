@@ -107,9 +107,10 @@ describe("localized PDF exports", () => {
     const text = extractPageText(pdf, page);
     expect(text).toMatch(/FreeDictionaryAPI\.com[\s\S]*a crossing[\s\S]*交叉路口[\s\S]*a common point[\s\S]*共同点/);
     expect(text).not.toContain("Open English WordNet");
+    expect(text.match(/CC BY-SA 4\.0/g)).toHaveLength(1);
     expect(page.node.Annots().asArray().map(ref =>
       pdf.context.lookup(ref, PDFDict).lookup(PDFName.of("A"), PDFDict).lookup(PDFName.of("URI")).decodeText()
-    )).toEqual([source.entryUrl, source.licenseUrl]);
+    )).toEqual(["https://en.wiktionary.org/", source.licenseUrl]);
   });
 
   it("shows one WordNet footer and keeps the full notice inside the PDF as an attachment", async () => {
@@ -202,6 +203,22 @@ describe("localized PDF exports", () => {
     expect(pages.slice(0, -1).every((text) => !text.includes("CC BY 4.0"))).toBe(true);
     expect(pages.at(-1)).toContain("Open English WordNet / Princeton WordNet · CC BY 4.0");
     expect(pages.at(-1)).not.toContain("Definitionen:");
+  });
+
+  it("appends the personal-study copyright disclaimer with the original video title and clickable YouTube link", async () => {
+    const videoUrl = "https://www.youtube.com/watch?v=dQw4w9WgXcQ";
+    const pdf = await PDFDocument.load(await createTranscriptPdf("Original Creator Video", [{
+      startMs: 1000, text: "Hello world.", translation: "你好世界。", highlights: [], words: []
+    }], readAsset, "zh", videoUrl));
+    const lastPage = pdf.getPages().at(-1);
+    const text = extractPageText(pdf, lastPage);
+    expect(text).toContain("仅限个人学习使用，原视频内容版权归创作者所有。");
+    expect(text).toContain("Original Creator Video");
+    expect(text).toContain(videoUrl);
+    const links = lastPage.node.lookup(PDFName.of("Annots"), PDFArray).asArray().map((ref) =>
+      pdf.context.lookup(ref, PDFDict).lookup(PDFName.of("A"), PDFDict).lookup(PDFName.of("URI")).decodeText()
+    );
+    expect(links).toContain(videoUrl);
   });
 
   it("downloads with the configured target language and the uniform product filename", async () => {

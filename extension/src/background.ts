@@ -9,7 +9,7 @@ import { sourceLanguage, shouldSkipTranslation } from "./shared/languages";
 import { getSettings, updateSettings } from "./shared/settings";
 import type { ExtensionMessage, MessageResponse, TranslationProvider } from "./shared/types";
 import { analysisQueryKey, type AnalysisStreamRequest } from "./shared/analysis-stream";
-import { cacheTranslation, getCachedTranslation } from "./background-cache";
+import { cacheTranslation, getCachedTranslation, getCachedTranslations } from "./background-cache";
 import { getTubitleModel, MicrosoftRateLimitError, translateLocally } from "./local-providers";
 import { SUBTITLE_TRANSLATION_PORT, type SubtitleTranslationRequest } from "./shared/subtitle-translation";
 import { tubitleConnection } from "./shared/tubitle-connection";
@@ -191,7 +191,7 @@ const MICROSOFT_MIN_INTERVAL_MS = 250;
 // Leave headroom under the F0 guideline of roughly 33,300 characters per minute.
 const MICROSOFT_CHARACTERS_PER_SECOND = 400;
 const MICROSOFT_RETRY_BUDGET_MS = 10_000;
-const TRANSLATION_SLOTS = 6;
+const TRANSLATION_SLOTS = 12;
 const LOCAL_TRANSLATION_SLOTS = 3;
 
 function errorMessage(error: unknown): string {
@@ -264,6 +264,51 @@ async function runTranslation(job: TranslationJob): Promise<string> {
   if (job.provider === "microsoft") return runMicrosoftTranslation(job);
   job.signal?.throwIfAborted();
   return translateLocally(job.provider, job.text, job.settings, job.source, job.signal, job.expectedModel);
+}
+
+async function lookupCachedTranslations(
+  items: Array<{ id: string; text: string; sourceLanguage?: string }>,
+  requestedProvider: TranslationProvider
+): Promise<Record<string, string>> {
+  if (!items.length) return {};
+  const settings = await getSettings();
+  const provider = settings.provider || requestedProvider;
+  const accountSelection = settings.serviceMode === "tubitle"
+    ? await getAccountTranslationSelection().catch(() => undefined)
+    : undefined;
+  const expectedModel = !accountSelection && provider === "hy-mt-local"
+    ? await getTubitleModel(settings).catch(() => undefined)
+    : undefined;
+  const cacheProvider = accountSelection
+    ? `account:${accountSelection.userId}:${accountSelection.revision}`
+    : expectedModel
+      ? `${provider}:${tubitleConnection(settings).origin}:${expectedModel}`
+      : provider;
+
+  const hits: Record<string, string> = {};
+  const diskLookups: Array<{ id: string; key: string }> = [];
+  for (const item of items) {
+    const source = sourceLanguage(item.text, item.sourceLanguage ?? "");
+    if (shouldSkipTranslation(source, settings)) continue;
+    const key = translationKey(cacheProvider, item.text, source, settings.targetLanguage);
+    const memory = memoryCache.get(key);
+    if (memory) {
+      hits[item.id] = memory;
+    } else {
+      diskLookups.push({ id: item.id, key });
+    }
+  }
+  if (diskLookups.length > 0) {
+    const diskHits = await getCachedTranslations(diskLookups.map((entry) => entry.key)).catch(() => new Map<string, string>());
+    for (const { id, key } of diskLookups) {
+      const value = diskHits.get(key);
+      if (value) {
+        rememberTranslation(key, value);
+        hits[id] = value;
+      }
+    }
+  }
+  return hits;
 }
 
 async function enqueueTranslation(text: string, provider: TranslationProvider, priority: "current" | "prefetch" = "prefetch", trackLanguage = "", signal?: AbortSignal, purpose?: SubtitleTranslationRequest["purpose"], expectedTarget?: string): Promise<string> {
@@ -443,6 +488,7 @@ chrome.runtime.onMessage.addListener((message: ExtensionMessage, _sender, sendRe
         case "GET_SETTINGS": sendResponse({ ok: true, data: await getSettings() }); break;
         case "UPDATE_SETTINGS": sendResponse({ ok: true, data: await updateSettings(message.settings) }); break;
         case "TRANSLATE": sendResponse({ ok: true, data: await enqueueTranslation(message.text, message.provider, message.priority, message.sourceLanguage, undefined, message.purpose, message.targetLanguage) }); break;
+        case "GET_CACHED_TRANSLATIONS": sendResponse({ ok: true, data: await lookupCachedTranslations(message.items, message.provider) }); break;
         case "TEST_PROVIDER": {
           const settings = await getSettings();
           if (message.provider === "microsoft" || message.provider === "hy-mt-local") {

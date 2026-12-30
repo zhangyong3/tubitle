@@ -25,6 +25,16 @@ interface PdfLabels {
   wordNetAdaptation: string;
 }
 
+export interface PdfSourceAttribution {
+  title?: string;
+  url: string;
+}
+
+export interface RenderNotesPdfOptions {
+  disclaimer?: string;
+  sources?: PdfSourceAttribution[];
+}
+
 const PAGE_WIDTH = 595.28;
 const PAGE_HEIGHT = 841.89;
 const MARGIN = 39;
@@ -133,8 +143,7 @@ function getNoteSections(row: TranscriptNoteRow, labels: PdfLabels): NoteSection
               })
             : [{ text: prefix + definitions.join("; ") }];
           return [...definitionsAndTranslations, ...examples.map((example): NoteParagraph => ({ text: `“${example}”`, kind: "example" }))];
-        }),
-        ...(source ? [{ text: "Wiktionary", href: source.entryUrl }, { text: "CC BY-SA 4.0", href: source.licenseUrl }] : [])
+        })
       ]
     });
   }
@@ -166,7 +175,8 @@ export async function renderNotesPdf(
   rows: TranscriptNoteRow[],
   readAsset: (name: string) => Promise<ArrayBuffer>,
   language: string,
-  labels: PdfLabels
+  labels: PdfLabels,
+  options?: RenderNotesPdfOptions
 ): Promise<Uint8Array<ArrayBuffer>> {
   const pdf = await PDFDocument.create();
   pdf.setLanguage(language);
@@ -175,6 +185,11 @@ export async function renderNotesPdf(
   pdf.setCreator("Tubitle");
 
   const hasWordNet = rows.some((row) => row.hasWordNet || row.words.some(word => !word.source));
+  const wiktionaryWordSource = rows.flatMap((row) => row.words).find((word) => word.source)?.source;
+  const hasWiktionary = Boolean(wiktionaryWordSource) || rows.some((row) => row.hasWiktionary);
+  const wiktionaryLicenseUrl = wiktionaryWordSource?.licenseUrl || "https://creativecommons.org/licenses/by-sa/4.0/";
+  const WIKTIONARY_HOME = "https://en.wiktionary.org/";
+  const WIKTIONARY_CREDIT = "Wiktionary · CC BY-SA 4.0";
   if (hasWordNet) {
     const notice = [
       `${WORDNET_NAME} (${WORDNET_SITE}) ${WORDNET_COPYRIGHT}`,
@@ -186,7 +201,13 @@ export async function renderNotesPdf(
     await pdf.attach(new TextEncoder().encode(notice), "WordNet-LICENSE.txt", { mimeType: "text/plain" });
   }
   const noteSections = rows.map((row) => getNoteSections(row, labels));
-  const glyph = await prepareFonts(pdf, [LABELS, labels.title, labels.source, labels.notes, labels.continued, title, hasWordNet ? WORDNET_CREDIT : "",
+  const disclaimerText = options?.disclaimer?.trim() ?? "";
+  const sourceItems = (options?.sources ?? []).filter((item) => item.url?.trim());
+  const glyph = await prepareFonts(pdf, [LABELS, labels.title, labels.source, labels.notes, labels.continued, title,
+    hasWordNet ? WORDNET_CREDIT : "",
+    hasWiktionary ? WIKTIONARY_CREDIT : "",
+    disclaimerText,
+    ...sourceItems.flatMap((item) => [item.title ?? "", item.url]),
     ...rows.map((row) => row.text),
     ...noteSections.flatMap((sections) => sections.flatMap(({ paragraphs }) => paragraphs.map(({ text }) => text)))
   ].join("\n"), readAsset, language);
@@ -379,11 +400,88 @@ export async function renderNotesPdf(
     y -= rowGap;
   });
 
-  if (hasWordNet) {
-    const runs = shape(WORDNET_CREDIT, 8);
-    const width = runs.reduce((total, run) => total + run.width, 0);
-    draw(page, runs, MARGIN, 28, 8, muted);
-    addLink(page, WORDNET_TERMS, MARGIN, 28, width);
+  if (disclaimerText || sourceItems.length > 0 || hasWiktionary || hasWordNet) {
+    const fullWidth = PAGE_WIDTH - 2 * MARGIN;
+    const footerLineHeight = 12.5;
+    const disclaimerLines = disclaimerText ? wrap([{ text: disclaimerText }], fullWidth, 8.5) : [];
+    const renderedSources = sourceItems.map((item) => ({
+      titleLines: item.title?.trim() ? wrap([{ text: item.title.trim() }], fullWidth, 8.5) : [],
+      urlLines: wrap([{ text: item.url.trim() }], fullWidth, 8.5),
+      url: item.url.trim(),
+    }));
+    const licenseLinesCount = (hasWiktionary ? 1 : 0) + (hasWordNet ? 1 : 0);
+    const blockLines =
+      disclaimerLines.length +
+      renderedSources.reduce((total, item) => total + item.titleLines.length + item.urlLines.length, 0) +
+      licenseLinesCount;
+    const blockHeight =
+      14 +
+      blockLines * footerLineHeight +
+      (disclaimerLines.length > 0 && renderedSources.length > 0 ? 5 : 0) +
+      Math.max(0, renderedSources.length - 1) * 5 +
+      (licenseLinesCount > 0 && (disclaimerLines.length > 0 || renderedSources.length > 0) ? 6 : 0);
+    const minBottom = FOOTER;
+
+    if (y - minBottom < Math.min(blockHeight, bodyTop - minBottom)) {
+      newPage();
+    } else {
+      y -= 6;
+    }
+
+    const ensureSpace = (needed: number) => {
+      if (y - minBottom < needed) newPage();
+    };
+
+    if (disclaimerLines.length > 0) {
+      ensureSpace(disclaimerLines.length * footerLineHeight + 4);
+      for (const line of disclaimerLines) {
+        draw(page, line, MARGIN, y, 8.5, muted, false, fullWidth);
+        y -= footerLineHeight;
+      }
+      if (renderedSources.length > 0) y -= 5;
+    }
+
+    for (let i = 0; i < renderedSources.length; i++) {
+      const source = renderedSources[i]!;
+      ensureSpace((source.titleLines.length + source.urlLines.length) * footerLineHeight);
+      for (const line of source.titleLines) {
+        draw(page, line, MARGIN, y, 8.5, ink, false, fullWidth);
+        y -= footerLineHeight;
+      }
+      for (const line of source.urlLines) {
+        const lineWidth = line.reduce((total, run) => total + run.width, 0);
+        draw(page, line, MARGIN, y, 8.5, accent);
+        addLink(page, source.url, MARGIN, y, lineWidth);
+        y -= footerLineHeight;
+      }
+      if (i < renderedSources.length - 1) y -= 5;
+    }
+
+    if (licenseLinesCount > 0) {
+      if (disclaimerLines.length > 0 || renderedSources.length > 0) y -= 6;
+      ensureSpace(licenseLinesCount * footerLineHeight);
+      if (hasWiktionary) {
+        const wiktRuns = shape("Wiktionary", 8);
+        const sepRuns = shape(" · ", 8);
+        const ccRuns = shape("CC BY-SA 4.0", 8);
+        const wiktWidth = wiktRuns.reduce((total, run) => total + run.width, 0);
+        const sepWidth = sepRuns.reduce((total, run) => total + run.width, 0);
+        const ccWidth = ccRuns.reduce((total, run) => total + run.width, 0);
+        draw(page, wiktRuns, MARGIN, y, 8, accent);
+        addLink(page, WIKTIONARY_HOME, MARGIN, y, wiktWidth);
+        draw(page, sepRuns, MARGIN + wiktWidth, y, 8, muted);
+        draw(page, ccRuns, MARGIN + wiktWidth + sepWidth, y, 8, accent);
+        addLink(page, wiktionaryLicenseUrl, MARGIN + wiktWidth + sepWidth, y, ccWidth);
+        y -= footerLineHeight;
+      }
+      if (hasWordNet) {
+        const runs = shape(WORDNET_CREDIT, 8);
+        const width = runs.reduce((total, run) => total + run.width, 0);
+        draw(page, runs, MARGIN, y, 8, muted);
+        addLink(page, WORDNET_TERMS, MARGIN, y, width);
+        y -= footerLineHeight;
+      }
+    }
   }
 
   const pages = pdf.getPages();
