@@ -23,3 +23,15 @@ export function readDictionarySnapshots(value: string | null | undefined) {
     return result.data.sort((a, b) => Number(b.provider === 'free-dictionary') - Number(a.provider === 'free-dictionary'));
   } catch { return []; }
 }
+
+export function localizeDictionaryName(
+  source: Pick<DictionarySnapshot, 'provider' | 'name'>,
+  labels: { bing: string; youdao: string; offline: string },
+): string {
+  if (source.provider === 'bing') return labels.bing;
+  if (source.provider === 'youdao') return labels.youdao;
+  if (source.provider === 'offline' && (!source.name || source.name === '离线词典')) {
+    return labels.offline;
+  }
+  return source.name;
+}

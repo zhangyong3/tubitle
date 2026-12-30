@@ -7,7 +7,7 @@ import { toast } from 'sonner';
 import { useSession } from '@/core/auth/client';
 import { apiDelete, apiGet, apiPatch } from '@/lib/api-client';
 import { estimateLearningClipEnd, formatVideoTime, videoLink, type LearningList, type LearningItem, type LearningSourceType } from '@/lib/learning';
-import { localizeAnalysisHeadings } from '@/lib/analysis-headings';
+import { localizeAnalysisHeadings, localizeLearningNote } from '@/lib/analysis-headings';
 import { isVoiceLearningRecord } from '@/lib/voice-learning';
 import { m } from '@/paraglide/messages.js';
 import { getLocale } from '@/paraglide/runtime.js';
@@ -459,7 +459,7 @@ export function LearningLibrary() {
           }) : active.analysis}</div>
         </section>}
         {active.context && <section className="tt-study-explanation"><h3>{m['tubitle.library.contextLabel']()}</h3><p>{active.context}</p></section>}
-        {active.note && <section className="tt-study-explanation"><h3>{m['tubitle.library.noteLabel']()}</h3><p>{active.note}</p></section>}
+        {active.note && <section className="tt-study-explanation"><h3>{m['tubitle.library.noteLabel']()}</h3><p>{localizeLearningNote(active.note, text => m['tubitle.library.contextTranslation']({ text }))}</p></section>}
         {active.kind === 'word' && reviewSettings?.dictionaryUrl && <ReviewOfflineDictionary word={active.text} url={reviewSettings.dictionaryUrl} />}
         {active.kind === 'word' && (readDictionarySnapshots(active.analysis).length ? <SavedDictionaries value={active.analysis!} /> : <WordNetDefinition key={active.text} word={active.text} />)}
         {active.kind !== 'word' && !active.translation && !active.analysis && <p className="tt-study-message">{m['tubitle.library.noExplanation']()}</p>}

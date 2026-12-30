@@ -395,6 +395,7 @@
   "tubitle.library.manage": "管理學習紀錄",
   "tubitle.library.count": "共 {count} 筆紀錄",
   "tubitle.library.contextLabel": "原句語境",
+  "tubitle.library.contextTranslation": "語境譯文：{text}",
   "tubitle.library.noteLabel": "我的筆記",
   "tubitle.library.statusLabel": "學習狀態",
   "tubitle.library.sourceLabel": "影片來源",

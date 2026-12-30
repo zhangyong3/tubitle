@@ -395,6 +395,7 @@
   "tubitle.library.manage": "학습 기록 관리",
   "tubitle.library.count": "총 {count}개 기록",
   "tubitle.library.contextLabel": "원문 문맥",
+  "tubitle.library.contextTranslation": "문맥 번역: {text}",
   "tubitle.library.noteLabel": "내 메모",
   "tubitle.library.statusLabel": "학습 상태",
   "tubitle.library.sourceLabel": "영상 출처",

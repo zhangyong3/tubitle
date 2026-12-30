@@ -455,7 +455,8 @@ test('renders saved dictionary definitions as text and rejects malformed snapsho
   const { DICTIONARY_SNAPSHOT_PREFIX, readDictionarySnapshots } = await import('../src/lib/dictionary-snapshots');
   const value = DICTIONARY_SNAPSHOT_PREFIX + JSON.stringify([{provider:'youdao',name:'有道词典',language:'en',lemma:'actually',senses:[{partOfSpeech:'adv.',definitions:['实际上 <script>alert(1)</script>'],examples:[]}]}]);
   const html = renderToStaticMarkup(React.createElement(SavedDictionaries, { value }));
-  assert.ok(html.includes('有道词典'));
+  assert.ok(html.includes('Youdao Dictionary'));
+  assert.ok(!html.includes('有道词典'));
   assert.ok(html.includes('实际上 &lt;script&gt;'));
   assert.ok(!html.includes('<script>'));
   assert.deepEqual(readDictionarySnapshots(DICTIONARY_SNAPSHOT_PREFIX + '{bad'), []);

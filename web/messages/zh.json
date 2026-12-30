@@ -1563,6 +1563,7 @@
   "tubitle.library.manage": "管理学习记录",
   "tubitle.library.count": "共 {count} 条记录",
   "tubitle.library.contextLabel": "原句语境",
+  "tubitle.library.contextTranslation": "语境译文：{text}",
   "tubitle.library.noteLabel": "我的笔记",
   "tubitle.library.statusLabel": "掌握状态",
   "tubitle.library.sourceLabel": "视频来源",

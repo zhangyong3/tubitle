@@ -1,5 +1,5 @@
-import { localizeAnalysisHeadings } from '@/lib/analysis-headings';
-import { readDictionarySnapshots, WIKTIONARY_LICENSE_URL } from '@/lib/dictionary-snapshots';
+import { localizeAnalysisHeadings, localizeLearningNote } from '@/lib/analysis-headings';
+import { localizeDictionaryName, readDictionarySnapshots, WIKTIONARY_LICENSE_URL } from '@/lib/dictionary-snapshots';
 import type { LearningItem } from '@/lib/learning';
 import { renderNotesPdf } from '@/lib/notes-pdf';
 import type { NoteSection, TranscriptNoteRow } from '@/lib/notes-pdf-row';
@@ -51,12 +51,17 @@ export function learningPdfRow(item: LearningItem): TranscriptNoteRow {
     });
   }
   for (const dictionary of dictionaries) {
+    const dictionaryName = localizeDictionaryName(dictionary, {
+      bing: m['tubitle.tools.dict.bingTitle'](),
+      youdao: m['tubitle.tools.dict.youdaoTitle'](),
+      offline: m['tubitle.library.offlineDictionary'](),
+    });
     notes.push({
       paragraphs: [
         {
           kind: 'heading',
           text: [
-            dictionary.name,
+            dictionaryName,
             dictionary.lemma,
             ...(dictionary.phonetics ?? []),
           ].join(' · '),
@@ -87,7 +92,11 @@ export function learningPdfRow(item: LearningItem): TranscriptNoteRow {
     notes.push({
       paragraphs: [
         { kind: 'heading', text: m['tubitle.library.noteLabel']() },
-        { text: item.note },
+        {
+          text: localizeLearningNote(item.note, (value) =>
+            m['tubitle.library.contextTranslation']({ text: value })
+          ),
+        },
       ],
     });
   }

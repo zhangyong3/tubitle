@@ -1,4 +1,4 @@
-import { readDictionarySnapshots, WIKTIONARY_LICENSE_URL, type DictionarySnapshot } from '@/lib/dictionary-snapshots';
+import { localizeDictionaryName, readDictionarySnapshots, WIKTIONARY_LICENSE_URL, type DictionarySnapshot } from '@/lib/dictionary-snapshots';
 import { WORDNET_NAME, WORDNET_SITE, WORDNET_COPYRIGHT, WORDNET_LICENSE, PRINCETON_NOTICE, PRINCETON_LICENSE } from '@/lib/wordnet';
 import { m } from '@/paraglide/messages.js';
 export function SavedDictionarySource({ source, showLemma = true, showTranslations = true }: {
@@ -7,8 +7,13 @@ export function SavedDictionarySource({ source, showLemma = true, showTranslatio
   showTranslations?: boolean;
 }) {
   const pronunciation = source.phonetics?.join(' · ');
-  return <section className="tt-study-wordnet" aria-label={source.name}>
-    <h3>{source.name}</h3>
+  const displayName = localizeDictionaryName(source, {
+    bing: m['tubitle.tools.dict.bingTitle'](),
+    youdao: m['tubitle.tools.dict.youdaoTitle'](),
+    offline: m['tubitle.library.offlineDictionary'](),
+  });
+  return <section className="tt-study-wordnet" aria-label={displayName}>
+    <h3>{displayName}</h3>
     {(showLemma || pronunciation) && <p className="tt-study-source" lang={source.language}>
       {[showLemma ? source.lemma : '', pronunciation].filter(Boolean).join(' · ')}
     </p>}

@@ -14,3 +14,11 @@ export function localizeAnalysisHeadings(
     },
   );
 }
+
+export function localizeLearningNote(
+  note: string,
+  formatContextTranslation: (text: string) => string,
+): string {
+  const match = note.match(/^语境译文[：:]\s*([\s\S]+)$/u);
+  return match ? formatContextTranslation(match[1].trim()) : note;
+}

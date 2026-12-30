@@ -1,5 +1,6 @@
 import { localizeAnalysisHeadings } from '@/lib/analysis-headings';
 import {
+  localizeDictionaryName,
   readDictionarySnapshots,
   WIKTIONARY_LICENSE_URL,
   type DictionarySnapshot,
@@ -311,8 +312,13 @@ function renderDictionarySections(
   const blocks: string[] = [];
 
   for (const dictionary of dictionaries) {
+    const dictionaryName = localizeDictionaryName(dictionary, {
+      bing: m['tubitle.tools.dict.bingTitle'](),
+      youdao: m['tubitle.tools.dict.youdaoTitle'](),
+      offline: m['tubitle.library.offlineDictionary'](),
+    });
     const sourceHeading = [
-      dictionary.name,
+      dictionaryName,
       dictionary.lemma !== item.text ? dictionary.lemma : '',
     ]
       .filter(Boolean)

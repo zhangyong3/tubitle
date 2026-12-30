@@ -395,6 +395,7 @@
   "tubitle.library.manage": "学習記録を管理",
   "tubitle.library.count": "{count} 件",
   "tubitle.library.contextLabel": "元の文脈",
+  "tubitle.library.contextTranslation": "文脈の翻訳：{text}",
   "tubitle.library.noteLabel": "マイノート",
   "tubitle.library.statusLabel": "学習状況",
   "tubitle.library.sourceLabel": "動画の出典",

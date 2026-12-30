@@ -1563,6 +1563,7 @@
   "tubitle.library.manage": "Manage your learning records",
   "tubitle.library.count": "{count} records",
   "tubitle.library.contextLabel": "Original context",
+  "tubitle.library.contextTranslation": "Context translation: {text}",
   "tubitle.library.noteLabel": "My note",
   "tubitle.library.statusLabel": "Learning status",
   "tubitle.library.sourceLabel": "Video source",
