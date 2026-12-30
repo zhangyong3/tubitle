@@ -96,7 +96,7 @@ const en: SpeakingLandingCopy = {
   steps: [
     {
       step: '01 · Watch',
-      title: 'Pick any YouTube video you actually enjoy',
+      title: 'Watch your favorite YouTube videos',
       text: 'Open a podcast, tech interview, vlog, or documentary with captions. Use bilingual subtitles, line replay (S), and Auto-Pause (AP) to catch every detail.',
     },
     {

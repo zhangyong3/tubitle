@@ -31,7 +31,7 @@
 
 YouTube AI 英语口语陪练 · 实时双语字幕 · 全网查词与 AI 难句分析 · 原声复习与播客
 
-别只看 YouTube，开口说英语。把每一支你喜欢的 YouTube 视频，变成结合真实语境的 AI 英语私教课，边看边聊，把听到的地道表达真正用出来。
+别只看 YouTube，开口说英语。把你喜欢的 YouTube 视频变成结合真实语境的 AI 英语私教课，边看边聊，把听到的地道表达真正用出来。
 
 🥷 Tubitle｜专为 YouTube 打造的 AI 英语口语陪练与精学扩展
 
@@ -88,7 +88,7 @@ YouTube AI 英语口语陪练 · 实时双语字幕 · 全网查词与 AI 难句
 
 YouTube AI 英文口說教練 · 即時雙語字幕 · 全網查詞與 AI 難句分析 · 原聲複習與播客
 
-別只看 YouTube，開口說英文。把每一支你喜歡的 YouTube 影片，變成結合真實語境的 AI 英文私教課，邊看邊聊，把聽到的道地表達真正用出來。
+別只看 YouTube，開口說英文。把你喜歡的 YouTube 影片變成結合真實語境的 AI 英文私教課，邊看邊聊，把聽到的道地表達真正用出來。
 
 🥷 Tubitle｜專為 YouTube 打造的 AI 英文口說教練與精學擴充功能
 
@@ -145,7 +145,7 @@ YouTube AI 英文口說教練 · 即時雙語字幕 · 全網查詞與 AI 難句
 
 YouTube AI English Speaking Tutor · Bilingual Subtitles · Web-Wide Lookup & AI Sentence Analysis · Context Review & Podcasts
 
-Stop just watching YouTube. Start speaking English. Turn any YouTube video you enjoy into a context-aware AI English lesson so you can practice speaking right beside the video and make natural expressions your own.
+Stop just watching YouTube. Start speaking English. Turn your favorite YouTube videos into context-aware AI English lessons so you can practice speaking right beside the video and make natural expressions your own.
 
 🥷 Tubitle | Your AI English Speaking Tutor & Deep Learning Extension for YouTube
 
@@ -316,7 +316,7 @@ YouTubeを「見るだけ」で終わらせず、英語を口に出して話し�
 
 Tutor de inglés con IA para YouTube · Subtítulos bilingües · Diccionario y análisis IA en cualquier web · Repaso en contexto y podcasts
 
-No te limites a ver YouTube: empieza a hablar inglés. Convierte cualquier vídeo de YouTube que disfrutes en una clase particular de inglés con IA, practica conversación junto al vídeo y haz tuyas las expresiones reales que escuchas.
+No te limites a ver YouTube: empieza a hablar inglés. Convierte tus vídeos favoritos de YouTube en clases particulares de inglés con IA, practica conversación junto al vídeo y haz tuyas las expresiones reales que escuchas.
 
 🥷 Tubitle | Extensión de tutor de inglés con IA y aprendizaje profundo para YouTube
 
@@ -373,7 +373,7 @@ Correo: support@tubitle.com
 
 Tuteur d’anglais IA pour YouTube · Sous-titres bilingues · Dictionnaire et analyse IA sur tout le web · Révision en contexte et podcasts
 
-Ne vous contentez plus de regarder YouTube : parlez anglais. Transformez chaque vidéo YouTube que vous aimez en cours particulier d’anglais avec l’IA, entraînez-vous à l’oral juste à côté du lecteur et appropriez-vous les expressions authentiques entendues.
+Ne vous contentez plus de regarder YouTube : parlez anglais. Transformez vos vidéos YouTube préférées en cours particuliers d’anglais avec l’IA, entraînez-vous à l’oral juste à côté du lecteur et appropriez-vous les expressions authentiques entendues.
 
 🥷 Tubitle | Votre extension de tuteur d’anglais IA et d’apprentissage approfondi pour YouTube
 
@@ -430,7 +430,7 @@ E-mail : support@tubitle.com
 
 KI-Englischtrainer für YouTube · Zweisprachige Untertitel · Wörterbuch & KI-Satzanalyse auf jeder Website · Wiederholung im Kontext & Podcasts
 
-Schau YouTube nicht nur an, sondern sprich selbst Englisch. Mach jedes YouTube-Video, das du magst, zu einer KI-Englischstunde im echten Kontext: Sprich direkt neben dem Video mit und mach gehörte Ausdrücke zu deinem eigenen Wortschatz.
+Schau YouTube nicht nur an, sondern sprich selbst Englisch. Mach deine liebsten YouTube-Videos zu KI-Englischstunden im echten Kontext: Sprich direkt neben dem Video mit und mach gehörte Ausdrücke zu deinem eigenen Wortschatz.
 
 🥷 Tubitle | Dein KI-Englischtrainer & Intensivlern-Tool für YouTube
 
@@ -487,7 +487,7 @@ E-Mail: support@tubitle.com
 
 Tutor di inglese IA per YouTube · Sottotitoli bilingui · Dizionario e analisi IA su tutto il web · Ripasso nel contesto e podcast
 
-Non limitarti a guardare YouTube: inizia a parlare inglese. Trasforma ogni video YouTube che ami in una lezione privata di inglese con l’IA, esercitati a parlare accanto al video e fai tue le espressioni autentiche che ascolti.
+Non limitarti a guardare YouTube: inizia a parlare inglese. Trasforma i tuoi video YouTube preferiti in lezioni private di inglese con l’IA, esercitati a parlare accanto al video e fai tue le espressioni autentiche che ascolti.
 
 🥷 Tubitle | Estensione di tutor vocale IA e studio approfondito per YouTube
 
@@ -544,7 +544,7 @@ Email: support@tubitle.com
 
 Tutor de inglês com IA para YouTube · Legendas bilíngues · Dicionário e análise IA em qualquer site · Revisão no contexto e podcasts
 
-Não fique só assistindo ao YouTube: comece a falar inglês. Transforme qualquer vídeo do YouTube que você gosta em uma aula particular de inglês com IA, pratique conversação ao lado do vídeo e use de verdade as expressões naturais que você ouve.
+Não fique só assistindo ao YouTube: comece a falar inglês. Transforme seus vídeos favoritos do YouTube em aulas particulares de inglês com IA, pratique conversação ao lado do vídeo e use de verdade as expressões naturais que você ouve.
 
 🥷 Tubitle | Sua extensão de tutor de inglês com IA e estudo aprofundado no YouTube
 
@@ -601,7 +601,7 @@ E-mail: support@tubitle.com
 
 Tutor de inglês com IA para YouTube · Legendas bilingues · Dicionário e análise IA em qualquer site · Revisão em contexto e podcasts
 
-Não se fique apenas por ver YouTube: comece a falar inglês. Transforme qualquer vídeo do YouTube de que goste numa aula particular de inglês com IA, pratique conversação ao lado do vídeo e passe a usar de forma natural as expressões que ouve.
+Não se fique apenas por ver YouTube: comece a falar inglês. Transforme os seus vídeos favoritos do YouTube em aulas particulares de inglês com IA, pratique conversação ao lado do vídeo e passe a usar de forma natural as expressões que ouve.
 
 🥷 Tubitle | A sua extensão de tutor de inglês com IA e aprendizagem aprofundada no YouTube
 
@@ -658,7 +658,7 @@ E-mail: support@tubitle.com
 
 ИИ-репетитор английского для YouTube · Двуязычные субтитры · Словарь и ИИ-разбор фраз на любых сайтах · Повторение в контексте и подкасты
 
-Не просто смотрите YouTube, а начинайте говорить по-английски. Превратите любое любимое видео на YouTube в живой урок английского с ИИ: тренируйте речь прямо рядом с плеером и запоминайте естественные выражения в контексте.
+Не просто смотрите YouTube, а начинайте говорить по-английски. Превратите любимые видео на YouTube в живые уроки английского с ИИ: тренируйте речь прямо рядом с плеером и запоминайте естественные выражения в контексте.
 
 🥷 Tubitle | Расширение с ИИ-репетитором разговорного английского и глубокого изучения по YouTube
 
@@ -715,7 +715,7 @@ Email: support@tubitle.com
 
 مدرس إنجليزية بالذكاء الاصطناعي لـ YouTube · ترجمة ثنائية اللغة · قاموس وتحليل جمل بالذكاء الاصطناعي في كل المواقع · مراجعة بالصوت الأصلي وبودكاست
 
-لا تكتفِ بمشاهدة YouTube فقط، بل ابدأ بالتحدث بالإنجليزية. حوّل أي فيديو YouTube تحبه إلى درس خاص بالإنجليزية مع الذكاء الاصطناعي، وتدرّب على المحادثة بجانب الفيديو لتجعل التعبيرات الطبيعية جزءًا من أسلوبك.
+لا تكتفِ بمشاهدة YouTube فقط، بل ابدأ بالتحدث بالإنجليزية. حوّل فيديوهات YouTube المفضلة لديك إلى دروس خاصة بالإنجليزية مع الذكاء الاصطناعي، وتدرّب على المحادثة بجانب الفيديو لتجعل التعبيرات الطبيعية جزءًا من أسلوبك.
 
 🥷 Tubitle | إضافة مدرس المحادثة الإنجليزية بالذكاء الاصطناعي والتعلم العميق على YouTube
 
@@ -772,7 +772,7 @@ Email: support@tubitle.com
 
 ติวเตอร์ฝึกพูดอังกฤษ AI สำหรับ YouTube · ซับไตเติลสองภาษา · ค้นคำศัพท์และวิเคราะห์ประโยค AI ทุกเว็บไซต์ · ทบทวนเสียงต้นฉบับและพอดแคสต์
 
-อย่าแค่ดู YouTube เฉยๆ มาเริ่มฝึกพูดภาษาอังกฤษกัน เปลี่ยนทุกวิดีโอ YouTube ที่คุณชอบให้เป็นคลาสเรียนตัวต่อตัวกับติวเตอร์ AI ฝึกพูดข้างวิดีโอตามบริบทจริง แล้วนำสำนวนที่ได้ยินไปใช้ได้จริง
+อย่าแค่ดู YouTube เฉยๆ มาเริ่มฝึกพูดภาษาอังกฤษกัน เปลี่ยนวิดีโอ YouTube ที่คุณชอบให้เป็นคลาสเรียนตัวต่อตัวกับติวเตอร์ AI ฝึกพูดข้างวิดีโอตามบริบทจริง แล้วนำสำนวนที่ได้ยินไปใช้ได้จริง
 
 🥷 Tubitle | ส่วนขยายติวเตอร์ฝึกพูดภาษาอังกฤษ AI และเรียนเชิงลึกบน YouTube
 
@@ -829,7 +829,7 @@ Email: support@tubitle.com
 
 Gia sư tiếng Anh AI cho YouTube · Phụ đề song ngữ · Tra từ & phân tích câu AI trên mọi trang web · Ôn tập theo ngữ cảnh & Podcast
 
-Đừng chỉ xem YouTube, hãy bắt đầu nói tiếng Anh. Biến mọi video YouTube bạn yêu thích thành buổi học tiếng Anh 1 kèm 1 cùng AI, luyện nói ngay cạnh video và biến những cách diễn đạt tự nhiên thành vốn của riêng bạn.
+Đừng chỉ xem YouTube, hãy bắt đầu nói tiếng Anh. Biến những video YouTube bạn yêu thích thành buổi học tiếng Anh 1 kèm 1 cùng AI, luyện nói ngay cạnh video và biến những cách diễn đạt tự nhiên thành vốn của riêng bạn.
 
 🥷 Tubitle | Tiện ích gia sư luyện nói tiếng Anh AI và học chuyên sâu trên YouTube
 
