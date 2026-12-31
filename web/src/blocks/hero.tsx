@@ -1,11 +1,16 @@
-import { ArrowDown, Captions, Check, Mic, ScanText, Search } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { ArrowDown, Check, Pause, Play } from 'lucide-react';
 
+import { getLocale } from '@/paraglide/runtime.js';
 import { m } from '@/paraglide/messages.js';
 import { ChromeInstallButton } from '@/components/chrome-install-button';
 
 export function Hero() {
+  const locale = getLocale();
+  const language = locale === 'en' ? 'ko' : locale.toLowerCase();
+
   return (
-    <section className="tt-container tt-home-hero">
+    <section className="tt-container tt-home-hero tt-home-intro">
       <div className="tt-home-hero-top">
         <p className="tt-eyebrow tt-eyebrow-pill">
           <span className="tt-dot" aria-hidden="true" />
@@ -25,47 +30,83 @@ export function Hero() {
           {m['tubitle.showcase.browser']()}
         </p>
       </div>
-      <figure className="tt-hero-product">
-        <div className="tt-product-bar">
-          <span className="tt-preview-dots">
-            <i />
-            <i />
-            <i />
-          </span>
-          <span>
-            youtube.com <span className="tt-url-divider">/</span>{' '}
-            {m['tubitle.showcase.workspace']()}
-          </span>
-          <Captions size={16} aria-hidden="true" />
-        </div>
-        <img
-          src="/images/product/workspace-bbc-earth.webp"
-          srcSet="/images/product/workspace-bbc-earth-960.webp 960w, /images/product/workspace-bbc-earth.webp 1778w"
-          sizes="(max-width: 640px) calc(100vw - 40px), (max-width: 1216px) calc(100vw - 64px), 1040px"
-          alt={m['tubitle.showcase.workspaceAlt']()}
-          width="1778"
-          height="713"
-          fetchPriority="high"
-        />
-        <figcaption>
-          <span>{m['tubitle.showcase.heroCaption']()}</span>
-        </figcaption>
-      </figure>
-      <div className="tt-capability-strip">
-        {[
-          { text: m['tubitle.showcase.tagVoice'](), icon: Mic },
-          { text: m['tubitle.showcase.tag1'](), icon: Captions },
-          { text: m['tubitle.showcase.tag3'](), icon: ScanText },
-          { text: m['tubitle.showcase.tag2'](), icon: Search },
-        ].map(({ text, icon: Icon }) => (
-          <span key={text}>
-            <span className="tt-capability-icon" aria-hidden="true">
-              <Icon size={16} strokeWidth={1.8} />
-            </span>
-            <span>{text}</span>
-          </span>
-        ))}
-      </div>
+      <HomeDemo key={language} language={language} />
     </section>
+  );
+}
+
+function HomeDemo({ language }: { language: string }) {
+  const demo = `/images/product/home-demo-${language}`;
+  const ref = useRef<HTMLVideoElement>(null);
+  const [playing, setPlaying] = useState(false);
+
+  const paused = useRef(false);
+
+  useEffect(() => {
+    const video = ref.current!;
+    const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    let visible = false;
+    paused.current = motion.matches;
+
+    function syncPlayback() {
+      if (visible && !paused.current && !document.hidden) {
+        void video.play().catch(() => setPlaying(false));
+      } else {
+        video.pause();
+      }
+    }
+
+    function onMotionChange() {
+      paused.current = motion.matches;
+      syncPlayback();
+    }
+    const observer = new IntersectionObserver(([entry]) => {
+      visible = entry.isIntersecting;
+      syncPlayback();
+    });
+    observer.observe(video);
+    motion.addEventListener('change', onMotionChange);
+    document.addEventListener('visibilitychange', syncPlayback);
+    return () => {
+      observer.disconnect();
+      motion.removeEventListener('change', onMotionChange);
+      document.removeEventListener('visibilitychange', syncPlayback);
+    };
+  }, []);
+
+  const Icon = playing ? Pause : Play;
+  return (
+    <figure className="tt-hero-product relative bg-white">
+      <video
+        ref={ref}
+        className="block h-auto w-full"
+        width="1600"
+        height="800"
+        muted
+        playsInline
+        loop
+        preload="none"
+        poster={`${demo}.jpg`}
+        src={`${demo}.mp4`}
+        aria-label={m['tubitle.hero.subtitle']()}
+        onPlaying={() => setPlaying(true)}
+        onPause={() => setPlaying(false)}
+      />
+      <button
+        type="button"
+        onClick={() => {
+          const video = ref.current!;
+          paused.current = !video.paused;
+          if (paused.current) video.pause();
+          else void video.play().catch(() => setPlaying(false));
+        }}
+        className="absolute inset-0 cursor-pointer focus-visible:ring-4 focus-visible:ring-inset focus-visible:ring-primary"
+        aria-label={playing ? m['tubitle.library.pause']() : m['tubitle.library.play']()}
+      >
+        <span className="absolute top-[4%] right-[39%] grid size-7 place-items-center rounded-full bg-black/60 text-white sm:size-9">
+          <Icon size={16} fill="currentColor" aria-hidden="true" />
+        </span>
+      </button>
+    </figure>
   );
 }

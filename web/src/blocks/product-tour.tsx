@@ -19,7 +19,13 @@ import { m } from '@/paraglide/messages.js';
 import { getLocale } from '@/paraglide/runtime.js';
 import { reviewPodcastSamples } from '@/content/review-podcast-samples';
 
-const libraryReviewImage = '/images/product/library-review-dark.webp';
+const libraryDemoVideo = {
+  id: 'library-workspace',
+  src: '/images/product/library-review-demo.mp4',
+  poster: '/images/product/library-review-demo.jpg',
+  width: 1280,
+  height: 830,
+};
 
 export function ProductTour() {
   const [active, setActive] = useState(0);
@@ -28,7 +34,7 @@ export function ProductTour() {
   const [libMode, setLibMode] = useState<'workspace' | 'practice'>('workspace');
 
   useEffect(() => {
-    // Pause any active demo video when switching away from its tab.
+    // Pause any active demo video when switching away from its tab or library mode.
     for (const [id, el] of Object.entries(videoRefs.current)) {
       if (el && !el.paused) {
         el.pause();
@@ -37,7 +43,7 @@ export function ProductTour() {
         setPlayingVideoId(null);
       }
     }
-  }, [active]);
+  }, [active, libMode]);
 
   const items = [
     {
@@ -376,19 +382,53 @@ export function ProductTour() {
         <div className="tt-library-evidence">
           {libMode === 'workspace' ? (
             <figure>
-              <a
-                href={libraryReviewImage}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                <img
-                  src={libraryReviewImage}
-                  width="1295"
-                  height="994"
-                  loading="lazy"
-                  alt={m['tubitle.showcase.sentenceTitle']()}
+              <div className="tt-demo-video-frame">
+                <video
+                  ref={(el) => {
+                    videoRefs.current[libraryDemoVideo.id] = el;
+                  }}
+                  src={libraryDemoVideo.src}
+                  poster={libraryDemoVideo.poster}
+                  width={libraryDemoVideo.width}
+                  height={libraryDemoVideo.height}
+                  playsInline
+                  preload="metadata"
+                  controls={playingVideoId === libraryDemoVideo.id}
+                  onPlay={() => setPlayingVideoId(libraryDemoVideo.id)}
+                  onPause={() =>
+                    setPlayingVideoId((cur) =>
+                      cur === libraryDemoVideo.id ? null : cur
+                    )
+                  }
+                  onEnded={() =>
+                    setPlayingVideoId((cur) =>
+                      cur === libraryDemoVideo.id ? null : cur
+                    )
+                  }
                 />
-              </a>
+                {playingVideoId !== libraryDemoVideo.id && (
+                  <button
+                    type="button"
+                    className="tt-demo-video-overlay"
+                    aria-label={`${m['tubitle.library.play']()} · ${m['tubitle.showcase.libraryTitle']()}`}
+                    onClick={() => {
+                      const el = videoRefs.current[libraryDemoVideo.id];
+                      if (!el) return;
+                      el.muted = false;
+                      setPlayingVideoId(libraryDemoVideo.id);
+                      void el.play().catch(() => undefined);
+                    }}
+                  >
+                    <span className="tt-demo-video-badge">
+                      <Volume2 size={13} aria-hidden="true" />
+                      <span>{m['tubitle.showcase.libraryEyebrow']()}</span>
+                    </span>
+                    <span className="tt-demo-video-play" aria-hidden="true">
+                      <Play size={26} fill="currentColor" />
+                    </span>
+                  </button>
+                )}
+              </div>
               <figcaption>{m['tubitle.showcase.analysisCaption']()}</figcaption>
             </figure>
           ) : (

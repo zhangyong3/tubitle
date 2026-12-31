@@ -1285,6 +1285,29 @@ html[lang='en'] .tt-home-hero h1 {
     0 24px 54px -32px #34244575,
     0 0 0 1px var(--border);
 }
+.tt-home-hero.tt-home-intro {
+  padding-top: clamp(18px, 3vh, 32px);
+}
+.tt-home-intro .tt-home-hero-top {
+  margin-bottom: 20px;
+}
+.tt-home-intro h1 {
+  margin-top: 10px;
+}
+.tt-home-intro .tt-home-hero-top .tt-lead {
+  margin-top: 10px;
+  line-height: 1.5;
+}
+.tt-home-intro .tt-home-hero-actions {
+  margin-top: 16px;
+}
+.tt-home-intro .tt-home-hero-top .tt-fine {
+  margin-top: 9px;
+}
+.tt-home-intro .tt-hero-product {
+  background: white;
+  border-radius: clamp(6px, 1.75vw, 18px);
+}
 .tt-product-bar {
   display: flex;
   align-items: center;
@@ -1321,24 +1344,6 @@ html[lang='en'] .tt-home-hero h1 {
   height: 5px;
   border-radius: 50%;
   background: #c7b6ff;
-}
-.tt-capability-strip {
-  max-width: 1040px;
-  margin-inline: auto;
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 16px;
-  padding: 24px 0 28px;
-  border-bottom: 1px solid var(--border);
-}
-.tt-capability-strip > span {
-  display: flex;
-  gap: 10px;
-  align-items: center;
-  font-size: 13px;
-  font-weight: 500;
-  min-width: 0;
-  line-height: 1.4;
 }
 .tt-capability-icon {
   display: inline-flex;
@@ -2126,10 +2131,6 @@ html[lang='en'] .tt-home-hero h1 {
   .tt-home-hero h1 {
     font-size: clamp(30px, 5vw, 40px);
   }
-  .tt-capability-strip {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 16px 20px;
-  }
   .tt-section-heading {
     gap: 35px;
   }
@@ -2216,16 +2217,6 @@ html[lang='en'] .tt-home-hero h1 {
     font-size: 10px;
     flex-direction: column;
     gap: 5px;
-  }
-  .tt-capability-strip {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 14px 12px;
-    padding-block: 20px;
-  }
-  .tt-capability-strip > span {
-    font-size: 12px;
-    gap: 8px;
   }
   .tt-capability-icon {
     width: 28px;
