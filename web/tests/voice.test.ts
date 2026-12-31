@@ -1916,37 +1916,41 @@ for (const status of [422, 200]) {
 }
 
 test('Standard filters fragmented DSML before both captions and speech synthesis', { timeout: 3000 }, async (t) => {
-  const spoken: string[] = [];
-  let transcript = '';
-  let finish!: () => void;
-  const done = new Promise<void>((resolve) => { finish = resolve; });
-  const session = new StandardVoiceSession({
-    config: {
-      asrApiKey: '', llmBaseUrl: 'https://api.deepseek.com/v1', llmApiKey: 'test',
-      llmModel: 'deepseek-chat', ttsApiKey: 'test', ttsRegion: 'japaneast',
-    },
-    reference: { videoId: 'abcdefghijk', title: 'Lesson', subtitles: [], partialTranscript: false },
-    onEvent: (event) => {
-      const content = event.serverContent as { turnComplete?: boolean; outputTranscription?: { text: string } } | undefined;
-      transcript += content?.outputTranscription?.text ?? '';
-      if (content?.turnComplete) finish();
-    },
-    onClose: (reason) => assert.fail('unexpected close: ' + reason),
-    fetchImpl: async (url, init) => {
-      if (String(url).endsWith('/chat/completions')) {
-        const parts = ['听下一段。', ' <', '｜', 'DS', 'ML', '｜invoke name="guide_video">', 'clipId=126', '</｜DSML｜invoke>'];
-        return new Response(parts.map((content) =>
-          'data: ' + JSON.stringify({ choices: [{ delta: { content } }] }) + '\n\n'
-        ).join(''));
-      }
-      spoken.push(String(init?.body));
-      return new Response(new Uint8Array(2));
-    },
-  });
-  t.after(() => session.close());
-  session.startOpening();
-  await done;
-  assert.equal(transcript, '听下一段。');
-  assert.match(spoken.join(''), /听下一段/);
-  assert.doesNotMatch(spoken.join(''), /DSML|guide_video|clipId/);
+  for (const parts of [
+    ['听下一段。', ' <', '｜', 'DS', 'ML', '｜invoke name="guide_video">', 'clipId=126', '</｜DSML｜invoke>'],
+    ['我们听另一段，注意 “red flags” 这个说法。', ' <', ' |', ' |', ' DS', 'ML', ' | | calls> < | | DSML | | invoke name="guide_video">'],
+    ['我们继续看下一句。', ' <｜', 'tool▁', 'calls▁begin｜>{"name":"guide_video"}'],
+  ]) {
+    const spoken: string[] = [];
+    let transcript = '';
+    let finish!: () => void;
+    const done = new Promise<void>((resolve) => { finish = resolve; });
+    const session = new StandardVoiceSession({
+      config: {
+        asrApiKey: '', llmBaseUrl: 'https://api.deepseek.com/v1', llmApiKey: 'test',
+        llmModel: 'deepseek-chat', ttsApiKey: 'test', ttsRegion: 'japaneast',
+      },
+      reference: { videoId: 'abcdefghijk', title: 'Lesson', subtitles: [], partialTranscript: false },
+      onEvent: (event) => {
+        const content = event.serverContent as { turnComplete?: boolean; outputTranscription?: { text: string } } | undefined;
+        transcript += content?.outputTranscription?.text ?? '';
+        if (content?.turnComplete) finish();
+      },
+      onClose: (reason) => assert.fail('unexpected close: ' + reason),
+      fetchImpl: async (url, init) => {
+        if (String(url).endsWith('/chat/completions')) {
+          return new Response(parts.map((content) =>
+            'data: ' + JSON.stringify({ choices: [{ delta: { content } }] }) + '\n\n'
+          ).join(''));
+        }
+        spoken.push(String(init?.body));
+        return new Response(new Uint8Array(2));
+      },
+    });
+    t.after(() => session.close());
+    session.startOpening();
+    await done;
+    assert.equal(transcript, parts[0]);
+    assert.doesNotMatch(spoken.join(''), /DSML|guide_video|clipId|calls/);
+  }
 });

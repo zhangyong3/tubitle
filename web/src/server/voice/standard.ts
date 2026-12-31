@@ -1454,14 +1454,14 @@ export class StandardVoiceSession {
             // DeepSeek occasionally streams its internal tool notation as speech.
             // Never execute it. Only structured tool_calls can trigger actions.
             const combined = pendingMarker + delta.content;
-            const marker = combined.search(/<\s*[/／]?\s*[|｜]?\s*DSML/iu);
+            const marker = combined.search(/<\s*[/／]?\s*(?:(?:[|｜]\s*)*(?:DSML|tool[\s_▁]?calls?)|function_calls|invoke\s+name\s*=)/iu);
             if (marker >= 0) {
               hiddenToolMarkup = true;
               pendingMarker = '';
               this.trace('tool_markup_filtered');
               emitText(combined.slice(0, marker).trimEnd());
             } else {
-              pendingMarker = combined.match(/\s*<\s*[/／]?\s*[|｜]?\s*(?:D(?:S(?:M)?)?)?$/iu)?.[0] ?? '';
+              pendingMarker = combined.match(/\s*<\s*[/／]?\s*(?:[|｜]\s*)*(?:D(?:S(?:M)?)?|t(?:o(?:o(?:l(?:[\s_▁](?:c(?:a(?:l(?:l(?:s)?)?)?)?)?)?)?)?)?|f(?:u(?:n(?:c(?:t(?:i(?:o(?:n(?:_(?:c(?:a(?:l(?:l(?:s)?)?)?)?)?)?)?)?)?)?)?)?)?|i(?:n(?:v(?:o(?:k(?:e(?:\s+n(?:a(?:m(?:e)?)?)?)?)?)?)?)?)?)?$/iu)?.[0] ?? '';
               emitText(combined.slice(0, combined.length - pendingMarker.length));
             }
           }

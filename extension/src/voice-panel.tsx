@@ -287,10 +287,12 @@ export function VoicePanel({ signedOut, snapshot, sentenceRequest, onSentenceReq
   useEffect(() => {
     if (phase !== "live" || !pushToTalk) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.code !== "Space" || event.repeat || replayRequest.current) return;
+      if (event.code !== "Space") return;
       const target = event.target as HTMLElement | null;
       if (target && (["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName) || target.closest(".voice-scope"))) return;
       event.preventDefault();
+      event.stopPropagation();
+      if (event.repeat || replayRequest.current) return;
       sessionRef.current?.interrupt();
       sessionRef.current?.setMuted(false);
       setHoldingTalk(true);
@@ -298,6 +300,7 @@ export function VoicePanel({ signedOut, snapshot, sentenceRequest, onSentenceReq
     const onKeyUp = (event: KeyboardEvent) => {
       if (event.code !== "Space" || (event.target instanceof Element && event.target.closest(".voice-scope"))) return;
       event.preventDefault();
+      event.stopPropagation();
       sessionRef.current?.setMuted(true);
       setHoldingTalk(false);
     };

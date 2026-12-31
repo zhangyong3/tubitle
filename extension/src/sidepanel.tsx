@@ -82,7 +82,12 @@ const HOST_ORIGIN = (() => {
 })();
 const LOOKUP_SYNC_DISMISSED_DAY_KEY = "lookupSyncReminderDismissedDay";
 
+let voicePushToTalkActive = false;
+
 function postToHost(message: TranscriptPanelFrameMessage): void {
+  if (message.type === "VOICE_PLAYER_STATE") {
+    voicePushToTalkActive = Boolean(message.visible && message.pushToTalk);
+  }
   if (!EMBEDDED || window.parent === window) return;
   window.parent.postMessage(message, HOST_ORIGIN);
 }
@@ -320,6 +325,7 @@ function App() {
     function forwardShortcut(event: KeyboardEvent) {
       const shortcut = playbackShortcutFromEvent(event);
       if (!shortcut || !Object.values(shortcutsRef.current).some((binding) => shortcutsMatch(shortcut, binding))) return;
+      if (voicePushToTalkActive && shortcut === "Space") return;
       event.preventDefault();
       event.stopPropagation();
       postToHost({ source: "tubitle-panel", type: "PLAYBACK_SHORTCUT", shortcut });

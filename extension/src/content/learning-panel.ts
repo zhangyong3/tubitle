@@ -275,6 +275,7 @@ export class PageLearningPanel {
     } else if (message.type === "SEEK_TO_CAPTION" && Number.isInteger(message.index)) {
       this.handlers.onSeek(message.index);
     } else if (message.type === "PLAYBACK_SHORTCUT" && typeof message.shortcut === "string" && message.shortcut.length > 0) {
+      if (this.voicePttEnabled && message.shortcut === "Space") return;
       this.handlers.onShortcut(message.shortcut);
     } else if (message.type === "ASK_CURRENT_CAPTION") {
       if (!this.handlers.onAskCurrentVoice()) this.post({ source: "tubitle-host", type: "VOICE_NO_CURRENT_CAPTION" });

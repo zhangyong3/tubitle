@@ -83,7 +83,7 @@ export function readLessonDecision(raw: string) {
   if (typeof intent !== 'string' || !decisions.some((item) => item === intent) || typeof action !== 'string' ||
       !['replay', 'summary', 'continue', 'discuss', 'clarify', 'end'].includes(action) ||
       typeof text !== 'string' || !text.trim() || text.length > 1600 ||
-      /<\s*[/／]?\s*[|｜]?\s*DSML/iu.test(text)) return;
+      /<\s*[/／]?\s*(?:(?:[|｜]\s*)*(?:DSML|tool[\s_▁]?calls?)|function_calls|invoke\s+name\s*=)/iu.test(text)) return;
   if ((intent === 'explicit_end' || intent === 'decline_continue') !== (action === 'end')) return;
   if ((intent === 'clarify') !== (action === 'clarify')) return;
   if (intent === 'skip_summary' && action !== 'continue') return;
