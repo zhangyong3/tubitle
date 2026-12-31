@@ -6,6 +6,50 @@ import { getSettings } from "./settings";
 import { translateDictionaryText, type DictionaryTranslator } from "./dictionary-translation";
 import { languageFamily } from "./languages";
 
+declare const __TUBITLE_SITE_URL__: string | undefined;
+
+const SITE_ORIGIN = typeof __TUBITLE_SITE_URL__ === "string"
+  ? __TUBITLE_SITE_URL__
+  : "https://tubitle.com";
+const PDF_FONT_CACHE = "tubitle-pdf-fonts-v1";
+const memoryFontCache = new Map<string, ArrayBuffer>();
+
+export function clearPdfFontMemoryCache(): void {
+  memoryFontCache.clear();
+}
+
+export async function readExtensionPdfAsset(name: string): Promise<ArrayBuffer> {
+  if (name === "logo.png") {
+    const response = await fetch(chrome.runtime.getURL("icons/icon-128.png"));
+    if (!response.ok) throw new Error("无法读取 PDF 图标");
+    return response.arrayBuffer();
+  }
+  const url = `${SITE_ORIGIN}/pdf-fonts/${name}`;
+  const inMemory = memoryFontCache.get(url);
+  if (inMemory) return inMemory.slice(0);
+
+  const cache = typeof caches !== "undefined"
+    ? await caches.open(PDF_FONT_CACHE).catch(() => undefined)
+    : undefined;
+  if (cache) {
+    const hit = await cache.match(url).catch(() => undefined);
+    if (hit?.ok) {
+      const bytes = await hit.arrayBuffer();
+      memoryFontCache.set(url, bytes);
+      return bytes.slice(0);
+    }
+  }
+
+  const response = await fetch(url);
+  if (!response.ok) throw new Error("无法读取 PDF 字体");
+  if (cache && typeof response.clone === "function") {
+    await cache.put(url, response.clone()).catch(() => undefined);
+  }
+  const bytes = await response.arrayBuffer();
+  memoryFontCache.set(url, bytes);
+  return bytes.slice(0);
+}
+
 export function createTranscriptPdf(
   title: string,
   rows: TranscriptNoteRow[],
@@ -77,11 +121,7 @@ export async function downloadTranscriptPdf(
 ): Promise<void> {
   const settings = await getSettings();
   const translated = await translateTranscriptDictionaryNotes(rows, settings.targetLanguage);
-  const bytes = await createTranscriptPdf(title, translated, async (name) => {
-    const response = await fetch(chrome.runtime.getURL(`pdf-fonts/${name}`));
-    if (!response.ok) throw new Error("无法读取 PDF 字体");
-    return response.arrayBuffer();
-  }, settings.targetLanguage, videoUrl);
+  const bytes = await createTranscriptPdf(title, translated, readExtensionPdfAsset, settings.targetLanguage, videoUrl);
   await authorizeDownload();
   const url = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
   const link = document.createElement("a");

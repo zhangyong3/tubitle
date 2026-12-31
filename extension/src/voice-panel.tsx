@@ -58,6 +58,7 @@ export function VoicePanel({ signedOut, snapshot, sentenceRequest, onSentenceReq
   const replayRequest = useRef<string | undefined>(undefined);
   const [microphone, setMicrophone] = useState(DEFAULT_VOICE_PREFERENCES.microphone);
   const [microphones, setMicrophones] = useState<MediaDeviceInfo[]>([]);
+  const [switchingMic, setSwitchingMic] = useState(false);
   const [confirmLiveMode, setConfirmLiveMode] = useState(DEFAULT_VOICE_PREFERENCES.confirmLiveMode);
   const [liveModalOpen, setLiveModalOpen] = useState(false);
   const [dontAskLiveAgain, setDontAskLiveAgain] = useState(false);
@@ -125,7 +126,25 @@ export function VoicePanel({ signedOut, snapshot, sentenceRequest, onSentenceReq
   }
 
   async function selectMicrophone(deviceId: string) {
-    if (busy || recording || deviceId === microphone) return;
+    if (switchingMic || deviceId === microphone) return;
+    if (busy) {
+      if (phase !== "live" || !sessionRef.current) return;
+      setSwitchingMic(true);
+      try {
+        await sessionRef.current.switchMicrophone(deviceId);
+        setMicrophone(deviceId);
+        onNotice("connection", "");
+        await chrome.storage.local.set({ [VOICE_PREFERENCE_KEYS.microphone]: deviceId }).catch(() => {
+          onNotice("storage", "保存失败，请重试");
+        });
+      } catch (error) {
+        onNotice("connection", error instanceof Error ? error.message : "切换麦克风失败");
+      } finally {
+        setSwitchingMic(false);
+      }
+      return;
+    }
+    if (recording) return;
     setMicrophone(deviceId);
     try {
       await chrome.storage.local.set({ [VOICE_PREFERENCE_KEYS.microphone]: deviceId });
@@ -553,6 +572,25 @@ export function VoicePanel({ signedOut, snapshot, sentenceRequest, onSentenceReq
     </div>}
   </div>;
 
+  const microphonePicker = (
+    <select
+      className="voice-mic-select"
+      aria-label={t("麦克风输入")}
+      title={t("麦克风输入")}
+      value={microphone}
+      disabled={switchingMic || (busy ? phase !== "live" : recording)}
+      onPointerDown={() => void refreshMicrophoneList()}
+      onFocus={() => void refreshMicrophoneList()}
+      onChange={(event) => void selectMicrophone(event.target.value)}
+    >
+      <option value="">{t("自动")}</option>
+      {microphone && !microphones.some((device) => device.deviceId === microphone) &&
+        <option value={microphone}>{t("已选麦克风不可用")}</option>}
+      {microphones.map(({ deviceId, label }, index) =>
+        <option key={deviceId} value={deviceId}>{label || t("麦克风 {0}", index + 1)}</option>)}
+    </select>
+  );
+
   const clock = `${Math.floor(remainingSeconds / 60)}:${String(remainingSeconds % 60).padStart(2, "0")}`;
   const liveStatus = phase === "connecting" ? t("正在连接…")
     : replaying ? t("正在回放片段")
@@ -586,38 +624,11 @@ export function VoicePanel({ signedOut, snapshot, sentenceRequest, onSentenceReq
           <span className="voice-state" role="status" data-live={phase === "live"} data-speaking={speaking} title={liveStatus}>{liveStatus}</span>
         </div>
         <div className="voice-row voice-live-actions">
-          {videoScopePicker}
-          {replaying ? (
+          {microphonePicker}
+          {replaying && (
             <button type="button" onClick={() => {
               if (replayRequest.current) postToHost({ source: "tubitle-panel", type: "STOP_VOICE_CLIP", requestId: replayRequest.current });
             }}>{t("跳过片段")}</button>
-          ) : pushToTalk ? (
-            <button
-              type="button"
-              disabled={phase !== "live"}
-              aria-pressed={holdingTalk}
-              onPointerDown={() => {
-                if (phase !== "live") return;
-                sessionRef.current?.interrupt();
-                sessionRef.current?.setMuted(false);
-                setHoldingTalk(true);
-              }}
-              onPointerUp={() => {
-                sessionRef.current?.setMuted(true);
-                setHoldingTalk(false);
-              }}
-              onPointerLeave={() => {
-                if (!holdingTalk) return;
-                sessionRef.current?.setMuted(true);
-                setHoldingTalk(false);
-              }}
-              onPointerCancel={() => {
-                sessionRef.current?.setMuted(true);
-                setHoldingTalk(false);
-              }}
-            >{t("按住空格说话")}</button>
-          ) : (
-            <button type="button" disabled={phase !== "live"} onClick={() => sessionRef.current?.finishSpeech()}>{t("说完了")}</button>
           )}
           <button className="voice-end" type="button" onClick={stop}>{t("结束对话")}</button>
         </div>
@@ -645,22 +656,7 @@ export function VoicePanel({ signedOut, snapshot, sentenceRequest, onSentenceReq
           </button>}
         </div>
         <div className="voice-row voice-idle-right">
-          <select
-            className="voice-mic-select"
-            aria-label={t("麦克风输入")}
-            title={t("麦克风输入")}
-            value={microphone}
-            disabled={recording}
-            onPointerDown={() => void refreshMicrophoneList()}
-            onFocus={() => void refreshMicrophoneList()}
-            onChange={(event) => void selectMicrophone(event.target.value)}
-          >
-            <option value="">{t("自动")}</option>
-            {microphone && !microphones.some((device) => device.deviceId === microphone) &&
-              <option value={microphone}>{t("已选麦克风不可用")}</option>}
-            {microphones.map(({ deviceId, label }, index) =>
-              <option key={deviceId} value={deviceId}>{label || t("麦克风 {0}", index + 1)}</option>)}
-          </select>
+          {microphonePicker}
           <select
             className="voice-mic-select"
             aria-label={t("AI 语气风格")}

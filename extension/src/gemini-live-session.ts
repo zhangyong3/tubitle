@@ -518,6 +518,24 @@ export class GeminiLiveSession {
     this.stream?.getAudioTracks().forEach((track) => { track.enabled = false; });
   }
 
+  async switchMicrophone(deviceId: string): Promise<void> {
+    if (this.closed || !this.audio || !this.capture) return;
+    const nextStream = await this.openPreferredMicrophone(deviceId);
+    if (this.closed) {
+      nextStream.getTracks().forEach((track) => track.stop());
+      return;
+    }
+    const wasConnected = Boolean(this.microphone);
+    const previousStream = this.stream;
+    this.disconnectMicrophone();
+    this.useMicrophone(nextStream);
+    previousStream?.getTracks().forEach((track) => track.stop());
+    if (wasConnected && !this.muted && this.capturing) {
+      this.connectMicrophone();
+    }
+    this.trace("mic-switch", { deviceId: deviceId || "auto" });
+  }
+
   private setInputLevel(level: number): void {
     if (level === this.level) return;
     this.level = level;

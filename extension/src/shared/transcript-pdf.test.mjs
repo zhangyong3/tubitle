@@ -73,7 +73,7 @@ function extractPageText(document, page) {
 import { afterAll, beforeAll, describe, vi } from "vitest";
 import { UI_LANGUAGES, getUiLanguage, setUiLanguage, translateForLanguage } from "./i18n";
 import { DEFAULT_SETTINGS } from "./settings";
-import { downloadTranscriptPdf, translateTranscriptDictionaryNotes } from "./transcript-pdf";
+import { clearPdfFontMemoryCache, downloadTranscriptPdf, translateTranscriptDictionaryNotes } from "./transcript-pdf";
 import { PRINCETON_NOTICE, WORDNET_TERMS } from "./wordnet";
 
 describe("localized PDF exports", () => {
@@ -221,10 +221,20 @@ describe("localized PDF exports", () => {
     expect(links).toContain(videoUrl);
   });
 
-  it("downloads with the configured target language and the uniform product filename", async () => {
+  it("downloads with the configured target language and caches remote PDF fonts locally", async () => {
+    clearPdfFontMemoryCache();
     const link = { click: vi.fn(), remove: vi.fn() };
+    const fetchSpy = vi.fn(async (path) => {
+      const file = path === "icons/icon-128.png" ? "logo.png" : String(path).split("/pdf-fonts/")[1];
+      const bytes = await readAsset(file);
+      return {
+        ok: true,
+        arrayBuffer: async () => bytes,
+        clone: () => ({ ok: true, arrayBuffer: async () => bytes.slice(0) }),
+      };
+    });
     vi.stubGlobal("chrome", { runtime: { getURL: (path) => path }, storage: { local: { get: async () => ({ settings: { ...DEFAULT_SETTINGS, uiLanguage: "fr", targetLanguage: "ja" } }) } } });
-    vi.stubGlobal("fetch", async (path) => ({ ok: true, arrayBuffer: () => readAsset(path.replace("pdf-fonts/", "")) }));
+    vi.stubGlobal("fetch", fetchSpy);
     vi.stubGlobal("document", { createElement: () => link, body: { append: vi.fn() } });
     vi.stubGlobal("window", { setTimeout: vi.fn() });
     const createUrl = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:pdf-test");
@@ -232,10 +242,18 @@ describe("localized PDF exports", () => {
       await downloadTranscriptPdf("Video: sample", [{ startMs: 0, text: "Hello.", highlights: [], words: [] }], async () => {});
       expect(link.download).toBe("Video_ sample - tubitle.pdf");
       expect(link.click).toHaveBeenCalledOnce();
+      const firstFontFetches = fetchSpy.mock.calls.filter(([url]) => String(url).includes("/pdf-fonts/")).length;
+      expect(firstFontFetches).toBeGreaterThan(0);
       const pdf = await PDFDocument.load(await createUrl.mock.calls[0][0].arrayBuffer());
       expect(pdf.catalog.lookup(PDFName.of("Lang")).decodeText()).toBe("ja");
       expect(extractPageText(pdf, pdf.getPage(0))).toContain("字幕学習ノート");
+
+      // Second export reuses cached fonts without refetching remote font slices.
+      await downloadTranscriptPdf("Video: sample", [{ startMs: 0, text: "Hello.", highlights: [], words: [] }], async () => {});
+      const secondFontFetches = fetchSpy.mock.calls.filter(([url]) => String(url).includes("/pdf-fonts/")).length;
+      expect(secondFontFetches).toBe(firstFontFetches);
     } finally {
+      clearPdfFontMemoryCache();
       vi.restoreAllMocks();
       vi.unstubAllGlobals();
     }

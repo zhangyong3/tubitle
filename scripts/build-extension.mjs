@@ -2,7 +2,6 @@ import { build, context } from "esbuild";
 import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { copyPdfFontAssets } from "./pdf-font-assets.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 const app = resolve(root, "extension");
@@ -67,8 +66,6 @@ export async function buildExtension({ outdir = localDist, watch = false, releas
     }
   }
   await writeFile(manifestPath, JSON.stringify(manifest, null, 2) + '\n');
-
-  await copyPdfFontAssets(app, resolve(outdir, "pdf-fonts"));
 
   const options = {
     bundle: true,
