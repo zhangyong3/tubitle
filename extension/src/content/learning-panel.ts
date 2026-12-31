@@ -13,7 +13,7 @@ import type {
 interface LearningPanelHandlers {
   onAiSubtitles?: () => void;
   onHistorySeek: (videoId: string, startMs: number) => void;
-  onSeek: (index: number) => void;
+  onSeek: (index: number, play?: boolean) => void;
   onShortcut: (shortcut: string) => void;
   onAskCurrentVoice: () => boolean;
   onVoicePlayback: (videoId: string, play: boolean) => boolean;
@@ -273,7 +273,7 @@ export class PageLearningPanel {
     } else if (message.type === "SEEK_HISTORY") {
       this.handlers.onHistorySeek(message.videoId, message.startMs);
     } else if (message.type === "SEEK_TO_CAPTION" && Number.isInteger(message.index)) {
-      this.handlers.onSeek(message.index);
+      this.handlers.onSeek(message.index, message.play);
     } else if (message.type === "PLAYBACK_SHORTCUT" && typeof message.shortcut === "string" && message.shortcut.length > 0) {
       if (this.voicePttEnabled && message.shortcut === "Space") return;
       this.handlers.onShortcut(message.shortcut);

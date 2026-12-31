@@ -44,9 +44,10 @@ import {
   geminiSetup,
   openGeminiSocket,
   voiceOpeningTurn,
+  wholeTopicVoicePrompt,
 } from './gemini';
 import { VoiceMeter } from './meter';
-import { GUIDE_VIDEO_TOOL, GuidedVoice, guidedContinue, guidedOpening, guideVideoTool } from './guided';
+import { GUIDE_VIDEO_TOOL, GuidedVoice, guidedContinue, guidedOpening, guideVideoTool, shouldBlockPrematureEnd, shouldBlockPrematureReplay } from './guided';
 import {
   STANDARD_TURN_RESERVE_MICROS,
   standardVoiceConfig,
@@ -136,6 +137,7 @@ type LiveTurnPhase =
   | 'waiting_for_turn_complete';
 const MAX_FOCUS_PER_SECOND = 3;
 const PRO_MAX_CONCURRENT_SESSIONS = 2;
+const MAX_PENDING_OUTPUT = 256;
 
 export class VoiceSocket {
   private mode: VoiceMode = 'live';
@@ -156,6 +158,7 @@ export class VoiceSocket {
   private liveHasAudio = false;
   private standard?: StandardVoiceSession;
   private lastUserTurnText = '';
+  private lastAssistantTurnText = '';
   private userSpokeInTurn = false;
   private turnHadAssistantOutput = false;
   private readonly connecting = new AbortController();
@@ -379,7 +382,7 @@ export class VoiceSocket {
                 this.send(event);
               } else if (this.meter?.started && event.serverContent && !this.guide?.replayPending) {
                 if (this.meter.paid) this.send(event);
-                else if (this.pendingOutput.length < 15)
+                else if (this.pendingOutput.length < MAX_PENDING_OUTPUT)
                   this.pendingOutput.push(event);
               }
             },
@@ -531,7 +534,7 @@ export class VoiceSocket {
         const text = message.focus
           ? focusedVoicePrompt(message.focus)
           : this.guide?.active ? (enteringGuide ? guidedOpening : guidedContinue)
-          : 'Use the overall topic and subtitles of this video to choose a different expression to explain, then ask me one practice question in the learning language.';
+          : wholeTopicVoicePrompt('live');
         const focus = {
           clientContent: {
             turns: [
@@ -740,6 +743,15 @@ export class VoiceSocket {
     if (!guide) return;
     this.clearLiveTurn();
     this.voiceBudget?.finish();
+    const isReplay = Boolean(args && typeof args === 'object' && 'action' in args && args.action === 'replay');
+    if (isReplay && shouldBlockPrematureReplay(this.lastAssistantTurnText)) {
+      this.logLessonChoice('replay', 'intent' in (args as object) ? (args as { intent?: unknown }).intent : undefined, false);
+      this.replyToLiveTool(id, GUIDE_VIDEO_TOOL, {
+        accepted: false,
+        instruction: 'You just corrected the learner or asked them to repeat or answer a question. Stop speaking now and wait for the learner to respond before replaying the next clip.',
+      });
+      return;
+    }
     const hasLearnerReply = !!this.lastUserTurnText.trim() || this.userSpokeInTurn;
     this.track(
       guide.act(args, hasLearnerReply).then((result) => {
@@ -822,6 +834,7 @@ export class VoiceSocket {
     this.liveHasAudio = false;
     this.lateLiveCompletion = false;
     this.lastUserTurnText = '';
+    this.lastAssistantTurnText = '';
     this.turnHadAssistantOutput = false;
     this.pendingInput = [];
     this.pendingOutput = [];
@@ -976,8 +989,9 @@ export class VoiceSocket {
           this.handleGuideTool(toolCall.id, toolCall.args);
         } else if (toolCall.name === END_VOICE_TOOL) {
           const intent = toolCall.args?.intent;
-          const approved = !this.guide?.active ||
-            this.guide.canHangUp(intent, !!this.lastUserTurnText.trim());
+          const approved =
+            !shouldBlockPrematureEnd(this.lastAssistantTurnText, this.lastUserTurnText, this.guide?.phase === 'continue') &&
+            (!this.guide?.active || this.guide.canHangUp(intent, !!this.lastUserTurnText.trim()));
           this.logLessonChoice('end', intent, approved);
           if (approved) this.startFarewell(toolCall.id);
           else {
@@ -1009,7 +1023,7 @@ export class VoiceSocket {
           if (!Object.keys(trailing).length) return;
           const data = { serverContent: trailing };
           if (this.meter.paid) this.send(data);
-          else if (this.pendingOutput.length < 15) this.pendingOutput.push(data);
+          else if (this.pendingOutput.length < MAX_PENDING_OUTPUT) this.pendingOutput.push(data);
           return;
         }
         if (hasOutput || content.generationComplete || content.turnComplete)
@@ -1023,9 +1037,12 @@ export class VoiceSocket {
         }
         const data = { serverContent: content };
         if (this.meter.paid) this.send(data);
-        else if (this.pendingOutput.length < 15) this.pendingOutput.push(data);
+        else if (this.pendingOutput.length < MAX_PENDING_OUTPUT) this.pendingOutput.push(data);
         if (typeof content.inputTranscription?.text === 'string') {
           this.lastUserTurnText += content.inputTranscription.text;
+        }
+        if (typeof content.outputTranscription?.text === 'string') {
+          this.lastAssistantTurnText += content.outputTranscription.text;
         }
         if (content.modelTurn || content.outputTranscription) {
           this.turnHadAssistantOutput = true;
@@ -1051,6 +1068,7 @@ export class VoiceSocket {
             totalTokens: message.usageMetadata?.totalTokenCount,
           });
           this.lastUserTurnText = '';
+          this.lastAssistantTurnText = '';
           this.userSpokeInTurn = false;
           this.turnHadAssistantOutput = false;
         } else if (content.generationComplete) {

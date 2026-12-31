@@ -56,9 +56,41 @@
       .modifier-key:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
       .modifier-field .hint{margin:0}
       @media(max-width:440px){.modifier-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
-      .voice-preset-controls{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
-      .voice-preset-controls select{flex:1 1 7rem;width:auto}
-      .voice-preset-controls button{padding:5px 10px;max-width:100%;overflow-wrap:anywhere}
+      .voice-settings-card{display:flex;flex-direction:column;gap:0}
+      .voice-settings-card h2{margin:0 0 18px}
+      .voice-section{padding:18px 0;border-top:1px solid #323232}
+      .voice-section:first-of-type{padding-top:0;border-top:0}
+      .voice-section:last-of-type{padding-bottom:0}
+      .voice-section-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}
+      .voice-section-head label{font-size:13px;font-weight:600;color:#ddd}
+      .voice-pricing-link{font-size:12px;color:var(--accent);text-decoration:none;font-weight:500}
+      .voice-pricing-link:hover{text-decoration:underline;color:#c4b5fd}
+      .voice-mode-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:0}
+      .voice-mode-card{display:flex;flex-direction:column;gap:7px;padding:14px 16px;border-radius:10px;border:1px solid #3d3d3d;background:#2a2a2a;color:#eee;text-align:start;cursor:pointer;transition:border-color .15s ease,background-color .15s ease,box-shadow .15s ease}
+      .voice-mode-card:hover:not(:disabled){background:#313131;border-color:#575757}
+      .voice-mode-card[aria-checked=true][data-mode=standard]{border-color:var(--accent);background:rgba(167,139,250,.12);box-shadow:0 0 0 1px rgba(167,139,250,.3)}
+      .voice-mode-card[aria-checked=true][data-mode=live]{border-color:#38bdf8;background:rgba(56,189,248,.1);box-shadow:0 0 0 1px rgba(56,189,248,.28)}
+      .voice-mode-card:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+      .voice-mode-card-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+      .voice-mode-card-title{font-size:14px;font-weight:650;color:#f3f4f8}
+      .voice-mode-tag{font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px;white-space:nowrap}
+      .voice-mode-tag[data-mode=standard]{background:rgba(167,139,250,.18);color:#d8c8ff}
+      .voice-mode-tag[data-mode=live]{background:rgba(56,189,248,.16);color:#7dd3fc}
+      .voice-mode-card-desc{font-size:12.5px;line-height:1.55;color:#b8b8c2}
+      .voice-settings-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 20px;align-items:start}
+      .voice-settings-card .field{gap:7px}
+      .voice-settings-card .field>label{font-size:13px;font-weight:500;color:#d6d6dc}
+      .voice-settings-card .field p.hint{margin:2px 0 0;font-size:12px;line-height:1.55;color:#9396a4}
+      .voice-inline-control{display:flex;align-items:center;gap:8px}
+      .voice-inline-control select{flex:1 1 0;min-width:0;height:36px}
+      .voice-inline-control button{flex:none;height:36px;padding:0 12px;font-size:12.5px;white-space:nowrap}
+      .voice-mic-meter{width:100%;height:8px;margin-top:4px;accent-color:var(--accent)}
+      .voice-toggle-row{display:flex;flex-direction:column;gap:4px;margin-top:14px}
+      .voice-section>.voice-toggle-row:first-child{margin-top:0}
+      .voice-toggle-label{display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:500;color:#e4e4ea;cursor:pointer}
+      .voice-toggle-label input[type=checkbox]{margin:0;flex:none}
+      .voice-toggle-hint{margin:0;padding-inline-start:23px;font-size:12px;line-height:1.55;color:#9396a4}
+      @media(max-width:680px){.voice-mode-cards,.voice-settings-grid{grid-template-columns:1fr}}
       .about-card{max-width:48rem}.about-card h2{font-size:clamp(20px,3vw,28px);margin-bottom:8px;color:#eee}
       .about-tagline{margin:0 0 18px;font-size:15px;color:#d8d8d8}
       .about-details{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 20px;margin-top:18px;padding-top:12px;border-top:1px solid #3b3b3b;font-size:12px;color:#aaa}

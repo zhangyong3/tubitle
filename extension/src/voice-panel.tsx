@@ -29,9 +29,10 @@ interface VoicePanelProps {
   onSentenceRequestHandled: () => void;
   postToHost: (message: TranscriptPanelFrameMessage) => void;
   onNotice: (kind: VoiceNoticeKind, message: string) => void;
+  onBusyChange?: (busy: boolean) => void;
 }
 
-export function VoicePanel({ signedOut, snapshot, sentenceRequest, onSentenceRequestHandled, postToHost, onNotice }: VoicePanelProps) {
+export function VoicePanel({ signedOut, snapshot, sentenceRequest, onSentenceRequestHandled, postToHost, onNotice, onBusyChange }: VoicePanelProps) {
   const [phase, setPhase] = useState<Phase>("idle");
   const [deadline, setDeadline] = useState<number>();
   const [remainingSeconds, setRemainingSeconds] = useState(0);
@@ -41,6 +42,7 @@ export function VoicePanel({ signedOut, snapshot, sentenceRequest, onSentenceReq
   const [draft, setDraft] = useState<SavedVoiceTranscript>();
   const recordedDraft = useRef<string | undefined>(undefined);
   const [storageStatus, setStorageStatus] = useState("");
+  const [modeNotice, setModeNotice] = useState("");
   const [endedNotice, setEndedNotice] = useState(false);
   const [systemNotice, setSystemNotice] = useState("");
   const [saving, setSaving] = useState(false);
@@ -165,6 +167,11 @@ export function VoicePanel({ signedOut, snapshot, sentenceRequest, onSentenceReq
 
   async function applyMode(next: VoiceMode, disableConfirm = false) {
     setVoiceMode(next);
+    setModeNotice(
+      next === "standard"
+        ? "已切换至标准语音 · 通话中按住空格说话，不怕思考停顿"
+        : "已切换至实时语音 · 免提直连，可随时开口打断"
+    );
     const updates: Record<string, unknown> = { [VOICE_PREFERENCE_KEYS.mode]: next };
     if (disableConfirm) {
       setConfirmLiveMode(false);
@@ -188,13 +195,14 @@ export function VoicePanel({ signedOut, snapshot, sentenceRequest, onSentenceReq
   }
 
   useEffect(() => {
-    if (!storageStatus && !endedNotice) return;
+    if (!storageStatus && !endedNotice && !modeNotice) return;
     const timer = setTimeout(() => {
       setStorageStatus("");
       setEndedNotice(false);
+      setModeNotice("");
     }, 4000);
     return () => clearTimeout(timer);
-  }, [storageStatus, endedNotice]);
+  }, [storageStatus, endedNotice, modeNotice]);
 
   useEffect(() => {
     if (!videoId) return;
@@ -208,9 +216,14 @@ export function VoicePanel({ signedOut, snapshot, sentenceRequest, onSentenceReq
     });
   }, [videoId, busy, inputLevel, pushToTalk, postToHost]);
 
+  useEffect(() => {
+    onBusyChange?.(busy);
+  }, [busy, onBusyChange]);
+
   useEffect(() => () => {
+    onBusyChange?.(false);
     if (videoId) postToHost({ source: "tubitle-panel", type: "VOICE_PLAYER_STATE", videoId, visible: false, input: 0, pushToTalk: false });
-  }, [videoId, postToHost]);
+  }, [videoId, postToHost, onBusyChange]);
 
   useEffect(() => {
     if (deadline === undefined) return;
@@ -384,6 +397,7 @@ export function VoicePanel({ signedOut, snapshot, sentenceRequest, onSentenceReq
     setInputLevel(0);
     setInputState("listening");
     setPhase("connecting");
+    postToHost({ source: "tubitle-panel", type: "PAUSE_FOR_VOICE", videoId, requestId: crypto.randomUUID() });
     type SentenceConversation = { id: string; sentence: CaptionSentence; lines: VoiceLine[] };
     const conversations: SentenceConversation[] = [];
     let focused: SentenceConversation | undefined;
@@ -559,21 +573,27 @@ export function VoicePanel({ signedOut, snapshot, sentenceRequest, onSentenceReq
     };
   }, [videoMenuOpen]);
 
-  const videoScopePicker = <div className="voice-scope" ref={videoMenu}>
-    <button ref={videoMenuButton} className="voice-icon-btn" type="button"
+  const videoScopeTrigger = <>
+    <button ref={videoMenuButton} className="voice-split-trigger" type="button"
       disabled={!videoId || phase === "connecting" || replaying || (!busy && recording)}
       aria-expanded={videoMenuOpen} aria-controls={videoMenuOpen ? "voice-scope-options" : undefined}
       title={t("选择视频语聊方式")} aria-label={t("选择视频语聊方式")}
       onClick={() => setVideoMenuOpen((open) => !open)}>
-      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="5" width="14" height="14" rx="2" /><path d="m8 9 5 3-5 3zM18.5 10.5l2 2 2-2" /></svg>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 12 15 18 9" /></svg>
     </button>
     {videoMenuOpen && <div id="voice-scope-options" className="voice-scope-options" role="group" aria-label={t("选择视频语聊方式")}>
-      <button data-voice-scope-option type="button" onClick={() => discussVideo(false)}>{t("聊整个主题")}</button>
       <button data-voice-scope-option type="button"
         disabled={!snapshot || !voiceReference(snapshot).subtitles.some((line) => line.clipId !== undefined)}
-        onClick={() => discussVideo(true)}>{t("带我聊重点")}</button>
+        onClick={() => discussVideo(true)}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4" /></svg>
+        <span>{t("带我聊重点")}</span>
+      </button>
+      <button data-voice-scope-option type="button" onClick={() => discussVideo(false)}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /></svg>
+        <span>{t("聊整个主题")}</span>
+      </button>
     </div>}
-  </div>;
+  </>;
 
   const microphonePicker = (
     <select
@@ -597,13 +617,30 @@ export function VoicePanel({ signedOut, snapshot, sentenceRequest, onSentenceReq
   const clock = `${Math.floor(remainingSeconds / 60)}:${String(remainingSeconds % 60).padStart(2, "0")}`;
   const liveStatus = phase === "connecting" ? t("正在连接…")
     : replaying ? t("正在回放片段")
-    : speaking ? t("AI 正在说")
-    : pushToTalk && !holdingTalk ? t("按住空格说话")
+    : pushToTalk
+      ? (holdingTalk ? t("正在收音 · 松开发送")
+        : speaking ? t("AI 正在说（按住空格可随时打断）")
+        : inputState === "thinking" ? t("正在准备回复…")
+        : inputState === "transcribing" ? t("正在识别语音…")
+        : inputState === "retry" ? t("没听清，请再说一次")
+        : t("等待你开口"))
+    : speaking ? t("AI 正在说 · 可随时插话打断")
     : inputState === "thinking" ? t("正在准备回复…")
     : inputState === "transcribing" ? t("正在识别语音…")
     : inputState === "retry" ? t("没听清，请再说一次")
-    : inputLevel > 0 ? t("本机检测到声音") : t("正在听");
-  const actionLabel = phase === "error" ? t("重新连接") : phase === "ended" ? t("再聊一次") : t("开始语音对话");
+    : inputLevel > 0 ? t("本机检测到声音") : t("免提通话中 · 直接开口说话");
+  const startHoldTalk = () => {
+    if (phase !== "live" || !pushToTalk || replayRequest.current || holdingTalk) return;
+    sessionRef.current?.interrupt();
+    sessionRef.current?.setMuted(false);
+    setHoldingTalk(true);
+  };
+  const stopHoldTalk = () => {
+    if (!holdingTalk) return;
+    sessionRef.current?.setMuted(true);
+    setHoldingTalk(false);
+  };
+  const actionLabel = phase === "error" ? t("重新连接") : phase === "ended" ? t("再聊一次") : t("聊这一句");
   return <main className="voice-page" id="voice-panel" role="tabpanel" aria-labelledby="voice-tab">
     <div className="voice-log" ref={log}>
       {saved.filter(({ id }) => id !== draft?.id).map((record) => <section key={record.id}>
@@ -620,37 +657,73 @@ export function VoicePanel({ signedOut, snapshot, sentenceRequest, onSentenceReq
       </div>
     </div>
     <footer className="voice-controls">
-      {busy ? <div className="voice-row voice-live-controls">
-        <div className="voice-row voice-status">
-          {recording && <span className="voice-rec-dot" role="status" title={t("正在录音")} aria-label={t("正在录音")} />}
-          {phase === "live" && <time className="voice-clock">{clock}</time>}
-          <span className="voice-state" role="status" data-live={phase === "live"} data-speaking={speaking} title={liveStatus}>{liveStatus}</span>
-        </div>
-        <div className="voice-row voice-live-actions">
-          {microphonePicker}
-          {replaying && (
-            <button type="button" onClick={() => {
-              if (replayRequest.current) postToHost({ source: "tubitle-panel", type: "STOP_VOICE_CLIP", requestId: replayRequest.current });
-            }}>{t("跳过片段")}</button>
-          )}
-          <button className="voice-end" type="button" onClick={stop}>{t("结束对话")}</button>
+      {!busy && modeNotice && <p className="voice-mode-notice" role="status">{t(modeNotice)}</p>}
+      {busy ? <div className="voice-ptt-stack">
+        {pushToTalk && phase === "live" && !replaying && (
+          <button
+            type="button"
+            className="voice-ptt-btn"
+            data-holding={holdingTalk}
+            onPointerDown={(event) => {
+              event.preventDefault();
+              startHoldTalk();
+            }}
+            onPointerUp={stopHoldTalk}
+            onPointerCancel={stopHoldTalk}
+            onPointerLeave={stopHoldTalk}
+          >
+            <span className="voice-ptt-waves" aria-hidden="true"><i /><i /><i /></span>
+            <span>{holdingTalk ? t("正在说 · 松开发送") : t("按住空格说话（或长按此按钮）")}</span>
+          </button>
+        )}
+        <div className="voice-row voice-live-controls">
+          <div className="voice-row voice-status">
+            {recording && <span className="voice-rec-dot" role="status" title={t("正在录音")} aria-label={t("正在录音")} />}
+            {phase === "live" && <time className="voice-clock">{clock}</time>}
+            <span className="voice-state" role="status" data-live={phase === "live"} data-speaking={speaking} title={liveStatus}>{liveStatus}</span>
+          </div>
+          <div className="voice-row voice-live-actions">
+            {microphonePicker}
+            {replaying && (
+              <button type="button" onClick={() => {
+                if (replayRequest.current) postToHost({ source: "tubitle-panel", type: "STOP_VOICE_CLIP", requestId: replayRequest.current });
+              }}>{t("跳过片段")}</button>
+            )}
+            <button className="voice-end" type="button" onClick={stop}>{t("结束对话")}</button>
+          </div>
         </div>
       </div> : <div className="voice-row voice-idle-controls">
         <div className="voice-row voice-idle-left">
-          <button className="voice-primary" type="button" disabled={!snapshot?.videoId || recording} onClick={() => {
-            if (signedOut) onNotice("connection", VOICE_SIGN_IN_REQUIRED);
-            else {
-              // The panel already has the active caption. Avoid a runtime message
-              // round trip through YouTube before the session can start.
-              const sentence = snapshot?.sentences[snapshot.activeIndex];
-              if (!sentence?.text.trim() || snapshot?.positionPending) {
-                onNotice("connection", "当前播放位置没有可聊的字幕");
-                return;
+          <div className="voice-split-cta voice-scope" ref={videoMenu}>
+            <button className="voice-primary" type="button" disabled={!snapshot?.videoId || recording} onClick={() => {
+              if (signedOut) onNotice("connection", VOICE_SIGN_IN_REQUIRED);
+              else {
+                // The panel already has the active caption. Avoid a runtime message
+                // round trip through YouTube before the session can start.
+                let sentence = snapshot?.sentences[snapshot.activeIndex];
+                if (!sentence?.text.trim() && snapshot && !snapshot.positionPending) {
+                  let fallbackIndex = -1;
+                  for (let index = snapshot.sentences.length - 1; index >= 0; index--) {
+                    const candidate = snapshot.sentences[index];
+                    if (candidate && candidate.startMs <= snapshot.currentTimeMs && candidate.text.trim()) {
+                      fallbackIndex = index;
+                      break;
+                    }
+                  }
+                  if (fallbackIndex >= 0) {
+                    sentence = snapshot.sentences[fallbackIndex];
+                    postToHost({ source: "tubitle-panel", type: "SEEK_TO_CAPTION", index: fallbackIndex, play: false });
+                  }
+                }
+                if (!sentence?.text.trim() || snapshot?.positionPending) {
+                  onNotice("connection", "当前播放位置没有可聊的字幕");
+                  return;
+                }
+                start(sentence);
               }
-              start(sentence);
-            }
-          }}>{actionLabel}</button>
-          {videoScopePicker}
+            }}>{actionLabel}</button>
+            {videoScopeTrigger}
+          </div>
           {lines.length > 0 && <button className="voice-icon-btn" type="button" disabled={!canSave || saving} title={t("保存对话")} aria-label={t("保存对话")} onClick={() => void save()}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" /><polyline points="17 21 17 13 7 13 7 21" /><polyline points="7 3 7 8 15 8" /></svg>
           </button>}
@@ -697,22 +770,29 @@ export function VoicePanel({ signedOut, snapshot, sentenceRequest, onSentenceReq
     </footer>
     {liveModalOpen && <div className="voice-modal-backdrop" role="presentation" onClick={() => setLiveModalOpen(false)}>
       <div className="voice-modal" role="dialog" aria-modal="true" aria-labelledby="voice-live-modal-title" onClick={(event) => event.stopPropagation()}>
-        <h2 id="voice-live-modal-title">{t("启用实时语音模式")}</h2>
-        <p>
-          {t("实时语音模式仅限 Pro 会员使用，积分消耗高于标准模式，具体费率请以官网说明为准。")}
-          {" "}
-          <a href={learningPageUrl("pricing", getUiLanguage())} target="_blank" rel="noreferrer">{t("查看费率说明")}</a>
+        <h2 id="voice-live-modal-title">{t("切换到实时语音模式（Live）")}</h2>
+        <ul className="voice-modal-points">
+          <li>{t("免提直接开口，无需按住空格，支持随时插话打断，对话像真人通话般自然流畅。")}</li>
+          <li>{t("更适合已有一定开口基础、希望练习连续自然交流的进阶用户。")}</li>
+          <li>
+            {t("实时语音模式仅限 Pro 会员使用，积分消耗高于标准模式，具体费率请以官网说明为准。")}
+            {" "}
+            <a href={learningPageUrl("pricing", getUiLanguage())} target="_blank" rel="noreferrer">{t("查看费率说明")}</a>
+          </li>
+        </ul>
+        <p className="voice-modal-tip">
+          {t("如果你需要边想边说、担心思考停顿被抢话，推荐使用标准语音（按住空格说话，松开再发送）。")}
         </p>
         <label className="voice-modal-check">
           <input type="checkbox" checked={dontAskLiveAgain} onChange={(event) => setDontAskLiveAgain(event.target.checked)} />
           <span>{t("下次不再提示（可在设置中重新开启）")}</span>
         </label>
         <div className="voice-row voice-modal-actions">
-          <button type="button" onClick={() => setLiveModalOpen(false)}>{t("取消")}</button>
+          <button type="button" onClick={() => setLiveModalOpen(false)}>{t("继续用标准语音")}</button>
           <button className="voice-primary" type="button" onClick={() => {
             setLiveModalOpen(false);
             void applyMode("live", dontAskLiveAgain);
-          }}>{t("继续启用")}</button>
+          }}>{t("切换到 Live")}</button>
         </div>
       </div>
     </div>}

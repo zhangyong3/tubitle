@@ -60,3 +60,11 @@ it('returns from voice chat after the configured time while video plays and canc
   vi.advanceTimersByTime(1);
   expect(onReturn).toHaveBeenCalledOnce();
 });
+
+it('never auto-returns from voice tab while a voice session is connecting or live', () => {
+  vi.useFakeTimers();
+  const onReturn = vi.fn();
+  startPanelAutoReturn({ ...state, tab: 'voice', voiceBusy: true }, onReturn);
+  vi.advanceTimersByTime(60_000);
+  expect(onReturn).not.toHaveBeenCalled();
+});

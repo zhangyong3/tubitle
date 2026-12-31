@@ -235,7 +235,7 @@ const learningPanel = new PageLearningPanel({
       void video.play().catch(() => undefined);
     }
   },
-  onSeek: (index) => seekTo(index),
+  onSeek: (index, play) => seekTo(index, undefined, play),
   onShortcut: runPlaybackShortcut,
   onVoiceState: (videoId, input) => {
     const player = videoId && videoId === watchVideoId() && document.querySelector("#movie_player");
@@ -684,13 +684,14 @@ function activateSentence(index: number): void {
   scheduleTranslationPrefetch(activeIndex);
 }
 
-function seekTo(index: number, video = videoElement()): void {
+function seekTo(index: number, video = videoElement(), play = true): void {
   const sentence = sentences[index];
   if (!sentence || !video || (!captionSession && !isReviewingFinishedVideo(video))) return;
   autoPause.reset();
   video.currentTime = sentence.startMs / 1000 + 0.01;
   if (captionSession) activateSentence(index);
-  void video.play().catch(() => undefined);
+  if (play) void video.play().catch(() => undefined);
+  else video.pause();
 }
 
 function seekRelative(direction: NavigationDirection): void {

@@ -80,11 +80,11 @@ test('each opening prompt starts a complete Gemini turn without microphone audio
     assert.equal(clientContent.turns[0].role, 'user');
     assert.match(
       clientContent.turns[0].parts[0].text,
-      focused ? /selected subtitle/ : /video.s topic/
+      focused ? /selected subtitle/ : /WHOLE-TOPIC RETELL/
     );
     assert.match(
       clientContent.turns[0].parts[0].text,
-      /practice question in the learning language/
+      focused ? /practice question in the learning language/ : /summarize the main idea/
     );
     if (focused) assert.ok(clientContent.turns[0].parts[0].text.includes(JSON.stringify(focus)));
   }
@@ -439,7 +439,7 @@ for (const scenario of ['farewell', 'missing completion', 'reconnect', 'reconnec
       const original = upstream!;
       await relay.message(JSON.stringify({ focus: null, guided: false }));
       assert.equal(upstream!, original);
-      assert.match(JSON.stringify(upstreamSent.at(-1)), /overall topic/);
+      assert.match(JSON.stringify(upstreamSent.at(-1)), /WHOLE-TOPIC RETELL/);
       await relay.message(JSON.stringify({ focus: null, guided: true }));
       assert.notEqual(upstream!, original);
       assert.match(JSON.stringify(setupPayload()), /GUIDED VIDEO LESSON|guide_video/);
@@ -1953,4 +1953,408 @@ test('Standard filters fragmented DSML before both captions and speech synthesis
     assert.equal(transcript, parts[0]);
     assert.doesNotMatch(spoken.join(''), /DSML|guide_video|clipId|calls/);
   }
+});
+
+test('Guided mode blocks premature replay when the assistant asks the learner to repeat a correction and strips markdown asterisks', { timeout: 3000 }, async (t) => {
+  const { GuidedVoice, shouldBlockPrematureReplay } = await import('../src/server/voice/guided');
+  assert.equal(shouldBlockPrematureReplay('语法没问题，但更地道的语序是 "Let\'s kick off our class today." 请再说一遍。然后我们听下一段。'), true);
+  assert.equal(shouldBlockPrematureReplay('Try saying it again: "Let\'s kick things off."'), true);
+  assert.equal(shouldBlockPrematureReplay('你能用 "field questions" 说一句关于采访的话吗？'), true);
+  assert.equal(shouldBlockPrematureReplay('很好，句子很自然！我们继续听下一段。'), false);
+  assert.equal(shouldBlockPrematureReplay('Great job! Let\'s listen to the next clip.'), false);
+
+  const offeredClips: number[] = [];
+  let transcript = '';
+  let finish!: () => void;
+  const done = new Promise<void>((resolve) => { finish = resolve; });
+  const reference = {
+    videoId: 'abcdefghijk',
+    title: 'Lesson',
+    subtitleLanguage: 'en',
+    subtitles: [
+      { timeSeconds: 5, text: 'Let us kick things off.', clipId: 1, clipDurationMs: 2000 },
+      { timeSeconds: 15, text: 'Facing fierce questions.', clipId: 2, clipDurationMs: 2000 },
+    ],
+    partialTranscript: false,
+  };
+  const guide = new GuidedVoice(
+    reference,
+    (_reqId, clipId) => { offeredClips.push(clipId); },
+    () => undefined,
+    () => undefined,
+    true
+  );
+  const session = new StandardVoiceSession({
+    config: {
+      asrApiKey: '', llmBaseUrl: 'https://api.deepseek.com/v1', llmApiKey: 'test',
+      llmModel: 'deepseek-chat', ttsApiKey: 'test', ttsRegion: 'japaneast',
+    },
+    reference,
+    guide,
+    onEvent: (event) => {
+      const content = event.serverContent as { turnComplete?: boolean; outputTranscription?: { text: string } } | undefined;
+      transcript += content?.outputTranscription?.text ?? '';
+      if (content?.turnComplete) finish();
+    },
+    onClose: (reason) => assert.fail('unexpected close: ' + reason),
+    fetchImpl: async (url) => {
+      if (String(url).endsWith('/chat/completions')) {
+        const sse = [
+          { choices: [{ delta: { content: '更地道的语序是 *Let\'s kick off our class today.* 请再说一遍。' } }] },
+          { choices: [{ delta: { tool_calls: [{ index: 0, id: 'call_premature', function: { name: 'guide_video', arguments: '{"action":"replay","clipId":2}' } }] } }] },
+        ];
+        return new Response(sse.map((chunk) => 'data: ' + JSON.stringify(chunk) + '\n\n').join(''));
+      }
+      return new Response(new Uint8Array(2));
+    },
+  });
+  t.after(() => session.close());
+  session.startOpening();
+  await done;
+  assert.deepEqual(offeredClips, []);
+  assert.equal(transcript, '更地道的语序是 Let\'s kick off our class today. 请再说一遍。');
+  assert.doesNotMatch(transcript, /\*/);
+});
+
+test('Standard guided decision mode strips prior tool messages and falls back instead of freezing on invalid JSON', { timeout: 3000 }, async (t) => {
+  assert.deepEqual(
+    readLessonDecision('{"intent":"other","action":"summary","clipId":"","text":"我们总结一下吧？"}'),
+    { intent: 'other', action: 'summary', text: '我们总结一下吧？', clipId: undefined }
+  );
+
+  const reference = {
+    videoId: 'abcdefghijk',
+    title: 'Lesson',
+    subtitleLanguage: 'en',
+    subtitles: [{ timeSeconds: 5, text: 'Raise red flags.', clipId: 1, clipDurationMs: 2000 }],
+    partialTranscript: false,
+  };
+  let replayReq = '';
+  const guide = new GuidedVoice(reference, (reqId) => { replayReq = reqId; }, () => undefined, () => undefined, true);
+  t.mock.timers.enable({ apis: ['Date'], now: 10000 });
+  let llmCalls = 0;
+  let decisionBodies: Array<{ messages: Array<{ role: string; tool_calls?: unknown }>; response_format?: unknown }> = [];
+  let transcripts: string[] = [];
+  let turnDone!: () => void;
+  let waitTurn = new Promise<void>((resolve) => { turnDone = resolve; });
+
+  const session = new StandardVoiceSession({
+    config: {
+      asrApiKey: '', llmBaseUrl: 'https://api.deepseek.com/v1', llmApiKey: 'test',
+      llmModel: 'deepseek-chat', ttsApiKey: 'test', ttsRegion: 'japaneast',
+    },
+    reference,
+    guide,
+    onEvent: (event) => {
+      const content = event.serverContent as { turnComplete?: boolean; outputTranscription?: { text: string } } | undefined;
+      if (content?.outputTranscription?.text) transcripts.push(content.outputTranscription.text);
+      if (content?.turnComplete) {
+        const done = turnDone;
+        waitTurn = new Promise<void>((resolve) => { turnDone = resolve; });
+        done();
+      }
+    },
+    onClose: (reason) => assert.fail('unexpected close: ' + reason),
+    fetchImpl: async (url, init) => {
+      if (String(url).includes('transcriptions:transcribe')) {
+        return new Response(JSON.stringify({ combinedPhrases: [{ text: 'That noise raised my red flag.' }] }), {
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (String(url).endsWith('/chat/completions')) {
+        llmCalls++;
+        const body = JSON.parse(String(init?.body));
+        if (llmCalls === 1) {
+          const sse = [
+            { choices: [{ delta: { content: '先听这一段。' } }] },
+            { choices: [{ delta: { tool_calls: [{ index: 0, id: 'call_1', function: { name: 'guide_video', arguments: '{"action":"replay","clipId":1}' } }] } }] },
+          ];
+          return new Response(sse.map((c) => 'data: ' + JSON.stringify(c) + '\n\n').join(''));
+        }
+        if (llmCalls === 2) {
+          return new Response('data: ' + JSON.stringify({ choices: [{ delta: { content: '请用 raise red flags 造个句。' } }] }) + '\n\n');
+        }
+        decisionBodies.push(body);
+        if (body.response_format) {
+          // Simulate DeepSeek returning invalid JSON twice on the summary decision turn
+          return new Response(JSON.stringify({ choices: [{ message: { content: 'not valid json' } }] }), {
+            headers: { 'Content-Type': 'application/json' },
+          });
+        }
+        // Fallback streaming turn must still respond naturally!
+        return new Response('data: ' + JSON.stringify({ choices: [{ delta: { content: '很接近了，可以说 That noise raised red flags。' } }] }) + '\n\n');
+      }
+      return new Response(new Uint8Array(2));
+    },
+  });
+  t.after(() => session.close());
+
+  session.startOpening();
+  await new Promise((r) => setTimeout(r, 20));
+  assert.ok(replayReq);
+  guide.playback(replayReq, 'playing');
+  guide.playback(replayReq, 'completed');
+  await waitTurn;
+
+  // Now guide.canInviteSummary is true (1/1 clip covered). Learner replies:
+  t.mock.timers.setTime(20000);
+  transcripts = [];
+  const pcm = Buffer.alloc(6400, 1).toString('base64');
+  session.sendAudio(pcm);
+  session.endAudio();
+  await waitTurn;
+
+  // Verify decision request stripped prior tool_calls and role:'tool' messages
+  assert.ok(decisionBodies.length >= 2);
+  for (const body of decisionBodies) {
+    assert.equal(body.messages.some((m) => m.role === 'tool' || Boolean(m.tool_calls)), false);
+  }
+  // Verify user got a real spoken reply instead of dead silence
+  assert.match(transcripts.join(''), /That noise raised red flags/);
+});
+
+test('Standard guided decision resolves missing clipId on replay and never speaks a rejected replay without playing', { timeout: 3000 }, async (t) => {
+  const reference = {
+    videoId: 'abcdefghijk',
+    title: 'Lesson',
+    subtitleLanguage: 'en',
+    subtitles: [
+      { timeSeconds: 5, text: 'Clip 1.', clipId: 1, clipDurationMs: 2000 },
+      { timeSeconds: 10, text: 'Clip 2.', clipId: 2, clipDurationMs: 2000 },
+      { timeSeconds: 15, text: 'Clip 3.', clipId: 3, clipDurationMs: 2000 },
+      { timeSeconds: 20, text: 'Clip 4.', clipId: 4, clipDurationMs: 2000 },
+      { timeSeconds: 25, text: 'Clip 5.', clipId: 5, clipDurationMs: 2000 },
+      { timeSeconds: 30, text: 'Clip 6.', clipId: 6, clipDurationMs: 2000 },
+    ],
+    partialTranscript: false,
+  };
+  const offeredClips: number[] = [];
+  let lastReq = '';
+  const guide = new GuidedVoice(
+    reference,
+    (reqId, clipId) => { lastReq = reqId; offeredClips.push(clipId); },
+    () => undefined,
+    () => undefined,
+    true
+  );
+  // Cover 5 clips so guide.canInviteSummary === true (phase === 'clips', nextClip === 6)
+  for (const id of [1, 2, 3, 4, 5]) {
+    const p = guide.act({ action: 'replay', clipId: id }, false);
+    guide.playback(lastReq, 'playing');
+    guide.playback(lastReq, 'completed');
+    await p;
+  }
+  assert.equal(guide.canInviteSummary, true);
+  assert.equal(guide.nextClip, 6);
+
+  t.mock.timers.enable({ apis: ['Date'], now: 20000 });
+  let llmCalls = 0;
+  let turnDone!: () => void;
+  let waitTurn = new Promise<void>((resolve) => { turnDone = resolve; });
+
+  const session = new StandardVoiceSession({
+    config: {
+      asrApiKey: '', llmBaseUrl: 'https://api.deepseek.com/v1', llmApiKey: 'test',
+      llmModel: 'deepseek-chat', ttsApiKey: 'test', ttsRegion: 'japaneast',
+    },
+    reference,
+    guide,
+    onEvent: (event) => {
+      const content = event.serverContent as { turnComplete?: boolean } | undefined;
+      if (content?.turnComplete) {
+        const done = turnDone;
+        waitTurn = new Promise<void>((resolve) => { turnDone = resolve; });
+        done();
+      }
+    },
+    onClose: (reason) => assert.fail('unexpected close: ' + reason),
+    fetchImpl: async (url) => {
+      if (String(url).includes('transcriptions:transcribe')) {
+        return new Response(JSON.stringify({ combinedPhrases: [{ text: 'Students should comply with the rules.' }] }), {
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (String(url).endsWith('/chat/completions')) {
+        llmCalls++;
+        if (llmCalls === 1) {
+          // Model returns action: "replay" with intent: "other" and omits clipId
+          return Response.json({
+            choices: [{
+              message: {
+                content: JSON.stringify({
+                  intent: 'other',
+                  action: 'replay',
+                  text: '很好，完全正确。我们继续听下一段。',
+                }),
+              },
+            }],
+          });
+        }
+        return Response.json({
+          choices: [{
+            message: {
+              content: JSON.stringify({
+                intent: 'other',
+                action: 'discuss',
+                text: '这段里有个很好的表达。',
+              }),
+            },
+          }],
+        });
+      }
+      return new Response(new Uint8Array(2));
+    },
+  });
+  t.after(() => { session.close(); guide.finish('failed'); });
+
+  const pcm = Buffer.alloc(6400, 1).toString('base64');
+  session.sendAudio(pcm);
+  session.endAudio();
+  await new Promise((r) => setTimeout(r, 30));
+  // Clip 6 must actually be offered for playback rather than silently stalling!
+  assert.equal(offeredClips.at(-1), 6);
+  guide.playback(lastReq, 'playing');
+  guide.playback(lastReq, 'completed');
+  await waitTurn;
+});
+
+test('Standard guided decision prevents stage corruption on correction turns and upgrades discuss/stream clip promises into real replay', { timeout: 3000 }, async (t) => {
+  // Markdown-fenced JSON and non-numeric placeholder clipId should parse cleanly.
+  assert.deepEqual(
+    readLessonDecision('```json\n{"intent":"other","action":"replay","clipId":"next","text":"我们听下一段。"}\n```'),
+    { intent: 'other', action: 'replay', text: '我们听下一段。', clipId: undefined }
+  );
+
+  const reference = {
+    videoId: 'abcdefghijk',
+    title: 'Lesson',
+    subtitleLanguage: 'en',
+    subtitles: [
+      { timeSeconds: 5, text: 'Clip 1.', clipId: 1, clipDurationMs: 2000 },
+      { timeSeconds: 10, text: 'Clip 2.', clipId: 2, clipDurationMs: 2000 },
+      { timeSeconds: 15, text: 'Clip 3.', clipId: 3, clipDurationMs: 2000 },
+      { timeSeconds: 20, text: 'Clip 4.', clipId: 4, clipDurationMs: 2000 },
+      { timeSeconds: 25, text: 'Clip 5.', clipId: 5, clipDurationMs: 2000 },
+      { timeSeconds: 30, text: 'Clip 6.', clipId: 6, clipDurationMs: 2000 },
+    ],
+    partialTranscript: false,
+  };
+  const offeredClips: number[] = [];
+  let lastReq = '';
+  const guide = new GuidedVoice(
+    reference,
+    (reqId, clipId) => { lastReq = reqId; offeredClips.push(clipId); },
+    () => undefined,
+    () => undefined,
+    true
+  );
+  for (const id of [1, 2, 3, 4, 5]) {
+    const p = guide.act({ action: 'replay', clipId: id }, false);
+    guide.playback(lastReq, 'playing');
+    guide.playback(lastReq, 'completed');
+    await p;
+  }
+
+  t.mock.timers.enable({ apis: ['Date'], now: 20000 });
+  const asrTexts = ['The strange noise raises red flags to me.', 'The strange noise raises red flags for me.'];
+  let llmCalls = 0;
+  let turnDone!: () => void;
+  let waitTurn = new Promise<void>((resolve) => { turnDone = resolve; });
+
+  const session = new StandardVoiceSession({
+    config: {
+      asrApiKey: '', llmBaseUrl: 'https://api.deepseek.com/v1', llmApiKey: 'test',
+      llmModel: 'deepseek-chat', ttsApiKey: 'test', ttsRegion: 'japaneast',
+    },
+    reference,
+    guide,
+    onEvent: (event) => {
+      const content = event.serverContent as { turnComplete?: boolean } | undefined;
+      if (content?.turnComplete) {
+        const done = turnDone;
+        waitTurn = new Promise<void>((resolve) => { turnDone = resolve; });
+        done();
+      }
+    },
+    onClose: (reason) => assert.fail('unexpected close: ' + reason),
+    fetchImpl: async (url) => {
+      if (String(url).includes('transcriptions:transcribe')) {
+        return Response.json({ combinedPhrases: [{ text: asrTexts.shift() ?? '' }] });
+      }
+      if (String(url).endsWith('/chat/completions')) {
+        llmCalls++;
+        if (llmCalls === 1) {
+          // Turn 1: model mistakenly picks action:"summary" during a correction turn!
+          return Response.json({
+            choices: [{
+              message: {
+                content: JSON.stringify({
+                  intent: 'other',
+                  action: 'summary',
+                  text: '通常搭配 for me，不是 to me。请重复一遍：The strange noise raises red flags for me.',
+                }),
+              },
+            }],
+          });
+        }
+        if (llmCalls === 2) {
+          // Turn 2: model returns action:"discuss" while promising to listen to the next clip!
+          return Response.json({
+            choices: [{
+              message: {
+                content: JSON.stringify({
+                  intent: 'other',
+                  action: 'discuss',
+                  text: '很好，正确了。我们继续听下一段。',
+                }),
+              },
+            }],
+          });
+        }
+        return new Response('data: ' + JSON.stringify({ choices: [{ delta: { content: '这段讲了一个新表达。' } }] }) + '\n\n');
+      }
+      return new Response(new Uint8Array(2));
+    },
+  });
+  t.after(() => { session.close(); guide.finish('failed'); });
+
+  const pcm = Buffer.alloc(6400, 1).toString('base64');
+  // Turn 1: wrong answer -> correction must NOT flip stage to 'summary'
+  session.sendAudio(pcm);
+  session.endAudio();
+  await waitTurn;
+  assert.equal(guide.phase, 'clips');
+
+  // Turn 2: correct answer -> action:"discuss" with "我们继续听下一段。" must upgrade to real replay of clip 6!
+  t.mock.timers.setTime(25000);
+  session.sendAudio(pcm);
+  session.endAudio();
+  await new Promise((r) => setTimeout(r, 30));
+  assert.equal(offeredClips.at(-1), 6);
+  guide.playback(lastReq, 'playing');
+  guide.playback(lastReq, 'completed');
+  await waitTurn;
+});
+
+test('Premature end_voice_session tool call is blocked during a teaching/correction turn', async () => {
+  const { shouldBlockPrematureEnd } = await import('../src/server/voice/guided');
+  assert.equal(
+    shouldBlockPrematureEnd(
+      '注意是 “fielded”，不是 “filled”。请说 “The CEO fielded tough questions from reporters.”',
+      'The CEO filled top questions from reporters.'
+    ),
+    true
+  );
+  assert.equal(
+    shouldBlockPrematureEnd('好的，下次见！', '好了，今天先到这吧，再见'),
+    false
+  );
+  assert.equal(
+    shouldBlockPrematureEnd('See you next time!', "Thanks, I'm done for today, bye!"),
+    false
+  );
+  assert.equal(
+    shouldBlockPrematureEnd('好的，下次见！', '不用了', true),
+    false
+  );
 });

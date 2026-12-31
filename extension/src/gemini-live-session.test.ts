@@ -106,28 +106,28 @@ it("waits before streaming, handles barge-in, and releases recording on disconne
   receive({ active: { remainingMs: 900_000, traceId: "test-id" } });
   expect(events.active).toHaveBeenCalledWith(900_000, "alice");
   expect(events.recording).toHaveBeenCalledWith(true);
-  expect(micConnect).toHaveBeenCalledWith(recordingDestination);
+  // Standard mode is locked to Push-to-Talk: starts muted until the user holds Space.
+  expect(session.pushToTalk).toBe(true);
+  expect(track.enabled).toBe(false);
   audioFrame();
-  expect(track.enabled).toBe(true);
-  // In standard mode, silence is gated locally (not streamed to ASR).
   expect(socket.send).toHaveBeenCalledTimes(2);
-  expect(events.input).toHaveBeenCalledWith(0);
-  port.onmessage({ data: new Int16Array(640).fill(60).buffer });
-  expect(events.input).toHaveBeenLastCalledWith(0.1);
+  session.setMuted(false);
+  expect(micConnect).toHaveBeenCalledWith(recordingDestination);
+  expect(track.enabled).toBe(true);
   const speech = new Int16Array(640);
   for (let i = 0; i < speech.length; i++) speech[i] = Math.round(Math.sin((2 * Math.PI * 250 * i) / 16000) * 2500);
   const silence = new Int16Array(640);
   for (let i = 0; i < 5; i++) port.onmessage({ data: speech.buffer });
   expect(events.input.mock.calls.some(([level]) => level > 0)).toBe(true);
   expect(socket.send.mock.calls.some(([raw]) => "audio" in JSON.parse(raw))).toBe(true);
-  for (let i = 0; i < 36; i++) port.onmessage({ data: silence.buffer });
+  session.setMuted(true);
   const sent = socket.send.mock.calls.map(([raw]) => JSON.parse(raw));
   expect(sent.filter((message) => message.audioStreamEnd)).toHaveLength(1);
   receive({ voiceInputState: "transcribing" });
   expect(inputState).toHaveBeenLastCalledWith("transcribing");
   receive({ voiceInputState: "retry" });
   expect(inputState).toHaveBeenLastCalledWith("retry");
-  // Subsequent silence after utterance end is gated again.
+  // Subsequent frames while muted are not sent.
   const countAfterEnd = socket.send.mock.calls.length;
   for (let i = 0; i < 5; i++) port.onmessage({ data: silence.buffer });
   expect(socket.send).toHaveBeenCalledTimes(countAfterEnd);

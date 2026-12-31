@@ -213,7 +213,7 @@ export class GeminiLiveSession {
       ]);
       this.mode = preferences.mode;
       this.playbackRate = this.mode === "live" ? LIVE_PLAYBACK_RATES[preferences.style] : 1;
-      this.pushToTalkMode = preferences.pushToTalk;
+      this.pushToTalkMode = this.mode === "standard";
       this.recordOnConnect = preferences.record;
       if (this.closed) return;
       const stream = await this.openPreferredMicrophone(preferences.microphone);

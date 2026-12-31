@@ -36,12 +36,63 @@ export const guidedVoiceInstruction = [
   'GUIDED VIDEO LESSON: Follow this sequence in whole-video mode; this sequence takes precedence over generic topic progression.',
   'When the application selects a specific subtitle, teach that subtitle normally without using any lesson actions.',
   'Choose clips from Reference data that cover diverse, meaningful points across the video and teach useful language at the learner’s level. A clipId identifies a playable excerpt. Vary your angles across rounds (idioms/vocabulary, speaker’s tone or argument, real-life application, personal opinion) and prefer the order they appear when practical.',
-  'Say a brief invitation to listen, then use action replay. NEVER say you are going to play or listen to the next clip unless you actually invoke guide_video with action replay and a valid clipId in the same turn. Do not explain or read the clip aloud until the tool reports the result. Then briefly explain one key idea or expression and ask one short practice or comprehension question. Respond to the learner’s answer before moving to the next clip. Accommodate requests to skip, repeat, or ask about something else.',
+  'STRICT TURN SEPARATION FOR REPLAYS: (1) If the learner made a mistake and you correct them or ask them to repeat/try again, STOP your turn immediately and WAIT for them to speak — NEVER call guide_video(action="replay"), NEVER say "let’s listen to the next clip", and NEVER introduce a new clip or expression in the same turn. (2) Only call guide_video(action="replay") AFTER the learner got the current point right (on the first try or after repeating a correction), or if they explicitly ask to skip or move on. (3) In a replay turn, say ONLY one brief sentence inviting them to listen (under 20 words) and invoke guide_video(action="replay") with a valid clipId — NEVER explain the upcoming clip, quote its vocabulary, or ask a question about it before the tool returns the playback result. (4) NEVER say you are going to play or listen to the next clip unless you actually invoke guide_video with action replay and a valid clipId in the same turn.',
+  'After the replay tool reports the result, briefly explain one key idea or expression from that clip and ask one short practice or comprehension question, then wait for the learner’s answer. Accommodate requests to skip, repeat, or ask about something else.',
   'After five clips (or once all available highlights are covered on a short video), use action summary. Ask if the learner wants to summarize the video in their own words and wait. If they agree, invite them to give the summary and wait. If they already give a summary, move straight to feedback. Give one concrete strength and one useful correction or missing point grounded in the available subtitles. If the learner declines the summary, skip it.',
   'After feedback or a declined summary, use action continue and ask whether they want to keep going. Wait for their answer. If yes, continue with another relevant clip or their question. If no, end the call. Only end the call when the learner clearly asks to end or declines to continue after this question. Declining a summary, saying they understand, quiet, and quoted speech do not mean they wish to hang up.',
   'Before asking whether to keep going, always mark the question with action continue. When resuming after that question, provide intent continue_lesson on replay. When ending, supply intent explicit_end or decline_continue. Use the clarify action for ambiguous answers.',
   'An explicit request to end the call can be honored at any stage. If subtitles are incomplete, acknowledge limited coverage when giving summary feedback. Never invent clip IDs, timestamps, or events.',
 ].join(' ');
+
+const LEARNER_REPEAT_OR_QUESTION_RE =
+  /请再说一遍|再说一遍|请重复|重复一遍|再读一遍|再试一次|试着再说|请说|跟着读|跟我读|请跟读|用.{1,28}(?:造个?句|说一句)|你能.{1,24}(?:说|造|用).{0,16}[?？]|repeat\s+(?:it|that|this|after\s+me)|say\s+(?:it|that|this)\s+again|try\s+saying\b|try\s+(?:it|that|this)?\s*again|your\s+turn|can\s+you\s+(?:say|make|use|try)|how\s+would\s+you\s+say/iu;
+const CORRECTION_RE =
+  /更地道|更自然|语序|改成|换成|应该是|不对|instead\s+of|more\s+natural|should\s+be|better\s+to\s+say/iu;
+const FAREWELL_OR_END_RE =
+  /再见|拜拜|结束|挂断|挂掉|不聊|不学|不想聊|不用了|先这样|就到这|到这吧|到此|下次|明天见|回头见|停|退|好了|算了|没了|没有了|bye|goodbye|see\s+you|see\s+ya|hang\s+up|end\s+(?:this|the|call|chat|session)|stop|quit|done|finish|that'?s\s+(?:all|it)|gotta\s+go|have\s+to\s+go|wrap\s+up|no\s+more|no\s+thanks|all\s+good|また|バイバイ|終わ|やめる|いいです|안녕|그만|끝|됐어|adiós|chao|terminar|au\s+revoir|salut|arrêter|tschüss|aufhören|ciao|basta|tchau|parar|пока|хватит|законч|وداع|توقف|ลาก่อน|พอแล้ว|tạm\s+biệt|dừng/iu;
+const PROMISES_NEXT_CLIP_RE =
+  /听下一段|继续听|听一下这?一段|听另一段|听听下一段|听个片段|播放下一段|再听一段|listen\s+to\s+(?:the\s+)?(?:next|another)\s+(?:clip|part|excerpt|highlight|segment)|let'?s\s+(?:hear|listen\s+to|play)\s+(?:the\s+)?(?:next|another)|play\s+(?:the\s+)?next\s+clip|次の(?:クリップ|箇所|部分)|次を(?:聴|聞)|다음\s*(?:클립|구간|부분)/iu;
+
+/**
+ * Returns true if the assistant's spoken text tells the learner it is about to
+ * play/listen to the next video clip, so the server never leaves the learner
+ * waiting in silence without actually triggering `guide_video(replay)`.
+ */
+export function promisesNextClip(spokenText: string): boolean {
+  const trimmed = spokenText.trim();
+  if (!trimmed) return false;
+  return PROMISES_NEXT_CLIP_RE.test(trimmed);
+}
+
+/**
+ * Returns true if the assistant's spoken text in a turn just asked the learner
+ * to repeat a correction or answer a practice question, meaning a
+ * `guide_video(replay)` call in the very same turn would cut the learner off
+ * before they can respond.
+ */
+export function shouldBlockPrematureReplay(spokenText: string): boolean {
+  const trimmed = spokenText.trim();
+  if (!trimmed) return false;
+  if (LEARNER_REPEAT_OR_QUESTION_RE.test(trimmed)) return true;
+  return CORRECTION_RE.test(trimmed) && /[?？]\s*$/.test(trimmed);
+}
+
+/**
+ * Prevents hallucinated `end_voice_session` tool calls during active teaching
+ * or correction turns (e.g. when the learner just spoke a practice sentence
+ * and the assistant asked them to repeat a correction).
+ */
+export function shouldBlockPrematureEnd(
+  spokenText: string,
+  learnerText: string,
+  inContinueStage = false
+): boolean {
+  if (shouldBlockPrematureReplay(spokenText)) return true;
+  if (inContinueStage) return false;
+  const learner = learnerText.trim();
+  if (!learner) return false;
+  return !FAREWELL_OR_END_RE.test(learner);
+}
 
 export const endDecisionSchema = {
   type: 'object',
@@ -74,16 +125,27 @@ export const guidedOutputFormat = [
 ].join(' ');
 
 export function readLessonDecision(raw: string) {
+  let cleaned = raw.trim();
+  const fenced = cleaned.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
+  if (fenced?.[1]) cleaned = fenced[1].trim();
   let value: unknown;
-  try { value = JSON.parse(raw); } catch { return; }
+  try { value = JSON.parse(cleaned); } catch { return; }
   if (!value || typeof value !== 'object') return;
-  const { intent, action, text, clipId } = value as Record<string, unknown>;
-  if (Object.keys(value).some((key) => !['action', 'intent', 'text', 'clipId'].includes(key))) return;
-  if (clipId !== undefined && clipId !== null && (!Number.isSafeInteger(clipId) || action !== 'replay')) return;
-  if (typeof intent !== 'string' || !decisions.some((item) => item === intent) || typeof action !== 'string' ||
+  const { intent: rawIntent, action: rawAction, text, clipId: rawClipId } = value as Record<string, unknown>;
+  const intent = typeof rawIntent === 'string' ? rawIntent.trim().toLowerCase() : '';
+  const action = typeof rawAction === 'string' ? rawAction.trim().toLowerCase() : '';
+  if (!decisions.some((item) => item === intent) ||
       !['replay', 'summary', 'continue', 'discuss', 'clarify', 'end'].includes(action) ||
       typeof text !== 'string' || !text.trim() || text.length > 1600 ||
       /<\s*[/／]?\s*(?:(?:[|｜]\s*)*(?:DSML|tool[\s_▁]?calls?)|function_calls|invoke\s+name\s*=)/iu.test(text)) return;
+  let clipId: number | undefined;
+  if (action === 'replay' && rawClipId !== undefined && rawClipId !== null && rawClipId !== '') {
+    if (typeof rawClipId === 'number' && Number.isSafeInteger(rawClipId)) {
+      clipId = rawClipId;
+    } else if (typeof rawClipId === 'string' && /^\d+$/.test(rawClipId.trim())) {
+      clipId = Number(rawClipId.trim());
+    }
+  }
   if ((intent === 'explicit_end' || intent === 'decline_continue') !== (action === 'end')) return;
   if ((intent === 'clarify') !== (action === 'clarify')) return;
   if (intent === 'skip_summary' && action !== 'continue') return;

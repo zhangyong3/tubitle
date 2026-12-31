@@ -18,7 +18,6 @@ export const VOICE_PREFERENCE_KEYS = {
   style: "voiceStyle",
   language: "voiceReplyLanguage",
   record: "voiceRecordByDefault",
-  pushToTalk: "voicePushToTalk",
   confirmLiveMode: "voiceConfirmLiveMode"
 } as const;
 
@@ -29,7 +28,6 @@ export interface VoicePreferences {
   style: VoiceStyle;
   language: VoiceReplyLanguage;
   record: boolean;
-  pushToTalk: boolean;
   confirmLiveMode: boolean;
 }
 
@@ -39,7 +37,6 @@ export const DEFAULT_VOICE_PREFERENCES: VoicePreferences = {
   style: DEFAULT_VOICE_STYLE,
   language: "auto",
   record: true,
-  pushToTalk: false,
   confirmLiveMode: true
 };
 
@@ -67,7 +64,6 @@ export async function getVoicePreferences(): Promise<VoicePreferences> {
     style: normalizeVoiceStyle(saved[keys.style]),
     language: normalizeVoiceReplyLanguage(saved[keys.language]),
     record: saved[keys.record] !== false,
-    pushToTalk: saved[keys.pushToTalk] === true,
     confirmLiveMode: saved[keys.confirmLiveMode] !== false
   };
 }

@@ -154,7 +154,7 @@ export type TranscriptPanelFrameMessage =
   | { source: "tubitle-panel"; type: "PANEL_READY" }
   | { source: "tubitle-panel"; type: "SET_SUBTITLE_MODE"; mode: import("./subtitle-display").SubtitleDisplayMode }
   | { source: "tubitle-panel"; type: "SEEK_HISTORY"; videoId: string; startMs: number }
-  | { source: "tubitle-panel"; type: "SEEK_TO_CAPTION"; index: number }
+  | { source: "tubitle-panel"; type: "SEEK_TO_CAPTION"; index: number; play?: boolean }
   | { source: "tubitle-panel"; type: "PLAYBACK_SHORTCUT"; shortcut: string }
   | { source: "tubitle-panel"; type: "ASK_CURRENT_CAPTION" }
   | { source: "tubitle-panel"; type: "PAUSE_FOR_VOICE"; videoId: string; requestId: string }

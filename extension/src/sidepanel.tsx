@@ -101,6 +101,7 @@ function App() {
   const [autoReturnSeconds, setAutoReturnSeconds] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [historyAudioPlaying, setHistoryAudioPlaying] = useState(false);
+  const [voiceBusy, setVoiceBusy] = useState(false);
   const [voiceNotices, setVoiceNotices] = useState<Partial<Record<VoiceNoticeKind, string>>>({});
   const [voiceSentence, setVoiceSentence] = useState<import("./shared/types").VoiceSentenceRequest>();
   const shortcutsRef = useRef(DEFAULT_SETTINGS.shortcuts);
@@ -336,11 +337,11 @@ function App() {
 
   useEffect(() => {
     return startPanelAutoReturn({
-      embedded: EMBEDDED, playing: playing && !historyAudioPlaying, tab: activeTab, seconds: autoReturnSeconds, analysisStatus
+      embedded: EMBEDDED, playing: playing && !historyAudioPlaying, tab: activeTab, seconds: autoReturnSeconds, analysisStatus, voiceBusy
     }, () => {
       setActiveTab((current) => current === activeTab ? "subtitles" : current);
     });
-  }, [activeTab, autoReturnSeconds, playing, historyAudioPlaying, transcript?.videoId, activeTab === "analysis" ? analysisStatus : undefined, activeTab === "analysis" ? analysisSentence : undefined]);
+  }, [activeTab, autoReturnSeconds, playing, historyAudioPlaying, voiceBusy, transcript?.videoId, activeTab === "analysis" ? analysisStatus : undefined, activeTab === "analysis" ? analysisSentence : undefined]);
 
   function openTab(tab: SidebarTab) {
     if (tab === "dictionary" || tab === "analysis") lookupMode.current = tab;
@@ -769,6 +770,7 @@ function App() {
       <VoicePanel signedOut={owner === null} key={transcript?.videoId} snapshot={transcript} sentenceRequest={voiceSentence}
         onSentenceRequestHandled={() => setVoiceSentence(undefined)}
         onNotice={(kind, message) => setVoiceNotices(current => ({ ...current, [kind]: message }))}
+        onBusyChange={setVoiceBusy}
         postToHost={postToHost} />
     </div>;
   }
