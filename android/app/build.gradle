@@ -41,12 +41,95 @@ dependencies {
     if (localTranslation) implementation 'com.google.mlkit:translate:17.0.3'
 }
 
+def findNodeExecutable = {
+    if (project.hasProperty('nodeExecutable')) {
+        return project.property('nodeExecutable').toString()
+    }
+    def envNode = System.getenv('NODE_EXECUTABLE')
+    if (envNode && new File(envNode).exists()) {
+        return envNode
+    }
+    if (localProperties.getProperty('nodeExecutable')) {
+        def propPath = localProperties.getProperty('nodeExecutable')
+        if (new File(propPath).exists()) {
+            return propPath
+        }
+    }
+
+    def isWindows = org.apache.tools.ant.taskdefs.condition.Os.isFamily(
+        org.apache.tools.ant.taskdefs.condition.Os.FAMILY_WINDOWS
+    )
+    def nodeBin = isWindows ? 'node.exe' : 'node'
+
+    def systemPath = System.getenv('PATH') ?: ''
+    for (String dir : systemPath.split(File.pathSeparator)) {
+        if (dir) {
+            def candidate = new File(dir, nodeBin)
+            if (candidate.exists() && candidate.canExecute()) {
+                return candidate.absolutePath
+            }
+        }
+    }
+
+    def userHome = System.getProperty('user.home') ?: ''
+    def candidatePaths = [
+        '/usr/local/bin/' + nodeBin,
+        '/opt/homebrew/bin/' + nodeBin,
+        "${userHome}/.nvm/current/bin/${nodeBin}",
+        "${userHome}/.volta/bin/${nodeBin}",
+        "${userHome}/.fnm/current/bin/${nodeBin}",
+        "${userHome}/.asdf/shims/${nodeBin}",
+        "${userHome}/.bun/bin/${nodeBin}",
+        "${userHome}/Library/pnpm/${nodeBin}"
+    ]
+
+    for (String path : candidatePaths) {
+        def candidate = new File(path)
+        if (candidate.exists() && candidate.canExecute()) {
+            return candidate.absolutePath
+        }
+    }
+
+    if (userHome) {
+        def nvmVersionsDir = new File("${userHome}/.nvm/versions/node")
+        if (nvmVersionsDir.exists() && nvmVersionsDir.isDirectory()) {
+            def versions = nvmVersionsDir.listFiles()?.findAll { it.isDirectory() }
+            if (versions) {
+                versions.sort { a, b -> b.name <=> a.name }
+                for (File vDir : versions) {
+                    def candidate = new File(vDir, "bin/${nodeBin}")
+                    if (candidate.exists() && candidate.canExecute()) {
+                        return candidate.absolutePath
+                    }
+                }
+            }
+        }
+    }
+
+    if (!isWindows) {
+        try {
+            def userShell = System.getenv('SHELL') ?: '/bin/zsh'
+            def proc = [userShell, '-l', '-c', 'which node'].execute()
+            proc.waitForOrKill(3000)
+            if (proc.exitValue() == 0) {
+                def foundPath = proc.text.trim()
+                if (foundPath && new File(foundPath).exists()) {
+                    return foundPath
+                }
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    return nodeBin
+}
+
 def generatedAssets = layout.buildDirectory.dir('generated/panelAssets')
 def bundlePanels = tasks.register('bundlePanels', Exec) {
     workingDir rootProject.projectDir
     inputs.files(fileTree('../scripts'), fileTree('../../extension/src/shared'), file('../../extension/src/content/captions.ts'), fileTree('../../extension/vendor/mdict-browser'), fileTree('../../web/src/lib') { include 'notes-pdf*.ts', 'subtitle-ai.ts', 'wordnet.ts', 'podcast-timeline.ts' }, file('../../web/scripts/pdf-font-assets.mjs'), file('../../web/public/logo.svg'), fileTree('../../web/messages') { include 'zh.json', 'en.json', 'ja.json' }, file('../../package-lock.json'))
     outputs.dir(generatedAssets)
-    commandLine 'node', 'scripts/bundle-panels.mjs', generatedAssets.get().asFile.absolutePath
+    commandLine findNodeExecutable(), 'scripts/bundle-panels.mjs', generatedAssets.get().asFile.absolutePath
 }
 android.sourceSets.main.assets.srcDir(generatedAssets)
 tasks.named('preBuild').configure { dependsOn(bundlePanels) }

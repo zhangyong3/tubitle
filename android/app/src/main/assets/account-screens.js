@@ -186,14 +186,14 @@ const CHECKOUT_PRODUCTS = {
     price: "US$6.90",
     original: "",
     unit: "一次性购买",
-    note: "Pro 会员专享，最多 250 分钟标准语聊或 50 分钟实时发音纠错。180 天有效，优先消耗每月订阅积分。",
+    note: "Pro 会员专享，最多 250 分钟标准语聊或 50 分钟实时语音对话。180 天有效，优先消耗每月订阅积分。",
   },
   "tubitle-credits-3000": {
     title: "3,000 积分加油包（更划算）",
     price: "US$16.90",
     original: "",
     unit: "一次性购买",
-    note: "Pro 会员专享，最多 750 分钟标准语聊或 150 分钟实时发音纠错。180 天有效，优先消耗每月订阅积分。",
+    note: "Pro 会员专享，最多 750 分钟标准语聊或 150 分钟实时语音对话。180 天有效，优先消耗每月订阅积分。",
   },
 };
 
@@ -298,7 +298,7 @@ function drawPlans(data) {
       priceSpec,
       [
         "包含免费版全部功能，并升级：",
-        "每月最多 375 分钟标准语聊或 75 分钟实时发音纠错（1,500 积分）",
+        "每月最多 375 分钟标准语聊或 75 分钟实时语音对话（1,500 积分）",
         "积分充足时，可以随时使用 AI 难句分析与智能翻译",
         "学习库记录数不限",
         "每个积分周期最多生成 15 期播客（支持定期自动生成）",
@@ -354,7 +354,7 @@ function drawPlans(data) {
         "当前套餐",
         null,
         [
-          "300 试用积分 · 已解锁 Live 实时发音纠错",
+          "300 试用积分 · 已解锁实时语音模式（Live）",
           visibleLabel("Pro 权益保留至 {0}，到期自动回到免费版不扣费", studyDate(data.trialEndsAt)),
         ],
         null
@@ -389,7 +389,7 @@ function drawPlans(data) {
           "Pro 7 天免费试用",
           "免绑卡",
           null,
-          ["赠送 300 试用积分 · 体验 Live 实时发音纠错", "到期自动回到免费版，不自动扣费"],
+          ["赠送 300 试用积分 · 体验实时语音模式（Live）", "到期自动回到免费版，不自动扣费"],
           claim
         )
       );
@@ -614,7 +614,7 @@ function renderAccountSettings() {
     }, {
       glyph: "mic",
       detail: "模式、音色、语气风格、回复语言、保存记录",
-      value: preferences.voiceMode === "live" ? "Live 畅聊" : "标准模式",
+      value: preferences.voiceMode === "live" ? "实时语音" : "标准模式",
     })
   ), studyHeading("翻译引擎"), studyCard(studyRow("字幕翻译 API", () => openStudy("engines"), {
     glyph: "translate", value: engineLabel(),

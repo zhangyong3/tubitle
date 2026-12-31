@@ -1,8 +1,8 @@
 "use strict";
 
 const VOICE_MODES_LIST = [
-  ["standard", "标准模式 · 4 积分/分"],
-  ["live", "Live 畅聊 · 20 积分/分 · Pro"],
+  ["standard", "标准模式（按住说话）· 4 积分/分"],
+  ["live", "实时语音（免提打断）· 20 积分/分 · Pro"],
 ];
 
 const VOICE_ACTORS = [
@@ -189,7 +189,7 @@ function voicePrefs() {
       : "patient",
     replyLanguage: preferences.voiceReplyLanguage || "auto",
     proficiency: normalizeProficiency(preferences.proficiencyLevel),
-    pushToTalk: preferences.voicePushToTalk !== false, // default PTT on mobile to avoid speaker echo
+    pushToTalk: preferences.voiceMode !== "live", // Standard locked to PTT; Live locked to hands-free
     saveHistory: preferences.voiceSaveHistory !== false,
     confirmLive: preferences.voiceConfirmLive !== false,
   };
@@ -314,7 +314,7 @@ function openVoiceChat(lesson, focusCue = null, options = {}) {
     window.addEventListener("resize", syncGuidedTop);
   }
 
-  let currentPtt = voicePrefs().pushToTalk;
+  const currentPtt = currentMode === "standard";
   let phase = "idle"; // idle | connecting | ready | active | ended
   let isSpeaking = false;
   let isListening = false;
@@ -373,7 +373,7 @@ function openVoiceChat(lesson, focusCue = null, options = {}) {
     topic: "聊整个主题",
     highlights: "带我聊重点",
   };
-  const modeLabel = currentMode === "live" ? "Live 畅聊" : "标准语聊";
+  const modeLabel = currentMode === "live" ? "实时语音" : "标准语聊";
 
   // --- Minimal Top Bar inside dialog header ---
   const sheetHeader = sheet.querySelector("header");
@@ -388,15 +388,6 @@ function openVoiceChat(lesson, focusCue = null, options = {}) {
 
   const topActions = node("div", null, "voice-top-actions");
 
-  const pttToggleBtn = button("", () => {
-    currentPtt = !currentPtt;
-    saveVoicePref("voicePushToTalk", currentPtt);
-    activeVoiceSession?.setPushToTalk(currentPtt);
-    paintPttAndControls();
-  }, "voice-ptt-chip");
-  const pttToggleText = node("span", "");
-  pttToggleBtn.append(icon("mic"), pttToggleText);
-
   const gearBtn = iconButton("settings", visibleLabel("语聊偏好"), (event) => {
     event.stopPropagation();
     const willOpen = settingsPopover.hidden;
@@ -405,7 +396,7 @@ function openVoiceChat(lesson, focusCue = null, options = {}) {
     if (willOpen) paintSettingsPopover();
   });
   gearBtn.classList.add("voice-gear-btn");
-  topActions.append(pttToggleBtn, gearBtn);
+  topActions.append(gearBtn);
 
   if (sheetHeader) {
     sheetHeader.classList.add("voice-call-header");
@@ -653,10 +644,6 @@ function openVoiceChat(lesson, focusCue = null, options = {}) {
   }
 
   function paintPttAndControls() {
-    pttToggleBtn.classList.toggle("active", currentPtt);
-    pttToggleBtn.setAttribute("aria-pressed", String(currentPtt));
-    pttToggleText.textContent = visibleLabel(currentPtt ? "按住说话" : "自由对话");
-
     const live = phase === "active";
     const holding = holdSpeakBtn.classList.contains("holding");
     const showSkip = live && isReplayingClip;
@@ -1440,7 +1427,7 @@ function openVoiceSettingsSheet(onChanged) {
   const body = openSheet("AI 语音聊天设置", "voice-settings");
   body.classList.add("study-content");
 
-  const modeShort = vp.mode === "live" ? "Live 畅聊" : "标准模式";
+  const modeShort = vp.mode === "live" ? "实时语音（免提打断）" : "标准模式（按住说话）";
   const actorLabel =
     VOICE_ACTORS.find(([id]) => id === vp.voice)?.[1] || vp.voice;
   const styleLabel = VOICE_STYLE_SHORT[vp.style] || "耐心（默认）";
@@ -1484,15 +1471,6 @@ function openVoiceSettingsSheet(onChanged) {
     studyHeading("通话与记录"),
     studyCard(
       studyToggle(
-        "按住说话（防外放回声）",
-        "手机外放时建议开启，按住按钮讲话、松手发送",
-        vp.pushToTalk,
-        (checked) => {
-          saveVoicePref("voicePushToTalk", checked);
-          onChanged?.();
-        }
-      ),
-      studyToggle(
         "保存对话记录与录音",
         "开启后，挂断时自动保存文字对话与本机录音到「历史记录」",
         vp.saveHistory,
@@ -1510,8 +1488,8 @@ function openVoiceSettingsSheet(onChanged) {
         { value: voiceCountEl }
       ),
       studyToggle(
-        "Live 畅聊前确认费率",
-        "切换到 Live 实时纠音（20 积分/分）时提示费率说明",
+        "切换实时语音（Live）前弹出提示",
+        "切换到实时语音模式（20 积分/分 · 免提打断）时提示场景与费率说明",
         vp.confirmLive,
         (checked) => {
           saveVoicePref("voiceConfirmLive", checked);

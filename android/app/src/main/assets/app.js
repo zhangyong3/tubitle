@@ -2405,38 +2405,46 @@ function watchPlayerDock(lesson) {
 
   modeSeg.append(stdOpt, liveOpt);
 
-  const pttToggleBtn = button("", () => {
-    const next = preferences.voicePushToTalk === false;
-    preferences.voicePushToTalk = next;
-    write("preferences", preferences);
-    paintPttToggle();
-    const tip = next
-      ? (selectedVoiceType === "live"
-          ? "已开启按住说话 · Live 模式建议关闭以随时打断"
-          : "已开启按住说话 · 适合标准模式，收音更稳")
-      : (selectedVoiceType === "live"
-          ? "已切换自由对话 · Live 模式可随时打断 AI"
-          : "已切换自由对话 · 标准模式建议开启「按住说话」");
-    showDockToast(tip, 3200);
-  }, "watch-ptt-toggle");
-  pttToggleBtn.append(icon("mic"), node("span", "按住说话"));
+  const modeHintChip = node("span", null, "watch-mode-hint");
+  const modeHintText = node("span", "按住说话");
+  modeHintChip.append(icon("mic"), modeHintText);
 
-  function paintPttToggle() {
-    const pttOn = preferences.voicePushToTalk !== false;
-    pttToggleBtn.classList.toggle("active", pttOn);
-    pttToggleBtn.setAttribute("aria-pressed", String(pttOn));
-    pttToggleBtn.lastChild.textContent = visibleLabel(pttOn ? "按住说话" : "自由对话");
+  function paintModeHint() {
+    const isLive = selectedVoiceType === "live";
+    modeHintChip.classList.toggle("live", isLive);
+    modeHintText.textContent = visibleLabel(isLive ? "免提 · 随时打断" : "按住说话");
   }
 
-  voiceTop.append(modeSeg, pttToggleBtn);
+  voiceTop.append(modeSeg, modeHintChip);
 
   const launchRow = node("div", null, "watch-voice-launch-row");
 
   const launchVoice = (scope) => {
     closeScopeMenu();
     if (typeof openVoiceChat !== "function") return;
-    const idx = activeCue >= 0 ? activeCue : findNearestCueIndex(lesson.cues, playbackSeconds);
-    const focusCue = scope === "sentence" ? lesson.cues[idx] || null : null;
+    let focusCue = null;
+    if (scope === "sentence") {
+      if (activeCue >= 0 && lesson.cues[activeCue]?.text?.trim()) {
+        focusCue = lesson.cues[activeCue];
+      } else {
+        let fallbackIdx = -1;
+        for (let i = lesson.cues.length - 1; i >= 0; i--) {
+          if (lesson.cues[i]?.start <= playbackSeconds && lesson.cues[i]?.text?.trim()) {
+            fallbackIdx = i;
+            break;
+          }
+        }
+        if (fallbackIdx >= 0) {
+          focusCue = lesson.cues[fallbackIdx];
+          playerMessage({ type: "seek", seconds: focusCue.start, play: false });
+          updateCue(focusCue.start);
+        }
+      }
+      if (!focusCue?.text?.trim()) {
+        showDockToast("当前播放位置没有可聊的字幕", 2200);
+        return;
+      }
+    }
     const startNow = () => {
       openVoiceChat(lesson, focusCue, {
         mode: selectedVoiceType,
@@ -2447,8 +2455,8 @@ function watchPlayerDock(lesson) {
     };
     if (selectedVoiceType === "live" && preferences.voiceConfirmLive !== false) {
       confirmWatchAction(
-        "开启 Live 实时纠音",
-        "Live 实时纠音支持发音与重音纠错及自然打断，消耗 20 积分/分钟（Pro 专享）。可在「AI 语音聊天设置」中关闭此提示。",
+        "切换到实时语音模式（Live）",
+        "免提直接开口，无需按键，支持随时插话打断。更适合已有一定开口基础、追求像真人通话般自然交流的进阶用户（Pro 专享，20 积分/分钟）。如需边想边说，推荐使用标准模式（按住说话）。可在「AI 语音聊天设置」中关闭此提示。",
         "开始通话",
         startNow
       );
@@ -2457,10 +2465,13 @@ function watchPlayerDock(lesson) {
     startNow();
   };
 
-  const startVoiceBtn = button("", () => launchVoice("sentence"), "watch-launch-primary");
-  startVoiceBtn.append(icon("chat"), node("span", "开始语音对话"));
+  const splitCta = node("div", null, "watch-split-cta");
+  const startVoiceBtn = button("", () => launchVoice("sentence"), "watch-split-main");
+  startVoiceBtn.append(icon("chat"), node("span", "聊这一句"));
 
-  const scopeWrap = node("div", null, "watch-voice-more-wrap");
+  const splitDivider = node("span", null, "watch-split-divider");
+  splitDivider.setAttribute("aria-hidden", "true");
+
   const scopeMenu = node("div", null, "watch-voice-more-menu");
   scopeMenu.setAttribute("role", "menu");
   scopeMenu.hidden = true;
@@ -2475,26 +2486,33 @@ function watchPlayerDock(lesson) {
     const opening = scopeMenu.hidden;
     scopeMenu.hidden = !opening;
     scopeMoreBtn.setAttribute("aria-expanded", String(opening));
-  }, "watch-voice-more-btn");
+  }, "watch-split-more");
   scopeMoreBtn.setAttribute("aria-haspopup", "menu");
   scopeMoreBtn.setAttribute("aria-expanded", "false");
   scopeMoreBtn.setAttribute("aria-label", visibleLabel("更多语聊方式"));
-  scopeMoreBtn.append(icon("subscriptions"), icon("chevron"));
+  scopeMoreBtn.append(icon("chevron"));
 
-  const makeScopeItem = (glyphName, labelText, scope) => {
+  const makeScopeItem = (glyphName, labelText, descText, scope) => {
     const item = button("", () => launchVoice(scope), "watch-voice-more-item");
     item.setAttribute("role", "menuitem");
-    item.append(icon(glyphName), node("span", labelText));
+    const ico = node("span", null, "watch-scope-ico");
+    ico.append(icon(glyphName));
+    const copy = node("span", null, "watch-scope-copy");
+    copy.append(
+      node("span", labelText, "watch-scope-title"),
+      node("span", descText, "watch-scope-desc")
+    );
+    item.append(ico, copy);
     return item;
   };
   scopeMenu.append(
-    makeScopeItem("globe", "聊整个主题", "topic"),
-    makeScopeItem("sparkle", "带我聊重点", "highlights")
+    makeScopeItem("globe", "聊整个主题", "复述整片内容，AI 逐点纠错与总结", "topic"),
+    makeScopeItem("sparkle", "带我聊重点", "AI 精选片段播放并带你开口练", "highlights")
   );
-  scopeWrap.append(scopeMoreBtn, scopeMenu);
+  splitCta.append(startVoiceBtn, splitDivider, scopeMoreBtn);
 
   const onDockOutsidePointer = (event) => {
-    if (!scopeMenu.hidden && !scopeWrap.contains(event.target)) closeScopeMenu();
+    if (!scopeMenu.hidden && !scopeMenu.contains(event.target) && !scopeMoreBtn.contains(event.target)) closeScopeMenu();
   };
   document.addEventListener("pointerdown", onDockOutsidePointer);
   const prevCleanup = lesson.cleanupToolbar;
@@ -2510,7 +2528,7 @@ function watchPlayerDock(lesson) {
   exitVoiceBtn.setAttribute("aria-label", visibleLabel("播放"));
   exitVoiceBtn.append(icon("play"), node("span", "播放"));
 
-  launchRow.append(startVoiceBtn, scopeWrap, exitVoiceBtn);
+  launchRow.append(splitCta, scopeMenu, exitVoiceBtn);
   voicePanel.append(voiceTop, launchRow);
 
   dock.append(playbackPanel, voicePanel);
@@ -2541,12 +2559,7 @@ function watchPlayerDock(lesson) {
     preferences.voiceMode = selectedVoiceType;
     write("preferences", preferences);
     paintVoiceType();
-    showDockToast(
-      selectedVoiceType === "live"
-        ? "Live 模式：建议关闭「按住说话」，随时自然打断"
-        : "标准模式：建议开启「按住说话」，收音更准确",
-      3200
-    );
+    paintModeHint();
   }
 
   function setDockVoiceMode(next) {
@@ -2555,7 +2568,7 @@ function watchPlayerDock(lesson) {
     if (dockVoiceMode) {
       selectedVoiceType = preferences.voiceMode === "live" ? "live" : "standard";
       paintVoiceType();
-      paintPttToggle();
+      paintModeHint();
       window.pauseVideo();
     } else {
       closeScopeMenu();
@@ -2592,7 +2605,7 @@ function watchPlayerDock(lesson) {
   }
 
   paintVoiceType();
-  paintPttToggle();
+  paintModeHint();
   paintPlayState();
   paintRate();
 
@@ -2938,39 +2951,71 @@ function openCueActionMenu(cue) {
   card.setAttribute("role", "menu");
   card.setAttribute("aria-label", visibleLabel("字幕快捷操作"));
 
+  const handle = node("span", null, "cue-action-handle");
+  handle.setAttribute("aria-hidden", "true");
+
+  const quoteWrap = node("div", null, "cue-action-quote-wrap");
   const quote = contentNode("p", cue.text, "cue-action-quote");
   quote.dir = "auto";
+  quoteWrap.append(quote);
 
   const close = () => {
     cueMenuCleanup?.();
     cueMenuCleanup = null;
   };
 
-  const analyzeBtn = button("", () => {
-    close();
-    window.pauseVideo();
-    void openAnalysis(cue);
-  }, "cue-action-item");
-  analyzeBtn.setAttribute("role", "menuitem");
-  analyzeBtn.append(icon("wand"), node("span", "AI 难句分析"));
+  const makeAction = (glyphName, titleText, descText, accentClass, onClick) => {
+    const btn = button("", onClick, "cue-action-item");
+    btn.setAttribute("role", "menuitem");
+    const ico = node("span", null, "cue-action-ico " + accentClass);
+    ico.append(icon(glyphName));
+    const copy = node("span", null, "cue-action-copy");
+    copy.append(
+      node("span", titleText, "cue-action-title"),
+      node("span", descText, "cue-action-desc")
+    );
+    const arrow = node("span", null, "cue-action-arrow");
+    arrow.append(icon("chevron"));
+    btn.append(ico, copy, arrow);
+    return btn;
+  };
 
-  const voiceBtn = button("", () => {
-    close();
-    window.pauseVideo();
-    if (typeof openVoiceChat !== "function") return;
-    const lastMode = preferences.voiceMode === "live" ? "live" : "standard";
-    openVoiceChat(lesson, cue, {
-      mode: lastMode,
-      scope: "sentence",
-      autoStart: true,
-    });
-  }, "cue-action-item");
-  voiceBtn.setAttribute("role", "menuitem");
-  voiceBtn.append(icon("mic"), node("span", "聊这一句"));
+  const analyzeBtn = makeAction(
+    "wand",
+    "AI 难句分析",
+    "拆解语法结构、核心词汇与地道用法",
+    "analyze",
+    () => {
+      close();
+      window.pauseVideo();
+      void openAnalysis(cue);
+    }
+  );
+
+  const voiceBtn = makeAction(
+    "mic",
+    "聊这一句",
+    "围绕这句练习口语表达与造句",
+    "voice",
+    () => {
+      close();
+      window.pauseVideo();
+      if (typeof openVoiceChat !== "function") return;
+      const lastMode = preferences.voiceMode === "live" ? "live" : "standard";
+      openVoiceChat(lesson, cue, {
+        mode: lastMode,
+        scope: "sentence",
+        autoStart: true,
+      });
+    }
+  );
+
+  const actionList = node("div", null, "cue-action-list");
+  actionList.append(analyzeBtn, voiceBtn);
 
   const cancelBtn = button("取消", close, "cue-action-cancel");
 
-  card.append(quote, analyzeBtn, voiceBtn, cancelBtn);
+  card.append(handle, quoteWrap, actionList, cancelBtn);
   backdrop.append(card);
   document.body.append(backdrop);
 

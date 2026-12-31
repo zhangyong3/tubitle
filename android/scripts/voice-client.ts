@@ -37,7 +37,7 @@ export interface MobileVoiceOptions {
   targetLanguage?: string;
   learningLanguage: string;
   proficiencyLevel?: "A" | "B" | "C";
-  pushToTalk: boolean;
+  pushToTalk?: boolean;
   guided?: boolean;
   record?: boolean;
   video: MobileVoiceVideo;
@@ -107,7 +107,7 @@ function downsampleTo16k(input: Float32Array, sourceRate: number): Int16Array {
 
 const END_MESSAGES: Record<string, string> = {
   LOGIN_REQUIRED: "请先登录 Tubitle 账号后再使用语聊。",
-  PRO_REQUIRED: "Live 实时发音纠错为 Pro 会员与 7 天试用专享。",
+  PRO_REQUIRED: "实时语音模式仅限 Pro 会员与 7 天试用专享。",
   INSUFFICIENT_CREDITS: "可用积分不足，升级 Pro 或购买加油包后可继续使用。",
   VOICE_DAILY_LIMIT: "今日免费语音次数已用完，升级 Pro 解锁更多时长。",
   VOICE_TRIAL_OFFER: "今日免费语音次数已用完，可免绑卡领取 7 天 Pro 试用继续聊。",
@@ -152,7 +152,7 @@ export class MobileVoiceSession {
   private replayTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(private readonly options: MobileVoiceOptions) {
-    this.pushToTalk = options.pushToTalk;
+    this.pushToTalk = options.mode === "standard";
   }
 
   setPushToTalk(enabled: boolean): void {
