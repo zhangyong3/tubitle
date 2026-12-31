@@ -63,7 +63,7 @@ export function ProductTour() {
         poster: '/images/product/voice-pronunciation-demo.jpg',
         hasAudio: true,
         loop: false,
-        badge: 'Live',
+        badge: 'AI',
       },
       width: 1280,
       height: 720,
