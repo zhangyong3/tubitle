@@ -260,6 +260,7 @@ export function VoiceSettings({ active }: { active: boolean }) {
       <input type="checkbox" checked={preferences.pushToTalk} disabled={!loaded} onChange={(event) =>
         void save("pushToTalk", event.target.checked)} />
       {t("按住空格说话")}
+      <span className="hint" style={{ marginLeft: 8, fontWeight: 400 }}>{t("（标准模式建议勾选，Live 模式建议取消勾选）")}</span>
     </label>
     <p className="hint">{t("开启后，语聊中按住空格键说话、松开自动发送，避免思考停顿被提前打断。")}</p>
     <label>

@@ -602,5 +602,6 @@
   "正在后台翻译全片字幕（{0}/{1}），完成后将弹出保存对话框…": "Alle Untertitel werden im Hintergrund übersetzt ({0}/{1}). Danach öffnet sich der Speicherdialog…",
   "全片字幕翻译完成": "Alle Untertitel übersetzt",
   "全片字幕已翻译完成，点击下方按钮即可保存带旁批的 PDF。": "Alle Untertitel wurden übersetzt. Klicke unten, um das PDF mit Randnotizen zu speichern.",
-  "保存 PDF（1 积分）": "PDF speichern (1 Credit)"
+  "保存 PDF（1 积分）": "PDF speichern (1 Credit)",
+  "（标准模式建议勾选，Live 模式建议取消勾选）": "(Im Standard-Modus empfohlen, im Live-Modus besser deaktiviert)"
 }

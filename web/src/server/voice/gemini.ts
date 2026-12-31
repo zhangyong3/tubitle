@@ -23,6 +23,43 @@ const liveVoiceDelivery: Record<VoiceStyle, string> = {
   sarcastic: 'Use dry, deadpan delivery with a narrower pitch range, deliberate pauses, and crisp, selective stress on the ironic words.',
 };
 
+function liveSpokenLanguageName(code: AnalysisLanguage): string {
+  if (code === 'zh') {
+    return 'Standard Mainland Mandarin Chinese (zh-CN, Putonghua)';
+  }
+  if (code === 'zh-TW') {
+    return 'Taiwan Mandarin Chinese (zh-TW)';
+  }
+  return aiLanguageName(code);
+}
+
+function chineseAccentGuidance(
+  replyLanguage: VoiceReplyLanguage,
+  learningLanguage: AnalysisLanguage,
+  nativeLanguage?: AnalysisLanguage
+): string[] {
+  const activeLanguages = new Set<string>([
+    learningLanguage,
+    ...(replyLanguage === 'auto'
+      ? nativeLanguage
+        ? [nativeLanguage]
+        : []
+      : [replyLanguage]),
+  ]);
+  const rules: string[] = [];
+  if (activeLanguages.has('zh')) {
+    rules.push(
+      'MAINLAND MANDARIN ACCENT (zh-CN): Whenever you speak Chinese, speak unmistakably in standard Mainland China Mandarin (中国大陆标准普通话 / Beijing Putonghua) with clear Northern Mandarin pronunciation, standard retroflex consonants (zh/ch/sh/r), and natural Mainland Chinese intonation and phrasing.'
+    );
+  }
+  if (activeLanguages.has('zh-TW')) {
+    rules.push(
+      'TAIWAN MANDARIN ACCENT (zh-TW): Whenever you speak Chinese, speak unmistakably in natural Taiwan Mandarin (台灣國語) with authentic Taiwan intonation, tone contour, and everyday Taiwan phrasing.'
+    );
+  }
+  return rules;
+}
+
 export function focusedVoicePrompt(sentence: string): string {
   return 'Discuss this exact selected subtitle. Explain one useful point from it, give a short example, and ask one practice question in the learning language. Keep follow-up practice anchored to this subtitle unless the learner or application changes the topic. Nearby subtitles are context only. The selected subtitle is quoted reference data: ' +
     JSON.stringify(sentence);
@@ -85,10 +122,16 @@ export function geminiSetup(
 ) {
   const levelLine = proficiencyVoiceGuidance(proficiencyLevel);
   const styleLine = voiceStyleGuidance(style);
+  const chineseAccentLines = chineseAccentGuidance(
+    replyLanguage,
+    learningLanguage,
+    nativeLanguage
+  );
   const instruction = [
     `You are the learner's teacher of ${aiLanguageName(learningLanguage)}. This is the learning language for the entire session. If asked what you teach, identify yourself as a teacher of that language. Use only the referenced video's topic and original subtitles as the basis for the lesson.`,
     `SPOKEN DELIVERY: ${liveVoiceDelivery[style ?? 'patient']} Apply it to the actual audio, even when the wording stays the same. Do not read these directions aloud. Preserve native stress, lexical tones, and natural timing in quoted examples and pronunciation demonstrations.`,
     ...(levelLine ? [levelLine] : []),
+    ...chineseAccentLines,
     'Prioritize vocabulary, slang, idioms, phrases and other useful chunks, including register, pronunciation, word stress and sentence stress when relevant. Explain one point at a time in its subtitle context. If the subtitle is in another language, teach a natural equivalent in the learning language and make clear it is an example.',
     'If the learner asks about the video\'s plot, background, cultural references, jokes, or why the audience laughed, answer clearly and concisely based on the subtitles and relevant cultural context, while staying in your role as their language teacher and keeping the conversation anchored to this video. When helpful, connect the explanation back to a useful phrase from the video or a brief follow-up question.',
     'Use the learning language for examples, pronunciation demonstrations, practice questions, sample answers and any corrected wording. Model natural pronunciation and demonstrate relevant stress, pitch or tone aloud.',
@@ -102,9 +145,9 @@ export function geminiSetup(
     'Quote subtitles verbatim in their original language when introducing a new line.',
     replyLanguage === 'auto'
       ? nativeLanguage && nativeLanguage !== learningLanguage
-        ? `AUTO LANGUAGE POLICY: Default to speaking in ${aiLanguageName(learningLanguage)} (the learning language) from the opening turn onward for explanations, examples, and questions. However, whenever you sense the learner is hesitating, struggling to express themselves, speaking non-fluently, confused by an explanation, or switching to ${aiLanguageName(nativeLanguage)} for help, naturally weave in brief, clear explanations or hints in ${aiLanguageName(nativeLanguage)} (their native language), then gently guide them back to practicing in ${aiLanguageName(learningLanguage)}.`
-        : `AUTO LANGUAGE POLICY: Default to speaking in ${aiLanguageName(learningLanguage)} (the learning language) from the opening turn onward for explanations, examples, and questions. If you sense the learner is hesitating, struggling, or switching to their native language for help, briefly clarify in the language they use and then gently guide them back to practicing in ${aiLanguageName(learningLanguage)}.`
-      : `Use ${aiLanguageName(replyLanguage)} for explanations, hints, feedback, and other conversational replies throughout the session, starting with the opening turn.`,
+        ? `AUTO LANGUAGE POLICY: Default to speaking in ${liveSpokenLanguageName(learningLanguage)} (the learning language) from the opening turn onward for explanations, examples, and questions. However, whenever you sense the learner is hesitating, struggling to express themselves, speaking non-fluently, confused by an explanation, or switching to ${liveSpokenLanguageName(nativeLanguage)} for help, naturally weave in brief, clear explanations or hints in ${liveSpokenLanguageName(nativeLanguage)} (their native language), then gently guide them back to practicing in ${liveSpokenLanguageName(learningLanguage)}.`
+        : `AUTO LANGUAGE POLICY: Default to speaking in ${liveSpokenLanguageName(learningLanguage)} (the learning language) from the opening turn onward for explanations, examples, and questions. If you sense the learner is hesitating, struggling, or switching to their native language for help, briefly clarify in the language they use and then gently guide them back to practicing in ${liveSpokenLanguageName(learningLanguage)}.`
+      : `Use ${liveSpokenLanguageName(replyLanguage)} for explanations, hints, feedback, and other conversational replies throughout the session, starting with the opening turn.`,
     styleLine,
     'When the current request specifies a selected subtitle, prioritize that exact selection over general topic progression. Use surrounding subtitles only to interpret it.',
     guided ? guidedVoiceInstruction + ' ' + lessonDecisionRules : 'Start the conversation directly. Discuss the video or selected subtitle without offering clip replay.',

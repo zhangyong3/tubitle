@@ -602,5 +602,6 @@
   "正在后台翻译全片字幕（{0}/{1}），完成后将弹出保存对话框…": "Traduzindo todas as legendas em segundo plano ({0}/{1}). Uma janela para salvar aparecerá ao concluir…",
   "全片字幕翻译完成": "Legendas completas traduzidas",
   "全片字幕已翻译完成，点击下方按钮即可保存带旁批的 PDF。": "Todas as legendas foram traduzidas. Clique abaixo para salvar seu PDF com notas.",
-  "保存 PDF（1 积分）": "Salvar PDF (1 crédito)"
+  "保存 PDF（1 积分）": "Salvar PDF (1 crédito)",
+  "（标准模式建议勾选，Live 模式建议取消勾选）": "(Recomendado ativado no modo Padrão e desativado no modo Live)"
 }

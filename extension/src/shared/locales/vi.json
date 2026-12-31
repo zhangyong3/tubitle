@@ -602,5 +602,6 @@
   "正在后台翻译全片字幕（{0}/{1}），完成后将弹出保存对话框…": "Đang dịch toàn bộ phụ đề ở chế độ nền ({0}/{1}). Hộp thoại lưu sẽ hiện ra khi hoàn tất…",
   "全片字幕翻译完成": "Đã dịch xong toàn bộ phụ đề",
   "全片字幕已翻译完成，点击下方按钮即可保存带旁批的 PDF。": "Toàn bộ phụ đề đã được dịch xong. Nhấn bên dưới để lưu tệp PDF có chú thích.",
-  "保存 PDF（1 积分）": "Lưu PDF (1 tín dụng)"
+  "保存 PDF（1 积分）": "Lưu PDF (1 tín dụng)",
+  "（标准模式建议勾选，Live 模式建议取消勾选）": "(Khuyên bật ở chế độ Tiêu chuẩn, tắt ở chế độ Live)"
 }

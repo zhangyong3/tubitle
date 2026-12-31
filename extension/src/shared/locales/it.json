@@ -602,5 +602,6 @@
   "正在后台翻译全片字幕（{0}/{1}），完成后将弹出保存对话框…": "Traduzione completa dei sottotitoli in background ({0}/{1}). Al termine si aprirà la finestra di salvataggio…",
   "全片字幕翻译完成": "Sottotitoli completi tradotti",
   "全片字幕已翻译完成，点击下方按钮即可保存带旁批的 PDF。": "Tutti i sottotitoli sono stati tradotti. Fai clic qui sotto per salvare il PDF annotato.",
-  "保存 PDF（1 积分）": "Salva PDF (1 credito)"
+  "保存 PDF（1 积分）": "Salva PDF (1 credito)",
+  "（标准模式建议勾选，Live 模式建议取消勾选）": "(Consigliato attivo in modalità Standard, disattivo in modalità Live)"
 }

@@ -105,7 +105,7 @@ test('the tutor models pronunciation and defaults to English practice and automa
   assert.deepEqual(generationConfig.speechConfig, {
     voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Kore' } },
   });
-  assert.match(prompt, /match the learner's latest question/);
+  assert.match(prompt, /AUTO LANGUAGE POLICY: Default to speaking in English \(en\)/);
   assert.match(prompt, /^You are the learner's teacher of English \(en\)/);
   assert.match(prompt, /slang.*word stress and sentence stress/);
   assert.match(
@@ -148,12 +148,12 @@ test('examples and practice follow the learning language independently of replie
   }
   assert.match(
     fixed,
-    /Use Traditional Chinese \(zh-TW\).*starting with the opening turn/
+    /Use Taiwan Mandarin Chinese \(zh-TW\).*starting with the opening turn/
   );
-  assert.doesNotMatch(fixed, /match the learner's latest question/);
+  assert.doesNotMatch(fixed, /AUTO LANGUAGE POLICY:/);
   assert.match(
     auto,
-    /For explanations, hints, feedback.*match the learner's latest question/
+    /AUTO LANGUAGE POLICY: Default to speaking in Japanese \(ja\)/
   );
 });
 
@@ -178,6 +178,45 @@ test('the tutor identifies itself by the learning language even when the reply a
     );
     assert.match(prompt, /Use Japanese \(ja\) for explanations/);
   }
+});
+
+test('Live voice prompt enforces Mainland Putonghua for Simplified Chinese and Taiwan Mandarin for Traditional Chinese', () => {
+  const reference = {
+    videoId: 'abcdefghijk',
+    title: 'Test video',
+    subtitleLanguage: 'en',
+    subtitles: [],
+    partialTranscript: false,
+  };
+  const simplified = geminiSetup(reference, {
+    learningLanguage: 'en',
+    replyLanguage: 'zh',
+  }).systemInstruction.parts[0].text;
+  assert.match(simplified, /MAINLAND MANDARIN ACCENT \(zh-CN\):.*Mainland China Mandarin/);
+  assert.match(simplified, /Use Standard Mainland Mandarin Chinese \(zh-CN, Putonghua\)/);
+  assert.doesNotMatch(simplified, /Taiwan|Hong Kong/);
+
+  const traditional = geminiSetup(reference, {
+    learningLanguage: 'en',
+    replyLanguage: 'zh-TW',
+  }).systemInstruction.parts[0].text;
+  assert.match(traditional, /TAIWAN MANDARIN ACCENT \(zh-TW\):.*Taiwan Mandarin/);
+  assert.match(traditional, /Use Taiwan Mandarin Chinese \(zh-TW\)/);
+  assert.doesNotMatch(traditional, /Mainland|Beijing/);
+
+  const autoZh = geminiSetup(reference, {
+    learningLanguage: 'en',
+    replyLanguage: 'auto',
+    nativeLanguage: 'zh',
+  }).systemInstruction.parts[0].text;
+  assert.match(autoZh, /MAINLAND MANDARIN ACCENT \(zh-CN\):/);
+  assert.match(autoZh, /Standard Mainland Mandarin Chinese \(zh-CN, Putonghua\)/);
+
+  const nonChinese = geminiSetup(reference, {
+    learningLanguage: 'en',
+    replyLanguage: 'ja',
+  }).systemInstruction.parts[0].text;
+  assert.doesNotMatch(nonChinese, /MAINLAND MANDARIN ACCENT|TAIWAN MANDARIN ACCENT/);
 });
 
 test('admin Gemini credentials are encrypted, masked and refreshed for new sessions', async () => {
