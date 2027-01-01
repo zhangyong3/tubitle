@@ -456,6 +456,9 @@ a.tt-button {
   letter-spacing: 0.08em;
   color: var(--primary);
 }
+.tt-eyebrow:not(.tt-eyebrow-pill) {
+  text-transform: uppercase;
+}
 .tt-eyebrow:not(.tt-eyebrow-pill)::before {
   content: '';
   display: inline-block;
@@ -1287,6 +1290,7 @@ html[lang='en'] .tt-home-hero h1 {
 }
 .tt-home-hero.tt-home-intro {
   padding-top: clamp(18px, 3vh, 32px);
+  padding-bottom: clamp(56px, 7vw, 88px);
 }
 .tt-home-intro .tt-home-hero-top {
   margin-bottom: 20px;
